@@ -111,6 +111,7 @@ import { honeyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/ho
 import { honeyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
 import { honeyTokenEventDALFactory } from "@app/ee/services/honey-token/honey-token-event-dal";
 import { honeyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
+import { iacIntegrationsServiceFactory } from "@app/ee/services/iac-management/iac-integrations-service";
 import { identityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-dal";
 import { identityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-service";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
@@ -218,7 +219,7 @@ import { trustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
-import { TCronJobFactory } from "@app/lib/cron/cron-job";
+import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
 import { legacyEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
@@ -1883,6 +1884,32 @@ export const registerRoutes = async (
     gatewayReadService,
     gatewayRoutingService,
     gatewayAttachService
+  });
+
+  const iacIntegrationsService = iacIntegrationsServiceFactory({
+    iacWorkspaceService: domains.iacManagement.iacWorkspaceService,
+    iacRunService: domains.iacManagement.iacRunService,
+    iacVcsConnectionService: domains.iacManagement.iacVcsConnectionService,
+    iacExecutorService: domains.iacManagement.iacExecutorService,
+    orgPermissionService,
+    gatewayV2DAL,
+    gatewayPoolDAL,
+    gatewayPoolMembershipDAL,
+    appConnectionDAL,
+    appConnectionService,
+    kmsDataKeyService,
+    gitHub: {
+      gatewayV2Service,
+      gatewayPoolService,
+      gitHubAppCredentials: { gitHubAppDAL, kmsDataKeyService, instanceConfigService }
+    }
+  });
+  cronJob.register({
+    name: CronJobName.IacLeaseExpiry,
+    pattern: "* * * * *",
+    runHashTtlS: 60 * 60,
+    enabled: !envConfig.isSecondaryInstance,
+    handler: () => iacIntegrationsService.expireLeases()
   });
 
   const aiService = aiServiceFactory({
@@ -4937,6 +4964,7 @@ export const registerRoutes = async (
     externalKms: externalKmsService,
     cmek: cmekService,
     projectAccessNotifier,
+    iacIntegrations: iacIntegrationsService,
     migration: migrationService,
     appConnection: appConnectionService,
     hsmConnector: hsmConnectorService,

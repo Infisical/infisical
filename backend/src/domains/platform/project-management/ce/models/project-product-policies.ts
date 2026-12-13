@@ -3,11 +3,15 @@ import { randomUUID } from "node:crypto";
 import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TRetainRole } from "@app/domains/platform/access-control/ce/module";
-import { genericProjectRoles } from "@app/domains/platform/projects/ce/module";
+import { iacBuiltInRoles } from "@app/domains/iac/iac-management/ee/module";
+import { genericProjectRoles, TProjectRule } from "@app/domains/platform/projects/ce/module";
 
-type TListedRoleSlug = keyof typeof genericProjectRoles;
+type TGenericRoleSlug = keyof typeof genericProjectRoles;
 
-type TListedRole = { slug: TListedRoleSlug; name: string; description: string };
+// `permissions` is set by a product whose role is not one of the generic ones.
+type TListedRole =
+  | { slug: TGenericRoleSlug; name: string; description: string; permissions?: TProjectRule[] }
+  | { slug: ProjectMembershipRole; name: string; description: string; permissions: TProjectRule[] };
 
 type TProjectProductRules = {
   label: string;
@@ -120,6 +124,36 @@ export class ProjectProductPolicy {
       listedRoles: [
         { ...ADMIN, description: "Full administrative access over this project" },
         { ...MEMBER, description: "Create sessions over the access bundles they're granted" }
+      ]
+    }),
+    [ProjectType.IacManagement]: new ProjectProductPolicy({
+      label: "Infrastructure Management",
+      templateRefusal: "Infrastructure Management projects don't use project templates",
+      templateTypeRefusal: "Infrastructure Management project templates are not supported",
+      createsDefaultEnvironments: false,
+      listedRoles: [
+        {
+          ...ADMIN,
+          description: "Full access: settings, access control, raw state and force-unlock",
+          permissions: iacBuiltInRoles[ProjectMembershipRole.Admin]
+        },
+        {
+          slug: ProjectMembershipRole.IacOperator,
+          name: "Operator",
+          description: "Start runs, confirm applies, edit variables and lock the project",
+          permissions: iacBuiltInRoles[ProjectMembershipRole.IacOperator]
+        },
+        {
+          slug: ProjectMembershipRole.IacPlanner,
+          name: "Planner",
+          description: "Start plans and read their results, without applying",
+          permissions: iacBuiltInRoles[ProjectMembershipRole.IacPlanner]
+        },
+        {
+          ...VIEWER,
+          description: "Read runs, variables and state summaries",
+          permissions: iacBuiltInRoles[ProjectMembershipRole.Viewer]
+        }
       ]
     })
   };
@@ -254,12 +288,12 @@ export class ProjectProductPolicy {
   // The built-in roles a project of this type lists, in display order. Ids are placeholders, new on every call.
   builtInRoles(projectId: string) {
     const now = new Date();
-    return (this.rules.listedRoles ?? STANDARD_ROLES).map(({ slug, name, description }) => ({
+    return (this.rules.listedRoles ?? STANDARD_ROLES).map(({ slug, name, description, permissions }) => ({
       id: randomUUID(),
       projectId,
       name,
       slug,
-      permissions: genericProjectRoles[slug],
+      permissions: permissions ?? genericProjectRoles[slug as TGenericRoleSlug],
       description,
       createdAt: now,
       updatedAt: now

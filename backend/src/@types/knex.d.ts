@@ -936,6 +936,13 @@ import {
   TUserNotificationsInsert,
   TUserNotificationsUpdate
 } from "@app/db/schemas/user-notifications";
+import { TIacWorkspaces, TIacWorkspacesInsert, TIacWorkspacesUpdate } from "@app/db/schemas/iac-workspaces";
+import { TIacVcsConnections, TIacVcsConnectionsInsert, TIacVcsConnectionsUpdate } from "@app/db/schemas/iac-vcs-connections";
+import { TIacVariables, TIacVariablesInsert, TIacVariablesUpdate } from "@app/db/schemas/iac-variables";
+import { TIacRuns, TIacRunsInsert, TIacRunsUpdate } from "@app/db/schemas/iac-runs";
+import { TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate } from "@app/db/schemas/iac-run-jobs";
+import { TIacRunLogs, TIacRunLogsInsert, TIacRunLogsUpdate } from "@app/db/schemas/iac-run-logs";
+import { TIacStateVersions, TIacStateVersionsInsert, TIacStateVersionsUpdate } from "@app/db/schemas/iac-state-versions";
 
 declare module "knex" {
   namespace Knex {
@@ -2230,5 +2237,12 @@ declare module "knex/types/tables" {
       TSecretValidationRulesInsert,
       TSecretValidationRulesUpdate
     >;
+    [TableName.IacWorkspace]: KnexOriginal.CompositeTableType<TIacWorkspaces, TIacWorkspacesInsert, TIacWorkspacesUpdate>;
+    [TableName.IacVcsConnection]: KnexOriginal.CompositeTableType<TIacVcsConnections, TIacVcsConnectionsInsert, TIacVcsConnectionsUpdate>;
+    [TableName.IacVariable]: KnexOriginal.CompositeTableType<TIacVariables, TIacVariablesInsert, TIacVariablesUpdate>;
+    [TableName.IacRun]: KnexOriginal.CompositeTableType<TIacRuns, TIacRunsInsert, TIacRunsUpdate>;
+    [TableName.IacRunJob]: KnexOriginal.CompositeTableType<TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate>;
+    [TableName.IacRunLog]: KnexOriginal.CompositeTableType<TIacRunLogs, TIacRunLogsInsert, TIacRunLogsUpdate>;
+    [TableName.IacStateVersion]: KnexOriginal.CompositeTableType<TIacStateVersions, TIacStateVersionsInsert, TIacStateVersionsUpdate>;
   }
 }

@@ -1,0 +1,253 @@
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import {
+  EntityNotFoundError,
+  QuotaExceededError,
+  RuleViolationError,
+  StateConflictError
+} from "@app/domains/lib/errors";
+import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { ProjectPermissionIacRunActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+
+import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
+import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
+import {
+  TIacCipher,
+  TIacClock,
+  TIacRunJobStore,
+  TIacRunLogStore,
+  TIacRunStore,
+  TIacStores,
+  TIacWorkspaceStore
+} from "../dependencies";
+import { endRun, findRunOrThrow, lockWorkspace } from "../helpers/run-lifecycle";
+import { TIacPermissionService, userIdOf } from "../permission/service";
+
+// Runs that have not ended. Bounds the queue a misfiring webhook or script can build up behind the project lock.
+const MAX_ACTIVE_RUNS_PER_PROJECT = 50;
+const MAX_LOG_CHUNKS_PER_READ = 200;
+
+type TProjectInput = { actor: TActorContext; projectId: string };
+type TRunInput = TProjectInput & { runId: string };
+
+export type TQueueRunInput = {
+  projectId: string;
+  kind: IacRunKind;
+  trigger: IacRunTrigger;
+  message: string;
+  branch: string;
+  commitSha: string;
+  pullRequestNumber?: number | null;
+  createdByUserId: string | null;
+};
+
+export type TIacRunLogs = { text: string; nextCursor: string | null; isComplete: boolean };
+
+export type TIacRunService = {
+  // The caller resolves the commit: the domain never talks to the repository.
+  startRun(
+    input: TProjectInput & { kind: IacRunKind; message: string; branch: string; commitSha: string }
+  ): Promise<IacRun>;
+  // For runs a webhook starts, which no actor authorized. The caller has verified the webhook.
+  queueRun(input: TQueueRunInput): Promise<IacRun>;
+  listRuns(
+    input: TProjectInput & { statuses?: IacRunStatus[]; limit: number; offset: number }
+  ): Promise<{ runs: IacRun[]; totalCount: number }>;
+  getRun(input: TRunInput): Promise<{ run: IacRun; jobs: IacRunJob[] }>;
+  findLastApplied(input: TProjectInput): Promise<IacRun | null>;
+  confirmRun(input: TRunInput): Promise<IacRun>;
+  discardRun(input: TRunInput): Promise<IacRun>;
+  cancelRun(input: TRunInput): Promise<IacRun>;
+  getLogs(input: TRunInput & { cursor: string | null }): Promise<TIacRunLogs>;
+  getPlanJson(input: TRunInput): Promise<string | null>;
+  // Without a permission check, for the caller that reports a run's outcome to the repository.
+  findPlanJsonForReport(input: { projectId: string; runId: string }): Promise<string | null>;
+  findRunForReport(input: { projectId: string; runId: string }): Promise<IacRun | null>;
+};
+
+export class IacRunService implements TIacRunService {
+  constructor(
+    private readonly workspaceStore: TIacWorkspaceStore,
+    private readonly runStore: TIacRunStore,
+    private readonly runJobStore: TIacRunJobStore,
+    private readonly runLogStore: TIacRunLogStore,
+    private readonly transactionRunner: TTransactionRunner<TIacStores>,
+    private readonly permissionService: TIacPermissionService,
+    private readonly cipher: TIacCipher,
+    private readonly clock: TIacClock
+  ) {}
+
+  async startRun({
+    actor,
+    projectId,
+    kind,
+    message,
+    branch,
+    commitSha
+  }: TProjectInput & { kind: IacRunKind; message: string; branch: string; commitSha: string }): Promise<IacRun> {
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacRunActions.Plan, subject: ProjectPermissionSub.IacRuns });
+    // A run that can apply is refused up front for someone who could never confirm it only when it would apply by
+    // itself; otherwise a Planner may queue it and an Operator confirms.
+    if (kind !== IacRunKind.Speculative) {
+      const workspace = await this.workspaceStore.findByProjectId(projectId);
+      if (workspace?.executionSettings.autoApply && kind === IacRunKind.PlanAndApply) {
+        permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
+      }
+    }
+    return this.queueRun({
+      projectId,
+      kind,
+      trigger: IacRunTrigger.Manual,
+      message,
+      branch,
+      commitSha,
+      createdByUserId: userIdOf(actor)
+    });
+  }
+
+  async queueRun(input: TQueueRunInput): Promise<IacRun> {
+    return this.transactionRunner.run(async ({ stores }) => {
+      // The lock makes the count and the insert one step, and reads the settings the run is created with.
+      const workspace = await lockWorkspace(stores, input.projectId);
+      if (!workspace.hasExecutor) {
+        throw new RuleViolationError({
+          message: "Choose a gateway or gateway pool in the project's execution settings before starting a run"
+        });
+      }
+      if ((await stores.runStore.countActive(input.projectId)) >= MAX_ACTIVE_RUNS_PER_PROJECT) {
+        throw new QuotaExceededError({
+          message: `The project already has ${MAX_ACTIVE_RUNS_PER_PROJECT} unfinished runs. Cancel or finish some before starting another.`
+        });
+      }
+      const now = this.clock.now();
+      const run = IacRun.create({ ...input, settings: workspace.executionSettings, now });
+      await stores.runStore.insert(run);
+      await stores.runJobStore.insert(
+        IacRunJob.create({
+          runId: run.id,
+          projectId: run.projectId,
+          type: IacRunJobType.Plan,
+          isSpeculative: run.isSpeculative,
+          now
+        })
+      );
+      return run;
+    });
+  }
+
+  async listRuns({ actor, projectId, ...query }: Parameters<TIacRunService["listRuns"]>[0]) {
+    await this.assertCanRead(actor, projectId);
+    return this.runStore.list({ projectId, ...query });
+  }
+
+  async getRun({ actor, projectId, runId }: TRunInput) {
+    await this.assertCanRead(actor, projectId);
+    const run = await this.runStore.findById(projectId, runId);
+    if (!run) throw new EntityNotFoundError({ message: `Run '${runId}' not found` });
+    return { run, jobs: await this.runJobStore.listByRunId(run.id) };
+  }
+
+  async findLastApplied({ actor, projectId }: TProjectInput) {
+    await this.assertCanRead(actor, projectId);
+    return this.runStore.findLastApplied(projectId);
+  }
+
+  async confirmRun({ actor, projectId, runId }: TRunInput): Promise<IacRun> {
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
+    const userId = userIdOf(actor);
+    if (!userId) throw new RuleViolationError({ message: "Only a user can confirm a run" });
+
+    return this.transactionRunner.run(async ({ stores }) => {
+      const workspace = await lockWorkspace(stores, projectId);
+      const run = await findRunOrThrow(stores, projectId, runId);
+      const now = this.clock.now();
+      run.confirm(userId);
+      workspace.assertHeldByRun(run.id);
+      // The run has held the lock since its plan, so this can only differ after a rollback or a force-unlock. Checked
+      // anyway: applying a plan over state it never saw is the failure the whole lock exists to prevent.
+      if (run.isStale(workspace.currentStateVersionId)) {
+        throw new StateConflictError({
+          message: "The project's state changed after this plan was made. Discard the run and start a new one."
+        });
+      }
+      await stores.runStore.save(run);
+      await stores.runJobStore.insert(
+        IacRunJob.create({ runId: run.id, projectId, type: IacRunJobType.Apply, isSpeculative: false, now })
+      );
+      return run;
+    });
+  }
+
+  async discardRun({ actor, projectId, runId }: TRunInput): Promise<IacRun> {
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
+
+    return this.transactionRunner.run(async ({ stores }) => {
+      const workspace = await lockWorkspace(stores, projectId);
+      const run = await findRunOrThrow(stores, projectId, runId);
+      const now = this.clock.now();
+      run.discard(now);
+      await endRun(stores, { workspace, run, now, jobOutcome: "cancel" });
+      return run;
+    });
+  }
+
+  async cancelRun({ actor, projectId, runId }: TRunInput): Promise<IacRun> {
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacRunActions.Cancel, subject: ProjectPermissionSub.IacRuns });
+
+    return this.transactionRunner.run(async ({ stores }) => {
+      const workspace = await lockWorkspace(stores, projectId);
+      const run = await findRunOrThrow(stores, projectId, runId);
+      if (run.isTerminal) throw new StateConflictError({ message: `The run has already ended (${run.status})` });
+      const now = this.clock.now();
+
+      // A job an executor is running is asked to stop and keeps the lock until the executor answers (or its lease
+      // runs out): the engine may be in the middle of writing state, and only it can stop cleanly.
+      const jobs = await stores.runJobStore.listByRunId(run.id);
+      const running = jobs.find((job) => job.isRunning);
+      if (running) {
+        running.requestCancel(now);
+        await stores.runJobStore.save(running);
+        return run;
+      }
+      run.cancel(now);
+      await endRun(stores, { workspace, run, now, jobOutcome: "cancel" });
+      return run;
+    });
+  }
+
+  async getLogs({ actor, projectId, runId, cursor }: TRunInput & { cursor: string | null }): Promise<TIacRunLogs> {
+    const { run } = await this.getRun({ actor, projectId, runId });
+    const chunks = await this.runLogStore.listByRunId({ runId, afterId: cursor, limit: MAX_LOG_CHUNKS_PER_READ });
+    const parts = await Promise.all(chunks.map((chunk) => this.cipher.decrypt(projectId, chunk.encryptedChunk)));
+    const isLastPage = chunks.length < MAX_LOG_CHUNKS_PER_READ;
+    return {
+      text: Buffer.concat(parts).toString("utf8"),
+      nextCursor: chunks.at(-1)?.id ?? cursor,
+      isComplete: isLastPage && run.isTerminal
+    };
+  }
+
+  async getPlanJson({ actor, projectId, runId }: TRunInput): Promise<string | null> {
+    await this.getRun({ actor, projectId, runId });
+    return this.findPlanJsonForReport({ projectId, runId });
+  }
+
+  async findPlanJsonForReport({ projectId, runId }: { projectId: string; runId: string }): Promise<string | null> {
+    const plan = await this.runStore.findPlan(runId);
+    if (!plan) return null;
+    return (await this.cipher.decrypt(projectId, plan.encryptedPlanJson)).toString("utf8");
+  }
+
+  findRunForReport({ projectId, runId }: { projectId: string; runId: string }): Promise<IacRun | null> {
+    return this.runStore.findById(projectId, runId, { readFrom: ReadFrom.Primary });
+  }
+
+  private async assertCanRead(actor: TActorContext, projectId: string): Promise<void> {
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacRunActions.Read, subject: ProjectPermissionSub.IacRuns });
+  }
+}

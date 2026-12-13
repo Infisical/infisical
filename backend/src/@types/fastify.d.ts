@@ -1,3 +1,4 @@
+import { TIacIntegrationsService } from "@app/ee/services/iac-management/iac-integrations-service";
 import "fastify";
 
 import { Cluster, Redis } from "ioredis";
@@ -445,6 +446,7 @@ declare module "fastify" {
     secretSharing: TSecretSharingServiceFactory;
     externalKms: TExternalKmsServiceFactory;
     projectAccessNotifier: TProjectAccessNotifier;
+    iacIntegrations: TIacIntegrationsService;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
     appConnection: TAppConnectionServiceFactory;

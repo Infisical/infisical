@@ -1,0 +1,146 @@
+import { TDbClient } from "@app/db";
+import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import { TransactionRunner } from "@app/domains/lib/transactions";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+
+import { IacRunJobStore } from "./data-access/iac-run-job-store";
+import { IacRunLogStore } from "./data-access/iac-run-log-store";
+import { IacRunStore } from "./data-access/iac-run-store";
+import { IacStateVersionStore } from "./data-access/iac-state-version-store";
+import { IacVariableStore } from "./data-access/iac-variable-store";
+import { IacVcsConnectionStore } from "./data-access/iac-vcs-connection-store";
+import { IacWorkspaceStore } from "./data-access/iac-workspace-store";
+import { KmsIacCipher } from "./data-access/kms-iac-cipher";
+import { TIacStores } from "./services/dependencies";
+import { IacExecutorService, TIacExecutorService } from "./services/executor/service";
+import { IacPermissionService, TIacPermissionService } from "./services/permission/service";
+import { IacRunService, TIacRunService } from "./services/run/service";
+import { IacStateService, TIacStateService } from "./services/state/service";
+import { IacVariableService, TIacVariableService } from "./services/variable/service";
+import { IacVcsConnectionService, TIacVcsConnectionService } from "./services/vcs-connection/service";
+import { IacWorkspaceService, TIacWorkspaceService } from "./services/workspace/service";
+
+export { iacBuiltInRoles, iacProjectRoles } from "./models/iac-project-roles";
+export { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "./models/iac-run";
+export { IAC_JOB_LEASE_SECONDS, IacRunJob, IacRunJobStatus, IacRunJobType } from "./models/iac-run-job";
+export { IAC_STATE_MAX_BYTES } from "./models/iac-state-document";
+export { IAC_PLAN_MAX_BYTES } from "./models/iac-plan-document";
+export { IacStateVersion } from "./models/iac-state-version";
+export { IacVariable, IacVariableCategory } from "./models/iac-variable";
+export { IacVcsConnection, IacVcsProvider } from "./models/iac-vcs-connection";
+export type { TIacVcsEvent } from "./models/iac-vcs-connection";
+export { IacEngine, IacWorkspace } from "./models/iac-workspace";
+export {
+  IAC_JOB_TOKEN_HEADER,
+  registerIacExecutorRouter,
+  registerIacWebhookRouter
+} from "./router/iac-executor-router";
+export { registerIacRouter } from "./router/iac-router";
+export type { TIacIntegrations, TIacRouterServices } from "./router/types";
+export type { TIacExecutorScope } from "./services/dependencies";
+export type { TIacExecutorService, TIacJobSource, TIacJobSpec } from "./services/executor/service";
+export type { TIacRunService } from "./services/run/service";
+export type { TIacStateService } from "./services/state/service";
+export type { TIacVariableService, TIacVariableView } from "./services/variable/service";
+export type { TIacVcsConnectionService } from "./services/vcs-connection/service";
+export type { TIacWorkspaceService } from "./services/workspace/service";
+
+export type TIacManagementDeps = {
+  db: TDbClient;
+  projectPermissionService: TProjectPermissionService;
+  kmsDataKeyService: TKmsDataKeyService;
+};
+
+export class IacManagementEeModule {
+  readonly iacPermissionService: TIacPermissionService;
+
+  readonly iacWorkspaceService: TIacWorkspaceService;
+
+  readonly iacVariableService: TIacVariableService;
+
+  readonly iacRunService: TIacRunService;
+
+  readonly iacStateService: TIacStateService;
+
+  readonly iacExecutorService: TIacExecutorService;
+
+  readonly iacVcsConnectionService: TIacVcsConnectionService;
+
+  constructor({ db, projectPermissionService, kmsDataKeyService }: TIacManagementDeps) {
+    const pool = poolStoreConnection(db);
+    const workspaceStore = new IacWorkspaceStore(pool);
+    const variableStore = new IacVariableStore(pool);
+    const runStore = new IacRunStore(pool);
+    const runJobStore = new IacRunJobStore(pool);
+    const runLogStore = new IacRunLogStore(pool);
+    const stateVersionStore = new IacStateVersionStore(pool);
+    const vcsConnectionStore = new IacVcsConnectionStore(pool);
+    const transactionRunner = new TransactionRunner<TIacStores>(db, (trx, locks) => {
+      const connection = singleStoreConnection(trx);
+      return {
+        workspaceStore: new IacWorkspaceStore(connection),
+        variableStore: new IacVariableStore(connection),
+        runStore: new IacRunStore(connection),
+        runJobStore: new IacRunJobStore(connection),
+        runLogStore: new IacRunLogStore(connection),
+        stateVersionStore: new IacStateVersionStore(connection),
+        vcsConnectionStore: new IacVcsConnectionStore(connection),
+        locks
+      };
+    });
+    const cipher = new KmsIacCipher(kmsDataKeyService);
+    const clock = { now: () => new Date() };
+
+    this.iacPermissionService = new IacPermissionService(projectPermissionService);
+    this.iacWorkspaceService = new IacWorkspaceService(
+      workspaceStore,
+      transactionRunner,
+      this.iacPermissionService,
+      clock
+    );
+    this.iacVariableService = new IacVariableService(
+      variableStore,
+      transactionRunner,
+      this.iacPermissionService,
+      cipher,
+      clock
+    );
+    this.iacRunService = new IacRunService(
+      workspaceStore,
+      runStore,
+      runJobStore,
+      runLogStore,
+      transactionRunner,
+      this.iacPermissionService,
+      cipher,
+      clock
+    );
+    this.iacStateService = new IacStateService(
+      workspaceStore,
+      stateVersionStore,
+      transactionRunner,
+      this.iacPermissionService,
+      cipher,
+      clock
+    );
+    this.iacExecutorService = new IacExecutorService(
+      workspaceStore,
+      runStore,
+      runJobStore,
+      variableStore,
+      stateVersionStore,
+      transactionRunner,
+      cipher,
+      clock
+    );
+    this.iacVcsConnectionService = new IacVcsConnectionService(
+      vcsConnectionStore,
+      runStore,
+      transactionRunner,
+      this.iacPermissionService,
+      this.iacRunService,
+      cipher
+    );
+  }
+}

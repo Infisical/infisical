@@ -353,6 +353,34 @@ export enum ProjectPermissionAgentVaultHookActions {
   Delete = "delete"
 }
 
+export enum ProjectPermissionIacRunActions {
+  Read = "read",
+  Plan = "plan",
+  Apply = "apply",
+  Cancel = "cancel"
+}
+
+export enum ProjectPermissionIacVariableActions {
+  Read = "read",
+  Create = "create",
+  Edit = "edit",
+  Delete = "delete"
+}
+
+export enum ProjectPermissionIacStateActions {
+  Read = "read",
+  // The raw state file, which holds whatever secrets the providers wrote into it.
+  ReadRaw = "read-raw",
+  Lock = "lock",
+  ForceUnlock = "force-unlock",
+  Rollback = "rollback"
+}
+
+export enum ProjectPermissionIacSettingsActions {
+  Read = "read",
+  Edit = "edit"
+}
+
 export enum ProjectPermissionApprovalRequestActions {
   Read = "read",
   Create = "create"
@@ -435,6 +463,10 @@ export enum ProjectPermissionSub {
   AgentVaultSkills = "agent-vault-skills",
   AgentVaultVariables = "agent-vault-variables",
   AgentVaultHooks = "agent-vault-hooks",
+  IacRuns = "iac-runs",
+  IacVariables = "iac-variables",
+  IacState = "iac-state",
+  IacSettings = "iac-settings",
   Insights = "insights"
 }
 
@@ -760,6 +792,10 @@ export type ProjectPermissionSet =
   | [ProjectPermissionAgentVaultSkillActions, ProjectPermissionSub.AgentVaultSkills]
   | [ProjectPermissionAgentVaultVariableActions, ProjectPermissionSub.AgentVaultVariables]
   | [ProjectPermissionAgentVaultHookActions, ProjectPermissionSub.AgentVaultHooks]
+  | [ProjectPermissionIacRunActions, ProjectPermissionSub.IacRuns]
+  | [ProjectPermissionIacVariableActions, ProjectPermissionSub.IacVariables]
+  | [ProjectPermissionIacStateActions, ProjectPermissionSub.IacState]
+  | [ProjectPermissionIacSettingsActions, ProjectPermissionSub.IacSettings]
   | [
       ProjectPermissionCertificateProfileActions,
       (
@@ -1734,6 +1770,34 @@ const GeneralPermissionSchema = [
     subject: z.literal(ProjectPermissionSub.AgentVaultHooks).describe("The entity this permission pertains to."),
     inverted: z.boolean().optional().describe("Whether rule allows or forbids."),
     action: CASL_ACTION_SCHEMA_NATIVE_ENUM(ProjectPermissionAgentVaultHookActions).describe(
+      "Describe what action an entity can take."
+    )
+  }),
+  z.object({
+    subject: z.literal(ProjectPermissionSub.IacRuns).describe("The entity this permission pertains to."),
+    inverted: z.boolean().optional().describe("Whether rule allows or forbids."),
+    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(ProjectPermissionIacRunActions).describe(
+      "Describe what action an entity can take."
+    )
+  }),
+  z.object({
+    subject: z.literal(ProjectPermissionSub.IacVariables).describe("The entity this permission pertains to."),
+    inverted: z.boolean().optional().describe("Whether rule allows or forbids."),
+    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(ProjectPermissionIacVariableActions).describe(
+      "Describe what action an entity can take."
+    )
+  }),
+  z.object({
+    subject: z.literal(ProjectPermissionSub.IacState).describe("The entity this permission pertains to."),
+    inverted: z.boolean().optional().describe("Whether rule allows or forbids."),
+    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(ProjectPermissionIacStateActions).describe(
+      "Describe what action an entity can take."
+    )
+  }),
+  z.object({
+    subject: z.literal(ProjectPermissionSub.IacSettings).describe("The entity this permission pertains to."),
+    inverted: z.boolean().optional().describe("Whether rule allows or forbids."),
+    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(ProjectPermissionIacSettingsActions).describe(
       "Describe what action an entity can take."
     )
   }),

@@ -7,6 +7,7 @@ import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { crypto } from "@app/lib/crypto/cryptography";
 
+import { IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
 import { CertManagerModule } from "./certificates/cert-manager/ce/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
@@ -193,6 +194,26 @@ export type {
   TProjectTemplateService
 } from "./platform/project-management/ee/module";
 
+// IaC Management is EE only too.
+export {
+  IAC_JOB_TOKEN_HEADER,
+  IacRun,
+  IacRunKind,
+  IacRunStatus,
+  IacRunTrigger,
+  IacVcsConnection,
+  registerIacExecutorRouter,
+  registerIacRouter,
+  registerIacWebhookRouter
+} from "./iac/iac-management/ee/module";
+export type {
+  TIacExecutorService,
+  TIacIntegrations,
+  TIacRouterServices,
+  TIacRunService,
+  TIacVcsConnectionService,
+  TIacWorkspaceService
+} from "./iac/iac-management/ee/module";
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
 export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-router";
@@ -474,7 +495,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     roleService: accessControl.roleService,
     groupService: accessControl.groupService,
     orgPermissionService: organizations.orgPermissionService,
-    projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles],
+    projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles, iacProjectRoles],
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined,
     onProjectAccess: deps.onProjectAccess
   });
@@ -546,6 +567,11 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsService,
     projectPermissionService,
     actorGrantsService: accessControl.actorGrantsService
+  });
+  const iacManagement = new IacManagementEeModule({
+    db: deps.db,
+    projectPermissionService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService
   });
 
   // Built after the products so it may depend on them. No product depends on it.
@@ -714,7 +740,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     kms,
     agentVault,
     resourceAuthEe,
-    gatewayEe
+    gatewayEe,
+    iacManagement
   };
 };
 
