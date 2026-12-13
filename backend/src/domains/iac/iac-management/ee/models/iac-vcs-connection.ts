@@ -6,6 +6,27 @@ export enum IacVcsProvider {
   GitHub = "github"
 }
 
+const WEB_URL: Record<IacVcsProvider, string> = {
+  [IacVcsProvider.GitHub]: "https://github.com"
+};
+
+// Where a run's source can be opened on the provider's site.
+export const vcsSourceLinks = (source: {
+  provider: IacVcsProvider | null;
+  repository: string | null;
+  branch: string;
+  commitSha: string;
+  pullRequestNumber: number | null;
+}) => {
+  if (!source.provider || !source.repository) return null;
+  const base = `${WEB_URL[source.provider]}/${source.repository}`;
+  return {
+    commit: source.commitSha ? `${base}/commit/${source.commitSha}` : null,
+    branch: source.branch ? `${base}/tree/${source.branch.split("/").map(encodeURIComponent).join("/")}` : null,
+    pullRequest: source.pullRequestNumber ? `${base}/pull/${source.pullRequestNumber}` : null
+  };
+};
+
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const MAX_TRIGGER_PATHS = 50;
 const MAX_TRIGGER_PATH_LENGTH = 512;
@@ -98,6 +119,10 @@ export class IacVcsConnection {
 
   get appConnectionId() {
     return this.record.appConnectionId;
+  }
+
+  get provider() {
+    return this.record.provider;
   }
 
   get repository() {

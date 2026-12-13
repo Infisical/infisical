@@ -14479,6 +14479,11 @@ const (
 	ListIacRuns200JSONResponseBodyRunsTriggerVcsPush     ListIacRuns200JSONResponseBodyRunsTrigger = "vcs-push"
 )
 
+// Defines values for ListIacRuns200JSONResponseBodyRunsVcsProvider.
+const (
+	ListIacRuns200JSONResponseBodyRunsVcsProviderGithub ListIacRuns200JSONResponseBodyRunsVcsProvider = "github"
+)
+
 // Defines values for CreateIacRunJSONBodyKind.
 const (
 	CreateIacRunJSONBodyKindDestroy      CreateIacRunJSONBodyKind = "destroy"
@@ -14518,6 +14523,11 @@ const (
 	CreateIacRun200JSONResponseBodyRunTriggerManual      CreateIacRun200JSONResponseBodyRunTrigger = "manual"
 	CreateIacRun200JSONResponseBodyRunTriggerPullRequest CreateIacRun200JSONResponseBodyRunTrigger = "pull-request"
 	CreateIacRun200JSONResponseBodyRunTriggerVcsPush     CreateIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for CreateIacRun200JSONResponseBodyRunVcsProvider.
+const (
+	CreateIacRun200JSONResponseBodyRunVcsProviderGithub CreateIacRun200JSONResponseBodyRunVcsProvider = "github"
 )
 
 // Defines values for GetIacRun200JSONResponseBodyJobsStatus.
@@ -14569,6 +14579,11 @@ const (
 	GetIacRun200JSONResponseBodyRunTriggerVcsPush     GetIacRun200JSONResponseBodyRunTrigger = "vcs-push"
 )
 
+// Defines values for GetIacRun200JSONResponseBodyRunVcsProvider.
+const (
+	GetIacRun200JSONResponseBodyRunVcsProviderGithub GetIacRun200JSONResponseBodyRunVcsProvider = "github"
+)
+
 // Defines values for CancelIacRun200JSONResponseBodyRunEngine.
 const (
 	CancelIacRun200JSONResponseBodyRunEngineCustom    CancelIacRun200JSONResponseBodyRunEngine = "custom"
@@ -14601,6 +14616,11 @@ const (
 	CancelIacRun200JSONResponseBodyRunTriggerManual      CancelIacRun200JSONResponseBodyRunTrigger = "manual"
 	CancelIacRun200JSONResponseBodyRunTriggerPullRequest CancelIacRun200JSONResponseBodyRunTrigger = "pull-request"
 	CancelIacRun200JSONResponseBodyRunTriggerVcsPush     CancelIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for CancelIacRun200JSONResponseBodyRunVcsProvider.
+const (
+	CancelIacRun200JSONResponseBodyRunVcsProviderGithub CancelIacRun200JSONResponseBodyRunVcsProvider = "github"
 )
 
 // Defines values for ConfirmIacRun200JSONResponseBodyRunEngine.
@@ -14637,6 +14657,11 @@ const (
 	ConfirmIacRun200JSONResponseBodyRunTriggerVcsPush     ConfirmIacRun200JSONResponseBodyRunTrigger = "vcs-push"
 )
 
+// Defines values for ConfirmIacRun200JSONResponseBodyRunVcsProvider.
+const (
+	ConfirmIacRun200JSONResponseBodyRunVcsProviderGithub ConfirmIacRun200JSONResponseBodyRunVcsProvider = "github"
+)
+
 // Defines values for DiscardIacRun200JSONResponseBodyRunEngine.
 const (
 	DiscardIacRun200JSONResponseBodyRunEngineCustom    DiscardIacRun200JSONResponseBodyRunEngine = "custom"
@@ -14671,6 +14696,11 @@ const (
 	DiscardIacRun200JSONResponseBodyRunTriggerVcsPush     DiscardIacRun200JSONResponseBodyRunTrigger = "vcs-push"
 )
 
+// Defines values for DiscardIacRun200JSONResponseBodyRunVcsProvider.
+const (
+	DiscardIacRun200JSONResponseBodyRunVcsProviderGithub DiscardIacRun200JSONResponseBodyRunVcsProvider = "github"
+)
+
 // Defines values for RetryIacRun200JSONResponseBodyRunEngine.
 const (
 	RetryIacRun200JSONResponseBodyRunEngineCustom    RetryIacRun200JSONResponseBodyRunEngine = "custom"
@@ -14703,6 +14733,11 @@ const (
 	RetryIacRun200JSONResponseBodyRunTriggerManual      RetryIacRun200JSONResponseBodyRunTrigger = "manual"
 	RetryIacRun200JSONResponseBodyRunTriggerPullRequest RetryIacRun200JSONResponseBodyRunTrigger = "pull-request"
 	RetryIacRun200JSONResponseBodyRunTriggerVcsPush     RetryIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for RetryIacRun200JSONResponseBodyRunVcsProvider.
+const (
+	RetryIacRun200JSONResponseBodyRunVcsProviderGithub RetryIacRun200JSONResponseBodyRunVcsProvider = "github"
 )
 
 // Defines values for ListIacVariables200JSONResponseBodyVariablesCategory.
@@ -51923,6 +51958,9 @@ type ListIacRuns200JSONResponseBodyRunsStatus string
 // ListIacRuns200JSONResponseBodyRunsTrigger defines parameters for ListIacRuns.
 type ListIacRuns200JSONResponseBodyRunsTrigger string
 
+// ListIacRuns200JSONResponseBodyRunsVcsProvider defines parameters for ListIacRuns.
+type ListIacRuns200JSONResponseBodyRunsVcsProvider string
+
 // CreateIacRunJSONBody defines parameters for CreateIacRun.
 type CreateIacRunJSONBody struct {
 	Branch  *string                   `json:"branch,omitempty"`
@@ -51945,6 +51983,9 @@ type CreateIacRun200JSONResponseBodyRunStatus string
 // CreateIacRun200JSONResponseBodyRunTrigger defines parameters for CreateIacRun.
 type CreateIacRun200JSONResponseBodyRunTrigger string
 
+// CreateIacRun200JSONResponseBodyRunVcsProvider defines parameters for CreateIacRun.
+type CreateIacRun200JSONResponseBodyRunVcsProvider string
+
 // GetIacRun200JSONResponseBodyJobsStatus defines parameters for GetIacRun.
 type GetIacRun200JSONResponseBodyJobsStatus string
 
@@ -51963,6 +52004,9 @@ type GetIacRun200JSONResponseBodyRunStatus string
 // GetIacRun200JSONResponseBodyRunTrigger defines parameters for GetIacRun.
 type GetIacRun200JSONResponseBodyRunTrigger string
 
+// GetIacRun200JSONResponseBodyRunVcsProvider defines parameters for GetIacRun.
+type GetIacRun200JSONResponseBodyRunVcsProvider string
+
 // CancelIacRun200JSONResponseBodyRunEngine defines parameters for CancelIacRun.
 type CancelIacRun200JSONResponseBodyRunEngine string
 
@@ -51974,6 +52018,9 @@ type CancelIacRun200JSONResponseBodyRunStatus string
 
 // CancelIacRun200JSONResponseBodyRunTrigger defines parameters for CancelIacRun.
 type CancelIacRun200JSONResponseBodyRunTrigger string
+
+// CancelIacRun200JSONResponseBodyRunVcsProvider defines parameters for CancelIacRun.
+type CancelIacRun200JSONResponseBodyRunVcsProvider string
 
 // ConfirmIacRun200JSONResponseBodyRunEngine defines parameters for ConfirmIacRun.
 type ConfirmIacRun200JSONResponseBodyRunEngine string
@@ -51987,6 +52034,9 @@ type ConfirmIacRun200JSONResponseBodyRunStatus string
 // ConfirmIacRun200JSONResponseBodyRunTrigger defines parameters for ConfirmIacRun.
 type ConfirmIacRun200JSONResponseBodyRunTrigger string
 
+// ConfirmIacRun200JSONResponseBodyRunVcsProvider defines parameters for ConfirmIacRun.
+type ConfirmIacRun200JSONResponseBodyRunVcsProvider string
+
 // DiscardIacRun200JSONResponseBodyRunEngine defines parameters for DiscardIacRun.
 type DiscardIacRun200JSONResponseBodyRunEngine string
 
@@ -51998,6 +52048,9 @@ type DiscardIacRun200JSONResponseBodyRunStatus string
 
 // DiscardIacRun200JSONResponseBodyRunTrigger defines parameters for DiscardIacRun.
 type DiscardIacRun200JSONResponseBodyRunTrigger string
+
+// DiscardIacRun200JSONResponseBodyRunVcsProvider defines parameters for DiscardIacRun.
+type DiscardIacRun200JSONResponseBodyRunVcsProvider string
 
 // GetIacRunLogsParams defines parameters for GetIacRunLogs.
 type GetIacRunLogsParams struct {
@@ -52015,6 +52068,9 @@ type RetryIacRun200JSONResponseBodyRunStatus string
 
 // RetryIacRun200JSONResponseBodyRunTrigger defines parameters for RetryIacRun.
 type RetryIacRun200JSONResponseBodyRunTrigger string
+
+// RetryIacRun200JSONResponseBodyRunVcsProvider defines parameters for RetryIacRun.
+type RetryIacRun200JSONResponseBodyRunVcsProvider string
 
 // ListIacStateVersionsParams defines parameters for ListIacStateVersions.
 type ListIacStateVersionsParams struct {
@@ -128174,29 +128230,35 @@ type ListIacRunsResponse struct {
 	Response
 	JSON200 *struct {
 		Runs []struct {
-			AutoApply          bool                                      `json:"autoApply"`
-			Branch             string                                    `json:"branch"`
-			CommitSha          string                                    `json:"commitSha"`
-			ConfirmedByUserId  *string                                   `json:"confirmedByUserId"`
-			CreatedAt          time.Time                                 `json:"createdAt"`
-			CreatedByUserId    *string                                   `json:"createdByUserId"`
-			Engine             ListIacRuns200JSONResponseBodyRunsEngine  `json:"engine"`
-			EngineVersion      string                                    `json:"engineVersion"`
-			ErrorMessage       *string                                   `json:"errorMessage"`
-			FinishedAt         *time.Time                                `json:"finishedAt"`
-			Id                 string                                    `json:"id"`
-			Kind               ListIacRuns200JSONResponseBodyRunsKind    `json:"kind"`
-			Message            string                                    `json:"message"`
-			ProjectId          string                                    `json:"projectId"`
-			PullRequestNumber  *float32                                  `json:"pullRequestNumber"`
-			Repository         *string                                   `json:"repository"`
-			ResourcesToAdd     *float32                                  `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                  `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                  `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                `json:"startedAt"`
-			Status             ListIacRuns200JSONResponseBodyRunsStatus  `json:"status"`
-			Trigger            ListIacRuns200JSONResponseBodyRunsTrigger `json:"trigger"`
-			WorkingDirectory   string                                    `json:"workingDirectory"`
+			AutoApply         bool                                     `json:"autoApply"`
+			Branch            string                                   `json:"branch"`
+			CommitSha         string                                   `json:"commitSha"`
+			ConfirmedByUserId *string                                  `json:"confirmedByUserId"`
+			CreatedAt         time.Time                                `json:"createdAt"`
+			CreatedByUserId   *string                                  `json:"createdByUserId"`
+			Engine            ListIacRuns200JSONResponseBodyRunsEngine `json:"engine"`
+			EngineVersion     string                                   `json:"engineVersion"`
+			ErrorMessage      *string                                  `json:"errorMessage"`
+			FinishedAt        *time.Time                               `json:"finishedAt"`
+			Id                string                                   `json:"id"`
+			Kind              ListIacRuns200JSONResponseBodyRunsKind   `json:"kind"`
+			Links             *struct {
+				Branch      *string `json:"branch"`
+				Commit      *string `json:"commit"`
+				PullRequest *string `json:"pullRequest"`
+			} `json:"links"`
+			Message            string                                         `json:"message"`
+			ProjectId          string                                         `json:"projectId"`
+			PullRequestNumber  *float32                                       `json:"pullRequestNumber"`
+			Repository         *string                                        `json:"repository"`
+			ResourcesToAdd     *float32                                       `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                       `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                       `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                     `json:"startedAt"`
+			Status             ListIacRuns200JSONResponseBodyRunsStatus       `json:"status"`
+			Trigger            ListIacRuns200JSONResponseBodyRunsTrigger      `json:"trigger"`
+			VcsProvider        *ListIacRuns200JSONResponseBodyRunsVcsProvider `json:"vcsProvider"`
+			WorkingDirectory   string                                         `json:"workingDirectory"`
 		} `json:"runs"`
 		TotalCount float32 `json:"totalCount"`
 	}
@@ -128220,29 +128282,35 @@ type CreateIacRunResponse struct {
 	Response
 	JSON200 *struct {
 		Run struct {
-			AutoApply          bool                                      `json:"autoApply"`
-			Branch             string                                    `json:"branch"`
-			CommitSha          string                                    `json:"commitSha"`
-			ConfirmedByUserId  *string                                   `json:"confirmedByUserId"`
-			CreatedAt          time.Time                                 `json:"createdAt"`
-			CreatedByUserId    *string                                   `json:"createdByUserId"`
-			Engine             CreateIacRun200JSONResponseBodyRunEngine  `json:"engine"`
-			EngineVersion      string                                    `json:"engineVersion"`
-			ErrorMessage       *string                                   `json:"errorMessage"`
-			FinishedAt         *time.Time                                `json:"finishedAt"`
-			Id                 string                                    `json:"id"`
-			Kind               CreateIacRun200JSONResponseBodyRunKind    `json:"kind"`
-			Message            string                                    `json:"message"`
-			ProjectId          string                                    `json:"projectId"`
-			PullRequestNumber  *float32                                  `json:"pullRequestNumber"`
-			Repository         *string                                   `json:"repository"`
-			ResourcesToAdd     *float32                                  `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                  `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                  `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                `json:"startedAt"`
-			Status             CreateIacRun200JSONResponseBodyRunStatus  `json:"status"`
-			Trigger            CreateIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
-			WorkingDirectory   string                                    `json:"workingDirectory"`
+			AutoApply         bool                                     `json:"autoApply"`
+			Branch            string                                   `json:"branch"`
+			CommitSha         string                                   `json:"commitSha"`
+			ConfirmedByUserId *string                                  `json:"confirmedByUserId"`
+			CreatedAt         time.Time                                `json:"createdAt"`
+			CreatedByUserId   *string                                  `json:"createdByUserId"`
+			Engine            CreateIacRun200JSONResponseBodyRunEngine `json:"engine"`
+			EngineVersion     string                                   `json:"engineVersion"`
+			ErrorMessage      *string                                  `json:"errorMessage"`
+			FinishedAt        *time.Time                               `json:"finishedAt"`
+			Id                string                                   `json:"id"`
+			Kind              CreateIacRun200JSONResponseBodyRunKind   `json:"kind"`
+			Links             *struct {
+				Branch      *string `json:"branch"`
+				Commit      *string `json:"commit"`
+				PullRequest *string `json:"pullRequest"`
+			} `json:"links"`
+			Message            string                                         `json:"message"`
+			ProjectId          string                                         `json:"projectId"`
+			PullRequestNumber  *float32                                       `json:"pullRequestNumber"`
+			Repository         *string                                        `json:"repository"`
+			ResourcesToAdd     *float32                                       `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                       `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                       `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                     `json:"startedAt"`
+			Status             CreateIacRun200JSONResponseBodyRunStatus       `json:"status"`
+			Trigger            CreateIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
+			VcsProvider        *CreateIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+			WorkingDirectory   string                                         `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128278,29 +128346,35 @@ type GetIacRunResponse struct {
 			Type              GetIacRun200JSONResponseBodyJobsType   `json:"type"`
 		} `json:"jobs"`
 		Run struct {
-			AutoApply          bool                                   `json:"autoApply"`
-			Branch             string                                 `json:"branch"`
-			CommitSha          string                                 `json:"commitSha"`
-			ConfirmedByUserId  *string                                `json:"confirmedByUserId"`
-			CreatedAt          time.Time                              `json:"createdAt"`
-			CreatedByUserId    *string                                `json:"createdByUserId"`
-			Engine             GetIacRun200JSONResponseBodyRunEngine  `json:"engine"`
-			EngineVersion      string                                 `json:"engineVersion"`
-			ErrorMessage       *string                                `json:"errorMessage"`
-			FinishedAt         *time.Time                             `json:"finishedAt"`
-			Id                 string                                 `json:"id"`
-			Kind               GetIacRun200JSONResponseBodyRunKind    `json:"kind"`
-			Message            string                                 `json:"message"`
-			ProjectId          string                                 `json:"projectId"`
-			PullRequestNumber  *float32                               `json:"pullRequestNumber"`
-			Repository         *string                                `json:"repository"`
-			ResourcesToAdd     *float32                               `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                               `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                               `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                             `json:"startedAt"`
-			Status             GetIacRun200JSONResponseBodyRunStatus  `json:"status"`
-			Trigger            GetIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
-			WorkingDirectory   string                                 `json:"workingDirectory"`
+			AutoApply         bool                                  `json:"autoApply"`
+			Branch            string                                `json:"branch"`
+			CommitSha         string                                `json:"commitSha"`
+			ConfirmedByUserId *string                               `json:"confirmedByUserId"`
+			CreatedAt         time.Time                             `json:"createdAt"`
+			CreatedByUserId   *string                               `json:"createdByUserId"`
+			Engine            GetIacRun200JSONResponseBodyRunEngine `json:"engine"`
+			EngineVersion     string                                `json:"engineVersion"`
+			ErrorMessage      *string                               `json:"errorMessage"`
+			FinishedAt        *time.Time                            `json:"finishedAt"`
+			Id                string                                `json:"id"`
+			Kind              GetIacRun200JSONResponseBodyRunKind   `json:"kind"`
+			Links             *struct {
+				Branch      *string `json:"branch"`
+				Commit      *string `json:"commit"`
+				PullRequest *string `json:"pullRequest"`
+			} `json:"links"`
+			Message            string                                      `json:"message"`
+			ProjectId          string                                      `json:"projectId"`
+			PullRequestNumber  *float32                                    `json:"pullRequestNumber"`
+			Repository         *string                                     `json:"repository"`
+			ResourcesToAdd     *float32                                    `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                    `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                    `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                  `json:"startedAt"`
+			Status             GetIacRun200JSONResponseBodyRunStatus       `json:"status"`
+			Trigger            GetIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
+			VcsProvider        *GetIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+			WorkingDirectory   string                                      `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128319,29 +128393,35 @@ type CancelIacRunResponse struct {
 	Response
 	JSON200 *struct {
 		Run struct {
-			AutoApply          bool                                      `json:"autoApply"`
-			Branch             string                                    `json:"branch"`
-			CommitSha          string                                    `json:"commitSha"`
-			ConfirmedByUserId  *string                                   `json:"confirmedByUserId"`
-			CreatedAt          time.Time                                 `json:"createdAt"`
-			CreatedByUserId    *string                                   `json:"createdByUserId"`
-			Engine             CancelIacRun200JSONResponseBodyRunEngine  `json:"engine"`
-			EngineVersion      string                                    `json:"engineVersion"`
-			ErrorMessage       *string                                   `json:"errorMessage"`
-			FinishedAt         *time.Time                                `json:"finishedAt"`
-			Id                 string                                    `json:"id"`
-			Kind               CancelIacRun200JSONResponseBodyRunKind    `json:"kind"`
-			Message            string                                    `json:"message"`
-			ProjectId          string                                    `json:"projectId"`
-			PullRequestNumber  *float32                                  `json:"pullRequestNumber"`
-			Repository         *string                                   `json:"repository"`
-			ResourcesToAdd     *float32                                  `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                  `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                  `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                `json:"startedAt"`
-			Status             CancelIacRun200JSONResponseBodyRunStatus  `json:"status"`
-			Trigger            CancelIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
-			WorkingDirectory   string                                    `json:"workingDirectory"`
+			AutoApply         bool                                     `json:"autoApply"`
+			Branch            string                                   `json:"branch"`
+			CommitSha         string                                   `json:"commitSha"`
+			ConfirmedByUserId *string                                  `json:"confirmedByUserId"`
+			CreatedAt         time.Time                                `json:"createdAt"`
+			CreatedByUserId   *string                                  `json:"createdByUserId"`
+			Engine            CancelIacRun200JSONResponseBodyRunEngine `json:"engine"`
+			EngineVersion     string                                   `json:"engineVersion"`
+			ErrorMessage      *string                                  `json:"errorMessage"`
+			FinishedAt        *time.Time                               `json:"finishedAt"`
+			Id                string                                   `json:"id"`
+			Kind              CancelIacRun200JSONResponseBodyRunKind   `json:"kind"`
+			Links             *struct {
+				Branch      *string `json:"branch"`
+				Commit      *string `json:"commit"`
+				PullRequest *string `json:"pullRequest"`
+			} `json:"links"`
+			Message            string                                         `json:"message"`
+			ProjectId          string                                         `json:"projectId"`
+			PullRequestNumber  *float32                                       `json:"pullRequestNumber"`
+			Repository         *string                                        `json:"repository"`
+			ResourcesToAdd     *float32                                       `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                       `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                       `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                     `json:"startedAt"`
+			Status             CancelIacRun200JSONResponseBodyRunStatus       `json:"status"`
+			Trigger            CancelIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
+			VcsProvider        *CancelIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+			WorkingDirectory   string                                         `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128360,29 +128440,35 @@ type ConfirmIacRunResponse struct {
 	Response
 	JSON200 *struct {
 		Run struct {
-			AutoApply          bool                                       `json:"autoApply"`
-			Branch             string                                     `json:"branch"`
-			CommitSha          string                                     `json:"commitSha"`
-			ConfirmedByUserId  *string                                    `json:"confirmedByUserId"`
-			CreatedAt          time.Time                                  `json:"createdAt"`
-			CreatedByUserId    *string                                    `json:"createdByUserId"`
-			Engine             ConfirmIacRun200JSONResponseBodyRunEngine  `json:"engine"`
-			EngineVersion      string                                     `json:"engineVersion"`
-			ErrorMessage       *string                                    `json:"errorMessage"`
-			FinishedAt         *time.Time                                 `json:"finishedAt"`
-			Id                 string                                     `json:"id"`
-			Kind               ConfirmIacRun200JSONResponseBodyRunKind    `json:"kind"`
-			Message            string                                     `json:"message"`
-			ProjectId          string                                     `json:"projectId"`
-			PullRequestNumber  *float32                                   `json:"pullRequestNumber"`
-			Repository         *string                                    `json:"repository"`
-			ResourcesToAdd     *float32                                   `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                   `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                   `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                 `json:"startedAt"`
-			Status             ConfirmIacRun200JSONResponseBodyRunStatus  `json:"status"`
-			Trigger            ConfirmIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
-			WorkingDirectory   string                                     `json:"workingDirectory"`
+			AutoApply         bool                                      `json:"autoApply"`
+			Branch            string                                    `json:"branch"`
+			CommitSha         string                                    `json:"commitSha"`
+			ConfirmedByUserId *string                                   `json:"confirmedByUserId"`
+			CreatedAt         time.Time                                 `json:"createdAt"`
+			CreatedByUserId   *string                                   `json:"createdByUserId"`
+			Engine            ConfirmIacRun200JSONResponseBodyRunEngine `json:"engine"`
+			EngineVersion     string                                    `json:"engineVersion"`
+			ErrorMessage      *string                                   `json:"errorMessage"`
+			FinishedAt        *time.Time                                `json:"finishedAt"`
+			Id                string                                    `json:"id"`
+			Kind              ConfirmIacRun200JSONResponseBodyRunKind   `json:"kind"`
+			Links             *struct {
+				Branch      *string `json:"branch"`
+				Commit      *string `json:"commit"`
+				PullRequest *string `json:"pullRequest"`
+			} `json:"links"`
+			Message            string                                          `json:"message"`
+			ProjectId          string                                          `json:"projectId"`
+			PullRequestNumber  *float32                                        `json:"pullRequestNumber"`
+			Repository         *string                                         `json:"repository"`
+			ResourcesToAdd     *float32                                        `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                        `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                        `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                      `json:"startedAt"`
+			Status             ConfirmIacRun200JSONResponseBodyRunStatus       `json:"status"`
+			Trigger            ConfirmIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
+			VcsProvider        *ConfirmIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+			WorkingDirectory   string                                          `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128401,29 +128487,35 @@ type DiscardIacRunResponse struct {
 	Response
 	JSON200 *struct {
 		Run struct {
-			AutoApply          bool                                       `json:"autoApply"`
-			Branch             string                                     `json:"branch"`
-			CommitSha          string                                     `json:"commitSha"`
-			ConfirmedByUserId  *string                                    `json:"confirmedByUserId"`
-			CreatedAt          time.Time                                  `json:"createdAt"`
-			CreatedByUserId    *string                                    `json:"createdByUserId"`
-			Engine             DiscardIacRun200JSONResponseBodyRunEngine  `json:"engine"`
-			EngineVersion      string                                     `json:"engineVersion"`
-			ErrorMessage       *string                                    `json:"errorMessage"`
-			FinishedAt         *time.Time                                 `json:"finishedAt"`
-			Id                 string                                     `json:"id"`
-			Kind               DiscardIacRun200JSONResponseBodyRunKind    `json:"kind"`
-			Message            string                                     `json:"message"`
-			ProjectId          string                                     `json:"projectId"`
-			PullRequestNumber  *float32                                   `json:"pullRequestNumber"`
-			Repository         *string                                    `json:"repository"`
-			ResourcesToAdd     *float32                                   `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                   `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                   `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                 `json:"startedAt"`
-			Status             DiscardIacRun200JSONResponseBodyRunStatus  `json:"status"`
-			Trigger            DiscardIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
-			WorkingDirectory   string                                     `json:"workingDirectory"`
+			AutoApply         bool                                      `json:"autoApply"`
+			Branch            string                                    `json:"branch"`
+			CommitSha         string                                    `json:"commitSha"`
+			ConfirmedByUserId *string                                   `json:"confirmedByUserId"`
+			CreatedAt         time.Time                                 `json:"createdAt"`
+			CreatedByUserId   *string                                   `json:"createdByUserId"`
+			Engine            DiscardIacRun200JSONResponseBodyRunEngine `json:"engine"`
+			EngineVersion     string                                    `json:"engineVersion"`
+			ErrorMessage      *string                                   `json:"errorMessage"`
+			FinishedAt        *time.Time                                `json:"finishedAt"`
+			Id                string                                    `json:"id"`
+			Kind              DiscardIacRun200JSONResponseBodyRunKind   `json:"kind"`
+			Links             *struct {
+				Branch      *string `json:"branch"`
+				Commit      *string `json:"commit"`
+				PullRequest *string `json:"pullRequest"`
+			} `json:"links"`
+			Message            string                                          `json:"message"`
+			ProjectId          string                                          `json:"projectId"`
+			PullRequestNumber  *float32                                        `json:"pullRequestNumber"`
+			Repository         *string                                         `json:"repository"`
+			ResourcesToAdd     *float32                                        `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                        `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                        `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                      `json:"startedAt"`
+			Status             DiscardIacRun200JSONResponseBodyRunStatus       `json:"status"`
+			Trigger            DiscardIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
+			VcsProvider        *DiscardIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+			WorkingDirectory   string                                          `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128496,29 +128588,35 @@ type RetryIacRunResponse struct {
 	Response
 	JSON200 *struct {
 		Run struct {
-			AutoApply          bool                                     `json:"autoApply"`
-			Branch             string                                   `json:"branch"`
-			CommitSha          string                                   `json:"commitSha"`
-			ConfirmedByUserId  *string                                  `json:"confirmedByUserId"`
-			CreatedAt          time.Time                                `json:"createdAt"`
-			CreatedByUserId    *string                                  `json:"createdByUserId"`
-			Engine             RetryIacRun200JSONResponseBodyRunEngine  `json:"engine"`
-			EngineVersion      string                                   `json:"engineVersion"`
-			ErrorMessage       *string                                  `json:"errorMessage"`
-			FinishedAt         *time.Time                               `json:"finishedAt"`
-			Id                 string                                   `json:"id"`
-			Kind               RetryIacRun200JSONResponseBodyRunKind    `json:"kind"`
-			Message            string                                   `json:"message"`
-			ProjectId          string                                   `json:"projectId"`
-			PullRequestNumber  *float32                                 `json:"pullRequestNumber"`
-			Repository         *string                                  `json:"repository"`
-			ResourcesToAdd     *float32                                 `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                 `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                 `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                               `json:"startedAt"`
-			Status             RetryIacRun200JSONResponseBodyRunStatus  `json:"status"`
-			Trigger            RetryIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
-			WorkingDirectory   string                                   `json:"workingDirectory"`
+			AutoApply         bool                                    `json:"autoApply"`
+			Branch            string                                  `json:"branch"`
+			CommitSha         string                                  `json:"commitSha"`
+			ConfirmedByUserId *string                                 `json:"confirmedByUserId"`
+			CreatedAt         time.Time                               `json:"createdAt"`
+			CreatedByUserId   *string                                 `json:"createdByUserId"`
+			Engine            RetryIacRun200JSONResponseBodyRunEngine `json:"engine"`
+			EngineVersion     string                                  `json:"engineVersion"`
+			ErrorMessage      *string                                 `json:"errorMessage"`
+			FinishedAt        *time.Time                              `json:"finishedAt"`
+			Id                string                                  `json:"id"`
+			Kind              RetryIacRun200JSONResponseBodyRunKind   `json:"kind"`
+			Links             *struct {
+				Branch      *string `json:"branch"`
+				Commit      *string `json:"commit"`
+				PullRequest *string `json:"pullRequest"`
+			} `json:"links"`
+			Message            string                                        `json:"message"`
+			ProjectId          string                                        `json:"projectId"`
+			PullRequestNumber  *float32                                      `json:"pullRequestNumber"`
+			Repository         *string                                       `json:"repository"`
+			ResourcesToAdd     *float32                                      `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                      `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                      `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                    `json:"startedAt"`
+			Status             RetryIacRun200JSONResponseBodyRunStatus       `json:"status"`
+			Trigger            RetryIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
+			VcsProvider        *RetryIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+			WorkingDirectory   string                                        `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }

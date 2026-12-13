@@ -5,10 +5,13 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
-import { Switch } from "@infisical/cipher/ui/switch";
 
 import { GatewayCapability, type TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
-import { INFRA_ENGINE_DISPLAY, InfraEngine } from "@app/hooks/api/infraManager";
+import {
+  INFRA_ENGINE_DISPLAY,
+  INFRA_ENGINES_COMING_SOON,
+  InfraEngine
+} from "@app/hooks/api/infraManager";
 
 import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
@@ -31,9 +34,7 @@ const ExecutionSettingsForm = () => {
     customImage: settings.customImage,
     customCommand: settings.customCommand,
     gatewayId: settings.executor?.gatewayId ?? null,
-    gatewayPoolId: settings.executor?.gatewayPoolId ?? null,
-    workingDirectory: settings.workingDirectory,
-    autoApply: settings.autoApply
+    gatewayPoolId: settings.executor?.gatewayPoolId ?? null
   };
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
@@ -75,7 +76,6 @@ const ExecutionSettingsForm = () => {
           ...rest,
           customImage: rest.customImage.trim(),
           customCommand: rest.customCommand.trim(),
-          workingDirectory: rest.workingDirectory.trim(),
           executor: { gatewayId, gatewayPoolId, name }
         });
         setSubmitted(false);
@@ -116,7 +116,10 @@ const ExecutionSettingsForm = () => {
             options={Object.values(InfraEngine).map((engine) => ({
               value: engine,
               label: INFRA_ENGINE_DISPLAY[engine].label,
-              description: INFRA_ENGINE_DISPLAY[engine].description
+              description: INFRA_ENGINE_DISPLAY[engine].description,
+              ...(INFRA_ENGINES_COMING_SOON.includes(engine) && engine !== draft.engine
+                ? { meta: "Coming soon", disabledReason: "Coming soon" }
+                : {})
             }))}
           />
         </Field>
@@ -162,25 +165,6 @@ const ExecutionSettingsForm = () => {
             />
           </Field>
         )}
-        <Field
-          label="Working directory"
-          optional
-          description="The directory in the repository that holds this project's configuration."
-        >
-          <Input
-            mono
-            value={draft.workingDirectory}
-            placeholder="infra/environments/prod"
-            onChange={(event) => set({ workingDirectory: event.target.value })}
-          />
-        </Field>
-        <Switch
-          layout="row"
-          label="Auto-apply"
-          description="Apply a successful plan without waiting for someone to confirm it. Destroy runs always wait."
-          checked={draft.autoApply}
-          onCheckedChange={(autoApply) => set({ autoApply })}
-        />
       </FieldGroup>
     </SettingsCard>
   );

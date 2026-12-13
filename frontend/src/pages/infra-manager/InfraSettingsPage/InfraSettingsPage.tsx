@@ -10,6 +10,7 @@ import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/Pr
 
 import { InfraLoadError } from "../components/InfraLoadError";
 import { ExecutionSection } from "./components/ExecutionSection";
+import { RunBehaviorSection } from "./components/RunBehaviorSection";
 import { VersionControlSection } from "./components/VersionControlSection";
 
 export const InfraSettingsPage = () => {
@@ -45,7 +46,10 @@ export const InfraSettingsPage = () => {
           {loadError ? (
             <InfraLoadError message={loadError} />
           ) : (
-            <VersionControlSection key={formKey} createdConnection={createdConnection} />
+            <div className="flex flex-col gap-6">
+              <VersionControlSection key={formKey} createdConnection={createdConnection} />
+              <RunBehaviorSection key={`run-${formKey}`} />
+            </div>
           )}
         </TabsContent>
         <TabsContent value="general">

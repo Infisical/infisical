@@ -36,7 +36,6 @@ import {
   formatInfraDuration,
   countRunChanges,
   formatInfraRelativeTime,
-  getInfraRunLinks,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
   INFRA_RUN_TRIGGER_LABELS,
@@ -161,7 +160,7 @@ export const InfraRunDetailPage = () => {
     attempt(actions.confirmRun(projectId, run.id), "Apply started", "Couldn't confirm the run");
   };
 
-  const links = getInfraRunLinks(run);
+  const links = run.links ?? {};
   const external = (href: string | undefined, label: string) =>
     href ? (
       <TextLink key={label} href={href} target="_blank" rel="noopener noreferrer">

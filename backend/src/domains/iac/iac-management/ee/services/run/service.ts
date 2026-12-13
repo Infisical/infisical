@@ -12,6 +12,7 @@ import { ProjectPermissionIacRunActions, ProjectPermissionSub } from "@app/domai
 import { IacPlanDocument } from "../../models/iac-plan-document";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
+import { IacVcsProvider } from "../../models/iac-vcs-connection";
 import { TIacCipher, TIacClock, TIacRunJobStore, TIacRunLogStore, TIacRunStore, TIacStores } from "../dependencies";
 import { endRun, findRunOrThrow, lockWorkspace } from "../helpers/run-lifecycle";
 import { TIacPermissionService, userIdOf } from "../permission/service";
@@ -116,7 +117,7 @@ export class IacRunService implements TIacRunService {
     if (!original.isTerminal) {
       throw new StateConflictError({ message: "The run has not ended yet. Cancel it before retrying." });
     }
-    const { kind, trigger, message, branch, commitSha, repository, pullRequestNumber } = original.toJSON();
+    const { kind, trigger, message, branch, commitSha, repository, vcsProvider, pullRequestNumber } = original.toJSON();
     return this.createRun(
       { projectId, kind, trigger, message, branch, commitSha, pullRequestNumber, createdByUserId: userIdOf(actor) },
       (settings) => {
@@ -124,7 +125,7 @@ export class IacRunService implements TIacRunService {
           permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
         }
       },
-      repository
+      { repository, vcsProvider }
     );
   }
 
@@ -132,7 +133,7 @@ export class IacRunService implements TIacRunService {
     input: TQueueRunInput,
     assertAllowed?: (settings: { autoApply: boolean }) => void,
     // A retried commit exists only in the repository its run was queued from.
-    requiredRepository?: string | null
+    requiredSource?: { repository: string | null; vcsProvider: IacVcsProvider | null }
   ): Promise<IacRun> {
     return this.transactionRunner.run(async ({ stores }) => {
       // The lock makes the count and the insert one step, and reads the settings the run is created with.
@@ -150,7 +151,12 @@ export class IacRunService implements TIacRunService {
       }
       const now = this.clock.now();
       const connection = await stores.vcsConnectionStore.findByProjectId(input.projectId);
-      if (requiredRepository !== undefined && (!requiredRepository || !connection?.tracks(requiredRepository))) {
+      if (
+        requiredSource &&
+        (!requiredSource.repository ||
+          !connection?.tracks(requiredSource.repository) ||
+          connection.provider !== requiredSource.vcsProvider)
+      ) {
         throw new RuleViolationError({
           message: "The project's repository changed after this run was queued. Start a new run instead."
         });
@@ -158,6 +164,7 @@ export class IacRunService implements TIacRunService {
       const run = IacRun.create({
         ...input,
         repository: connection?.repository ?? null,
+        vcsProvider: connection?.provider ?? null,
         settings: workspace.executionSettings,
         now
       });

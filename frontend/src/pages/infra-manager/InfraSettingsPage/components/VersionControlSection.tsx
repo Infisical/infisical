@@ -17,6 +17,7 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  Input,
   Select,
   SelectContent,
   SelectItem,
@@ -63,6 +64,8 @@ const loadErrorText = (error: unknown) =>
     ? "Couldn't load the list from GitHub. Check that the GitHub App is still installed."
     : undefined;
 
+type TForm = TInfraVcsSettings & { workingDirectory: string };
+
 type Props = {
   // The connection the GitHub authorization flow just created, selected when the page reopens.
   createdConnection: { id: string; name: string } | null;
@@ -71,7 +74,10 @@ type Props = {
 export const VersionControlSection = ({ createdConnection }: Props) => {
   const { projectId } = useProject();
   const { settings } = useInfraWorkspace(projectId);
-  const saved = settings.vcs ?? EMPTY;
+  const saved: TForm = {
+    ...(settings.vcs ?? EMPTY),
+    workingDirectory: settings.workingDirectory
+  };
   const isPreselected = Boolean(createdConnection && createdConnection.id !== saved.connectionId);
   const {
     control,
@@ -79,7 +85,7 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
     setValue,
     reset,
     formState: { isDirty }
-  } = useForm<TInfraVcsSettings>({
+  } = useForm<TForm>({
     defaultValues:
       isPreselected && createdConnection
         ? {
@@ -99,9 +105,13 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
   const branches = useInfraBranches(connectionId, repository);
   const speculativePlansEnabled = useWatch({ control, name: "speculativePlansEnabled" });
 
-  const onSubmit = async (data: TInfraVcsSettings) => {
+  const onSubmit = async ({ workingDirectory, ...vcs }: TForm) => {
+    const data = { ...vcs, workingDirectory: workingDirectory.trim() };
     const isSaved = await runInfraAction(
-      infraManagerActions.updateSettings(projectId, { vcs: data }),
+      infraManagerActions.updateSettings(projectId, {
+        vcs,
+        workingDirectory: data.workingDirectory
+      }),
       "Version control settings saved",
       "Couldn't save version control settings"
     );
@@ -133,7 +143,8 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
                     "Repository disconnected",
                     "Couldn't disconnect the repository"
                   );
-                  if (isDisconnected) reset(EMPTY);
+                  if (isDisconnected)
+                    reset({ ...EMPTY, workingDirectory: settings.workingDirectory });
                 }}
               >
                 Disconnect
@@ -241,6 +252,31 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
                 )}
               />
             </div>
+
+            <Controller
+              control={control}
+              name="workingDirectory"
+              render={({ field }) => (
+                <Field>
+                  <FieldLabel htmlFor="infra-working-directory">
+                    Working Directory (optional)
+                  </FieldLabel>
+                  <FieldContent>
+                    <Input
+                      {...field}
+                      id="infra-working-directory"
+                      placeholder="infra/environments/prod"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <FieldDescription>
+                      The folder in your repository that holds this project&apos;s configuration.
+                      Leave empty to use the repository root.
+                    </FieldDescription>
+                  </FieldContent>
+                </Field>
+              )}
+            />
 
             <Controller
               control={control}

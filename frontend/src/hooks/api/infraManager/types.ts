@@ -56,8 +56,8 @@ export type TInfraRun = {
   createdBy: string;
   branch: string;
   commitSha: string;
-  // owner/name of the GitHub repository the run's commit is in.
-  repository?: string;
+  // Where the run's source opens on the version control provider's site.
+  links?: { commit?: string; branch?: string; pullRequest?: string };
   pullRequestNumber?: number;
   durationSeconds: number;
   executorName: string;
