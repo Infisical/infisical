@@ -206,6 +206,7 @@ export const demoInfraManagerActions = {
       createdBy,
       branch: workspace.settings.vcs?.branch ?? "main",
       commitSha: Math.random().toString(16).slice(2, 9),
+      repository: workspace.settings.vcs?.repository,
       durationSeconds: 0,
       executorName: workspace.settings.executor?.name ?? "",
       engineLabel: getInfraEngineLabel(workspace.settings),

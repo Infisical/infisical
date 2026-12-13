@@ -42,6 +42,16 @@ export const INFRA_ENGINE_DISPLAY: Record<
   }
 };
 
+export const getInfraRunLinks = (run: TInfraRun) => {
+  if (!run.repository) return {};
+  const base = `https://github.com/${run.repository}`;
+  return {
+    commit: `${base}/commit/${run.commitSha}`,
+    branch: `${base}/tree/${run.branch.split("/").map(encodeURIComponent).join("/")}`,
+    pullRequest: run.pullRequestNumber ? `${base}/pull/${run.pullRequestNumber}` : undefined
+  };
+};
+
 export const getInfraEngineLabel = (
   settings: Pick<TInfraSettings, "engine" | "engineVersion" | "customImage">
 ) =>
@@ -421,6 +431,7 @@ export const seedInfraWorkspace = (projectId: string, isBlank = false): TInfraWo
       createdBy: seed.createdBy,
       branch: seed.branch ?? "main",
       commitSha: sha(index + 3),
+      repository: settings.vcs?.repository,
       pullRequestNumber: seed.pullRequestNumber,
       durationSeconds: 38 + index * 11,
       executorName: settings.executor?.name ?? "",
