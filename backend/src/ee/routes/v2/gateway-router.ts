@@ -148,6 +148,7 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
               windowsCertificateScan: z.boolean().optional(),
               adcsKerberos: z.boolean().optional(),
               kubernetesCertificateScan: z.boolean().optional(),
+              iacRuns: z.boolean().optional(),
               supported_account_types: z.array(z.string().trim().max(64)).max(64).optional()
             })
             .optional()

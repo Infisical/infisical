@@ -110,6 +110,12 @@ export const iacIntegrationsServiceFactory = ({
       if (executor.gatewayId) {
         const [gateway] = await gatewayV2DAL.find({ id: executor.gatewayId, orgId: actor.org.id });
         if (!gateway) throw new NotFoundError({ message: `Gateway '${executor.gatewayId}' not found` });
+        const capabilities = (gateway.capabilities ?? {}) as { iacRuns?: boolean };
+        if (!capabilities.iacRuns) {
+          throw new BadRequestError({
+            message: `Gateway '${gateway.name}' is not set up to run infrastructure. Start it with --iac-runtime=docker on a host that has Docker, then try again.`
+          });
+        }
       }
       if (executor.gatewayPoolId) {
         const [pool] = await gatewayPoolDAL.find({ id: executor.gatewayPoolId, orgId: actor.org.id });

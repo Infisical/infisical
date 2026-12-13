@@ -1093,6 +1093,7 @@ export const gatewayV2ServiceFactory = ({
       windowsCertificateScan?: boolean;
       adcsKerberos?: boolean;
       kubernetesCertificateScan?: boolean;
+      iacRuns?: boolean;
       supported_account_types?: string[];
     };
   }) => {
