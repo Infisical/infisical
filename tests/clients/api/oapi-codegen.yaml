@@ -592,6 +592,7 @@ output-options:
     - confirmIacRun
     - discardIacRun
     - cancelIacRun
+    - retryIacRun
     - getIacRunLogs
     - getIacRunPlan
     - getIacState

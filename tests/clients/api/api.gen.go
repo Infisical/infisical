@@ -14378,6 +14378,40 @@ const (
 	DiscardIacRun200JSONResponseBodyRunTriggerVcsPush     DiscardIacRun200JSONResponseBodyRunTrigger = "vcs-push"
 )
 
+// Defines values for RetryIacRun200JSONResponseBodyRunEngine.
+const (
+	RetryIacRun200JSONResponseBodyRunEngineCustom    RetryIacRun200JSONResponseBodyRunEngine = "custom"
+	RetryIacRun200JSONResponseBodyRunEngineOpentofu  RetryIacRun200JSONResponseBodyRunEngine = "opentofu"
+	RetryIacRun200JSONResponseBodyRunEngineTerraform RetryIacRun200JSONResponseBodyRunEngine = "terraform"
+)
+
+// Defines values for RetryIacRun200JSONResponseBodyRunKind.
+const (
+	RetryIacRun200JSONResponseBodyRunKindDestroy      RetryIacRun200JSONResponseBodyRunKind = "destroy"
+	RetryIacRun200JSONResponseBodyRunKindPlanAndApply RetryIacRun200JSONResponseBodyRunKind = "plan-and-apply"
+	RetryIacRun200JSONResponseBodyRunKindSpeculative  RetryIacRun200JSONResponseBodyRunKind = "speculative"
+)
+
+// Defines values for RetryIacRun200JSONResponseBodyRunStatus.
+const (
+	RetryIacRun200JSONResponseBodyRunStatusApplied            RetryIacRun200JSONResponseBodyRunStatus = "applied"
+	RetryIacRun200JSONResponseBodyRunStatusApplying           RetryIacRun200JSONResponseBodyRunStatus = "applying"
+	RetryIacRun200JSONResponseBodyRunStatusCanceled           RetryIacRun200JSONResponseBodyRunStatus = "canceled"
+	RetryIacRun200JSONResponseBodyRunStatusDiscarded          RetryIacRun200JSONResponseBodyRunStatus = "discarded"
+	RetryIacRun200JSONResponseBodyRunStatusErrored            RetryIacRun200JSONResponseBodyRunStatus = "errored"
+	RetryIacRun200JSONResponseBodyRunStatusNeedsConfirmation  RetryIacRun200JSONResponseBodyRunStatus = "needs-confirmation"
+	RetryIacRun200JSONResponseBodyRunStatusPending            RetryIacRun200JSONResponseBodyRunStatus = "pending"
+	RetryIacRun200JSONResponseBodyRunStatusPlannedAndFinished RetryIacRun200JSONResponseBodyRunStatus = "planned-and-finished"
+	RetryIacRun200JSONResponseBodyRunStatusPlanning           RetryIacRun200JSONResponseBodyRunStatus = "planning"
+)
+
+// Defines values for RetryIacRun200JSONResponseBodyRunTrigger.
+const (
+	RetryIacRun200JSONResponseBodyRunTriggerManual      RetryIacRun200JSONResponseBodyRunTrigger = "manual"
+	RetryIacRun200JSONResponseBodyRunTriggerPullRequest RetryIacRun200JSONResponseBodyRunTrigger = "pull-request"
+	RetryIacRun200JSONResponseBodyRunTriggerVcsPush     RetryIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
 // Defines values for ListIacVariables200JSONResponseBodyVariablesCategory.
 const (
 	ListIacVariables200JSONResponseBodyVariablesCategoryEnv       ListIacVariables200JSONResponseBodyVariablesCategory = "env"
@@ -51591,6 +51625,18 @@ type DiscardIacRun200JSONResponseBodyRunTrigger string
 type GetIacRunLogsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// RetryIacRun200JSONResponseBodyRunEngine defines parameters for RetryIacRun.
+type RetryIacRun200JSONResponseBodyRunEngine string
+
+// RetryIacRun200JSONResponseBodyRunKind defines parameters for RetryIacRun.
+type RetryIacRun200JSONResponseBodyRunKind string
+
+// RetryIacRun200JSONResponseBodyRunStatus defines parameters for RetryIacRun.
+type RetryIacRun200JSONResponseBodyRunStatus string
+
+// RetryIacRun200JSONResponseBodyRunTrigger defines parameters for RetryIacRun.
+type RetryIacRun200JSONResponseBodyRunTrigger string
 
 // ListIacStateVersionsParams defines parameters for ListIacStateVersions.
 type ListIacStateVersionsParams struct {
@@ -127508,6 +127554,46 @@ func (c *ClientWithResponses) GetIacRunPlanWithResponse(ctx context.Context, pro
 	req.pathParam("projectId", projectId)
 	req.pathParam("runId", runId)
 	res := new(GetIacRunPlanResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RetryIacRunResponse is the answer to RetryIacRun.
+type RetryIacRunResponse struct {
+	Response
+	JSON200 *struct {
+		Run struct {
+			AutoApply          bool                                     `json:"autoApply"`
+			Branch             string                                   `json:"branch"`
+			CommitSha          string                                   `json:"commitSha"`
+			ConfirmedByUserId  *string                                  `json:"confirmedByUserId"`
+			CreatedAt          time.Time                                `json:"createdAt"`
+			CreatedByUserId    *string                                  `json:"createdByUserId"`
+			Engine             RetryIacRun200JSONResponseBodyRunEngine  `json:"engine"`
+			EngineVersion      string                                   `json:"engineVersion"`
+			ErrorMessage       *string                                  `json:"errorMessage"`
+			FinishedAt         *time.Time                               `json:"finishedAt"`
+			Id                 string                                   `json:"id"`
+			Kind               RetryIacRun200JSONResponseBodyRunKind    `json:"kind"`
+			Message            string                                   `json:"message"`
+			ProjectId          string                                   `json:"projectId"`
+			PullRequestNumber  *float32                                 `json:"pullRequestNumber"`
+			ResourcesToAdd     *float32                                 `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                 `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                 `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                               `json:"startedAt"`
+			Status             RetryIacRun200JSONResponseBodyRunStatus  `json:"status"`
+			Trigger            RetryIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+			WorkingDirectory   string                                   `json:"workingDirectory"`
+		} `json:"run"`
+	}
+}
+
+// RetryIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/retry.
+func (c *ClientWithResponses) RetryIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RetryIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/retry")
+	req.pathParam("projectId", projectId)
+	req.pathParam("runId", runId)
+	res := new(RetryIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

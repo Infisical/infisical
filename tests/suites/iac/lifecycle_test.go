@@ -100,6 +100,69 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.Nil(t, claimed.JSON200.Job, "an apply was queued for a discarded plan")
 	})
 
+	t.Run("should queue a new run of the same commit when an operator retries a discarded run", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := ws.planned(t, "plan-and-apply")
+		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, discarded.StatusCode(), "discarding: %s", apierr.Body(discarded.Body))
+
+		// Action
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, retried.JSON200, "retrying returned %d: %s", retried.StatusCode(), apierr.Body(retried.Body))
+		require.NotEqual(t, runID.String(), retried.JSON200.Run.Id, "the retry reused the ended run")
+		require.Equal(t, discarded.JSON200.Run.CommitSha, retried.JSON200.Run.CommitSha)
+		require.Equal(t, "plan-and-apply", string(retried.JSON200.Run.Kind))
+		require.Equal(t, "pending", string(retried.JSON200.Run.Status))
+		require.Equal(t, "discarded", ws.runStatus(t, runID))
+		require.Equal(t, 2, ws.runCount(t))
+	})
+
+	t.Run("should refuse to retry a run that has not ended", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := ws.mustStartRun(t, operator, "plan-and-apply")
+
+		// Action
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusConflict, retried.StatusCode(), "retrying: %s", apierr.Body(retried.Body))
+		require.Contains(t, apierr.Body(retried.Body), "The run has not ended yet")
+		require.Equal(t, 1, ws.runCount(t))
+	})
+
+	t.Run("should refuse a retry from someone who cannot start runs", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		viewer := ws.project.NewUser(t, fixture.WithRoles(roleViewer))
+		runID := ws.planned(t, "speculative")
+
+		// Action
+		retried, err := viewer.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusForbidden, retried.StatusCode(), "retrying: %s", apierr.Body(retried.Body))
+		require.Equal(t, 1, ws.runCount(t))
+	})
+
 	t.Run("should show a run's output to the people who can read the run", func(t *testing.T) {
 		t.Parallel()
 
