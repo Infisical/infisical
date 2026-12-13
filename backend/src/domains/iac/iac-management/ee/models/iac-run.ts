@@ -175,15 +175,19 @@ export class IacRun {
     this.record.startedAt = now;
   }
 
-  finishPlan(input: { changes: TIacPlanChanges; baseStateVersionId: string | null; now: Date }): IacPlanOutcome {
+  finishPlan(input: {
+    changes: TIacPlanChanges;
+    needsApply: boolean;
+    baseStateVersionId: string | null;
+    now: Date;
+  }): IacPlanOutcome {
     this.assertStatus([IacRunStatus.Planning], "finish its plan");
     this.record.resourcesToAdd = input.changes.add;
     this.record.resourcesToChange = input.changes.change;
     this.record.resourcesToDestroy = input.changes.destroy;
     this.record.baseStateVersionId = input.baseStateVersionId;
 
-    const hasChanges = input.changes.add + input.changes.change + input.changes.destroy > 0;
-    if (this.isSpeculative || !hasChanges) {
+    if (this.isSpeculative || !input.needsApply) {
       this.record.status = IacRunStatus.PlannedAndFinished;
       this.record.finishedAt = input.now;
       return IacPlanOutcome.Finished;
