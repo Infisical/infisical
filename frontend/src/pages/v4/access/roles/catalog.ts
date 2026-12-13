@@ -2984,11 +2984,6 @@ export const IAC_SUBJECTS: PermissionSubject[] = [
         value: "force-unlock",
         label: "Force unlock",
         description: "Release a lock held by a run or another member, ending that run"
-      },
-      {
-        value: "rollback",
-        label: "Roll back",
-        description: "Restore an earlier state version"
       }
     ]
   },
