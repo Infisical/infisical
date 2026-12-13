@@ -52,6 +52,11 @@ const Base64 = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, "Must be base64");
 // Routes under /api/v1/iac/executor. `/jobs/claim` is called by a gateway with its own credentials; everything under
 // `/job` is called from inside a run with that job's token and reaches nothing but that job.
 export const registerIacExecutorRouter = async (server: FastifyZodProvider, services: TIacRouterServices) => {
+  // The body is read before a handler runs, so a large upload is refused here unless a running job sends it.
+  const refuseBodyWithoutJob = async (req: FastifyRequest) => {
+    await services.iacExecutorService.assertActiveJob(jobToken(req));
+  };
+
   server.route({
     method: "POST",
     url: "/jobs/claim",
@@ -127,6 +132,7 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     url: "/job/plan",
     bodyLimit: PLAN_BODY_LIMIT_BYTES,
     config: { rateLimit: writeLimit },
+    onRequest: refuseBodyWithoutJob,
     schema: {
       operationId: "uploadIacJobPlan",
       body: z.object({ planFile: Base64, planJson: Base64 }),
@@ -240,6 +246,7 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
       url: "/job/state",
       bodyLimit: IAC_STATE_MAX_BYTES,
       config: { rateLimit: writeLimit },
+      onRequest: refuseBodyWithoutJob,
       schema: {
         operationId: "writeIacJobState",
         querystring: z.object({ ID: z.string().trim().min(1).max(128).optional() }),
