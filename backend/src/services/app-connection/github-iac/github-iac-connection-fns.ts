@@ -171,28 +171,27 @@ export const validateGitHubIacConnectionCredentials = async (
       throw new InternalServerError({ message: `Missing access token: ${tokenResp.data.error}` });
     }
 
-    const installationsResp = await request.get<{
-      installations: {
-        id: number;
-        account: {
-          login: string;
-          type: string;
-          id: number;
-        };
-      }[];
-    }>(IntegrationUrls.GITHUB_USER_INSTALLATIONS, {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${tokenResp.data.access_token}`,
-        "Accept-Encoding": "application/json"
-      }
-    });
+    const headers = {
+      Accept: "application/json",
+      Authorization: `Bearer ${tokenResp.data.access_token}`,
+      "Accept-Encoding": "application/json"
+    };
+    const perPage = 100;
+    let isInstallationVisible = false;
+    // Bounded: a user who can see more than 5,000 installations of this app is not a real case.
+    for (let page = 1; page <= 50 && !isInstallationVisible; page += 1) {
+      // eslint-disable-next-line no-await-in-loop -- pages are read in order and reading stops at the match
+      const { data } = await request.get<{ installations: { id: number }[] }>(
+        IntegrationUrls.GITHUB_USER_INSTALLATIONS,
+        { headers, params: { per_page: perPage, page } }
+      );
+      isInstallationVisible = data.installations.some(
+        (installation) => installation.id === +credentials.installationId
+      );
+      if (data.installations.length < perPage) break;
+    }
 
-    const matchingInstallation = installationsResp.data.installations.find(
-      (installation) => installation.id === +credentials.installationId
-    );
-
-    if (!matchingInstallation) {
+    if (!isInstallationVisible) {
       throw new ForbiddenRequestError({
         message: "User does not have access to the provided installation"
       });
