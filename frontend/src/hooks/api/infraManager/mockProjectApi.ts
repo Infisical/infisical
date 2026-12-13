@@ -3,6 +3,7 @@ import axios from "axios";
 
 import { Project, ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 
+import { handleInfraAccessRequest, removeInfraAccess } from "./mockProjectAccessApi";
 import { infraManagerActions } from "./store";
 
 // The backend has no Infrastructure Management project type yet. Until it does, these projects live in the
@@ -162,6 +163,7 @@ const handle = async (config: InternalAxiosRequestConfig, real: AxiosAdapter) =>
   if (rest === "" && method === "delete") {
     write(read().filter((candidate) => candidate.id !== project.id));
     infraManagerActions.remove(project.id);
+    removeInfraAccess(project.id);
     return respond(config, { project });
   }
   if (rest === "/permissions") {
@@ -172,6 +174,15 @@ const handle = async (config: InternalAxiosRequestConfig, real: AxiosAdapter) =>
       }
     });
   }
+  const access = await handleInfraAccessRequest({
+    project,
+    rest,
+    method,
+    body: parseBody(config),
+    config,
+    real
+  });
+  if (access !== undefined) return respond(config, access);
   return respond(config, {});
 };
 

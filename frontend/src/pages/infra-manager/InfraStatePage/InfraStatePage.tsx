@@ -268,11 +268,7 @@ export const InfraStatePage = () => {
 
       <Card>
         <CardContent>
-          <DetailGroup className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-5">
-            <Detail>
-              <DetailLabel>Serial</DetailLabel>
-              <DetailValue>{current ? `#${current.serial}` : "-"}</DetailValue>
-            </Detail>
+          <DetailGroup className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-4">
             <Detail>
               <DetailLabel>Resources</DetailLabel>
               <DetailValue>{resources.length}</DetailValue>
@@ -472,7 +468,6 @@ export const InfraStatePage = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Serial</TableHead>
                     <TableHead>Created</TableHead>
                     <TableHead>Created By</TableHead>
                     <TableHead>Run</TableHead>
@@ -486,13 +481,10 @@ export const InfraStatePage = () => {
                   {stateVersions.map((version, index) => (
                     <TableRow key={version.id} linked={Boolean(version.runId)}>
                       <TableCell>
-                        <span className="flex items-center gap-2 font-mono">
-                          #{version.serial}
+                        <span className="flex items-center gap-2">
+                          {formatInfraRelativeTime(version.createdAt)}
                           {index === 0 && <Badge variant="success">Current</Badge>}
                         </span>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted">
-                        {formatInfraRelativeTime(version.createdAt)}
                       </TableCell>
                       <TableCell>{version.createdBy}</TableCell>
                       <TableCell>
@@ -546,7 +538,7 @@ export const InfraStatePage = () => {
       <ConfirmationAlertDialog
         isOpen={Boolean(rollbackTo)}
         onOpenChange={(isOpen) => !isOpen && setRollbackTo(null)}
-        title={`Roll back to serial #${rollbackTo?.serial}`}
+        title={`Roll back to the version from ${formatInfraRelativeTime(rollbackTo?.createdAt ?? null)}`}
         description="This writes that version as the newest state. Real infrastructure isn't changed, so the next plan shows the difference."
         confirmKey="rollback"
         confirmLabel="Roll Back"
@@ -555,7 +547,7 @@ export const InfraStatePage = () => {
           if (!rollbackTo) return;
           infraManagerActions.rollbackState(projectId, rollbackTo.id, user.email ?? user.username);
           createNotification({
-            text: `State rolled back to serial #${rollbackTo.serial}`,
+            text: `State rolled back to the version from ${formatInfraRelativeTime(rollbackTo.createdAt)}`,
             type: "success"
           });
           setRollbackTo(null);

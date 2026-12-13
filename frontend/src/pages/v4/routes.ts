@@ -196,6 +196,22 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
         "/infra-management/$projectId/settings",
         "v4/infra-manager/InfraSettingsPage/route.tsx"
       ),
+      route(
+        "/infra-management/$projectId/access-management",
+        "v4/project/AccessControlPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/members/$membershipId",
+        "v4/project/MemberDetailsByIDPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/groups/$groupId",
+        "v4/project/GroupDetailsByIDPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/roles/$roleSlug",
+        "v4/project/RoleDetailsBySlugPage/infra-management/route.tsx"
+      ),
       route("/secret-management/$projectId/", "v4/redirects/SecretManagerIndexRedirect/route.tsx"),
       route("/secret-management/$projectId/insights", "v4/secret-manager/InsightsPage/route.tsx"),
       route(

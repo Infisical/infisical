@@ -13,7 +13,7 @@ const blockedReason = (settings: ReturnType<typeof useInfraWorkspace>["settings"
   return null;
 };
 
-export const StartRunButton = () => {
+export const StartRunButton = ({ variant = "project" }: { variant?: "project" | "outline" }) => {
   const { projectId } = useProject();
   const { settings } = useInfraWorkspace(projectId);
   const [isOpen, setIsOpen] = useState(false);
@@ -24,7 +24,7 @@ export const StartRunButton = () => {
       <Tooltip>
         <TooltipTrigger asChild>
           <span>
-            <Button variant="project" isDisabled={Boolean(reason)} onClick={() => setIsOpen(true)}>
+            <Button variant={variant} isDisabled={Boolean(reason)} onClick={() => setIsOpen(true)}>
               <PlayIcon />
               Start Run
             </Button>

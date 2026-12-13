@@ -109,6 +109,12 @@ const productTabs = (projectType: ProjectType): (AccessTab & { urlOnly?: boolean
         { ...tabFor(ProjectAccessControlTabs.Identities), Body: AgentVaultIdentitiesTab },
         { ...tabFor(ProjectAccessControlTabs.Groups), Body: AgentVaultGroupsTab }
       ];
+    case ProjectType.InfraManager:
+      return tabs.filter(
+        (entry) =>
+          entry.value !== ProjectAccessControlTabs.ServiceTokens &&
+          entry.value !== ProjectAccessControlTabs.Identities
+      );
     default:
       return tabs.filter((entry) => entry.value !== ProjectAccessControlTabs.ServiceTokens);
   }

@@ -53,11 +53,11 @@ const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; h
 export const InfraOverviewPage = () => {
   const { projectId, currentProject } = useProject();
   const { currentOrg } = useOrganization();
-  const { runs, resources, stateVersions, settings, credentials, variables } =
-    useInfraWorkspace(projectId);
+  const { runs, resources, settings, credentials, variables } = useInfraWorkspace(projectId);
   const params = { orgId: currentOrg.id, projectId };
   const pending = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
-  const latestState = stateVersions[0];
+  const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
+  const lastApplied = applied[0];
   const { vcs, stateBackend, executor } = settings;
 
   return (
@@ -71,7 +71,7 @@ export const InfraOverviewPage = () => {
           currentProject.description || "Runs, state and configuration for this infrastructure."
         }
       >
-        <StartRunButton />
+        <StartRunButton variant={pending.length ? "outline" : "project"} />
       </PageHeader>
 
       {settings.lock && (
@@ -116,16 +116,14 @@ export const InfraOverviewPage = () => {
         </Alert>
       )}
       {pending.length > 0 && (
-        <Alert variant="info">
-          <TriangleAlertIcon />
-          <AlertTitle>
-            {pending.length === 1 ? "1 run is" : `${pending.length} runs are`} waiting for
-            confirmation
-          </AlertTitle>
-          <AlertDescription>
-            <p>Review the plan, then confirm to apply it or discard it.</p>
-            <AlertAction>
-              <Button variant="outline" size="sm" asChild>
+        <Card>
+          <CardHeader>
+            <CardTitle>Awaiting Confirmation</CardTitle>
+            <CardDescription>
+              Review the plan, then confirm to apply it or discard it.
+            </CardDescription>
+            <CardAction>
+              <Button variant="project" asChild>
                 <Link
                   to="/organizations/$orgId/projects/infra-management/$projectId/runs/$runId"
                   params={{ ...params, runId: pending[0].id }}
@@ -133,9 +131,10 @@ export const InfraOverviewPage = () => {
                   Review Plan
                 </Link>
               </Button>
-            </AlertAction>
-          </AlertDescription>
-        </Alert>
+            </CardAction>
+          </CardHeader>
+          <RunsTable runs={pending} />
+        </Card>
       )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -145,15 +144,11 @@ export const InfraOverviewPage = () => {
           hint={`${new Set(resources.map((resource) => resource.module)).size} modules`}
         />
         <Stat
-          label="State Serial"
-          value={latestState ? `#${latestState.serial}` : "-"}
-          hint={
-            latestState
-              ? `Updated ${formatInfraRelativeTime(latestState.createdAt)}`
-              : "No state yet"
-          }
+          label="Last Applied"
+          value={lastApplied ? formatInfraRelativeTime(lastApplied.createdAt) : "-"}
+          hint={lastApplied ? lastApplied.message : "Nothing applied yet"}
         />
-        <Stat label="Runs" value={runs.length} hint={`${pending.length} awaiting confirmation`} />
+        <Stat label="Runs" value={runs.length} hint={`${applied.length} applied`} />
         <Stat
           label="Variables"
           value={variables.length}
