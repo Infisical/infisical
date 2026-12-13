@@ -33,17 +33,14 @@ import {
   infraManagerActions,
   InfraVariableCategory,
   TInfraVariable,
-  INFRA_UNMARK_SENSITIVE_ERROR
+  INFRA_UNMARK_SENSITIVE_ERROR,
+  infraVariableKeyError
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
 
 const schema = z.object({
-  key: z
-    .string()
-    .trim()
-    .min(1, "Enter a key")
-    .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Use letters, numbers and underscores only"),
+  key: z.string().trim().min(1, "Enter a key"),
   category: z.nativeEnum(InfraVariableCategory),
   value: z.string(),
   sensitive: z.boolean(),
@@ -99,6 +96,11 @@ const VariableForm = ({
   const category = useWatch({ control, name: "category" });
 
   const onSubmit = async (data: TForm) => {
+    const keyError = infraVariableKeyError(data.category, data.key);
+    if (keyError) {
+      setError("key", { message: keyError });
+      return;
+    }
     if (variable?.sensitive && !data.sensitive && data.value === "") {
       setError("value", { message: INFRA_UNMARK_SENSITIVE_ERROR });
       return;

@@ -136,7 +136,7 @@ const VersionControlSettingsForm = () => {
         <Switch
           layout="row"
           label="Connect a repository"
-          description="Without one, runs start only from the dashboard, API or CLI."
+          description="Runs read their code from this repository. Without one, no run can start."
           checked={draft.connected}
           onCheckedChange={(connected) => set({ connected })}
         />

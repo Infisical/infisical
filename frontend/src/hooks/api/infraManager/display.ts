@@ -5,6 +5,7 @@ import {
   InfraRunStatus,
   InfraRunTrigger,
   InfraTriggerMode,
+  InfraVariableCategory,
   InfraVcsProvider,
   TInfraRun
 } from "./types";
@@ -126,6 +127,17 @@ export const getInfraWorkingDirectoryError = (value: string) => {
   if (directory.length > 512) return "Working directory cannot be longer than 512 characters";
   if (directory.split("/").includes("..")) return "Working directory cannot contain '..'";
   return undefined;
+};
+
+// Terraform variable names may contain hyphens; environment variable names may not.
+export const infraVariableKeyError = (category: InfraVariableCategory, key: string) => {
+  if (category === InfraVariableCategory.Terraform)
+    return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(key)
+      ? undefined
+      : "Use letters, numbers, underscores and hyphens, starting with a letter or underscore.";
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+    ? undefined
+    : "Use letters, numbers and underscores, starting with a letter or underscore.";
 };
 
 export const INFRA_UNMARK_SENSITIVE_ERROR =

@@ -56,7 +56,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 		require.Zero(t, ws.runCount(t), "a run was queued for a webhook that was refused")
 	})
 
-	t.Run("should queue nothing for a push that is no longer the head of the branch", func(t *testing.T) {
+	t.Run("should run the head of the branch for a push that a later commit has replaced", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -68,8 +68,11 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		require.Empty(t, res.JSON200.RunIds)
-		require.Zero(t, ws.runCount(t), "a run was queued for a superseded commit")
+		require.Len(t, res.JSON200.RunIds, 1, "the watched change was left unplanned")
+		run, err := tn.Admin.API.GetIacRunWithResponse(t.Context(), ws.project.ID, uuid.MustParse(res.JSON200.RunIds[0]))
+		require.NoError(t, err)
+		require.NotNilf(t, run.JSON200, "reading the run returned %d: %s", run.StatusCode(), apierr.Body(run.Body))
+		require.Equal(t, ws.head, run.JSON200.Run.CommitSha, "a superseded commit was queued instead of the head")
 	})
 
 	t.Run("should queue one run when GitHub delivers the same push twice", func(t *testing.T) {
@@ -127,6 +130,8 @@ func TestIacGitHubWebhook(t *testing.T) {
 			return e.State == "success"
 		})
 		require.Equal(t, sha, status.SHA)
+		require.Equal(t, "infisical/iac/"+ws.project.Slug, status.Context,
+			"projects tracking one repository would overwrite each other's status")
 		comment := ws.gh.ExpectEvent[github.CommentPosted](t, nil)
 		require.Equal(t, 7, comment.Number)
 		require.True(t, strings.Contains(comment.Body, "1 to add"), "the comment does not summarise the plan: %s", comment.Body)

@@ -42,8 +42,9 @@ export type TIacRunService = {
   startRun(
     input: TProjectInput & { kind: IacRunKind; message: string; branch: string; commitSha: string }
   ): Promise<IacRun>;
-  // For runs a webhook starts, which no actor authorized. The caller has verified the webhook.
-  queueRun(input: TQueueRunInput): Promise<IacRun>;
+  // For runs a webhook starts, which no actor authorized. The caller has verified the webhook. Returns null when
+  // the project already has an unfinished run for that trigger and commit.
+  queueRun(input: TQueueRunInput): Promise<IacRun | null>;
   listRuns(
     input: TProjectInput & { statuses?: IacRunStatus[]; limit: number; offset: number }
   ): Promise<{ runs: IacRun[]; totalCount: number }>;
@@ -83,7 +84,7 @@ export class IacRunService implements TIacRunService {
   }: TProjectInput & { kind: IacRunKind; message: string; branch: string; commitSha: string }): Promise<IacRun> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacRunActions.Plan, subject: ProjectPermissionSub.IacRuns });
-    return this.createRun(
+    return this.createRunOrFail(
       {
         projectId,
         kind,
@@ -103,8 +104,8 @@ export class IacRunService implements TIacRunService {
     );
   }
 
-  async queueRun(input: TQueueRunInput): Promise<IacRun> {
-    return this.createRun(input);
+  async queueRun(input: TQueueRunInput): Promise<IacRun | null> {
+    return this.createRun(input, undefined, undefined, true);
   }
 
   async retryRun({ actor, projectId, runId }: TRunInput): Promise<IacRun> {
@@ -121,7 +122,7 @@ export class IacRunService implements TIacRunService {
       });
     }
     const { kind, trigger, message, branch, commitSha, repository, vcsProvider, pullRequestNumber } = original.toJSON();
-    return this.createRun(
+    return this.createRunOrFail(
       { projectId, kind, trigger, message, branch, commitSha, pullRequestNumber, createdByUserId: userIdOf(actor) },
       (settings) => {
         if (settings.autoApply && kind === IacRunKind.PlanAndApply) {
@@ -132,15 +133,28 @@ export class IacRunService implements TIacRunService {
     );
   }
 
+  private async createRunOrFail(
+    input: TQueueRunInput,
+    assertAllowed?: (settings: { autoApply: boolean }) => void,
+    requiredSource?: { repository: string | null; vcsProvider: IacVcsProvider | null }
+  ): Promise<IacRun> {
+    const run = await this.createRun(input, assertAllowed, requiredSource);
+    if (!run) throw new StateConflictError({ message: "The project already has an unfinished run for this commit" });
+    return run;
+  }
+
   private async createRun(
     input: TQueueRunInput,
     assertAllowed?: (settings: { autoApply: boolean }) => void,
     // A retried commit exists only in the repository its run was queued from.
-    requiredSource?: { repository: string | null; vcsProvider: IacVcsProvider | null }
-  ): Promise<IacRun> {
+    requiredSource?: { repository: string | null; vcsProvider: IacVcsProvider | null },
+    // Two deliveries of one event must not both queue a run, so the check runs under the lock the insert holds.
+    skipWhenActiveForCommit = false
+  ): Promise<IacRun | null> {
     return this.transactionRunner.run(async ({ stores }) => {
       // The lock makes the count and the insert one step, and reads the settings the run is created with.
       const workspace = await lockWorkspace(stores, input.projectId);
+      if (skipWhenActiveForCommit && (await stores.runStore.findActiveForCommit(input))) return null;
       assertAllowed?.(workspace.executionSettings);
       if (!workspace.hasExecutor) {
         throw new RuleViolationError({

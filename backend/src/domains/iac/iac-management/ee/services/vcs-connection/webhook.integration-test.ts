@@ -72,7 +72,7 @@ describe("IaC repository events", () => {
         rawBody,
         toEvent: () => toIacVcsEvent(event, rawBody),
         usesInstallation: async (connection, id) => installations.get(connection.appConnectionId) === id,
-        isBranchHead: async (_connection, pushed) => pushed.commitSha === head
+        getBranchHead: async () => ({ commitSha: head, message: "head of the branch" })
       });
     };
     const deliver = async (...args: Parameters<typeof deliverAll>) => (await deliverAll(...args))[0] ?? null;
@@ -190,6 +190,19 @@ describe("IaC repository events", () => {
 
     // Assert
     expect(late).toBeNull();
+    expect((await runs()).map((run) => run.toJSON().commitSha)).toEqual([HEAD]);
+  });
+
+  test("should run the head of the branch for a watched push that a later push has already replaced", async () => {
+    // Setup: the later push touched no watched path, so nothing was started for it.
+    const { deliver, runs } = await setup();
+    await deliver("push", push(HEAD, ["README.md"]));
+
+    // Action
+    const late = await deliver("push", push(OLDER));
+
+    // Assert
+    expect(late?.toJSON().commitSha).toBe(HEAD);
     expect((await runs()).map((run) => run.toJSON().commitSha)).toEqual([HEAD]);
   });
 

@@ -33,6 +33,7 @@ import { decryptAppConnection } from "@app/services/app-connection/app-connectio
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { iacGitHubClient, TIacCommitState } from "./iac-github-client";
 
@@ -47,6 +48,7 @@ type TIacIntegrationsServiceDeps = {
   gatewayPoolMembershipDAL: Pick<TGatewayPoolMembershipDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "transaction">;
+  projectDAL: Pick<TProjectDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
@@ -82,6 +84,7 @@ export const iacIntegrationsServiceFactory = ({
   gatewayPoolMembershipDAL,
   orgDAL,
   appConnectionDAL,
+  projectDAL,
   appConnectionService,
   kmsDataKeyService,
   instanceConfigService
@@ -176,19 +179,23 @@ export const iacIntegrationsServiceFactory = ({
     if (record.trigger === IacRunTrigger.Manual) return;
     try {
       const connection = await iacVcsConnectionService.findConnectionForProject(record.projectId);
-      if (!connection) return;
+      // The project may track another repository by now, where this run's commit and pull request mean nothing.
+      if (!connection || !record.repository || !connection.tracks(record.repository)) return;
       const { client, orgId } = await loadGitHubClient(connection);
       const { SITE_URL: siteUrl } = getConfig();
       const targetUrl = siteUrl
         ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${record.projectId}/runs/${record.id}`
         : undefined;
+      const project = await projectDAL.findById(record.projectId);
       const status = COMMIT_STATUS[record.status];
       const hasPlan = record.resourcesToAdd !== null;
       await client.setCommitStatus(connection.repository, record.commitSha, {
         state: status.state,
         description:
           hasPlan && status.state !== "failure" ? `${status.description}: ${planSummary(record)}` : status.description,
-        targetUrl
+        targetUrl,
+        // Several projects can track one repository, and each needs its own status on the commit.
+        context: `infisical/iac/${project?.slug ?? record.projectId}`
       });
 
       const isFinishedPullRequestPlan =
@@ -232,10 +239,9 @@ export const iacIntegrationsServiceFactory = ({
           await appConnectionDAL.transaction((tx) => appConnectionDAL.findById(connection.appConnectionId, tx))
         );
       },
-      isBranchHead: async (connection, push) => {
+      getBranchHead: async (connection, branch) => {
         const { client } = await loadGitHubClient(connection);
-        const head = await client.getBranchHead(connection.repository, push.branch);
-        return head.commitSha === push.commitSha;
+        return client.getBranchHead(connection.repository, branch);
       }
     });
     await Promise.all(runs.map((run) => reportRun(run)));

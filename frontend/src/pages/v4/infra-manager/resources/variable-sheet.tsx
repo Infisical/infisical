@@ -12,6 +12,7 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import {
   INFRA_UNMARK_SENSITIVE_ERROR,
+  infraVariableKeyError,
   InfraVariableCategory,
   type TInfraVariable
 } from "@app/hooks/api/infraManager";
@@ -64,8 +65,8 @@ export const VariableSheet = ({
     const fields: Record<string, string> = {};
     const key = draft.key.trim();
     if (!key) fields.key = "Required";
-    else if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
-      fields.key = "Use letters, numbers and underscores, starting with a letter or underscore.";
+    else if (infraVariableKeyError(draft.category, key))
+      fields.key = infraVariableKeyError(draft.category, key) ?? "";
     else if (takenKeys.includes(`${draft.category}:${key}`))
       fields.key = `A variable named '${key}' already exists.`;
     if (variable?.sensitive && !draft.sensitive && draft.value === "")

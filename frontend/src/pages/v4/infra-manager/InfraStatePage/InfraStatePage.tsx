@@ -410,7 +410,7 @@ export const InfraStatePage = () => {
         />
       )}
       <AlertDialog open={forcing} onOpenChange={setForcing}>
-        <AlertDialogContent tone="danger">
+        <AlertDialogContent tone="danger" confirmText="unlock">
           <AlertDialogHeader>
             <AlertDialogTitle>{`Force unlock the state locked by ${settings.lock?.lockedBy ?? ""}?`}</AlertDialogTitle>
             <AlertDialogDescription>

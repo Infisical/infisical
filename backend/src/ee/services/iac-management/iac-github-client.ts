@@ -120,7 +120,7 @@ export const iacGitHubClient = async (
     setCommitStatus: async (
       repository: string,
       commitSha: string,
-      status: { state: TIacCommitState; description: string; targetUrl?: string }
+      status: { state: TIacCommitState; description: string; targetUrl?: string; context: string }
     ) => {
       await request("set the commit status", {
         method: "POST",
@@ -128,7 +128,7 @@ export const iacGitHubClient = async (
         data: {
           state: status.state,
           description: status.description.slice(0, 140),
-          context: "infisical/iac",
+          context: status.context.slice(0, 255),
           target_url: status.targetUrl
         }
       });

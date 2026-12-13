@@ -309,7 +309,7 @@ export const InfraRunDetailPage = () => {
         </DetailLayout>
       </Stack>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent tone="danger">
+        <AlertDialogContent tone="danger" confirmText="destroy">
           <AlertDialogHeader>
             <AlertDialogTitle>Destroy every resource in this plan?</AlertDialogTitle>
             <AlertDialogDescription>

@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacSettingsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
@@ -46,8 +47,8 @@ export type TIacVcsConnectionService = {
     // Whether the connection's app connection stands for this installation now. An app that was reinstalled has a new
     // installation, so this is asked at delivery instead of remembered from when the repository was connected.
     usesInstallation: (connection: IacVcsConnection, installationId: string) => Promise<boolean>;
-    // Whether the pushed commit is still the head of its branch, asked of the provider.
-    isBranchHead: (connection: IacVcsConnection, push: { branch: string; commitSha: string }) => Promise<boolean>;
+    // The current head of a branch, asked of the provider.
+    getBranchHead: (connection: IacVcsConnection, branch: string) => Promise<{ commitSha: string; message: string }>;
   }): Promise<IacRun[]>;
 };
 
@@ -111,7 +112,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     rawBody,
     toEvent,
     usesInstallation,
-    isBranchHead
+    getBranchHead
   }: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]): Promise<IacRun[]> {
     const refusal = new AuthenticationRefusedError({ message: "Invalid webhook signature" });
     if (!webhookSecret || !signature) throw refusal;
@@ -121,7 +122,10 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
 
     const event = toEvent();
     if (!event) return [];
-    const connections = await this.vcsConnectionStore.findByRepository(event.repository);
+    // A delivery is never sent again, so a connection saved a moment ago must not be missed on a replica.
+    const connections = await this.vcsConnectionStore.findByRepository(event.repository, {
+      readFrom: ReadFrom.Primary
+    });
     const runs: IacRun[] = [];
     const failures: unknown[] = [];
     for (const connection of connections) {
@@ -129,7 +133,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
         // eslint-disable-next-line no-await-in-loop -- each project asks the provider and takes its own project lock
         const run = (await usesInstallation(connection, event.installationId))
           ? // eslint-disable-next-line no-await-in-loop -- as above
-            await this.startRunFor(connection, event, isBranchHead)
+            await this.startRunFor(connection, event, getBranchHead)
           : null;
         if (run) runs.push(run);
       } catch (error) {
@@ -144,20 +148,22 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
   private async startRunFor(
     connection: IacVcsConnection,
     event: TIacVcsEvent,
-    isBranchHead: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]["isBranchHead"]
+    getBranchHead: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]["getBranchHead"]
   ): Promise<IacRun | null> {
     if (event.kind === "push") {
       if (!connection.matchesPush(event)) return null;
       // Deliveries can arrive out of order or be redelivered. Applying an older commit after a newer one would
-      // roll the infrastructure back, so only the branch's current head runs.
-      if (!(await isBranchHead(connection, event))) return null;
+      // roll the infrastructure back, so the run is for the branch's current head. That head contains the pushed
+      // change, which a later push that touches no watched path would otherwise leave unplanned.
+      const head = await getBranchHead(connection, event.branch);
+      const message = head.commitSha === event.commitSha ? event.message : head.message;
       return this.queueOnce({
         projectId: connection.projectId,
         kind: IacRunKind.PlanAndApply,
         trigger: IacRunTrigger.VcsPush,
-        message: event.message.split("\n")[0].slice(0, 512),
+        message: message.split("\n")[0].slice(0, 512),
         branch: event.branch,
-        commitSha: event.commitSha
+        commitSha: head.commitSha
       });
     }
     if (!connection.matchesPullRequest(event)) return null;
@@ -181,8 +187,6 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     commitSha: string;
     pullRequestNumber?: number;
   }): Promise<IacRun | null> {
-    const duplicate = await this.runStore.findActiveForCommit(input);
-    if (duplicate) return null;
     return this.runService.queueRun({ ...input, createdByUserId: null });
   }
 }

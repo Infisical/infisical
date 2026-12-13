@@ -1,4 +1,8 @@
-import { AGENT_VAULT_PRODUCT_ROLE_OPTIONS, PAM_PRODUCT_ROLE_OPTIONS } from "@app/helpers/roles";
+import {
+  AGENT_VAULT_PRODUCT_ROLE_OPTIONS,
+  IAC_PRODUCT_ROLE_OPTIONS,
+  PAM_PRODUCT_ROLE_OPTIONS
+} from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useV4Adapter } from "../../data/adapters";
@@ -28,7 +32,7 @@ export const PRODUCTS: Product[] = [
   { type: ProjectType.SecretScanning, isSingleton: false },
   { type: ProjectType.PAM, isSingleton: true, roles: PAM_PRODUCT_ROLE_OPTIONS },
   { type: ProjectType.AgentVault, isSingleton: false, roles: AGENT_VAULT_PRODUCT_ROLE_OPTIONS },
-  { type: ProjectType.InfraManager, isSingleton: false }
+  { type: ProjectType.InfraManager, isSingleton: false, roles: IAC_PRODUCT_ROLE_OPTIONS }
 ];
 
 export const builtInProjectRoles = (type?: ProjectType): RoleOption[] => [

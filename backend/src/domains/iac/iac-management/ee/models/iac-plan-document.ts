@@ -93,6 +93,8 @@ export class IacPlanDocument {
         previous_address: resource.previous_address,
         type: resource.type ?? "",
         provider_name: resource.provider_name,
+        // Only that it is an import: the import's id can be a credential-bearing address.
+        importing: Boolean(change.importing),
         change: {
           actions: change.actions ?? [],
           before: redact(change.before ?? null, change.before_sensitive),

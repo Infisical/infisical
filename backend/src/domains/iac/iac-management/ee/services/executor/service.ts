@@ -197,7 +197,7 @@ export class IacExecutorService implements TIacExecutorService {
 
   async getVariables(token: string): Promise<TIacJobVariable[]> {
     const job = await this.authenticate(token);
-    const variables = await this.variableStore.listByProjectId(job.projectId);
+    const variables = await this.variableStore.listByProjectId(job.projectId, FRESH);
     return Promise.all(
       variables.map(async (variable) => ({
         key: variable.key,

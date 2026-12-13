@@ -124,6 +124,7 @@ type TPlanJson = {
   resource_changes?: {
     address: string;
     previous_address?: string;
+    importing?: boolean;
     type: string;
     provider_name?: string;
     change: {
@@ -228,10 +229,27 @@ const toInfraPlannedResources = (plan: TPlanJson | null): TInfraResourceChange[]
           }
         ]
       : [];
-    // A move with nothing else to change is still written to state by the apply.
+    const forgotten = resource.change.actions.includes("forget");
+    const stateOnly: TInfraAttributeChange[] = [
+      ...moved,
+      ...(resource.importing
+        ? [{ key: "state", before: "not managed", after: "imported", sensitive: false }]
+        : []),
+      ...(forgotten
+        ? [
+            {
+              key: "state",
+              before: "managed",
+              after: "removed from state, resource kept",
+              sensitive: false
+            }
+          ]
+        : [])
+    ];
+    // A move, import or removal from state with nothing else to change is still written by the apply.
     const action =
-      PLAN_ACTIONS[resource.change.actions.join(",")] ??
-      (moved.length ? InfraChangeAction.Update : undefined);
+      PLAN_ACTIONS[resource.change.actions.filter((name) => name !== "forget").join(",")] ??
+      (stateOnly.length ? InfraChangeAction.Update : undefined);
     if (!action) return [];
     const { before, after, after_unknown: unknown } = resource.change;
     const keys = [
