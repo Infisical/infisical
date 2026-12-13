@@ -765,9 +765,6 @@ export const infraManagerActions: TInfraManagerActions = {
       workspacePatch.gatewayId = executor?.gatewayPoolId ? null : (executor?.gatewayId ?? null);
       workspacePatch.gatewayPoolId = executor?.gatewayPoolId ?? null;
     }
-    if (Object.keys(workspacePatch).length) {
-      await apiRequest.patch(`${base(projectId)}/workspace`, workspacePatch);
-    }
     if (vcs === null) await apiRequest.delete(`${base(projectId)}/vcs-connection`);
     if (vcs) {
       await apiRequest.put(`${base(projectId)}/vcs-connection`, {
@@ -778,6 +775,11 @@ export const infraManagerActions: TInfraManagerActions = {
         speculativePlansEnabled: vcs.speculativePlansEnabled,
         postPlanComments: vcs.postPlanComments
       });
+    }
+    // The repository is saved first: it is the call a provider can refuse, and a refused save must not leave a new
+    // working directory behind with the old repository.
+    if (Object.keys(workspacePatch).length) {
+      await apiRequest.patch(`${base(projectId)}/workspace`, workspacePatch);
     }
     await refresh(projectId);
   }
