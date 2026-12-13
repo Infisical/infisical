@@ -276,6 +276,14 @@ export const registerIacWebhookRouter = async (server: FastifyZodProvider, servi
     url: "/github/:connectionId",
     bodyLimit: WEBHOOK_BODY_LIMIT_BYTES,
     config: { rateLimit: writeLimit },
+    // The body is read before the signature can be checked, so only an event addressed to a real connection is read.
+    onRequest: async (req) => {
+      const { connectionId } = req.params as { connectionId?: string };
+      if (!req.headers["x-hub-signature-256"] || !connectionId || !z.string().uuid().safeParse(connectionId).success) {
+        throw new AuthenticationRefusedError({ message: "Invalid webhook signature" });
+      }
+      await services.iacVcsConnectionService.assertWebhookTarget(connectionId);
+    },
     schema: {
       operationId: "receiveIacGitHubWebhook",
       params: z.object({ connectionId: z.string().uuid() }),
