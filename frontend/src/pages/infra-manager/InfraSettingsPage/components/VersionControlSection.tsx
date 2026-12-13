@@ -49,7 +49,7 @@ const EMPTY: TInfraVcsSettings = {
   branch: "main",
   triggerMode: InfraTriggerMode.Always,
   triggerPaths: [],
-  tagPattern: "v*",
+  tagPattern: "",
   speculativePlansEnabled: true,
   postPlanComments: true
 };

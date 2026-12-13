@@ -29,7 +29,7 @@ const EMPTY: TInfraVcsSettings = {
   branch: "main",
   triggerMode: InfraTriggerMode.Always,
   triggerPaths: [],
-  tagPattern: "v*",
+  tagPattern: "",
   speculativePlansEnabled: true,
   postPlanComments: true
 };
@@ -74,7 +74,14 @@ const VersionControlSettingsForm = () => {
     draft.connected ? draft.connectionId : "",
     draft.connected ? draft.repository : ""
   );
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  // A connection's name is a label looked up from its id, so it loading or changing is not an edit.
+  // Paths are stored only for the paths trigger.
+  const comparable = ({ connectionName: _name, ...rest }: typeof draft) =>
+    JSON.stringify({
+      ...rest,
+      triggerPaths: rest.triggerMode === InfraTriggerMode.Paths ? rest.triggerPaths : []
+    });
+  const dirty = comparable(draft) !== comparable(initial);
   const errors = draft.connected
     ? {
         connection: draft.connectionId ? undefined : "Select a connection",
