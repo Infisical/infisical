@@ -38,6 +38,7 @@ import {
 import { setSecretScanningActiveProjectCookie } from "@app/helpers/secretScanningActiveProject";
 import { useGetOrgProductStats, useGetUserProjects } from "@app/hooks/api";
 import { useCertManagerInstanceState } from "@app/hooks/api/certManagerInstance";
+import { getInfraWorkspace } from "@app/hooks/api/infraManager";
 import { useOrgAdminAccessProject } from "@app/hooks/api/orgAdmin/mutation";
 import { resolvePamProjectId } from "@app/hooks/api/pam/queries";
 import { Project, ProjectType } from "@app/hooks/api/projects/types";
@@ -55,7 +56,8 @@ const PRODUCT_TYPES: ActiveProducts[] = [
   ProjectType.KMS,
   ProjectType.SecretScanning,
   ProjectType.PAM,
-  ProjectType.AgentVault
+  ProjectType.AgentVault,
+  ProjectType.InfraManager
 ];
 
 const PRODUCT_STYLES: Record<
@@ -108,6 +110,13 @@ const PRODUCT_STYLES: Record<
       "border-product-av/30 bg-gradient-to-br from-product-av/20 to-product-av/5 group-hover:border-product-av/50 group-hover:from-product-av/25 group-hover:to-product-av/10",
     cardClassName: "hover:bg-gradient-to-br hover:from-product-av/[0.04] hover:to-transparent",
     titleUnderlineClassName: "decoration-product-av/60"
+  },
+  [ProjectType.InfraManager]: {
+    iconClassName: "h-4.5 w-4.5 text-product-iac",
+    containerClassName:
+      "border-product-iac/30 bg-gradient-to-br from-product-iac/20 to-product-iac/5 group-hover:border-product-iac/50 group-hover:from-product-iac/25 group-hover:to-product-iac/10",
+    cardClassName: "hover:bg-gradient-to-br hover:from-product-iac/[0.04] hover:to-transparent",
+    titleUnderlineClassName: "decoration-product-iac/60"
   }
 };
 
@@ -248,6 +257,19 @@ export const ProjectCategoryOverview = () => {
           { label: "skills", value: productStats.agentVault.skillsCount },
           { label: "projects", value: productStats.agentVault.projectsCount }
         ];
+      case ProjectType.InfraManager: {
+        const workspaces = projects
+          .filter((project) => project.type === ProjectType.InfraManager)
+          .map((project) => getInfraWorkspace(project.id));
+        return [
+          {
+            label: "resources",
+            value: workspaces.reduce((sum, workspace) => sum + workspace.resources.length, 0)
+          },
+          { label: "runs", value: workspaces.reduce((sum, w) => sum + w.runs.length, 0) },
+          { label: "projects", value: workspaces.length }
+        ];
+      }
       default:
         return [];
     }

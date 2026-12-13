@@ -340,6 +340,25 @@ const kmsRoutes = route("/organizations/$orgId/projects/kms/$projectId", [
   ])
 ]);
 
+const infraManagerRoutes = route("/organizations/$orgId/projects/infra-management/$projectId", [
+  layout("infra-manager-layout", "infra-manager/layout.tsx", [
+    route("/overview", "infra-manager/InfraOverviewPage/route.tsx"),
+    route("/runs", [
+      index("infra-manager/InfraRunsPage/route.tsx"),
+      route("/$runId", "infra-manager/InfraRunDetailPage/route.tsx")
+    ]),
+    route("/state", "infra-manager/InfraStatePage/route.tsx"),
+    route("/variables", "infra-manager/InfraVariablesPage/route.tsx"),
+    route("/settings", "infra-manager/InfraSettingsPage/route.tsx"),
+    route("/audit-logs", "project/AuditLogsPage/route-infra-manager.tsx"),
+    route("/access-management", "project/AccessControlPage/route-infra-manager.tsx"),
+    route("/roles/$roleSlug", "project/RoleDetailsBySlugPage/route-infra-manager.tsx"),
+    route("/identities/$identityId", "project/IdentityDetailsByIDPage/route-infra-manager.tsx"),
+    route("/members/$membershipId", "project/MemberDetailsByIDPage/route-infra-manager.tsx"),
+    route("/groups/$groupId", "project/GroupDetailsByIDPage/route-infra-manager.tsx")
+  ])
+]);
+
 const secretScanningRoutes = route("/organizations/$orgId/secret-scanning", [
   layout("secret-scanning-layout", "secret-scanning/layout.tsx", [
     index("redirects/secret-scanning-index-redirect.tsx"),
@@ -551,7 +570,8 @@ export const routes = rootRoute("root.tsx", [
           "redirects/secret-scanning-project-url-redirect.tsx"
         ),
         pamRoutes,
-        agentVaultRoutes
+        agentVaultRoutes,
+        infraManagerRoutes
       ])
     ])
   ])

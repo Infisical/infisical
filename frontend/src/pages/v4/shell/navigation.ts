@@ -12,7 +12,8 @@ export type ShellLevel =
   | "kms"
   | "scanning"
   | "pam"
-  | "agent-vault";
+  | "agent-vault"
+  | "infra";
 
 export type ShellNavItem = {
   id: string;
@@ -108,6 +109,17 @@ export const products = [
     folder: "folder-agent",
     blurb: "Give AI agents scoped access to secrets and services.",
     hue: 152
+  },
+  {
+    type: ProjectType.InfraManager,
+    slug: "infra-management",
+    keywords: ["iac", "terraform", "opentofu", "tofu", "infrastructure", "state"],
+    label: "Infrastructure Management",
+    sidebarLabel: "Infrastructure (IaC)",
+    icon: "layers",
+    folder: "folder",
+    blurb: "Plan and apply Terraform with managed state and short-lived credentials.",
+    hue: 295
   }
 ] as const satisfies readonly {
   type: ProjectType;
@@ -354,6 +366,28 @@ export const projectSections = (base: string): readonly ShellNavSection[] => [
         tab("workflow", "Workflow integrations", "apps", "tab-workflow-integrations"),
         tab("webhooks", "Webhooks", "webhook", "tab-project-webhooks"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
+      ])
+    ]
+  }
+];
+
+export const infraSections = (base: string): readonly ShellNavSection[] => [
+  {
+    items: [
+      { id: "overview", label: "Overview", icon: "layout-grid", path: `${base}/overview` },
+      { id: "runs", label: "Runs", icon: "list-checks", path: `${base}/runs` },
+      { id: "state", label: "State", icon: "layers", path: `${base}/state` },
+      { id: "variables", label: "Variables", icon: "braces", path: `${base}/variables` }
+    ]
+  },
+  {
+    label: "Administration",
+    items: [
+      settings(base, (tab) => [
+        tab("execution", "Execution", "server", "tab-execution"),
+        tab("version-control", "Version control", "git", "tab-version-control"),
+        tab("state-storage", "State storage", "cloud", "tab-state-storage"),
+        tab("general", "General", "settings", "tab-project-general")
       ])
     ]
   }

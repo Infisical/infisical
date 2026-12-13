@@ -1,0 +1,316 @@
+import { useState } from "react";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeftIcon, CheckIcon, ListChecksIcon, XIcon } from "lucide-react";
+
+import { createNotification } from "@app/components/notifications";
+import { PageTitle } from "@app/components/PageTitle";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CodeBlock,
+  ConfirmationAlertDialog,
+  Detail,
+  DetailGroup,
+  DetailLabel,
+  DetailValue,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  PageHeader,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger
+} from "@app/components/v3";
+import { useOrganization, useProject } from "@app/context";
+import {
+  formatInfraDuration,
+  formatInfraRelativeTime,
+  INFRA_CHANGE_ACTION_DISPLAY,
+  INFRA_RUN_KIND_LABELS,
+  INFRA_RUN_TRIGGER_LABELS,
+  infraManagerActions,
+  InfraRunKind,
+  InfraRunStatus,
+  isInfraRunActive,
+  TInfraResourceChange,
+  useInfraWorkspace
+} from "@app/hooks/api/infraManager";
+import { ProjectType } from "@app/hooks/api/projects/types";
+
+import { ChangeSummary, RunSource, RunStatusBadge } from "../components/RunBadges";
+
+const TONE_TEXT = {
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+  info: "text-info",
+  neutral: "text-muted"
+} as const;
+
+const ResourceChangeDiff = ({ change }: { change: TInfraResourceChange }) => (
+  <div className="overflow-x-auto rounded-md border border-border bg-container p-3 font-mono text-xs leading-5">
+    {change.attributes.map((attribute) => {
+      const isAdded = attribute.before === null;
+      const isRemoved = attribute.after === null;
+      const isUnchanged = attribute.before === attribute.after;
+      let tone: keyof typeof TONE_TEXT = "warning";
+      let symbol = "~";
+      if (isAdded) [tone, symbol] = ["success", "+"];
+      else if (isRemoved) [tone, symbol] = ["danger", "-"];
+      else if (isUnchanged) [tone, symbol] = ["neutral", " "];
+      return (
+        <div key={attribute.key} className="flex gap-2 whitespace-pre">
+          <span className={TONE_TEXT[tone]}>{symbol}</span>
+          <span>{attribute.key}</span>
+          <span className="text-muted">=</span>
+          {!isAdded && (
+            <span className={isRemoved ? TONE_TEXT.danger : "text-muted"}>
+              {JSON.stringify(attribute.before)}
+            </span>
+          )}
+          {!isAdded && !isRemoved && !isUnchanged && <span className="text-muted">→</span>}
+          {!isRemoved && !isUnchanged && (
+            <span className={TONE_TEXT.success}>{JSON.stringify(attribute.after)}</span>
+          )}
+          {attribute.sensitive && <span className="text-muted"># sensitive</span>}
+        </div>
+      );
+    })}
+  </div>
+);
+
+export const InfraRunDetailPage = () => {
+  const { projectId } = useProject();
+  const { currentOrg } = useOrganization();
+  const { runId } = useParams({ strict: false }) as { runId: string };
+  const { runs } = useInfraWorkspace(projectId);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const run = runs.find((candidate) => candidate.id === runId);
+  const params = { orgId: currentOrg.id, projectId };
+
+  const backLink = (
+    <Link to="/organizations/$orgId/projects/infra-management/$projectId/runs" params={params}>
+      <ArrowLeftIcon className="size-4" />
+      Runs
+    </Link>
+  );
+
+  if (!run) {
+    return (
+      <div className="mx-auto flex w-full max-w-8xl flex-col">
+        <PageHeader scope={ProjectType.InfraManager} title="Run" backLink={backLink} />
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>Run not found</EmptyTitle>
+            <EmptyDescription>It may have been removed, or the link is wrong.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </div>
+    );
+  }
+
+  const isDestroy = run.kind === InfraRunKind.Destroy;
+  const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
+
+  return (
+    <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
+      <PageTitle title={run.message} />
+      <div className="flex flex-col">
+        <PageHeader
+          backLink={backLink}
+          scope={ProjectType.InfraManager}
+          icon={ListChecksIcon}
+          title={run.message}
+          description={`${INFRA_RUN_KIND_LABELS[run.kind]} started by ${run.createdBy} ${formatInfraRelativeTime(run.createdAt).toLowerCase()}`}
+        >
+          <div className="flex items-center gap-2">
+            {needsConfirmation && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    infraManagerActions.discardRun(projectId, run.id);
+                    createNotification({ text: "Run discarded", type: "info" });
+                  }}
+                >
+                  <XIcon />
+                  Discard
+                </Button>
+                <Button
+                  variant={isDestroy ? "danger" : "project"}
+                  onClick={() =>
+                    isDestroy
+                      ? setIsConfirmOpen(true)
+                      : infraManagerActions.confirmRun(projectId, run.id)
+                  }
+                >
+                  <CheckIcon />
+                  {isDestroy ? "Confirm Destroy" : "Confirm & Apply"}
+                </Button>
+              </>
+            )}
+            {isInfraRunActive(run) && run.status !== InfraRunStatus.Applying && (
+              <Button
+                variant="outline"
+                onClick={() => infraManagerActions.cancelRun(projectId, run.id)}
+              >
+                Cancel Run
+              </Button>
+            )}
+          </div>
+        </PageHeader>
+      </div>
+
+      {run.errorMessage && (
+        <Alert variant="danger">
+          <AlertTitle>Apply failed</AlertTitle>
+          <AlertDescription>
+            <p className="font-mono text-xs">{run.errorMessage}</p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {needsConfirmation && (
+        <Alert variant="warning">
+          <AlertTitle>This plan is waiting for confirmation</AlertTitle>
+          <AlertDescription>
+            <p>Nothing changes until you confirm. State stays reserved for this run meanwhile.</p>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <Card>
+        <CardContent>
+          <DetailGroup className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-4">
+            <Detail>
+              <DetailLabel>Status</DetailLabel>
+              <DetailValue>
+                <RunStatusBadge run={run} />
+              </DetailValue>
+            </Detail>
+            <Detail>
+              <DetailLabel>Changes</DetailLabel>
+              <DetailValue>
+                <ChangeSummary changes={run.resourceChanges} />
+              </DetailValue>
+            </Detail>
+            <Detail>
+              <DetailLabel>Source</DetailLabel>
+              <DetailValue>
+                <RunSource run={run} />
+              </DetailValue>
+            </Detail>
+            <Detail>
+              <DetailLabel>Trigger</DetailLabel>
+              <DetailValue>{INFRA_RUN_TRIGGER_LABELS[run.trigger]}</DetailValue>
+            </Detail>
+            <Detail>
+              <DetailLabel>Ran On</DetailLabel>
+              <DetailValue>{run.executorName || "-"}</DetailValue>
+            </Detail>
+            <Detail>
+              <DetailLabel>Engine</DetailLabel>
+              <DetailValue>{run.engineLabel}</DetailValue>
+            </Detail>
+            <Detail>
+              <DetailLabel>Duration</DetailLabel>
+              <DetailValue>{formatInfraDuration(run.durationSeconds)}</DetailValue>
+            </Detail>
+            <Detail>
+              <DetailLabel>Run ID</DetailLabel>
+              <DetailValue className="font-mono text-xs">{run.id}</DetailValue>
+            </Detail>
+          </DetailGroup>
+        </CardContent>
+      </Card>
+
+      <Tabs defaultValue="plan">
+        <TabsList>
+          <TabsTrigger value="plan">Plan</TabsTrigger>
+          <TabsTrigger value="plan-log">Plan Log</TabsTrigger>
+          <TabsTrigger value="apply-log" disabled={!run.applyLog}>
+            Apply Log
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="plan">
+          <Card>
+            <CardHeader>
+              <CardTitle>Planned Changes</CardTitle>
+              <CardDescription>
+                What this run {run.status === InfraRunStatus.Applied ? "changed" : "would change"}{" "}
+                in your infrastructure.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {run.resourceChanges.length === 0 ? (
+                <Empty className="border">
+                  <EmptyHeader>
+                    <EmptyTitle>
+                      {isInfraRunActive(run) ? "Plan in progress" : "No changes"}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {isInfraRunActive(run)
+                        ? "Changes appear here when the plan finishes."
+                        : "Your infrastructure matches the configuration."}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <Accordion type="multiple" defaultValue={run.resourceChanges.map((c) => c.address)}>
+                  {run.resourceChanges.map((change) => {
+                    const display = INFRA_CHANGE_ACTION_DISPLAY[change.action];
+                    return (
+                      <AccordionItem key={change.address} value={change.address}>
+                        <AccordionTrigger>
+                          <span className="flex items-center gap-3">
+                            <Badge variant={display.tone}>{display.label}</Badge>
+                            <span className="font-mono text-sm">{change.address}</span>
+                          </span>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                          <ResourceChangeDiff change={change} />
+                        </AccordionContent>
+                      </AccordionItem>
+                    );
+                  })}
+                </Accordion>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="plan-log">
+          <CodeBlock value={run.planLog} label="Plan output" />
+        </TabsContent>
+        <TabsContent value="apply-log">
+          <CodeBlock value={run.applyLog ?? ""} label="Apply output" />
+        </TabsContent>
+      </Tabs>
+
+      <ConfirmationAlertDialog
+        isOpen={isConfirmOpen}
+        onOpenChange={setIsConfirmOpen}
+        title="Destroy all resources"
+        description={`This destroys ${run.resourceChanges.length} resources managed by this project. This cannot be undone.`}
+        confirmKey="destroy"
+        confirmLabel="Destroy"
+        onConfirm={() => {
+          infraManagerActions.confirmRun(projectId, run.id);
+          setIsConfirmOpen(false);
+        }}
+      />
+    </div>
+  );
+};

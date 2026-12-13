@@ -1,0 +1,202 @@
+import { useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
+import { Button } from "@infisical/cipher/ui/button";
+import { Card } from "@infisical/cipher/ui/card";
+import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Grid, Stack } from "@infisical/cipher/ui/layout";
+import { DataList } from "@infisical/cipher/ui/list";
+import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { StatCard, StatGroup } from "@infisical/cipher/ui/stat-card";
+import { EmptyValue } from "@infisical/cipher/ui/text";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { Link, useParams } from "@tanstack/react-router";
+
+import { PageTitle } from "@app/components/PageTitle";
+import {
+  formatInfraRelativeTime,
+  getInfraEngineLabel,
+  INFRA_RUN_STATUS_DISPLAY,
+  INFRA_TRIGGER_MODE_DISPLAY,
+  INFRA_VCS_PROVIDER_LABELS,
+  InfraRunStatus,
+  InfraStateBackendType
+} from "@app/hooks/api/infraManager";
+
+import { useV4Adapter } from "../../data/adapters";
+import { useGo, v4Path } from "../../links";
+import { RunsTable } from "../resources/runs-table";
+import { infraHref } from "../resources/shared";
+import { StartRunDialog } from "../resources/start-run-dialog";
+
+const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/overview");
+
+export const InfraOverviewPage = () => {
+  const { orgId, projectId } = useParams({ from: route });
+  const workspace = useV4Adapter("infraManager").useWorkspace(projectId);
+  const go = useGo();
+  const [starting, setStarting] = useState(false);
+  const { runs, stateVersions, resources, variables, credentials, settings } = workspace;
+  const latestRun = runs[0];
+  const latestState = stateVersions[0];
+  const awaiting = runs.find((run) => run.status === InfraRunStatus.NeedsConfirmation);
+  const { vcs, stateBackend } = settings;
+
+  return (
+    <TooltipProvider>
+      <PageTitle title="Overview" />
+      <Stack gap={24}>
+        <PageHeader
+          title="Overview"
+          description="The current state of this project's infrastructure and its most recent runs."
+          actions={
+            <Button variant="accent" icon="plus" onClick={() => setStarting(true)}>
+              Start run
+            </Button>
+          }
+        />
+        {awaiting && (
+          <Alert
+            tone="warn"
+            title="A plan is waiting for confirmation"
+            actions={
+              <Button variant="outline" size="sm" asChild>
+                <Link {...go.link(infraHref(orgId, projectId, `/runs/${awaiting.id}`))}>
+                  Review plan
+                </Link>
+              </Button>
+            }
+          >
+            {awaiting.message}
+          </Alert>
+        )}
+        {settings.lock && (
+          <Alert tone="info" title={`State locked by ${settings.lock.lockedBy}`}>
+            {settings.lock.reason || "Runs that change state are blocked until it is unlocked."}
+          </Alert>
+        )}
+        <StatGroup>
+          <StatCard
+            label="Resources"
+            value={resources.length}
+            icon="layers"
+            link={go.link(infraHref(orgId, projectId, "/state"))}
+          />
+          <StatCard
+            label="State serial"
+            value={latestState ? `#${latestState.serial}` : <EmptyValue />}
+            note={
+              latestState ? `Updated ${formatInfraRelativeTime(latestState.createdAt)}` : undefined
+            }
+            icon="history"
+          />
+          <StatCard
+            label="Latest run"
+            value={latestRun ? INFRA_RUN_STATUS_DISPLAY[latestRun.status].label : <EmptyValue />}
+            note={latestRun ? formatInfraRelativeTime(latestRun.createdAt) : undefined}
+            icon="list-checks"
+            link={go.link(infraHref(orgId, projectId, "/runs"))}
+          />
+          <StatCard
+            label="Variables"
+            value={variables.length}
+            note={`${credentials.length} dynamic ${credentials.length === 1 ? "credential" : "credentials"}`}
+            icon="braces"
+            link={go.link(infraHref(orgId, projectId, "/variables"))}
+          />
+        </StatGroup>
+        <Grid columns={2} gap={24}>
+          <Card
+            title="Version control"
+            action={
+              <Button variant="outline" size="sm" asChild>
+                <Link
+                  {...go.link(
+                    infraHref(orgId, projectId, "/settings?selectedTab=tab-version-control")
+                  )}
+                >
+                  Configure
+                </Link>
+              </Button>
+            }
+          >
+            {vcs ? (
+              <DataList
+                variant="props"
+                density="compact"
+                items={[
+                  ["Provider", INFRA_VCS_PROVIDER_LABELS[vcs.provider]],
+                  ["Repository", vcs.repository],
+                  ["Branch", vcs.branch],
+                  ["Runs on", INFRA_TRIGGER_MODE_DISPLAY[vcs.triggerMode].label],
+                  ["Speculative plans", vcs.speculativePlansEnabled ? "On pull requests" : "Off"]
+                ]}
+              />
+            ) : (
+              <EmptyState
+                size="sm"
+                icon="git"
+                title="No repository connected"
+                description="Connect a repository to plan on pull requests and apply on merge."
+              />
+            )}
+          </Card>
+          <Card
+            title="Execution"
+            action={
+              <Button variant="outline" size="sm" asChild>
+                <Link
+                  {...go.link(infraHref(orgId, projectId, "/settings?selectedTab=tab-execution"))}
+                >
+                  Configure
+                </Link>
+              </Button>
+            }
+          >
+            <DataList
+              variant="props"
+              density="compact"
+              items={[
+                ["Engine", getInfraEngineLabel(settings)],
+                ["Executor gateway", settings.executor?.name ?? <EmptyValue key="none" />],
+                ["Working directory", settings.workingDirectory || "/"],
+                ["Apply", settings.autoApply ? "Automatic" : "Manual confirmation"],
+                [
+                  "State storage",
+                  stateBackend.type === InfraStateBackendType.Managed
+                    ? "Infisical"
+                    : `s3://${stateBackend.bucket}`
+                ]
+              ]}
+            />
+          </Card>
+        </Grid>
+        <Card
+          title="Recent runs"
+          flush
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link {...go.link(infraHref(orgId, projectId, "/runs"))}>View all</Link>
+            </Button>
+          }
+        >
+          <RunsTable
+            orgId={orgId}
+            projectId={projectId}
+            runs={runs.slice(0, 5)}
+            empty={
+              <EmptyState
+                size="sm"
+                icon="list-checks"
+                title="No runs yet"
+                description="Start a run to plan this project's infrastructure."
+              />
+            }
+          />
+        </Card>
+      </Stack>
+      {starting && (
+        <StartRunDialog orgId={orgId} projectId={projectId} onOpenChange={setStarting} />
+      )}
+    </TooltipProvider>
+  );
+};

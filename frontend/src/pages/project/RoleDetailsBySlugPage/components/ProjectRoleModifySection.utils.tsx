@@ -3755,6 +3755,15 @@ export const ProjectTypePermissionSubjects: Record<
     ...KmsPermissionSubjects(),
     ...SecretsManagerPermissionSubjects(),
     [ProjectPermissionSub.AppConnections]: false
+  },
+  [ProjectType.InfraManager]: {
+    ...SharedPermissionSubjects,
+    ...AgentVaultPermissionSubjects(),
+    ...SecretScanningSubject(),
+    ...CertificateManagerPermissionSubjects(),
+    ...KmsPermissionSubjects(),
+    ...SecretsManagerPermissionSubjects(),
+    [ProjectPermissionSub.AppConnections]: true
   }
 };
 
@@ -4188,5 +4197,6 @@ export const RoleTemplates: Record<ProjectType, RoleTemplate[]> = {
     }
   ],
   [ProjectType.PAM]: [projectManagerTemplate()],
-  [ProjectType.AgentVault]: [projectManagerTemplate()]
+  [ProjectType.AgentVault]: [projectManagerTemplate()],
+  [ProjectType.InfraManager]: [projectManagerTemplate()]
 };
