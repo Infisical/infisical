@@ -150,6 +150,26 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.Equal(t, 1, ws.runCount(t))
 	})
 
+	t.Run("should refuse to retry a run that finished successfully", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := ws.planned(t, "speculative")
+		require.Equal(t, "planned-and-finished", ws.runStatus(t, runID))
+
+		// Action
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusConflict, retried.StatusCode(), "retrying: %s", apierr.Body(retried.Body))
+		require.Contains(t, apierr.Body(retried.Body), "The run finished successfully")
+		require.Equal(t, 1, ws.runCount(t))
+	})
+
 	t.Run("should refuse a retry from someone who cannot start runs", func(t *testing.T) {
 		t.Parallel()
 

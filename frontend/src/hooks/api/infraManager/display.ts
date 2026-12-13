@@ -92,6 +92,9 @@ export const INFRA_TRIGGER_MODE_DISPLAY: Record<
   }
 };
 
+export const isInfraRunRetryable = (run: Pick<TInfraRun, "status">) =>
+  [InfraRunStatus.Errored, InfraRunStatus.Discarded, InfraRunStatus.Canceled].includes(run.status);
+
 export const isInfraRunActive = (run: Pick<TInfraRun, "status">) =>
   [InfraRunStatus.Pending, InfraRunStatus.Planning, InfraRunStatus.Applying].includes(run.status);
 

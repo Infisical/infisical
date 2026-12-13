@@ -117,6 +117,11 @@ export class IacRunService implements TIacRunService {
     if (!original.isTerminal) {
       throw new StateConflictError({ message: "The run has not ended yet. Cancel it before retrying." });
     }
+    if (!original.isRetryable) {
+      throw new StateConflictError({
+        message: "The run finished successfully, so there is nothing to retry. Start a new run instead."
+      });
+    }
     const { kind, trigger, message, branch, commitSha, repository, vcsProvider, pullRequestNumber } = original.toJSON();
     return this.createRun(
       { projectId, kind, trigger, message, branch, commitSha, pullRequestNumber, createdByUserId: userIdOf(actor) },
