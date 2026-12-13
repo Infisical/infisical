@@ -77,6 +77,7 @@ export type TGatewayCapabilities = {
   windowsCertificateScan?: boolean;
   adcsKerberos?: boolean;
   kubernetesCertificateScan?: boolean;
+  iacRuns?: boolean;
   supported_account_types?: string[];
 };
 
