@@ -72,9 +72,9 @@ export const formatProjectRoleName = (role: string, customRoleName?: string) => 
       return customRoleName ?? role;
     case ProjectMembershipRole.KmsCryptographicOperator:
       return "Cryptographic Operator";
-    case ProjectMembershipRole.InfraOperator:
+    case "infra-operator":
       return "Operator";
-    case ProjectMembershipRole.InfraPlanner:
+    case "infra-planner":
       return "Planner";
     default:
       return role;
