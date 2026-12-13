@@ -47,6 +47,8 @@ import {
   InfraRunKind,
   InfraRunStatus,
   isInfraRunActive,
+  isInfraRunRetryable,
+  isInfraRunWithoutChanges,
   TInfraResourceChange,
   useInfraWorkspace
 } from "@app/hooks/api/infraManager";
@@ -188,7 +190,7 @@ export const InfraRunDetailPage = () => {
                 </Button>
               </>
             )}
-            {!needsConfirmation && !isInfraRunActive(run) && (
+            {isInfraRunRetryable(run) && (
               <Button
                 variant="outline"
                 onClick={async () => {
@@ -234,6 +236,14 @@ export const InfraRunDetailPage = () => {
           <AlertTitle>Apply failed</AlertTitle>
           <AlertDescription>
             <p className="font-mono text-xs">{run.errorMessage}</p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {isInfraRunWithoutChanges(run) && (
+        <Alert variant="success">
+          <AlertTitle>No changes</AlertTitle>
+          <AlertDescription>
+            <p>The plan finished. Your infrastructure already matches the configuration.</p>
           </AlertDescription>
         </Alert>
       )}

@@ -37,6 +37,8 @@ const TERMINAL_STATUSES = [
   IacRunStatus.Canceled
 ];
 
+const RETRYABLE_STATUSES = [IacRunStatus.Errored, IacRunStatus.Discarded, IacRunStatus.Canceled];
+
 const MAX_MESSAGE_LENGTH = 512;
 
 export type TIacPlanChanges = { add: number; change: number; destroy: number };
@@ -175,6 +177,10 @@ export class IacRun {
 
   get isTerminal() {
     return TERMINAL_STATUSES.includes(this.record.status);
+  }
+
+  get isRetryable() {
+    return RETRYABLE_STATUSES.includes(this.record.status);
   }
 
   startPlanning(now: Date): void {

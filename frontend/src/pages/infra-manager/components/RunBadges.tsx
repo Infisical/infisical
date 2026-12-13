@@ -4,13 +4,17 @@ import { GitBranchIcon, GitPullRequestIcon } from "lucide-react";
 import { Badge, Spinner } from "@app/components/v3";
 import {
   countRunChanges,
-  INFRA_RUN_STATUS_DISPLAY,
+  getInfraRunStatusDisplay,
   isInfraRunActive,
   TInfraRun
 } from "@app/hooks/api/infraManager";
 
-export const RunStatusBadge = ({ run }: { run: Pick<TInfraRun, "status"> }) => {
-  const { label, tone } = INFRA_RUN_STATUS_DISPLAY[run.status];
+export const RunStatusBadge = ({
+  run
+}: {
+  run: Pick<TInfraRun, "status" | "resourceChanges" | "changeCounts">;
+}) => {
+  const { label, tone } = getInfraRunStatusDisplay(run);
   return (
     <Badge variant={tone}>
       {isInfraRunActive(run) && <Spinner className="size-3" />}

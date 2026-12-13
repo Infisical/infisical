@@ -4,7 +4,7 @@ import { Inline } from "@infisical/cipher/ui/layout";
 import {
   countRunChanges,
   INFRA_RUN_KIND_LABELS,
-  INFRA_RUN_STATUS_DISPLAY,
+  getInfraRunStatusDisplay,
   InfraRunKind,
   type InfraTone,
   type TInfraRun
@@ -24,8 +24,12 @@ export const BADGE_TONE: Record<InfraTone, BadgeTone> = {
   neutral: "soft"
 };
 
-export const RunStatusBadge = ({ run }: { run: Pick<TInfraRun, "status"> }) => {
-  const { label, tone } = INFRA_RUN_STATUS_DISPLAY[run.status];
+export const RunStatusBadge = ({
+  run
+}: {
+  run: Pick<TInfraRun, "status" | "resourceChanges" | "changeCounts">;
+}) => {
+  const { label, tone } = getInfraRunStatusDisplay(run);
   return (
     <Badge tone={BADGE_TONE[tone]} dot>
       {label}

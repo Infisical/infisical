@@ -1,3 +1,4 @@
+import { INFRA_RUN_STATUS_DISPLAY, InfraTone } from "./display";
 import {
   InfraChangeAction,
   InfraCredentialProvider,
@@ -222,6 +223,24 @@ export const countChanges = (changes: TInfraResourceChange[]) => ({
 
 export const countRunChanges = (run: Pick<TInfraRun, "resourceChanges" | "changeCounts">) =>
   run.changeCounts ?? countChanges(run.resourceChanges);
+
+export const isInfraRunWithoutChanges = (
+  run: Pick<TInfraRun, "status" | "resourceChanges" | "changeCounts">
+) => {
+  const counts = countRunChanges(run);
+  return (
+    run.status === InfraRunStatus.PlannedAndFinished &&
+    run.resourceChanges.length === 0 &&
+    counts.add + counts.change + counts.destroy === 0
+  );
+};
+
+export const getInfraRunStatusDisplay = (
+  run: Pick<TInfraRun, "status" | "resourceChanges" | "changeCounts">
+): { label: string; tone: InfraTone } =>
+  isInfraRunWithoutChanges(run)
+    ? { label: "No Changes", tone: "success" }
+    : INFRA_RUN_STATUS_DISPLAY[run.status];
 
 const ACTION_VERB: Record<InfraChangeAction, string> = {
   [InfraChangeAction.Create]: "will be created",
