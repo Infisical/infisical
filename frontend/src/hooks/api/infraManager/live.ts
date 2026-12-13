@@ -699,6 +699,14 @@ export const infraManagerActions: TInfraManagerActions = {
   confirmRun: (projectId, runId) => runAction(projectId, runId, "confirm"),
   discardRun: (projectId, runId) => runAction(projectId, runId, "discard"),
   cancelRun: (projectId, runId) => runAction(projectId, runId, "cancel"),
+  retryRun: async (projectId, runId) => {
+    const { data } = await apiRequest.post<{ run: TApiRun }>(
+      `${base(projectId)}/runs/${runId}/retry`,
+      {}
+    );
+    await refresh(projectId);
+    return { id: data.run.id } as TInfraRun;
+  },
   lock: async (projectId, _lockedBy, reason) => {
     await apiRequest.post(`${base(projectId)}/workspace/lock`, { reason });
     await refresh(projectId);

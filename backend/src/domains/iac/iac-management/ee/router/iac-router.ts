@@ -316,7 +316,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     }
   });
 
-  (["confirm", "discard", "cancel"] as const).forEach((action) => {
+  (["confirm", "discard", "cancel", "retry"] as const).forEach((action) => {
     server.route({
       method: "POST",
       url: `/:projectId/runs/:runId/${action}`,
@@ -332,7 +332,8 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
         let run;
         if (action === "confirm") run = await services.iacRunService.confirmRun(input);
         else if (action === "discard") run = await services.iacRunService.discardRun(input);
-        else run = await services.iacRunService.cancelRun(input);
+        else if (action === "cancel") run = await services.iacRunService.cancelRun(input);
+        else run = await services.iacRunService.retryRun(input);
         await services.iacIntegrations.reportRun(run);
         return { run: serializeRun(run) };
       }

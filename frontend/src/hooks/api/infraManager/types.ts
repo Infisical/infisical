@@ -241,6 +241,8 @@ export type TInfraManagerActions = {
   confirmRun: (projectId: string, runId: string) => Promise<void>;
   discardRun: (projectId: string, runId: string) => Promise<void>;
   cancelRun: (projectId: string, runId: string) => Promise<void>;
+  // Starts a new run of an ended run's commit and resolves to it.
+  retryRun: (projectId: string, runId: string) => Promise<TInfraRun>;
   lock: (projectId: string, lockedBy: string, reason: string) => Promise<void>;
   // `force` releases a lock the caller does not hold; forcing a run's lock ends that run.
   unlock: (projectId: string, options: { force: boolean }) => Promise<void>;

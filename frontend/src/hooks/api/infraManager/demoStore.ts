@@ -219,6 +219,25 @@ export const demoInfraManagerActions = {
     }, PHASE_MS / 2);
     return run;
   },
+  retryRun: (projectId: string, runId: string): TInfraRun => {
+    const original = ensure(projectId).runs.find((entry) => entry.id === runId);
+    if (!original) throw new Error("Run not found");
+    const run: TInfraRun = {
+      ...original,
+      id: id("run"),
+      status: InfraRunStatus.Pending,
+      createdAt: new Date().toISOString(),
+      durationSeconds: 0,
+      resourceChanges: [],
+      errorMessage: undefined
+    };
+    update(projectId, (current) => ({ ...current, runs: [run, ...current.runs] }));
+    setTimeout(() => {
+      updateRun(projectId, run.id, { status: InfraRunStatus.Planning });
+      setTimeout(() => finishPlan(projectId, run.id), PHASE_MS);
+    }, PHASE_MS / 2);
+    return run;
+  },
   confirmRun: (projectId: string, runId: string) => beginApply(projectId, runId),
   discardRun: (projectId: string, runId: string) =>
     updateRun(projectId, runId, { status: InfraRunStatus.Discarded }),

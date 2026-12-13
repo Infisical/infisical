@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, ListChecksIcon, XIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -99,6 +99,7 @@ const ResourceChangeDiff = ({ change }: { change: TInfraResourceChange }) => (
 export const InfraRunDetailPage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
+  const navigate = useNavigate();
   const { runId } = useParams({ strict: false }) as { runId: string };
   const { runs, isPending, loadError } = useInfraWorkspace(projectId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -186,6 +187,28 @@ export const InfraRunDetailPage = () => {
                   {isDestroy ? "Confirm Destroy" : "Confirm & Apply"}
                 </Button>
               </>
+            )}
+            {!needsConfirmation && !isInfraRunActive(run) && (
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  let retryId = "";
+                  const isStarted = await runInfraAction(
+                    infraManagerActions.retryRun(projectId, run.id).then((retry) => {
+                      retryId = retry.id;
+                    }),
+                    "Run started",
+                    "Couldn't retry the run"
+                  );
+                  if (isStarted)
+                    navigate({
+                      to: "/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
+                      params: { orgId: currentOrg.id, projectId, runId: retryId }
+                    });
+                }}
+              >
+                Retry Run
+              </Button>
             )}
             {isInfraRunActive(run) && (
               <Button
