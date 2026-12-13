@@ -1,3 +1,5 @@
+import { TListMySessionsDTO } from "./types";
+
 export const userKeys = {
   getUser: ["user"] as const,
   getMyDuplicateAccount: ["user-duplicate-account"] as const,
@@ -23,6 +25,7 @@ export const userKeys = {
   myAPIKeys: ["api-keys"] as const,
   myAPIKeysV2: ["api-keys-v2"] as const,
   mySessions: ["sessions"] as const,
+  mySessionsList: (params: TListMySessionsDTO) => [...userKeys.mySessions, params] as const,
   listUsers: ["user-list"] as const,
   totpRegistration: ["totp-registration"],
   totpConfiguration: ["totp-configuration"],

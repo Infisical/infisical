@@ -9,7 +9,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 
 import { AuthorizationClient } from "../models/authorization-client";
 import { OauthAuthorization, OauthAuthorizationResource } from "../models/oauth-authorization";
-import { TOauthAuthorizationRow, TOauthAuthorizationStore } from "../services/dependencies";
+import { TOauthConnectionView, TOauthAuthorizationStore } from "../services/dependencies";
 
 const selectRow = (knex: Knex, query: Knex.QueryBuilder) =>
   query
@@ -63,7 +63,7 @@ export class OauthAuthorizationStore implements TOauthAuthorizationStore {
       limit
     }: { orgId: string; resource: OauthAuthorizationResource; search?: string; offset: number; limit: number },
     options?: TReadOptions
-  ): Promise<{ authorizations: TOauthAuthorizationRow[]; totalCount: number }> {
+  ): Promise<{ authorizations: TOauthConnectionView[]; totalCount: number }> {
     try {
       const knex = this.connection.reader(options);
       const query = selectRow(
@@ -98,7 +98,7 @@ export class OauthAuthorizationStore implements TOauthAuthorizationStore {
         });
       }
 
-      const rows = (await query) as (TOauthAuthorizationRow & { total_count: string })[];
+      const rows = (await query) as (TOauthConnectionView & { total_count: string })[];
       return {
         authorizations: rows.map(({ total_count: _, ...row }) => row),
         totalCount: toCount(rows[0]?.total_count)
@@ -118,7 +118,7 @@ export class OauthAuthorizationStore implements TOauthAuthorizationStore {
         .where({ orgId, sessionId, resource })
         .first()) as TOauthAuthorizations | undefined;
       return row
-        ? OauthAuthorization.create({
+        ? OauthAuthorization.restore({
             sessionId: row.sessionId,
             orgId: row.orgId,
             clientName: row.clientName,

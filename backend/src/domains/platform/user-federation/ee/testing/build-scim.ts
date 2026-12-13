@@ -5,6 +5,7 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import {
+  Group,
   Membership,
   TGroupManagementService,
   TGroupMembersTransaction,
@@ -13,7 +14,7 @@ import {
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
+import { FakeOrgUserMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-user-membership-service";
 import {
   TFederatedAccountService,
   TResolveExternalAccountInput,
@@ -42,12 +43,10 @@ export const buildScim = () => {
   const federation = buildUserFederationEe();
   const directory = federation.scimDirectoryStore;
   const { organizationsService, licenseService } = federation;
-  organizationsService.orgRows.set(SCIM_ORG_ID, {
-    scimEnabled: true,
-    slug: "acme",
-    name: "Acme"
-  });
-  organizationsService.orgRows.set(SCIM_SUB_ORG_ID, { scimEnabled: true, rootOrgId: SCIM_ORG_ID });
+  organizationsService.orgs.set(SCIM_ORG_ID, { slug: "acme", name: "Acme" });
+  organizationsService.orgs.set(SCIM_SUB_ORG_ID, { rootOrgId: SCIM_ORG_ID });
+  federation.orgSsoSettingsStore.addOrg(SCIM_ORG_ID, { scimEnabled: true });
+  federation.orgSsoSettingsStore.addOrg(SCIM_SUB_ORG_ID, { scimEnabled: true });
   const ssoMethodDirectory = new FakeSsoMethodDirectory().setMethod(SCIM_ORG_ID, SsoProvider.Saml);
   licenseService.setPlan(SCIM_ORG_ID, { groups: true });
   licenseService.setPlan(SCIM_SUB_ORG_ID, { groups: true });
@@ -68,7 +67,7 @@ export const buildScim = () => {
       .filter((group) => group.orgId === orgId)
       .filter((group) => (name === undefined || group.name === name) && (id === undefined || group.id === id))
       .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map((group) => ({ ...group }));
+      .map((group) => Group.restore(group));
   const groupManagementService: Pick<TGroupManagementService, "listOwnGroups" | "findOwnGroup" | "within"> = {
     listOwnGroups: async ({ offset, limit, ...query }) => {
       read("listOwnGroups", false);
@@ -83,18 +82,17 @@ export const buildScim = () => {
     within: () => ({
       createGroup: async ({ orgId, name, slug, role }) => {
         assertNameFree(orgId, name);
-        const now = new Date();
-        const group: TGroups = { id: randomUUID(), orgId, name, slug, createdAt: now, updatedAt: now };
-        directory.state.groups.push(group);
+        const group = Group.create({ orgId, name, slug });
+        directory.state.groups.push(group.toJSON());
         groupRoles.set(group.id, role);
-        return { ...group };
+        return group;
       },
       renameGroup: async ({ groupId, name }) => {
         const group = directory.state.groups.find((row) => row.id === groupId);
         if (!group) throw new EntityNotFoundError({ message: `Failed to find group with ID ${groupId}` });
         assertNameFree(group.orgId, name, groupId);
         Object.assign(group, { name, updatedAt: new Date() });
-        return { ...group };
+        return Group.restore(group);
       },
       findOwnGroup: async ({ orgId, groupId }) => {
         read("findOwnGroup", true);
@@ -264,9 +262,9 @@ export const buildScim = () => {
   };
 
   // Every user add, in order, each adding the users that are not members yet to the directory.
-  const orgMembershipService = new FakeOrgMembershipService();
-  orgMembershipService.addUserMember = async (addition) => {
-    orgMembershipService.added.push(addition);
+  const orgUserMembershipService = new FakeOrgUserMembershipService();
+  orgUserMembershipService.addUserMember = async (addition) => {
+    orgUserMembershipService.added.push(addition);
     const addedUserIds: string[] = [];
     addition.users.forEach(({ userId }) => {
       if (directory.state.memberships.some((row) => row.orgId === addition.orgId && row.userId === userId)) return;
@@ -385,9 +383,8 @@ export const buildScim = () => {
     groupRoles,
     groupChanges,
     resolutions,
-    admissions: orgMembershipService.added,
+    admissions: orgUserMembershipService.added,
     failures,
-    ownedDomains,
     seatSyncs,
     seedMember,
     seedGroup,
@@ -399,9 +396,10 @@ export const buildScim = () => {
       directory,
       federation.scimService,
       organizationsService,
+      federation.orgSsoSettingsStore,
       ssoMethodDirectory,
       Object.assign(unused<TFederatedAccountService>(), federatedAccountService),
-      orgMembershipService,
+      orgUserMembershipService,
       membershipService,
       verifiedEmailDomains,
       Object.assign(unused<TUsageMeteringService>(), usageMeteringService),
@@ -414,6 +412,7 @@ export const buildScim = () => {
       federation.scimService,
       licenseService,
       organizationsService,
+      federation.orgSsoSettingsStore,
       Object.assign(unused<TGroupManagementService>(), groupManagementService),
       userGroupMemberships,
       membershipService,

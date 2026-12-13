@@ -2,7 +2,7 @@ import { TCertificateAuthoritySecret } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
 import { TCertificateAuthoritySecretDALFactory } from "../certificate-authority-secret-dal";
@@ -114,19 +114,17 @@ export const caKeySourceServiceFactory = (deps: TCaKeySourceServiceFactoryDep) =
     };
   };
 
-  const resolveCsrSignatureAlgorithm = async ({
+  const getRequiredSignatureAlgorithm = async ({
     caId,
-    keyAlgorithm,
-    csrSignatureAlgorithm
+    keyAlgorithm
   }: {
     caId: string;
     keyAlgorithm: CertKeyAlgorithm;
-    csrSignatureAlgorithm?: string;
-  }): Promise<string | undefined> => {
+  }): Promise<CertSignatureAlgorithm | undefined> => {
     const caSecret = await deps.certificateAuthoritySecretDAL.findOne({ caId });
-    if (!caSecret || !isExternalCaKeySource(caSecret.keySource)) return csrSignatureAlgorithm;
-    return $getProvider(caSecret.keySource).requiredSignatureAlgorithm?.(keyAlgorithm) ?? csrSignatureAlgorithm;
+    if (!caSecret || !isExternalCaKeySource(caSecret.keySource)) return undefined;
+    return $getProvider(caSecret.keySource).requiredSignatureAlgorithm?.(keyAlgorithm);
   };
 
-  return { assertCanUse, createKey, buildSigner, describeKey, prepareKeyReleases, resolveCsrSignatureAlgorithm };
+  return { assertCanUse, createKey, buildSigner, describeKey, prepareKeyReleases, getRequiredSignatureAlgorithm };
 };

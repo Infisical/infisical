@@ -155,7 +155,15 @@ export const OrgOauthClientsTab = () => {
         </CardHeader>
         <CardContent>
           {!canRead ? (
-            <PermissionDeniedBanner />
+            <PermissionDeniedBanner
+              missing={[
+                {
+                  action: OrgPermissionActions.Read,
+                  subject: OrgPermissionSubjects.OauthClients,
+                  scope: "org"
+                }
+              ]}
+            />
           ) : (
             <div className="flex flex-col gap-4">
               <InputGroup>

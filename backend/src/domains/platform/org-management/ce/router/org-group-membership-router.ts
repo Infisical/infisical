@@ -41,7 +41,7 @@ const orgGroupMembershipSchema = z.object({
 // Mounted at /api/v1/organizations. Unlink (DELETE) stays in the legacy router, which runs its cleanup in one tx.
 export const registerOrgGroupMembershipRouter = async (
   server: FastifyZodProvider,
-  { orgMembershipService, auditLogRecorderService }: TOrgGroupMembershipRouterDeps
+  { orgGroupMembershipService, auditLogRecorderService }: TOrgGroupMembershipRouterDeps
 ) => {
   server.route({
     method: "GET",
@@ -75,7 +75,7 @@ export const registerOrgGroupMembershipRouter = async (
       }
     },
     handler: async (req) => {
-      const { memberships, totalCount } = await orgMembershipService.listGroups({
+      const { memberships, totalCount } = await orgGroupMembershipService.listGroups({
         actor: req.actor,
         filter: {
           limit: req.query.limit,
@@ -134,13 +134,13 @@ export const registerOrgGroupMembershipRouter = async (
       }
     },
     handler: async (req) => {
-      const { group } = await orgMembershipService.addGroup({
+      const { group } = await orgGroupMembershipService.addGroup({
         actor: req.actor,
         groupId: req.params.groupId,
         roles: req.body.roles
       });
 
-      const full = await orgMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
+      const full = await orgGroupMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
 
       // Only a sub-org can link a group.
       await auditLogRecorderService.record(req.actor, {
@@ -189,7 +189,10 @@ export const registerOrgGroupMembershipRouter = async (
       }
     },
     handler: async (req) => {
-      const groupMembership = await orgMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
+      const groupMembership = await orgGroupMembershipService.getGroup({
+        actor: req.actor,
+        groupId: req.params.groupId
+      });
       return { groupMembership };
     }
   });
@@ -236,13 +239,13 @@ export const registerOrgGroupMembershipRouter = async (
       }
     },
     handler: async (req) => {
-      const { group } = await orgMembershipService.updateGroup({
+      const { group } = await orgGroupMembershipService.updateGroup({
         actor: req.actor,
         groupId: req.params.groupId,
         roles: req.body.roles
       });
 
-      const full = await orgMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
+      const full = await orgGroupMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
 
       await auditLogRecorderService.record(req.actor, {
         event: {

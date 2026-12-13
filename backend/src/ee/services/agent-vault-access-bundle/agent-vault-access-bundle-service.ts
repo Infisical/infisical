@@ -1118,6 +1118,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     return {
       id: bundle.id,
+      projectId: bundle.projectId,
       name: bundle.name,
       description: bundle.description ?? null,
       createdAt: bundle.createdAt,

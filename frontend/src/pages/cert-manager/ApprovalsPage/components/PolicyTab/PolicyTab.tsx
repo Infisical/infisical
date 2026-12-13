@@ -25,7 +25,9 @@ export const PolicyTab = () => {
 
   if (!isAdmin) {
     return (
-      <AccessRestrictedDialog description="Only Certificate Manager admins can view and manage certificate approval policies." />
+      <AccessRestrictedDialog
+        missing={[{ action: "Admin role", subject: "Certificate Management", labelled: true }]}
+      />
     );
   }
 

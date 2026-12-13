@@ -124,7 +124,8 @@ const project = (
   secretDetectionIgnoreValues: [],
   enforceEncryptedSecretManagerSecretMetadata: false,
   secretBlindIndexEnabled: true,
-  isLegacyAdditionalPrivilegesEnabled: true
+  isLegacyAdditionalPrivilegesEnabled: true,
+  defaultMembershipRole: "member"
 });
 
 const tag = (slug: string): WsTag => ({

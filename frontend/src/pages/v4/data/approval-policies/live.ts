@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+
 import {
   useCreateAccessApprovalPolicy,
   useDeleteAccessApprovalPolicy,
@@ -16,7 +18,9 @@ import {
   useUpdateSecretApprovalPolicy
 } from "@app/hooks/api/secretApproval/mutation";
 import {
+  fetchApprovalPolicyOfABoard,
   fetchSecretApprovalPolicyImports,
+  secretApprovalKeys,
   useGetSecretApprovalPolicies,
   useGetSecretApprovalPolicyOfABoard
 } from "@app/hooks/api/secretApproval/queries";
@@ -74,6 +78,16 @@ export const approvalPoliciesLive: ApprovalPoliciesAdapter = {
   useUpdateChangePolicy: useUpdateSecretApprovalPolicy,
   useDirectImports: () => (policyId) =>
     fetchSecretApprovalPolicyImports({ policyId, isReplication: false }),
+  useFetchFolderHasAutoApproval: () => {
+    const queryClient = useQueryClient();
+    return async ({ projectId, environment, secretPath }) => {
+      const policy = await queryClient.fetchQuery({
+        queryKey: secretApprovalKeys.getApprovalPolicyOfABoard(projectId, environment, secretPath),
+        queryFn: () => fetchApprovalPolicyOfABoard(projectId, environment, secretPath)
+      });
+      return Boolean(policy?.hasAutoApproval);
+    };
+  },
   useDeleteChangePolicy: useDeleteSecretApprovalPolicy,
   useCreateAccessPolicy: useCreateAccessApprovalPolicy,
   useUpdateAccessPolicy: useUpdateAccessApprovalPolicy,

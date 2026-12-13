@@ -9,6 +9,7 @@ import { DatabaseError, GatewayTimeoutError } from "@app/lib/errors";
 import { ormify, selectAllTableCols, TOrmify } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 
+import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
 type TAggregateQuery = {
@@ -33,6 +34,7 @@ export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "
       excludeEventType?: EventType[] | undefined;
       eventMetadata?: Record<string, string> | undefined;
       pamScope?: TPamAuditLogScope | undefined;
+      certificateFilter?: TAuditLogCertificateFilter | undefined;
     },
     tx?: knex.Knex
   ) => Promise<TAuditLogs[]>;
@@ -90,7 +92,8 @@ export const auditLogDALFactory = (db: TDbClient) => {
       eventType,
       excludeEventType,
       eventMetadata,
-      pamScope
+      pamScope,
+      certificateFilter
     },
     tx
   ) => {
@@ -169,6 +172,55 @@ export const auditLogDALFactory = (db: TDbClient) => {
       if (eventMetadata && Object.keys(eventMetadata).length) {
         Object.entries(eventMetadata).forEach(([key, value]) => {
           void sqlQuery.whereRaw(`"eventMetadata" @> jsonb_build_object(?::text, ?::text)`, [key, value]);
+        });
+      }
+
+      // Keys are compile-time constants from the catalog, so they are inlined. Each list of values is bound as one JSON
+      // array, so a common name shared by many certificates can't run past the bind parameter limit.
+      if (certificateFilter) {
+        const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
+        const jsonArray = (values: string[]) => JSON.stringify(values);
+        const arrayItems = (key: string) =>
+          `jsonb_array_elements(CASE WHEN jsonb_typeof(${metaColumn}->'${key}') = 'array' THEN ${metaColumn}->'${key}' ELSE '[]'::jsonb END)`;
+        const matchers = getCertificateFilterMatchers(certificateFilter);
+
+        void sqlQuery.where((certificateScope) => {
+          matchers.forEach((matcher) => {
+            switch (matcher.kind) {
+              case "value":
+                void certificateScope.orWhereRaw(
+                  `${metaColumn}->>'${matcher.key}' IN (SELECT jsonb_array_elements_text(?::jsonb))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "list":
+                void certificateScope.orWhereRaw(
+                  `jsonb_exists_any(${metaColumn}->'${matcher.key}', ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "objectList":
+                void certificateScope.orWhereRaw(
+                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE item->>'${matcher.field}' IN (SELECT jsonb_array_elements_text(?::jsonb)))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "caseInsensitiveValue":
+                void certificateScope.orWhereRaw(`lower(${metaColumn}->>'${matcher.key}') = ?`, [matcher.value]);
+                break;
+              case "caseInsensitiveObjectList":
+                void certificateScope.orWhereRaw(
+                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE lower(item->>'${matcher.field}') = ?)`,
+                  [matcher.value]
+                );
+                break;
+              default:
+                break;
+            }
+          });
+          if (!matchers.length) {
+            void certificateScope.whereRaw("1 = 0");
+          }
         });
       }
 

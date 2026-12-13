@@ -160,6 +160,10 @@ const PersonalValuesForm = ({
     }
   };
   const nothingTyped = fields.every((field) => savedFields.has(field) && !valueOf(field));
+  let busyReason: string | undefined;
+  if (pending) busyReason = "Wait for the save to finish";
+  else if (connecting) busyReason = "Wait for the connection to finish";
+  else if (signingIn) busyReason = "Finish or cancel signing in first";
 
   return (
     <>
@@ -255,7 +259,7 @@ const PersonalValuesForm = ({
             {hasSavedValues ? (
               <Button
                 variant="destructive"
-                disabled={pending || connecting || signingIn}
+                disabledReason={busyReason}
                 onClick={() => setRemoving(true)}
               >
                 Remove
@@ -266,7 +270,7 @@ const PersonalValuesForm = ({
             <Inline gap={8}>
               <Button
                 variant="ghost"
-                disabled={pending || connecting || signingIn}
+                disabledReason={busyReason}
                 onClick={() => onOpenChange(false)}
               >
                 {isOAuth ? "Close" : "Cancel"}
@@ -277,7 +281,7 @@ const PersonalValuesForm = ({
                   type="submit"
                   form="agent-vault-personal-values"
                   loading={pending}
-                  disabled={nothingTyped}
+                  disabledReason={nothingTyped ? "Enter a value first" : undefined}
                 >
                   Save
                 </Button>

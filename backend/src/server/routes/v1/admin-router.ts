@@ -10,7 +10,7 @@ import {
 } from "@app/db/schemas";
 import { LoginMethod, OVERRIDABLE_ENV_KEYS } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
-import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
+import type { TInvitationResendService } from "@app/domains/platform/org-management/ce/module";
 import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -63,6 +63,7 @@ const SanitizedSuperAdminSchema = z.object({
   isMigrationModeOn: z.boolean().optional(),
   isSecretScanningDisabled: z.boolean().optional(),
   isPublicSecretSharingDisabled: z.boolean().optional(),
+  v4RolloutPercentage: z.number().int().min(0).max(100).optional(),
   kubernetesAutoFetchServiceAccountToken: z.boolean().optional(),
   paramsFolderSecretDetectionEnabled: z.boolean().optional(),
   isOfflineUsageReportsEnabled: z.boolean().optional(),
@@ -78,7 +79,7 @@ const SanitizedSuperAdminSchema = z.object({
 
 export const registerAdminRouter = async (
   server: FastifyZodProvider,
-  { invitationService }: { invitationService: Pick<TInvitationService, "resendInvitationAsServerAdmin"> }
+  { invitationResendService }: { invitationResendService: TInvitationResendService }
 ) => {
   server.route({
     method: "GET",
@@ -115,7 +116,8 @@ export const registerAdminRouter = async (
         onboardingCompleted,
         adminIdentityIds
       } = await server.services.instanceConfigService.getSettings();
-      const { DISABLE_PUBLIC_SECRET_SHARING } = await server.services.instanceConfigService.getOverridableEnv();
+      const { DISABLE_PUBLIC_SECRET_SHARING, V4_ROLLOUT_PERCENTAGE } =
+        await server.services.instanceConfigService.getOverridableEnv();
       const serverEnvs = getConfig();
 
       const hasOfflineLicense = server.services.licenseService.hasOfflineLicenseKey();
@@ -149,6 +151,7 @@ export const registerAdminRouter = async (
             pageFrameContent,
             allowedStorageHostnames,
             isPublicSecretSharingDisabled: DISABLE_PUBLIC_SECRET_SHARING,
+            v4RolloutPercentage: V4_ROLLOUT_PERCENTAGE,
             isClickhouseAuditLogEnabled,
             isInstanceSetupTokenRequired,
             maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
@@ -182,6 +185,7 @@ export const registerAdminRouter = async (
           isMigrationModeOn: serverEnvs.MAINTENANCE_MODE,
           isSecretScanningDisabled: serverEnvs.DISABLE_SECRET_SCANNING,
           isPublicSecretSharingDisabled: DISABLE_PUBLIC_SECRET_SHARING,
+          v4RolloutPercentage: V4_ROLLOUT_PERCENTAGE,
           kubernetesAutoFetchServiceAccountToken: serverEnvs.KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN,
           paramsFolderSecretDetectionEnabled: serverEnvs.PARAMS_FOLDER_SECRET_DETECTION_ENABLED,
           isOfflineUsageReportsEnabled: hasOfflineLicense,
@@ -834,7 +838,9 @@ export const registerAdminRouter = async (
       });
     },
     handler: async (req, res) => {
-      await server.services.kmsRootKeyService.deleteStagedKey({ label: req.body.label });
+      await server.services.kmsRootKeyService.deleteStagedKey({
+        label: req.body.label
+      });
 
       void res.status(204);
     }
@@ -1237,7 +1243,7 @@ export const registerAdminRouter = async (
       });
     },
     handler: async (req) => {
-      const organizationMembership = await invitationService.resendInvitationAsServerAdmin({
+      const organizationMembership = await invitationResendService.resendInvitationAsServerAdmin({
         orgId: req.params.organizationId,
         membershipId: req.params.membershipId,
         adminUserId: req.actor.principal.id
@@ -1335,7 +1341,9 @@ export const registerAdminRouter = async (
       }),
       response: {
         200: z.object({
-          emailDomains: EmailDomainsSchema.extend({ orgName: z.string().nullable() }).array(),
+          emailDomains: EmailDomainsSchema.extend({
+            orgName: z.string().nullable()
+          }).array(),
           total: z.number()
         })
       }

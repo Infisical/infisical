@@ -34,6 +34,7 @@ import { TAgentVaultSkillServiceFactory } from "@app/ee/services/agent-vault-ski
 import { TAgentVaultVariableServiceFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-service";
 import { TAssumePrivilegeServiceFactory } from "@app/ee/services/assume-privilege/assume-privilege-types";
 import { TAuditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
+import { TAuditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
 import { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
 import { RequestActor, TAuditLogServiceFactory, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { TAuditReportServiceFactory } from "@app/ee/services/audit-report/audit-report-service";
@@ -197,7 +198,6 @@ import { TSlackServiceFactory } from "@app/services/slack/slack-service";
 import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { TWorkflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
@@ -379,6 +379,7 @@ declare module "fastify" {
     secretChangeRequest: TSecretChangeRequestServiceFactory;
     scimUserChange: TScimUserChangeServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    auditLogAiFilter: TAuditLogAiFilterServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
     auditLogSettings: TAuditLogSettingsServiceFactory;
@@ -518,7 +519,6 @@ declare module "fastify" {
   }
 
   interface FastifyStore {
-    user: Pick<TUserDALFactory, "findById">;
     kmipClient: Pick<TKmipClientDALFactory, "findByProjectAndClientId">;
   }
 }

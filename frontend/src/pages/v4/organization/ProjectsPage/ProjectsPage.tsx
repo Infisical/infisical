@@ -136,7 +136,7 @@ export const ProjectsPage = () => {
                 variant="framed"
                 footerPlacement="frame"
                 className={cn(styles.productCard, blocked.has(product.type) && styles.blocked)}
-                backdrop={<Halftone seed={product.type} ambient />}
+                backdrop={<Halftone seed={product.type} tone="accent" ambient />}
                 title={
                   <Stack gap={12} className={styles.productTitle}>
                     <Icon name={product.icon} size={40} motion="draw" />

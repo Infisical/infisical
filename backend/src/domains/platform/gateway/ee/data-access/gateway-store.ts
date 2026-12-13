@@ -18,6 +18,7 @@ import { Gateway } from "../models/gateway";
 import {
   TGatewayListItem,
   TGatewayOfflineClaim,
+  TGatewayRootOrgUsageCounts,
   TGatewayStore,
   TGatewayTransportWrite
 } from "../services/dependencies";
@@ -352,6 +353,55 @@ export class GatewayStore implements TGatewayStore {
         .select("id", "orgId", "name")) as { id: string; orgId: string; name: string }[];
     } catch (error) {
       throw new DatabaseError({ error, name: "ListGatewaysOfflineDue" });
+    }
+  }
+
+  // Joins organizations for rootOrgId (null on a root org), as findWithOrgName joins it for the name.
+  async listUsageByRootOrg(options?: TReadOptions): Promise<TGatewayRootOrgUsageCounts[]> {
+    const db = this.connection.reader(options);
+    const gateway = (column: string) => `"${TableName.GatewayV2}"."${column}"`;
+    const orgColumns = [`${TableName.Organization}.rootOrgId`, `${TableName.Organization}.id`];
+    const countWhere = (condition: string, alias: string) =>
+      db.raw(`(count(*) filter (where ${condition}))::int as "${alias}"`);
+
+    try {
+      return (await db(TableName.GatewayV2)
+        .join(TableName.Organization, `${TableName.GatewayV2}.orgId`, `${TableName.Organization}.id`)
+        .groupBy(db.raw(`COALESCE(??, ??)`, orgColumns))
+        .select(db.raw(`COALESCE(??, ??) as "rootOrgId"`, orgColumns))
+        .select(db.raw(`count(*)::int as "gateways"`))
+        .select(countWhere(buildGatewayReachableSql(), "reachableGateways"))
+        .select(
+          countWhere(`${gateway("directAddress")} is not null and ${gateway("relayId")} is null`, "directOnlyGateways")
+        )
+        .select(
+          countWhere(`${gateway("directAddress")} is null and ${gateway("relayId")} is not null`, "relayOnlyGateways")
+        )
+        .select(
+          countWhere(
+            `${gateway("directAddress")} is not null and ${gateway("relayId")} is not null`,
+            "directAndRelayGateways"
+          )
+        )
+        .select(
+          countWhere(
+            `${gateway("cliVersion")} is null and ${gateway("cliVersionReportedAt")} is not null`,
+            "gatewaysWithUnreportedCliVersion"
+          )
+        )
+        .select(
+          countWhere(
+            `${gateway("cliVersion")} is null and ${gateway("cliVersionReportedAt")} is null`,
+            "gatewaysWithUnknownCliVersion"
+          )
+        )
+        .select(
+          db.raw(
+            `coalesce(array_agg(distinct ${gateway("cliVersion")}) filter (where ${gateway("cliVersion")} is not null), '{}') as "cliVersions"`
+          )
+        )) as TGatewayRootOrgUsageCounts[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListGatewayUsageByRootOrg" });
     }
   }
 

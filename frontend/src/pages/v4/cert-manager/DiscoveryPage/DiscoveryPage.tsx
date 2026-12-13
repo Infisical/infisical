@@ -9,10 +9,11 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionPkiCertificateInstallationActions,
-  ProjectPermissionPkiDiscoveryActions
+  ProjectPermissionPkiDiscoveryActions,
+  ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, labelledPermission, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
@@ -41,7 +42,10 @@ const Page = () => {
       membership.roles.some((role) => role.role === "admin")
     )
   );
-  if (!isAdmin) return <AccessRestricted requirement="Certificate Management admin" />;
+  if (!isAdmin)
+    return (
+      <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
+    );
   const tab = selectedTab === "installations" ? "installations" : "jobs";
   const canRead =
     tab === "jobs"
@@ -73,7 +77,17 @@ const Page = () => {
       />
       {!canRead && (
         <AccessRestricted
-          requirement={tab === "jobs" ? "Read discovery jobs" : "Read certificate installations"}
+          missing={[
+            tab === "jobs"
+              ? projectPermission(
+                  ProjectPermissionPkiDiscoveryActions.Read,
+                  ProjectPermissionSub.PkiDiscovery
+                )
+              : projectPermission(
+                  ProjectPermissionPkiCertificateInstallationActions.Read,
+                  ProjectPermissionSub.PkiCertificateInstallations
+                )
+          ]}
         />
       )}
       {canRead && tab === "jobs" && <JobsTab orgId={orgId} projectId={projectId} />}

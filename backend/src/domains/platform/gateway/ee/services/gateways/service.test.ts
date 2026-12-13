@@ -437,7 +437,7 @@ describe("GatewayService.deleteGatewayById", () => {
 
     // Assert
     await expect(result).rejects.toThrow(
-      "Gateway 'edge' is used by app connection(s) 'db'. Remove the gateway from those connections before deleting it."
+      "Gateway 'edge' is used by app connection(s) 'db'. Remove the gateway from those connections, or select a different gateway on them, before deleting it."
     );
   });
 

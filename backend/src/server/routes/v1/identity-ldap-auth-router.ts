@@ -205,10 +205,11 @@ export const registerIdentityLdapAuthRouter = async (
           () => authenticateWithPassport(req, res)
         );
 
-        const { accessToken, identityLdapAuth, identity } = await server.services.identityLdapAuth.login({
-          identityId: authIdentityId,
-          organizationSlug: req.body.organizationSlug
-        });
+        const { accessToken, identityLdapAuth, identityAccessToken, identity } =
+          await server.services.identityLdapAuth.login({
+            identityId: authIdentityId,
+            organizationSlug: req.body.organizationSlug
+          });
 
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
@@ -248,7 +249,7 @@ export const registerIdentityLdapAuthRouter = async (
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityLdapAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityLdapAuth.accessTokenMaxTTL
         };
       } catch (error) {
@@ -335,7 +336,7 @@ export const registerIdentityLdapAuthRouter = async (
             accessTokenMaxTTL: z
               .number()
               .int()
-              .min(1)
+              .min(0)
               .max(315360000)
               .default(2592000)
               .describe(LDAP_AUTH.ATTACH.accessTokenMaxTTL),
@@ -361,7 +362,7 @@ export const registerIdentityLdapAuthRouter = async (
               .describe(LDAP_AUTH.ATTACH.lockoutCounterResetSeconds)
           })
           .refine(
-            (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+            (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
             "Access Token TTL cannot be greater than Access Token Max TTL."
           ),
 
@@ -399,7 +400,7 @@ export const registerIdentityLdapAuthRouter = async (
             accessTokenMaxTTL: z
               .number()
               .int()
-              .min(1)
+              .min(0)
               .max(315360000)
               .default(2592000)
               .describe(LDAP_AUTH.ATTACH.accessTokenMaxTTL),
@@ -425,7 +426,7 @@ export const registerIdentityLdapAuthRouter = async (
               .describe(LDAP_AUTH.ATTACH.lockoutCounterResetSeconds)
           })
           .refine(
-            (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+            (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
             "Access Token TTL cannot be greater than Access Token Max TTL."
           )
       ]),

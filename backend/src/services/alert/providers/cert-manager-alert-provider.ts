@@ -4,8 +4,7 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { toIdSet } from "@app/lib/fn";
+import { BadRequestError } from "@app/lib/errors";
 import { TCertManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
 import {
   CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
@@ -39,8 +38,9 @@ import {
   expiryDedupWindowHours,
   ExpiryFieldsSchema,
   filterIdsSchema,
-  formatIds,
+  assertAddedFilterIdsExist,
   getScopeWideAlertWebhookSource,
+  withFilterNames,
   resolveCertManagerProjectId
 } from "./cert-manager-alert-fns";
 import { TAlertCertificate, TCertManagerCertificateAlertDALFactory } from "./cert-manager-certificate-alert-dal";
@@ -167,38 +167,24 @@ export const certManagerAlertProviderFactory = ({
     condition: unknown;
     previousCondition?: unknown;
   }): Promise<void> => {
-    if (!input.projectId) return;
-    const { applicationIds = [], profileIds = [] } = CertificateFilterSchema.parse(input.condition ?? {});
-
+    const { projectId } = input;
+    if (!projectId) return;
+    const { applicationIds, profileIds } = CertificateFilterSchema.parse(input.condition ?? {});
     const previous = parseFilters(input.previousCondition);
-    const savedApplicationIds = toIdSet(previous.applicationIds);
-    const savedProfileIds = toIdSet(previous.profileIds);
-    const addedApplicationIds = applicationIds.filter((id) => !savedApplicationIds.has(id.toLowerCase()));
-    const addedProfileIds = profileIds.filter((id) => !savedProfileIds.has(id.toLowerCase()));
-
-    const [foundApplicationIds, foundProfileIds]: string[][] = await Promise.all([
-      addedApplicationIds.length
-        ? certManagerCertificateAlertDAL.findProjectApplicationIds(input.projectId, addedApplicationIds)
-        : [],
-      addedProfileIds.length
-        ? certManagerCertificateAlertDAL.findProjectProfileIds(input.projectId, addedProfileIds)
-        : []
+    await assertAddedFilterIdsExist([
+      {
+        ids: applicationIds,
+        savedIds: previous.applicationIds,
+        findExisting: (ids) => certManagerCertificateAlertDAL.findProjectApplicationIds(projectId, ids),
+        notFound: { one: "Application", many: "Applications" }
+      },
+      {
+        ids: profileIds,
+        savedIds: previous.profileIds,
+        findExisting: (ids) => certManagerCertificateAlertDAL.findProjectProfileIds(projectId, ids),
+        notFound: { one: "Certificate profile", many: "Certificate profiles" }
+      }
     ]);
-
-    const foundApplicationIdSet = toIdSet(foundApplicationIds);
-    const missingApplicationIds = addedApplicationIds.filter((id) => !foundApplicationIdSet.has(id.toLowerCase()));
-    if (missingApplicationIds.length) {
-      throw new NotFoundError({
-        message: `${missingApplicationIds.length === 1 ? "Application" : "Applications"} not found in Certificate Manager: ${formatIds(missingApplicationIds)}`
-      });
-    }
-    const foundProfileIdSet = toIdSet(foundProfileIds);
-    const missingProfileIds = addedProfileIds.filter((id) => !foundProfileIdSet.has(id.toLowerCase()));
-    if (missingProfileIds.length) {
-      throw new NotFoundError({
-        message: `${missingProfileIds.length === 1 ? "Certificate profile" : "Certificate profiles"} not found in Certificate Manager: ${formatIds(missingProfileIds)}`
-      });
-    }
   };
 
   const getFilters = async ({
@@ -218,9 +204,7 @@ export const certManagerAlertProviderFactory = ({
       certManagerCertificateAlertDAL.findApplicationNamesByIds(applicationIds, orgId),
       projectId ? certManagerCertificateAlertDAL.findProfileNamesByIds(projectId, profileIds) : []
     ]);
-    const nameById = new Map([...applications, ...profiles].map((entry) => [entry.id.toLowerCase(), entry.name]));
-
-    const withNames = (ids: string[] = []) => ids.map((id) => ({ id, name: nameById.get(id.toLowerCase()) ?? null }));
+    const withNames = withFilterNames([...applications, ...profiles]);
 
     return new Map(
       filtersByAlert.map((filters) => [

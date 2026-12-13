@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { OrgMembershipRole, TGroups } from "@app/db/schemas";
+import { OrgMembershipRole } from "@app/db/schemas";
 
+import { Group } from "../models/group";
 import { TGroupManagementService, TGroupManagementTransaction } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 import { InMemoryGroupManagementService } from "./in-memory-group-management-service";
@@ -21,7 +22,7 @@ export const inMemoryOwnGroupsFixture = async (): Promise<TOwnGroupsFixture> => 
   };
 };
 
-const byId = (groups: TGroups[]) => [...groups].sort((a, b) => (a.id < b.id ? -1 : 1)).map((group) => group.id);
+const byId = (groups: Group[]) => [...groups].sort((a, b) => (a.id < b.id ? -1 : 1)).map((group) => group.id);
 
 // The reads of the groups an org owns, run on InMemoryGroupManagementService and on GroupManagementService over
 // Postgres, so the double other domains test with answers as the store does.
@@ -37,7 +38,7 @@ export const describeOwnGroupsContract = (name: string, setup: () => Promise<TOw
         slug: `${groupName.toLowerCase()}-${randomUUID().slice(0, 8)}`,
         role: { slug: OrgMembershipRole.NoAccess, customRoleId: null }
       });
-    const groups: TGroups[] = [];
+    const groups: Group[] = [];
     for (const groupName of names) {
       // eslint-disable-next-line no-await-in-loop
       groups.push(await create(orgId, groupName));

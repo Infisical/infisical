@@ -19,7 +19,7 @@ import {
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-// Mounts User Federation's routers under /api/v1, recording audit logs through the Audit Log domain and sending telemetry through the legacy telemetry service.
+// Audit logs go through the Audit Log domain, telemetry through the legacy telemetry service.
 export const registerUserFederationRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLog;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);

@@ -1,9 +1,14 @@
-import slugify from "@sindresorhus/slugify";
-
-import { OrgMembershipRole, TGroups } from "@app/db/schemas";
+import { OrgMembershipRole } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { Membership, TGroupManagementService, TGroupRoleInput } from "@app/domains/platform/access-control/ce/module";
+import {
+  Group,
+  Membership,
+  TGroupManagementService,
+  TGroupRecord,
+  TGroupRoleInput,
+  TOrgGroupRoleEntry
+} from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGroupActions,
@@ -11,10 +16,9 @@ import {
   TOrgPermissionService,
   TOrgRolePermission
 } from "@app/domains/platform/organizations/ce/module";
-import { alphaNumericNanoId } from "@app/lib/nanoid";
 
 // A group as GET /groups/:id returns it: the group with its first org role.
-export type TOrgGroupView = TGroups & {
+export type TOrgGroupView = TGroupRecord & {
   role: string;
   // The membership role row's id, not the custom role's.
   roleId: string | null;
@@ -33,12 +37,12 @@ export type TUpdateOrgGroupInput = {
 };
 
 export type TOrgGroupService = {
-  createGroup(input: TCreateOrgGroupInput): Promise<TGroups>;
+  createGroup(input: TCreateOrgGroupInput): Promise<Group>;
   // For a root org group linked into a sub-org, only its role there can change.
-  updateGroup(input: TUpdateOrgGroupInput): Promise<TGroups>;
+  updateGroup(input: TUpdateOrgGroupInput): Promise<Group>;
   getGroup(input: { actor: TActorContext; groupId: string }): Promise<TOrgGroupView>;
   // One entry per org role of each group in the org.
-  listGroups(input: { actor: TActorContext }): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+  listGroups(input: { actor: TActorContext }): Promise<TOrgGroupRoleEntry[]>;
 };
 
 const groupRoleOf = (role: string, resolved: TOrgRolePermission): TGroupRoleInput => ({
@@ -54,7 +58,7 @@ export class OrgGroupService implements TOrgGroupService {
     private readonly groupManagementService: TGroupManagementService
   ) {}
 
-  async createGroup({ actor, name, slug, role }: TCreateOrgGroupInput): Promise<TGroups> {
+  async createGroup({ actor, name, slug, role }: TCreateOrgGroupInput): Promise<Group> {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionGroupActions.Create, subject: OrgPermissionSubjects.Groups });
 
@@ -76,12 +80,12 @@ export class OrgGroupService implements TOrgGroupService {
     return this.groupManagementService.createGroup({
       orgId: actor.org.id,
       name,
-      slug: slug || slugify(`${name}-${alphaNumericNanoId(4)}`),
+      slug,
       role: groupRoleOf(role, requested)
     });
   }
 
-  async updateGroup({ actor, groupId, name, slug, role }: TUpdateOrgGroupInput): Promise<TGroups> {
+  async updateGroup({ actor, groupId, name, slug, role }: TUpdateOrgGroupInput): Promise<Group> {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionGroupActions.Edit, subject: OrgPermissionSubjects.Groups });
 
@@ -94,7 +98,7 @@ export class OrgGroupService implements TOrgGroupService {
     if (!orgGroup) throw new EntityNotFoundError({ message: `Failed to find group with ID ${groupId}` });
     const { group } = orgGroup;
 
-    const isLinkedGroup = group.orgId !== actor.org.id;
+    const isLinkedGroup = !group.isOwnedBy(actor.org.id);
     if (isLinkedGroup && (name || slug)) {
       throw new RuleViolationError({
         message: "Cannot update name or slug of a linked group. Only the role in this sub-organization can be updated."
@@ -138,7 +142,7 @@ export class OrgGroupService implements TOrgGroupService {
       newRole = groupRoleOf(role, requested);
     }
 
-    const rename = !isLinkedGroup && (name || slug) ? { name, slug: slug ? slugify(slug) : undefined } : undefined;
+    const rename = !isLinkedGroup && (name || slug) ? { name, slug } : undefined;
     if (!rename && !newRole) return group;
     return this.groupManagementService.updateGroup({ orgId: actor.org.id, groupId, rename, role: newRole });
   }
@@ -152,7 +156,7 @@ export class OrgGroupService implements TOrgGroupService {
 
     const [firstRole] = orgGroup.roles;
     return {
-      ...orgGroup.group,
+      ...orgGroup.group.toJSON(),
       role: firstRole?.role ?? "",
       roleId: firstRole?.id ?? null,
       customRoleSlug: firstRole?.customRoleSlug ?? null,

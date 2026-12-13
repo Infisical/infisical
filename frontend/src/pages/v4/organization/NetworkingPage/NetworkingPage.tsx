@@ -15,7 +15,7 @@ import {
 import { AlertResourceType } from "@app/hooks/api/alerts/types";
 
 import { useOrgPermission } from "../../access/permissions";
-import { Gate } from "../../access/ui";
+import { RESTRICTED } from "../../access/ui";
 import { ResourceAlertAction } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -65,42 +65,36 @@ export const NetworkingPage = () => {
   );
 
   let create = (
-    <Gate allowed={canCreateGateway}>
-      <Button
-        variant="accent"
-        icon="plus"
-        disabled={!canCreateGateway}
-        onClick={() => setDialog("gateway")}
-      >
-        Create gateway
-      </Button>
-    </Gate>
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={canCreateGateway ? undefined : RESTRICTED}
+      onClick={() => setDialog("gateway")}
+    >
+      Create gateway
+    </Button>
   );
   if (isPools)
     create = (
-      <Gate allowed={canCreatePool}>
-        <Button
-          variant="accent"
-          icon="plus"
-          disabled={!canCreatePool}
-          onClick={() => setDialog(subscription?.gatewayPool ? "pool" : "upgrade")}
-        >
-          Create pool
-        </Button>
-      </Gate>
+      <Button
+        variant="accent"
+        icon="plus"
+        disabledReason={canCreatePool ? undefined : RESTRICTED}
+        onClick={() => setDialog(subscription?.gatewayPool ? "pool" : "upgrade")}
+      >
+        Create pool
+      </Button>
     );
   if (isRelays)
     create = (
-      <Gate allowed={canCreateRelay}>
-        <Button
-          variant="accent"
-          icon="plus"
-          disabled={!canCreateRelay}
-          onClick={() => setDialog("relay")}
-        >
-          Create relay
-        </Button>
-      </Gate>
+      <Button
+        variant="accent"
+        icon="plus"
+        disabledReason={canCreateRelay ? undefined : RESTRICTED}
+        onClick={() => setDialog("relay")}
+      >
+        Create relay
+      </Button>
     );
 
   const canEditGateways = permission.can(

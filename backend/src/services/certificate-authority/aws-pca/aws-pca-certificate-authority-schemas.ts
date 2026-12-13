@@ -40,3 +40,10 @@ export const UpdateAwsPcaCertificateAuthoritySchema = GenericUpdateCertificateAu
     CertificateAuthorities.UPDATE_CONFIGURATION(CaType.AWS_PCA)
   )
 });
+
+export const AwsPcaCertificateRequestMetadataSchema = z.object({
+  awsPca: z.object({
+    certificateArn: z.string().optional(),
+    waitStartedAt: z.string().datetime()
+  })
+});

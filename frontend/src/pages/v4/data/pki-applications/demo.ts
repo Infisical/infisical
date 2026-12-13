@@ -25,6 +25,7 @@ import type { PkiApplicationsAdapter } from "./contract";
 import { enrollmentDemo } from "./demo-enrollment";
 import {
   DEMO_PROJECT_ID,
+  DEMO_USER_ID,
   demoApplications,
   demoCertificateRequests,
   demoMember,
@@ -274,7 +275,7 @@ const addMember = (
 
 export const pkiApplicationsDemo: PkiApplicationsAdapter = {
   ...enrollmentDemo,
-  useApplications: ({ search, limit = 20, offset = 0, applicationIds }) => {
+  useApplications: ({ search, limit = 20, offset = 0, applicationIds, isMember }) => {
     const applications = demoApplications.use();
     const profiles = demoProfiles.use();
     const members = demoMembers.use();
@@ -283,9 +284,15 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
         .data?.certificates ?? [];
     const needle = search?.trim().toLowerCase();
     const ids = applicationIds?.length ? new Set(applicationIds) : undefined;
+    const joined = new Set(
+      members
+        .filter((member) => member.actorUserId === DEMO_USER_ID)
+        .map((member) => member.applicationId)
+    );
     const matched = applications
       .filter((entry) => !needle || entry.name.toLowerCase().includes(needle))
       .filter((entry) => !ids || ids.has(entry.id))
+      .filter((entry) => !isMember || joined.has(entry.id))
       .sort((a, b) => a.name.localeCompare(b.name));
     return ready({
       total: matched.length,
@@ -293,7 +300,8 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
         ...entry,
         profileCount: profiles.filter((profile) => profile.applicationId === entry.id).length,
         memberCount: members.filter((member) => member.applicationId === entry.id).length,
-        certificateCount: certificates.filter((cert) => cert.applicationName === entry.name).length
+        certificateCount: certificates.filter((cert) => cert.applicationName === entry.name).length,
+        isMember: joined.has(entry.id)
       }))
     });
   },
@@ -308,7 +316,12 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
   useApplicationPermissions: (applicationId) =>
     ready({
       permission: fullAccess,
-      memberships: [{ id: `${applicationId}-viewer`, roles: [{ role: "admin" }] }]
+      memberships: demoMembers
+        .use()
+        .filter(
+          (member) => member.applicationId === applicationId && member.actorUserId === DEMO_USER_ID
+        )
+        .map((member) => ({ id: member.membershipId, roles: [{ role: member.role }] }))
     }),
   useApplicationCertificates: (dto) => {
     const name = demoApplications.use().find((entry) => entry.id === dto.applicationId)?.name;
@@ -386,6 +399,7 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
       updatedAt: now()
     };
     demoApplications.update((current) => [...current, created]);
+    addMember(created.id, "user", DEMO_USER_ID, "admin");
     demoProfiles.update((current) => [
       ...current,
       ...profileIds.map((profileId) => ({
@@ -461,6 +475,9 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
     skipped: [],
     unresolved: []
   })),
+  useJoinApplication: fixtureMutation(({ applicationId }) =>
+    addMember(applicationId, "user", DEMO_USER_ID, "admin")
+  ),
   useUpdateMemberRole: fixtureMutation(({ applicationId, kind, memberId, role }) => {
     const matches = (entry: TPkiApplicationMember) =>
       entry.applicationId === applicationId &&

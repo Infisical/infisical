@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SecretType, TSecretFolders } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ClientClosedRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
@@ -8,7 +9,8 @@ import {
   buildHierarchy,
   expandSecretReferencesGroupedByPath,
   fnSecretBulkDelete,
-  generatePaths
+  generatePaths,
+  queueDeferredReferenceSyncs
 } from "./secret-v2-bridge-fns";
 
 vi.mock("@app/lib/logger", () => ({
@@ -408,5 +410,29 @@ describe("fnSecretBulkDelete", () => {
       ],
       tx
     );
+  });
+});
+
+describe("queueDeferredReferenceSyncs", () => {
+  const sync = (secretPath: string) => ({
+    projectId: "p1",
+    orgId: "o1",
+    environmentSlug: "dev",
+    environmentName: "Development",
+    secretPath,
+    actor: ActorType.PLATFORM,
+    actorId: ""
+  });
+
+  test("logs a sync that fails to queue and still queues the others, without throwing", async () => {
+    vi.mocked(logger.error).mockClear();
+    const syncSecrets = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
+
+    await expect(
+      queueDeferredReferenceSyncs({ syncSecrets }, [sync("/a"), sync("/b"), sync("/c")])
+    ).resolves.toBeUndefined();
+
+    expect(syncSecrets).toHaveBeenCalledTimes(3);
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });

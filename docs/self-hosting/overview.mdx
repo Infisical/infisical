@@ -10,8 +10,8 @@ You can self-host Infisical instead of using Infisical Cloud. This keeps your da
 <Accordion title="Why self-host?">
   Teams usually choose self-hosting for two reasons:
 
-  - **Compliance.** Running Infisical inside your own environment lets it sit behind your existing security controls, which matters for SOC 2, HIPAA, and FIPS 140-3. All data stays under your governance.
-  - **Flexibility.** You control the deployment topology. Infisical runs on air-gapped bare metal, Kubernetes clusters, and cloud VMs alike, so you can tune networking, security, and performance to fit.
+  - **Compliance:** Infisical runs behind your existing network and access controls, which can help you meet SOC 2, HIPAA, or FIPS 140-3 requirements
+  - **Flexibility:** You choose where Infisical runs (air-gapped bare metal, Kubernetes, or cloud VMs) and how its networking is set up
 </Accordion>
 
 Before you begin, check the [hardware requirements](/self-hosting/configuration/requirements) for your expected load. If you need Enterprise features such as SSO or gateways, see [Enterprise licensing](/self-hosting/ee).
@@ -21,77 +21,81 @@ Before you begin, check the [hardware requirements](/self-hosting/configuration/
 Pick the platform you already run:
 
 <CardGroup cols={3}>
-  <Card title="Docker" icon="docker" iconType="brands" href="/self-hosting/deployment-options/standalone-infisical">
-    A single packaged container. The quickest way to get an instance running.
+  <Card title="Docker" icon="/images/integrations/logos/docker.png" href="/self-hosting/deployment-options/standalone-infisical">
+    Run Infisical as a single Docker container.
   </Card>
-  <Card title="Docker Compose" icon="docker" iconType="brands" href="/self-hosting/deployment-options/docker-compose">
-    Infisical, PostgreSQL, and Redis together from one template.
+  <Card title="Docker Compose" icon="/images/integrations/logos/docker.png" href="/self-hosting/deployment-options/docker-compose">
+    Run Infisical with PostgreSQL and Redis on a single Docker host.
   </Card>
-  <Card title="Kubernetes" icon="settings" href="/self-hosting/deployment-options/kubernetes-helm">
-    Deploy with the official Helm chart, with bundled PostgreSQL and Redis.
+  <Card title="Kubernetes" icon="/images/integrations/logos/kubernetes.png" href="/self-hosting/deployment-options/kubernetes-helm">
+    Deploy Infisical on Kubernetes with the Infisical Helm chart.
   </Card>
-  <Card title="Linux package" icon="linux" iconType="brands" href="/self-hosting/deployment-options/native/linux-package/installation">
-    Install directly on a host, with no containers involved.
+  <Card title="Linux package" icon="/images/integrations/logos/linux.svg" href="/self-hosting/deployment-options/native/linux-package/installation">
+    Run Infisical on a Linux server without containers.
   </Card>
-  <Card title="AWS" icon="aws" iconType="brands" href="/self-hosting/deployment-options/aws-native">
-    ECS with Fargate, backed by RDS, ElastiCache, and an ALB.
+  <Card title="AWS" icon="/images/integrations/logos/aws-mono.png" href="/self-hosting/deployment-options/aws-native">
+    Deploy Infisical on AWS with ECS Fargate, RDS, ElastiCache, and an Application Load Balancer.
   </Card>
-  <Card title="GCP" icon="google" iconType="brands" href="/self-hosting/deployment-options/gcp-native">
-    GKE, backed by Cloud SQL and Memorystore.
+  <Card title="GCP" icon="/images/integrations/logos/google-cloud.svg" href="/self-hosting/deployment-options/gcp-native">
+    Deploy Infisical on Google Cloud with GKE, Cloud SQL, and Memorystore.
   </Card>
 </CardGroup>
 
 ## Configure
 
-Apply settings once the instance is running:
+Configure the instance after it's running:
 
 <CardGroup cols={3}>
   <Card title="Environment variables" icon="list" href="/self-hosting/configuration/envars">
-    Every variable the instance reads, and which ones are required.
+    Configure a self-hosted Infisical instance with environment variables.
   </Card>
   <Card title="Custom certificates" icon="award" href="/self-hosting/guides/custom-certificates">
-    Trust an internal certificate authority or use your own TLS certificates.
+    Make Infisical trust certificates from your private certificate authorities.
   </Card>
   <Card title="HSM integration" icon="cpu" href="/self-hosting/guides/hsm-integration">
-    Back the encryption root key with a hardware security module.
+    Protect the root encryption key of a self-hosted Infisical instance with a hardware security module.
   </Card>
   <Card title="Programmatic provisioning" icon="terminal" href="/self-hosting/guides/automated-bootstrapping">
-    Set up an instance from scratch without touching the UI.
+    Set up a new Infisical instance from the API, the CLI, or the Helm chart without using the UI.
   </Card>
   <Card title="CDN caching" icon="bolt" href="/self-hosting/guides/cdn-caching">
-    Serve static assets from a CDN to cut load times.
+    Serve Infisical's frontend assets from a CDN to avoid errors during deployments.
+  </Card>
+  <Card title="Session log storage" icon="hard-drive" href="/self-hosting/guides/session-log-storage">
+    Set up the Amazon S3 bucket that stores Agent Vault session logs for every organization on your instance.
   </Card>
 </CardGroup>
 
 ## Operate
 
-Keep the instance healthy once it's carrying real traffic:
+Upgrade, secure, and monitor a running instance:
 
 <CardGroup cols={3}>
   <Card title="Server admin console" icon="sliders-horizontal" href="/documentation/platform/admin-panel/server-admin">
-    Instance-wide settings, user management, and sign-up controls.
+    Configure instance-wide settings and manage users from the Server Console.
   </Card>
   <Card title="Upgrade Infisical" icon="arrow-up" href="/self-hosting/guides/upgrading-infisical">
-    Move to a newer version without losing data.
+    Upgrade a self-hosted Infisical instance to a newer version.
   </Card>
   <Card title="Multi-region replication" icon="globe" href="/self-hosting/guides/replication">
-    Run read replicas closer to the teams that use them.
+    Serve secrets from secondary regions that replicate a primary Infisical instance.
   </Card>
   <Card title="Production hardening" icon="shield-half" href="/self-hosting/guides/production-hardening">
-    What to lock down before you put an instance in front of a team.
+    Harden a self-hosted Infisical deployment for production.
+  </Card>
+  <Card title="Rotate the encryption key" icon="key" href="/self-hosting/guides/rotating-the-encryption-key">
+    Replace the encryption key that protects a self-hosted Infisical instance.
   </Card>
   <Card title="Monitoring and telemetry" icon="chart-line" href="/self-hosting/guides/monitoring-telemetry">
-    Collect metrics and traces with Grafana and OpenTelemetry.
+    Collect metrics from a self-hosted Infisical instance with Prometheus or OpenTelemetry.
   </Card>
   <Card title="Migrate Mongo to PostgreSQL" icon="database" href="/self-hosting/guides/mongo-to-postgres">
-    Move an instance from the older MongoDB backend.
+    Move a self-hosted Infisical instance from MongoDB to PostgreSQL.
   </Card>
 </CardGroup>
 
 ## Common questions
 
-Answers to the questions that come up most often when running your own instance, including licensing, upgrades, and backups.
-
 <Card title="Self-hosting FAQ" icon="circle-question-mark" href="/self-hosting/faq">
-  Read the FAQ.
+  Find answers to common questions about self-hosting Infisical.
 </Card>

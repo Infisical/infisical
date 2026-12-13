@@ -256,8 +256,8 @@ export function PendingMenuItems({
   return (
     <>
       <DropdownMenuItem
-        disabled={Boolean(block)}
-        description={block}
+        disabledReason={block}
+
         onSelect={() => ctx.onSavePending?.(id)}
       >
         <Icon icon={SaveIcon} />

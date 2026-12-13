@@ -11,7 +11,7 @@ import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
 import { registerV1EERoutes } from "@app/ee/routes/v1";
 import { registerV2EERoutes } from "@app/ee/routes/v2";
 import { ApiDocsTags } from "@app/lib/api-docs";
-import { MCP_ENDPOINT_PATH } from "@app/lib/auth/oauth";
+import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
@@ -106,12 +106,13 @@ export const registerApiRoutes = async (
       oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
     });
     await server.register(registerMcpResourceMetadataRouter, {
-      prefix: "/.well-known/oauth-protected-resource",
+      prefix: MCP_RESOURCE_METADATA_PATH,
       oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
     });
     await server.register(registerMcpRouter, {
       prefix: MCP_ENDPOINT_PATH,
       oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+      mcpAccessService: domains.oauthServer.mcpAccessService,
       sessionService: domains.userAccounts.sessionService
     });
     await server.register(registerPkiScepRouter, { prefix: "/scep" });

@@ -815,7 +815,9 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
         const groups = await store.findGroupsByIds([wanted.id, randomUUID()]);
 
         // Assert
-        expect(groups).toEqual([{ id: wanted.id, orgId, name: wanted.name, slug: wanted.slug }]);
+        expect(groups.map((group) => group.toJSON())).toEqual([
+          expect.objectContaining({ id: wanted.id, orgId, name: wanted.name, slug: wanted.slug })
+        ]);
       });
     });
   });

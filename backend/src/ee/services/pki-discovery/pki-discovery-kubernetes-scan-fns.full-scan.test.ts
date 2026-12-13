@@ -1,0 +1,127 @@
+import { KubernetesConnectionMethod } from "@app/services/app-connection/kubernetes";
+
+import { TAppConnectionRow, THostScanDeps, THostScanRun } from "./pki-discovery-host-scan-fns";
+import { KUBERNETES_SCAN, TKubernetesCertificateScanResponse } from "./pki-discovery-kubernetes-scan-fns";
+import {
+  HostCertificateChainKind,
+  HostCertificateFileStatus,
+  KubernetesScanScopeStatus,
+  TKubernetesTargetConfig
+} from "./pki-discovery-types";
+
+// The gateway, the connection and the writes are stubbed, so these tests run the scan's own import loop and removal.
+const hostScan = vi.hoisted(() => ({
+  resolveScanConnection: vi.fn(),
+  runGatewayScan: vi.fn(),
+  importCertificateChains: vi.fn(),
+  upsertInstallationWithLinks: vi.fn()
+}));
+vi.mock("./pki-discovery-host-scan-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./pki-discovery-host-scan-fns")>()),
+  ...hostScan,
+  withConnectionScanSlot: (_connectionId: string, _app: string, _deps: unknown, scan: () => Promise<unknown>) => scan()
+}));
+vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+
+const CLUSTER_ID = "0b0f1c0e-6f1c-4f6e-9d53-2f3a1c9f7a11";
+const CONNECTION_ID = "5d1e3f0a-2b4c-4d6e-8f10-2a3b4c5d6e7f";
+const NOT_CHECKED = /add up to more than one scan can import, so 1 secrets were not checked/;
+
+// Over half of the 64 MiB a scan imports, so two chains that each carry it can't both fit.
+const OVER_HALF_THE_BUDGET = Buffer.alloc(33 * 1024 * 1024, 1).toString("base64");
+const SMALL = Buffer.from("leaf").toString("base64");
+
+const tlsSecret = (name: string, indexes: number[]) => ({
+  namespace: "prod",
+  name,
+  status: HostCertificateFileStatus.Ok,
+  chains: [{ kind: HostCertificateChainKind.Leaf, indexes }]
+});
+
+const listing = (pool: string[], secrets: ReturnType<typeof tlsSecret>[]): TKubernetesCertificateScanResponse => ({
+  cluster: { id: CLUSTER_ID },
+  pool,
+  secrets,
+  scopes: [{ namespace: "", status: KubernetesScanScopeStatus.Ok }]
+});
+
+const scan = async (
+  response: TKubernetesCertificateScanResponse,
+  existing: { id: string; secretName: string }[] = []
+) => {
+  hostScan.runGatewayScan.mockResolvedValue(response);
+  const deleteByIds = vi.fn(async (_projectId: string, ids: string[]) => ids.map((id) => ({ id })));
+  const targetConfig = { connectionIds: [CONNECTION_ID], namespaces: [] };
+  const deps = {
+    pkiDiscoveryConfigDAL: { findById: vi.fn().mockResolvedValue({ isActive: true, targetConfig }) },
+    pkiCertificateInstallationDAL: {
+      primaryNode: vi.fn().mockReturnValue("primary"),
+      findKubernetesSecretsByCluster: vi
+        .fn()
+        .mockResolvedValue(existing.map(({ id, secretName }) => ({ id, namespace: "prod", secretName }))),
+      deleteByIds
+    },
+    auditLogService: { createAuditLog: vi.fn() }
+  } as unknown as THostScanDeps;
+  const run = {
+    discoveryId: "discovery-1",
+    discoveryName: "clusters",
+    projectId: "project-1",
+    orgId: "org-1",
+    targetConfig,
+    ctx: { projectId: "project-1", scanTime: new Date(), certificateIdsByFingerprint: new Map() },
+    writeLimit: (write: () => Promise<unknown>) => write(),
+    certificateIds: new Set<string>(),
+    installationIds: new Set<string>(),
+    removedInstallationIds: new Set<string>()
+  } as unknown as THostScanRun<TKubernetesTargetConfig>;
+
+  const outcome = await KUBERNETES_SCAN.scanConnection({} as TAppConnectionRow, "prod-cluster", run, deps);
+  return { outcome, deleteByIds };
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  hostScan.resolveScanConnection.mockResolvedValue({
+    connection: { id: CONNECTION_ID, name: "prod-cluster", method: KubernetesConnectionMethod.GatewayServiceAccount },
+    credentials: {},
+    gateway: { gatewayId: "gateway-1", gatewayName: "gateway-1", fingerprintGatewayKey: "gateway-1" }
+  });
+  hostScan.importCertificateChains.mockResolvedValue(["certificate-1"]);
+  hostScan.upsertInstallationWithLinks.mockResolvedValue("installation-1");
+});
+
+describe("a Kubernetes scan at the chain limit", () => {
+  test("charges a chain once when a second secret holds the same certificate", async () => {
+    const { outcome } = await scan(listing([OVER_HALF_THE_BUDGET], [tlsSecret("a-tls", [0]), tlsSecret("b-tls", [0])]));
+
+    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(2);
+    expect(outcome.issues.join("\n")).not.toMatch(NOT_CHECKED);
+  });
+
+  test("charges a chain again when the first secret that held it failed to import", async () => {
+    hostScan.importCertificateChains.mockRejectedValueOnce(new Error("import failed"));
+
+    const { outcome } = await scan(listing([OVER_HALF_THE_BUDGET], [tlsSecret("a-tls", [0]), tlsSecret("b-tls", [0])]));
+
+    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(1);
+    expect(outcome.issues.join("\n")).toMatch(NOT_CHECKED);
+  });
+
+  test("keeps the installations of secrets it didn't import, and still removes deleted secrets", async () => {
+    // b-tls has its own leaf, so its chain counts in full, issuer included.
+    const { outcome, deleteByIds } = await scan(
+      listing([OVER_HALF_THE_BUDGET, SMALL], [tlsSecret("a-tls", [0]), tlsSecret("b-tls", [1, 0])]),
+      [
+        { id: "a", secretName: "a-tls" },
+        { id: "b", secretName: "b-tls" },
+        { id: "deleted", secretName: "deleted-tls" }
+      ]
+    );
+
+    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(1);
+    expect(outcome.issues.join("\n")).toMatch(NOT_CHECKED);
+    expect(outcome.issues.join("\n")).toMatch(/List namespaces on the job/);
+    expect(deleteByIds).toHaveBeenCalledWith("project-1", ["deleted"], expect.anything());
+  });
+});

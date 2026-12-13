@@ -3,6 +3,7 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -11,7 +12,6 @@ import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
-import { Select } from "@infisical/cipher/ui/select";
 import { Meta, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { Link } from "@tanstack/react-router";
@@ -29,6 +29,7 @@ import {
   type TPamAccountTemplateWithCount
 } from "@app/hooks/api/pam";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { useOrgId } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
@@ -269,7 +270,7 @@ export const CreateAccountSheet = ({
     <Stack gap={16}>
       {!folderLocked && (
         <Field label="Folder" error={errors.folderId}>
-          <Select
+          <Combobox
             label="Folder"
             placeholder="Select folder"
             value={folderId}
@@ -336,7 +337,7 @@ export const CreateAccountSheet = ({
       <Inset hang>
         <Inline gap={12} align="start" wrap={false}>
           <span className="cipher-lead-block">
-            <ProviderIcon icon={metadata.icon} alt="" size="md" />
+            <ProviderLogo icon={metadata.icon} alt="" />
           </span>
           <Stack gap={2}>
             <Inline gap={8} align="center">

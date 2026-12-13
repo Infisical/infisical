@@ -70,7 +70,7 @@ function SshFields({ mode }: Pick<DynamicSecretRendererProps, "mode">) {
                   variant="outline"
                   icon="plus"
                   onClick={addPrincipal}
-                  disabled={!principal.trim()}
+                  disabledReason={principal.trim() ? undefined : "Enter a principal first"}
                 >
                   Add
                 </Button>

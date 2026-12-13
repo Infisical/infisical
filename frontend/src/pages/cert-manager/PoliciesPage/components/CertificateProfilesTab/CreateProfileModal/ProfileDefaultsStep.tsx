@@ -69,6 +69,7 @@ export type PolicyConstraints = {
   }> | null;
   policyAllowsCA: boolean;
   maxPathLength: number | undefined;
+  allowsWildcards: boolean;
 };
 
 const NO_DEFAULT = "__none__";
@@ -411,7 +412,9 @@ export const ProfileDefaultsStep = ({
           items={watchedDefaultSans}
           getSelectableTypes={() => policyConstraints.allowedSanTypes}
           formatType={formatSANType}
-          getPlaceholder={() => "example.com or *.example.com"}
+          getPlaceholder={() =>
+            policyConstraints.allowsWildcards ? "example.com or *.example.com" : "example.com"
+          }
           onItemsChange={(next) => setValue("defaults.subjectAltNames", next)}
           showAddButton
           addButtonLabel="Add SAN"

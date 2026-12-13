@@ -165,7 +165,7 @@ export const CaSection = () => {
         title={`Are you sure you want to remove the CA ${
           (popUp?.deleteCa?.data as { dn: string })?.dn || ""
         }?`}
-        description={`This action will delete other CAs and certificates below it in your CA hierarchy.${
+        description={`This action will delete other CAs and certificates below it in your CA hierarchy. CA certificate expiration alerts that target only this CA are deleted.${
           pendingDeleteHsmKeyLabel
             ? ` This CA's key on the HSM (label: ${pendingDeleteHsmKeyLabel}) is not removed automatically and will remain as an orphaned key.`
             : ""

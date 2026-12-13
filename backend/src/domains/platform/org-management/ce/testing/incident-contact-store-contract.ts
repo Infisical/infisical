@@ -1,3 +1,4 @@
+import { IncidentContact } from "../models/incident-contact";
 import { TIncidentContactStore } from "../services/dependencies";
 
 // Orgs aren't owned by this store, so each backend creates its own.
@@ -16,8 +17,8 @@ export const describeIncidentContactStoreContract = (
       const { incidentContactStore, newOrg } = await setup();
       const orgId = await newOrg();
       const otherOrgId = await newOrg();
-      const contact = await incidentContactStore.insert({ orgId, email: "sec@acme.com" });
-      await incidentContactStore.insert({ orgId: otherOrgId, email: "sec@acme.com" });
+      const contact = await incidentContactStore.insert(IncidentContact.create({ orgId, email: "sec@acme.com" }));
+      await incidentContactStore.insert(IncidentContact.create({ orgId: otherOrgId, email: "sec@acme.com" }));
 
       // Action
       const listed = await incidentContactStore.listByOrg(orgId);

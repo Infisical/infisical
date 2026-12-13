@@ -37,7 +37,7 @@ import { useProjectPermission } from "../../permissions";
 import { AddProjectIdentitySheet } from "../../project/identity-add-sheet";
 import { useProjectScope } from "../../project/scope";
 import { failed, saved } from "../../toast";
-import { Gate } from "../../ui";
+import { RESTRICTED } from "../../ui";
 import { ChangeRoleDialog, ProductRoleBadge, useMemberList } from "./shared";
 
 type IdentityMember = TAgentVaultProductMemberOf<AgentVaultMemberType.MachineIdentity>;
@@ -146,11 +146,14 @@ export const AgentVaultIdentitiesTab = () => {
           />
         }
         actions={
-          <Gate allowed={canAdd}>
-            <Button variant="accent" icon="plus" disabled={!canAdd} onClick={() => setAdding(true)}>
-              Add machine identity
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canAdd ? undefined : RESTRICTED}
+            onClick={() => setAdding(true)}
+          >
+            Add machine identity
+          </Button>
         }
       />
       <DataTable

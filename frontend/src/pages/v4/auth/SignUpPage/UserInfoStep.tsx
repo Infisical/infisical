@@ -217,7 +217,9 @@ export const UserInfoStep = ({
             size="lg"
             className="w-full"
             loading={isLoading}
-            disabled={!isPasswordValidated}
+            disabledReason={
+              isPasswordValidated ? undefined : "Choose a password that meets the requirements"
+            }
           >
             {isInvite ? "Sign up" : "Create account"}
           </Button>

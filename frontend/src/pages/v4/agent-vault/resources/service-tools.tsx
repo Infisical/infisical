@@ -272,7 +272,12 @@ const LoadToolsDialog = ({
               Cancel sign-in
             </Button>
           ) : (
-            <Button type="button" variant="ghost" disabled={loading} onClick={() => close(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabledReason={loading ? "Wait for the tools to load" : undefined}
+              onClick={() => close(false)}
+            >
               {isOAuth ? "Close" : "Cancel"}
             </Button>
           )}
@@ -280,7 +285,7 @@ const LoadToolsDialog = ({
             <Button
               type="button"
               variant="accent"
-              disabled={!token}
+              disabledReason={token ? undefined : "Enter your token first"}
               loading={loading}
               onClick={() => load({ token }).catch(() => undefined)}
             >
@@ -414,6 +419,11 @@ export const McpToolsFields = ({
   }, []);
 
   const loadLabel = serverTools ? "Reload tools" : "Load tools";
+  let toolsReason: string | undefined;
+  if (isCredentialMemberProvided) {
+    if (!form.serverUrl.trim()) toolsReason = "Enter the server URL first";
+  } else if (isAuthorizationExpired) toolsReason = "Reauthorize in the Credential step first";
+  else if (loading) toolsReason = "Wait for the tools to load";
 
   return (
     <Stack gap={16}>
@@ -436,11 +446,7 @@ export const McpToolsFields = ({
                 variant="ghost"
                 size="xs"
                 icon="sync"
-                disabled={
-                  isCredentialMemberProvided
-                    ? !form.serverUrl.trim()
-                    : isAuthorizationExpired || loading
-                }
+                disabledReason={toolsReason}
                 onClick={() => {
                   if (isCredentialMemberProvided) setDialogOpen(true);
                   else loadTools().catch(() => undefined);

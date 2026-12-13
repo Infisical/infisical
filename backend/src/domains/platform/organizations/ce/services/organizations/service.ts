@@ -1,15 +1,16 @@
-import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import { TReadOptions } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { OrgMembershipState, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { isUserPrincipal } from "@app/lib/auth/principal";
 import { groupBy, unique } from "@app/lib/fn";
 
 import { OrgLevel } from "../../models/org-level";
+import { Organization } from "../../models/organization";
 import {
   TBillableActorStore,
   TIdentityOwnership,
@@ -19,9 +20,9 @@ import {
   TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
-  TOrganizationRow,
   TOrganizationStore,
   TOrganizationsStores,
+  TOrganizationView,
   TOrganizationWithSubOrgs,
   TOrgTree,
   TUserOrganization,
@@ -45,13 +46,13 @@ export type TOrganizationsService = {
   findOrganizationBySlug(slug: string): Promise<TOrganization | null>;
   // Missing orgs are left out.
   listOrganizations(orgIds: string[], options?: TReadOptions): Promise<TOrganization[]>;
-  // A root org's row, from the replica. Null for a sub-org or a missing org.
-  findRootOrganization(orgId: string): Promise<TOrganizationRow | null>;
-  // The root org with this slug, as findRootOrganization reads it. Sub-orgs may reuse a root's slug and never match.
-  findRootOrganizationBySlug(slug: string): Promise<TOrganizationRow | null>;
-  // The org's own row, root or sub-org. Null when it doesn't exist.
-  findOrganizationRow(orgId: string): Promise<TOrganizationRow | null>;
-  // When the org was created. Null when it doesn't exist.
+  // From the replica. Null for a sub-org or a missing org.
+  findRootOrganization(orgId: string): Promise<Organization | null>;
+  // Sub-orgs may reuse a root's slug and never match.
+  findRootOrganizationBySlug(slug: string): Promise<Organization | null>;
+  // Root org or sub-org. Null when it doesn't exist.
+  findAnyOrganization(orgId: string): Promise<Organization | null>;
+  // Null when the org doesn't exist.
   findCreatedAt(orgId: string): Promise<Date | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;
@@ -78,16 +79,16 @@ export type TOrganizationsService = {
   findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }): Promise<TSubOrganization | null>;
   listSubOrganizations(query: TSubOrgListQuery): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
   // Name and slug in one statement. Null when it doesn't exist.
-  renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
-  // The actor's org (root or sub-org). orgId only picks the permission.
-  getOrganization(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow>;
+  renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<Organization | null>;
+  // The actor's org (root or sub-org), as the API returns it. orgId only picks the permission.
+  getOrganization(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationView>;
   // Root orgs only. Invitations are left out.
   listUserOrganizations(userId: string): Promise<TUserOrganization[]>;
   listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]>;
   // Whether the user is an admin of a root org they joined, as listUserOrganizations reads it.
   isAdminOfAnyOrg(userId: string): Promise<boolean>;
   // One-way: denials are only recorded on the new privilege system.
-  upgradePrivilegeSystem(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow>;
+  upgradePrivilegeSystem(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationView>;
   // For a limit check that must be atomic with its write, and for org create and delete, whose legacy orchestrators
   // (product bootstraps, other domains' cleanup) still own the transaction.
   within(tx: TTransaction): TOrganizationsTransaction;
@@ -137,16 +138,16 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.listByIds(unique(orgIds), options);
   }
 
-  findRootOrganization(orgId: string): Promise<TOrganizationRow | null> {
-    return this.organizationStore.findRootRow(orgId);
+  findRootOrganization(orgId: string): Promise<Organization | null> {
+    return this.organizationStore.findRoot(orgId);
   }
 
-  findRootOrganizationBySlug(slug: string): Promise<TOrganizationRow | null> {
-    return this.organizationStore.findRootRowBySlug(slug);
+  findRootOrganizationBySlug(slug: string): Promise<Organization | null> {
+    return this.organizationStore.findRootBySlug(slug);
   }
 
-  findOrganizationRow(orgId: string): Promise<TOrganizationRow | null> {
-    return this.organizationStore.findRow(orgId);
+  findAnyOrganization(orgId: string): Promise<Organization | null> {
+    return this.organizationStore.find(orgId);
   }
 
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
@@ -160,7 +161,7 @@ export class OrganizationsService implements TOrganizationsService {
   async listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
     const memberships = await this.membershipService.listOrgMembershipsReaching(Actor.user(userId));
     const orgIds = memberships
-      .filter(({ isActive, status }) => isActive && (status === null || status === OrgMembershipStatus.Accepted))
+      .filter((membership) => OrgMembershipState.of(membership).allowsSignIn)
       .map(({ orgId }) => orgId);
     return this.organizationStore.listMfaEnforcingRoots(unique(orgIds));
   }
@@ -223,20 +224,19 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.renameSubOrganization(id, changes);
   }
 
-  async getOrganization({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow> {
+  async getOrganization({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationView> {
     await this.orgPermissionService.getOrgPermission({ actor, orgId });
-    const { rootOrgId, id: actorOrgId } = actor.org;
-
-    const rootOrg = await this.organizationStore.findRootRow(rootOrgId);
-    if (!rootOrg) throw new EntityNotFoundError({ message: `Organization with ID '${rootOrgId}' not found` });
-
-    let organization: TOrganizationRow = rootOrg;
-    if (OrgLevel.of(actor.org).isSubOrg()) {
-      const subOrg = await this.organizationStore.findSubOrg(rootOrgId, actorOrgId);
-      if (!subOrg) throw new EntityNotFoundError({ message: `Sub-organization with ID '${actorOrgId}' not found` });
-      organization = subOrg;
+    const isSubOrg = OrgLevel.of(actor.org).isSubOrg();
+    const organization = await this.organizationStore.findView(actor.org.id);
+    // A root org must still be a root, and a sub-org must still sit under the actor's root.
+    const isInPlace = isSubOrg ? organization?.rootOrgId === actor.org.rootOrgId : !organization?.rootOrgId;
+    if (!organization || !isInPlace) {
+      throw new EntityNotFoundError({
+        message: isSubOrg
+          ? `Sub-organization with ID '${actor.org.id}' not found`
+          : `Organization with ID '${actor.org.rootOrgId}' not found`
+      });
     }
-
     return {
       ...organization,
       userTokenExpiration: organization.userTokenExpiration || this.defaultUserTokenExpiration
@@ -245,7 +245,7 @@ export class OrganizationsService implements TOrganizationsService {
 
   async listUserOrganizations(userId: string): Promise<TUserOrganization[]> {
     const memberships = (await this.membershipService.listOrgMembershipsReaching(Actor.user(userId))).filter(
-      ({ viaGroupId, status }) => viaGroupId === null && status !== OrgMembershipStatus.Invited
+      (membership) => membership.viaGroupId === null && !OrgMembershipState.of(membership).isPendingInvitation
     );
     const orgs = await this.listOrgsById(memberships.map(({ orgId }) => orgId));
     return memberships.flatMap(({ orgId, roles, status, createdAt }) => {
@@ -288,12 +288,12 @@ export class OrganizationsService implements TOrganizationsService {
     }));
   }
 
-  private async listOrgsById(orgIds: string[]): Promise<Map<string, TOrganizationRow>> {
-    const orgs = await this.organizationStore.listRowsByIds(unique(orgIds));
+  private async listOrgsById(orgIds: string[]): Promise<Map<string, TOrganizationView>> {
+    const orgs = await this.organizationStore.listViewsByIds(unique(orgIds));
     return new Map(orgs.map((org) => [org.id, org]));
   }
 
-  async upgradePrivilegeSystem({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow> {
+  async upgradePrivilegeSystem({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationView> {
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
       orgId,
@@ -309,15 +309,17 @@ export class OrganizationsService implements TOrganizationsService {
       throw new EntityNotFoundError({ message: `User with ID '${principal.id}' not found` });
     }
 
-    const upgraded = await this.organizationStore.markPrivilegeSystemUpgraded(actor.org.id, {
-      initiatedByUsername: principal.username,
-      at: new Date()
-    });
-    if (upgraded) return upgraded;
-    if (await this.organizationStore.findById(actor.org.id)) {
+    const notFound = () => new EntityNotFoundError({ message: `Organization with ID '${actor.org.id}' not found` });
+    const organization = await this.organizationStore.find(actor.org.id, { readFrom: ReadFrom.Primary });
+    if (!organization) throw notFound();
+    organization.upgradePrivilegeSystem({ initiatedByUsername: principal.username, at: new Date() });
+    if (!(await this.organizationStore.savePrivilegeSystemUpgrade(organization))) {
       throw new RuleViolationError({ message: "Privilege system already upgraded" });
     }
-    throw new EntityNotFoundError({ message: `Organization with ID '${actor.org.id}' not found` });
+
+    const upgraded = await this.organizationStore.findView(organization.id, { readFrom: ReadFrom.Primary });
+    if (!upgraded) throw notFound();
+    return upgraded;
   }
 
   within(tx: TTransaction): TOrganizationsTransaction {

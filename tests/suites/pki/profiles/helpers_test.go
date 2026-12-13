@@ -25,12 +25,24 @@ func secondProfile(t *testing.T, tn *harness.Tenant, g *pki.Graph) pki.Profile {
 	return profile
 }
 
-func policyName(t *testing.T, tn *harness.Tenant, policy pki.Policy) string {
+func readPolicy(t *testing.T, tn *harness.Tenant, policyID uuid.UUID) *api.GetCertificatePolicyResponse {
 	t.Helper()
-	res, err := tn.Admin.API.GetCertificatePolicyWithResponse(t.Context(), policy.ID, nil)
+	res, err := tn.Admin.API.GetCertificatePolicyWithResponse(t.Context(), policyID, nil)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "reading the policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return res.JSON200.CertificatePolicy.Name
+	return res
+}
+
+func policyName(t *testing.T, tn *harness.Tenant, policy pki.Policy) string {
+	t.Helper()
+	return readPolicy(t, tn, policy.ID).JSON200.CertificatePolicy.Name
+}
+
+func updatePolicy(t *testing.T, tn *harness.Tenant, policyID uuid.UUID, body api.UpdateCertificatePolicyJSONRequestBody) {
+	t.Helper()
+	res, err := tn.Admin.API.UpdateCertificatePolicyWithResponse(t.Context(), policyID, body)
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, res.StatusCode(), "updating the policy: %s", apierr.Body(res.Body))
 }
 
 // profileSlugs and policyNames list what the tenant holds, so a refused create can check it saved nothing.

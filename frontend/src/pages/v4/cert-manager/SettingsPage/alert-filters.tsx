@@ -15,21 +15,25 @@ import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 
 import { MAX_CERTIFICATE_ALERT_FILTER_IDS } from "@app/hooks/api/alerts/types";
+import { CaStatus, CaType } from "@app/hooks/api/ca/enums";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import { SignerStatus, signerStatusLabels } from "@app/hooks/api/signers/types";
 import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useV4Adapter } from "../../data/adapters";
+import { caStatusLabel } from "../CertificateAuthoritiesPage/shared";
 import { certificateName, ExpiryBadge, shortDate } from "../components/certificate";
 import {
+  ALERT_SUBJECT_DEFINITIONS,
+  AlertSubject,
   CERTIFICATE_FILTER_KINDS,
   CertificateFilterKind,
   FILTER_DEFINITIONS,
   getFilterKinds,
+  getAlertSubject,
   getFilterName,
   getNoFiltersDescription,
-  isSignerEventType,
   pluralize,
   SOURCE_OPTIONS,
   type TAlertDraft,
@@ -46,28 +50,35 @@ const useFilterOptions = (kind: CertificateFilterKind, projectId: string): Combo
   const applications = settings.useAlertApplications({ limit }).data;
   const profiles = certificates.useCertificateProfiles({ limit }).data;
   const signers = certificates.useSigners({ projectId, limit }).data;
+  const cas = useV4Adapter("certificateAuthorities").useCasByType(CaType.INTERNAL).data;
   return useMemo(() => {
-    switch (kind) {
-      case CertificateFilterKind.Applications:
-        return (applications?.applications ?? []).map(({ id, name }) => ({
+    const optionsByKind: Record<CertificateFilterKind, () => ComboboxOption[]> = {
+      [CertificateFilterKind.Applications]: () =>
+        (applications?.applications ?? []).map(({ id, name }) => ({
           value: id,
           label: name
-        }));
-      case CertificateFilterKind.Profiles:
-        return (profiles?.certificateProfiles ?? []).map(({ id, slug }) => ({
+        })),
+      [CertificateFilterKind.Profiles]: () =>
+        (profiles?.certificateProfiles ?? []).map(({ id, slug }) => ({
           value: id,
           label: slug
-        }));
-      case CertificateFilterKind.Signers:
-        return (signers?.signers ?? []).map(({ id, name, status }) => ({
+        })),
+      [CertificateFilterKind.Sources]: () => SOURCE_OPTIONS,
+      [CertificateFilterKind.Signers]: () =>
+        (signers?.signers ?? []).map(({ id, name, status }) => ({
           value: id,
           label: name,
           meta: status !== SignerStatus.Active ? signerStatusLabels[status] : undefined
-        }));
-      default:
-        return SOURCE_OPTIONS;
-    }
-  }, [kind, applications, profiles, signers]);
+        })),
+      [CertificateFilterKind.CertificateAuthorities]: () =>
+        (cas ?? []).map(({ id, name, status }) => ({
+          value: id,
+          label: name,
+          meta: status !== CaStatus.ACTIVE ? caStatusLabel(status) : undefined
+        }))
+    };
+    return optionsByKind[kind]();
+  }, [kind, applications, profiles, signers, cas]);
 };
 
 const FilterSelect = ({
@@ -256,9 +267,10 @@ export const FiltersStep = ({
   errors: TFieldErrors;
   onChange: (patch: Partial<TAlertDraft>) => void;
 }) => {
-  const { eventType, applicationIds, profileIds, sources, signerIds, conditionNames } = draft;
-  const filters = { applicationIds, profileIds, sources, signerIds };
-  const isSignerEvent = isSignerEventType(eventType);
+  const { eventType, applicationIds, profileIds, sources, signerIds, caIds, conditionNames } =
+    draft;
+  const filters = { applicationIds, profileIds, sources, signerIds, caIds };
+  const subject = getAlertSubject(eventType);
   const filterKinds = getFilterKinds(eventType);
   const presentKinds = filterKinds.filter((kind) => filters[kind] !== undefined);
   const addableKinds = filterKinds.filter((kind) => filters[kind] === undefined);
@@ -266,11 +278,7 @@ export const FiltersStep = ({
   return (
     <Stack gap={24}>
       <Stack gap={12}>
-        <SmallText muted>
-          {isSignerEvent
-            ? "The alert covers only the signers selected below."
-            : "A certificate is covered only when it matches every filter below."}
-        </SmallText>
+        <SmallText muted>{ALERT_SUBJECT_DEFINITIONS[subject].filtersHint}</SmallText>
         {presentKinds.length > 0 ? (
           presentKinds.map((kind) => (
             <FilterSelect
@@ -325,7 +333,9 @@ export const FiltersStep = ({
           </div>
         )}
       </Stack>
-      {!isSignerEvent && <MatchedCertificatesPreview filters={filters} projectId={projectId} />}
+      {subject === AlertSubject.Certificates && (
+        <MatchedCertificatesPreview filters={filters} projectId={projectId} />
+      )}
     </Stack>
   );
 };

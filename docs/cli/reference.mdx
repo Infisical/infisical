@@ -2574,6 +2574,7 @@ Change a project's name, slug, or description. Pass at least one of `--name`, `-
     { name: "--expand", type: "bool", default: "true", description: "Resolve secret references and shell parameter expansions in secret values before injecting them. Pass `--expand=false` to inject values exactly as stored." },
     { name: "--include-imports", type: "bool", default: "true", description: "Include secrets imported into the environment from other environments or folders." },
     { name: "--path", value: "<stringArray>", type: "stringArray", default: "/", description: "The folder to fetch secrets from. Repeat the flag to inject secrets from several folders. When a secret exists in more than one, the value from the last `--path` wins. Defaults to `INFISICAL_SECRET_PATH`, then the [default folder](/cli/project-config#set-the-folder) in `.infisical.yaml`, then `/`." },
+    { name: "--prefer-local-env", type: "bool", description: "Keep the value of a variable that's already set in your shell instead of injecting a secret with the same name." },
     { name: "--project-config-dir", value: "<string>", type: "string", description: "The directory that contains `.infisical.yaml`. Use it when the file isn't in the directory you run the command from, such as in a monorepo." },
     { name: "--projectId", value: "<string>", type: "string", description: "The project to fetch secrets from. Required when you authenticate with a machine identity. Can also be set with `INFISICAL_PROJECT_ID`." },
     { name: "--recursive", type: "bool", description: "Also inject the secrets in every subfolder of each `--path`." },
@@ -2586,6 +2587,7 @@ Change a project's name, slug, or description. Pass at least one of `--name`, `-
   examples={[
     { title: "Start a dev server with secrets", code: `infisical secrets-manager run -- npm run dev` },
     { title: "Use another environment and two folders", code: `infisical secrets-manager run --env=prod --path=/shared --path=/backend -- node server.js` },
+    { title: "Keep a local value over a secret", code: `DATABASE_URL=postgres://localhost:5432/dev infisical secrets-manager run --prefer-local-env -- npm run dev` },
     { title: "Run in CI with a machine identity", code: `export INFISICAL_TOKEN=<access-token>
 infisical secrets-manager run --projectId=<project-id> --env=prod -- npm start` },
     { title: "Restart when secrets change", code: `infisical secrets-manager run --watch -- npm run dev` },
@@ -2595,6 +2597,13 @@ infisical secrets-manager run --projectId=<project-id> --env=prod -- npm start` 
 Inject secrets from Infisical into a process as environment variables. The CLI fetches the secrets for the project linked in [`.infisical.yaml`](/cli/project-config), or the one you pass with `--projectId`, and starts your command with them set.
 
 Secrets override variables that are already set in your shell. Secrets named `HOME`, `PATH`, `PS1`, `PS2`, `PWD`, `EDITOR`, `XAUTHORITY`, `USER`, `TERM`, `TERMINFO`, `SHELL`, or `MAIL`, or starting with `XDG_` or `LC_`, are never injected.
+
+If you pass `--prefer-local-env`, the CLI keeps your shell's value for any secret with the same name instead of injecting the secret:
+
+- A variable set to an empty value counts as set, so your command gets the empty value
+- On Windows, names match regardless of case, so a shell variable named `Api_Key` keeps the secret `API_KEY` from being injected
+- If another secret [references](/documentation/platform/secret-reference#secret-referencing) a secret that your shell's value replaces, the reference still resolves to the Infisical value, so set the referencing secret in your shell too (if `DATABASE_URL` contains `${DB_HOST}`, set both)
+- With `--watch`, a change to a secret that your shell's value replaces doesn't restart the command
 
 </CLICommand>
 

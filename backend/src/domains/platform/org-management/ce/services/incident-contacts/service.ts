@@ -7,15 +7,15 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 
-import { TIncidentContact } from "../../models/incident-contact";
+import { IncidentContact } from "../../models/incident-contact";
 import { TIncidentContactStore } from "../dependencies";
 
 export type TIncidentContactsInput = { actor: TActorContext; orgId: string };
 
 export type TIncidentContactsService = {
-  list(input: TIncidentContactsInput): Promise<TIncidentContact[]>;
-  create(input: TIncidentContactsInput & { email: string }): Promise<TIncidentContact>;
-  delete(input: TIncidentContactsInput & { incidentContactId: string }): Promise<TIncidentContact>;
+  list(input: TIncidentContactsInput): Promise<IncidentContact[]>;
+  create(input: TIncidentContactsInput & { email: string }): Promise<IncidentContact>;
+  delete(input: TIncidentContactsInput & { incidentContactId: string }): Promise<IncidentContact>;
 };
 
 // One statement per write, so no transaction. Only the root org manages them. A sub-org can read its own.
@@ -25,30 +25,31 @@ export class IncidentContactsService implements TIncidentContactsService {
     private readonly incidentContactStore: TIncidentContactStore
   ) {}
 
-  async list({ actor, orgId }: TIncidentContactsInput): Promise<TIncidentContact[]> {
+  async list({ actor, orgId }: TIncidentContactsInput): Promise<IncidentContact[]> {
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.IncidentAccount });
     return this.incidentContactStore.listByOrg(orgId);
   }
 
-  async create({ actor, orgId, email }: TIncidentContactsInput & { email: string }): Promise<TIncidentContact> {
+  async create({ actor, orgId, email }: TIncidentContactsInput & { email: string }): Promise<IncidentContact> {
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
       orgId,
       scope: OrganizationActionScope.ParentOrganization
     });
     permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.IncidentAccount });
-    if (await this.incidentContactStore.findByEmail(orgId, email)) {
+    const contact = IncidentContact.create({ orgId, email });
+    if (await this.incidentContactStore.findByEmail(orgId, contact.email)) {
       throw new RuleViolationError({ message: "Incident contact already exists", name: "Incident contact exist" });
     }
-    return this.incidentContactStore.insert({ orgId, email });
+    return this.incidentContactStore.insert(contact);
   }
 
   async delete({
     actor,
     orgId,
     incidentContactId
-  }: TIncidentContactsInput & { incidentContactId: string }): Promise<TIncidentContact> {
+  }: TIncidentContactsInput & { incidentContactId: string }): Promise<IncidentContact> {
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
       orgId,

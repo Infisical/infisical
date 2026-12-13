@@ -2,7 +2,6 @@ import type { ConnectionOptions } from "node:tls";
 
 import type { Client, ClientMetadata, Issuer } from "openid-client";
 
-import { TOidcConfigs } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { TGroupRef } from "@app/domains/platform/access-control/ce/module";
@@ -13,7 +12,7 @@ import { TExternalGroupRoleMappingStore } from "../../ce/services/dependencies";
 import { GithubOrgSyncConfig } from "../models/github-org-sync-config";
 import { LdapConfig } from "../models/ldap-config";
 import { LdapGroupMap } from "../models/ldap-group-map";
-import { OidcConfig } from "../models/oidc-config";
+import { OidcConfig, TOidcConfigRecord } from "../models/oidc-config";
 import { SamlConfig } from "../models/saml-config";
 import { ScimEvent } from "../models/scim-event";
 import { ScimToken } from "../models/scim-token";
@@ -23,7 +22,6 @@ export type TSamlConfigStore = {
   findById(id: string, options?: TReadOptions): Promise<SamlConfig | null>;
   findByOrgId(orgId: string, options?: TReadOptions): Promise<SamlConfig | null>;
   findActiveByOrgId(orgId: string, options?: TReadOptions): Promise<SamlConfig | null>;
-  // The given orgs whose config is active.
   listActiveOrgIds(orgIds: string[], options?: TReadOptions): Promise<string[]>;
   insert(config: SamlConfig): Promise<SamlConfig>;
   // Everything an admin sets, and lastUsed only when the change reset it: sign-ins write lastUsed concurrently. Null
@@ -227,8 +225,9 @@ export type TOidcClient = {
   // Refuses a URL with credentials in it or one resolving to an internal address, unless the instance allows them,
   // with a RuleViolationError. A host that does not resolve rejects with the resolver's error.
   assertUrlAllowed(url: string): Promise<void>;
-  // Fetches the provider's discovery document. `discoveryUrl` may name the document or its base.
-  discoverIssuer(discoveryUrl: string): Promise<Issuer>;
+  // Fetches the provider's discovery document. `discoveryUrl` may name the document or its base. An unreachable
+  // provider is refused with a RuleViolationError that names neither the host nor what the provider sent back.
+  discoverIssuer(discoveryUrl: string, orgId: string): Promise<Issuer>;
   // Checks the endpoints the issuer names (keys, token, user info) and makes its later requests checked.
   secureIssuer(issuer: Issuer): Promise<void>;
   createClient(issuer: Issuer, metadata: ClientMetadata): Client;
@@ -236,7 +235,7 @@ export type TOidcClient = {
 
 // What the OIDC config says about the issuer whose tokens an application may exchange.
 export type TSubjectTokenIssuer = Pick<
-  TOidcConfigs,
+  TOidcConfigRecord,
   "orgId" | "jwtSignatureAlgorithm" | "configurationType" | "discoveryURL" | "issuer" | "jwksUri"
 >;
 
@@ -324,9 +323,7 @@ export type TUserGroupMemberships = {
   // The changes in the order given, in one transaction, so a refused change undoes the ones before it.
   applyUserGroupChanges(changes: TUserGroupMembershipChange[]): Promise<void>;
   within(tx: TTransaction): {
-    // Returns the users added.
     addUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
-    // Returns the users removed.
     removeUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
   };
 };

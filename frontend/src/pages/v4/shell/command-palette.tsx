@@ -71,6 +71,7 @@ export const CommandPalette = ({
       orgPermission?.permission.can(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups)
     )
   });
+  const { data: organizationTree } = useV4Adapter("org").useOrganizationsWithSubOrgs();
   const base = orgHref(orgId);
   const project = session.projects.find((entry) => entry.id === projectId);
   const blocked = useBlockedProducts(orgId);
@@ -201,12 +202,19 @@ export const CommandPalette = ({
     if (orgId !== V4_DEMO_ORG_ID) {
       result.push({
         label: "Organizations",
-        items: session.organizations
+        items: (
+          organizationTree?.flatMap((root) => [
+            { id: root.id, name: root.name, slug: root.slug, parent: undefined },
+            ...root.subOrganizations.map((subOrg) => ({ ...subOrg, parent: root.name }))
+          ]) ?? session.organizations.map((entry) => ({ ...entry, slug: "", parent: undefined }))
+        )
           .filter((entry) => entry.id !== orgId)
           .map((entry) => ({
             id: `org:${entry.id}`,
             label: entry.name,
             kind: "organization" as const,
+            description: entry.parent && `${entry.parent} / Sub-organization`,
+            keywords: [entry.slug, ...(entry.parent ? [entry.parent, "sub-organization"] : [])],
             onSelect: () => navigate({ to: resolve(orgHref(entry.id, "/projects")) as never })
           })),
         searchOnly: true,
@@ -253,6 +261,7 @@ export const CommandPalette = ({
     base,
     blocked,
     groupData,
+    organizationTree,
     project,
     hidden,
     pkiHidden,

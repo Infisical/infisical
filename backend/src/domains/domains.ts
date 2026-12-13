@@ -199,7 +199,7 @@ export type { TBlocklistService } from "./platform/blocklist/ee/module";
 // User Federation's pure helper for the machine-identity LDAP code, which never imports ee/.
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
 // User Federation's SSO config enums and audit fields, for the SAML seed and the audit log catalog test.
-export { SamlProviders } from "./platform/user-federation/ee/module";
+export { IdpMfaSignal, SamlProviders } from "./platform/user-federation/ee/module";
 export type { TLdapConfigAuditFields, TSamlConfigAuditFields } from "./platform/user-federation/ee/module";
 // User Federation's EE routers, for the same reason as Organizations'.
 export {
@@ -255,7 +255,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
   });
 
-  const licenseEe = new LicenseEeModule({ envConfig: deps.envConfig });
+  const licenseEe = new LicenseEeModule({
+    envConfig: deps.envConfig,
+    instanceOrgs: OrganizationsModule.instanceOrgReader(deps.db)
+  });
   const license = await LicenseModule.create({
     keyStore: deps.keyStore,
     queueService: deps.queueService,
@@ -423,7 +426,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     federatedAccountService: userAccounts.federatedAccountService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     organizationsService,
-    orgMembershipService: organizations.orgMembershipService,
+    orgUserMembershipService: organizations.orgUserMembershipService,
     membershipService: accessControl.membershipService,
     isCloud: deps.envConfig.isCloud
   });
@@ -454,7 +457,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     instanceConfigService: instanceConfigCore.instanceConfigService,
     federatedAccountService: userAccounts.federatedAccountService,
     userService: userAccounts.userService,
-    orgMembershipService: organizations.orgMembershipService,
+    orgUserMembershipService: organizations.orgUserMembershipService,
     userGroupMemberships: userAccountsEe.userGroupMembershipService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
@@ -532,7 +535,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     keyStore: deps.keyStore,
     orgPermissionService: organizations.orgPermissionService,
-    orgMembershipService: organizations.orgMembershipService,
+    orgUserMembershipService: organizations.orgUserMembershipService,
     organizationsService,
     membershipService: accessControl.membershipService,
     licenseService: license.licenseService,
@@ -546,6 +549,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     emailDomainOwnership: organizationsEe.emailDomainService,
     oidcEmailPolicy: userFederationEe.oidcService,
     orgSsoMethods: userFederationEe.ssoMethodService,
+    orgSsoSettings: userFederation.orgSsoSettingsService,
     mailer: deps.mailer,
     invitations: {
       siteUrl: deps.envConfig.SITE_URL,

@@ -94,3 +94,83 @@ describe("withRequiredRows with the profile's common name default SAN", () => {
     ).toEqual([]);
   });
 });
+
+describe("evaluateSubjectStep with a policy that blocks wildcards", () => {
+  const evaluate = (
+    commonName: string,
+    sans: { type: CertSubjectAlternativeNameType; value: string }[]
+  ) =>
+    evaluateSubjectStep({
+      rules: buildPolicyRules({
+        allowWildcardCertificates: false
+      } as unknown as TCertificatePolicy),
+      subjectAttributes: [{ type: CertSubjectAttributeType.COMMON_NAME, value: commonName }],
+      subjectAltNames: sans,
+      isSubjectSectionShown: true,
+      isSanSectionShown: true
+    });
+
+  it("blocks a wildcard common name and DNS SAN", () => {
+    const result = evaluate("*.example.com", [
+      { type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" }
+    ]);
+
+    expect(result.subject.isBlocking).toBe(true);
+    expect(result.sans.isBlocking).toBe(true);
+  });
+
+  it("leaves specific names and other SAN types alone", () => {
+    const result = evaluate("api.example.com", [
+      { type: CertSubjectAlternativeNameType.DNS_NAME, value: "api.example.com" },
+      { type: CertSubjectAlternativeNameType.EMAIL, value: "*@example.com" }
+    ]);
+
+    expect(result.subject.isBlocking).toBe(false);
+    expect(result.sans.isBlocking).toBe(false);
+  });
+
+  it("blocks a non-ASCII common name and DNS SAN but accepts their xn-- form", () => {
+    const blocked = evaluate("bücher.example.com", [
+      { type: CertSubjectAlternativeNameType.DNS_NAME, value: "bücher.example.com" },
+      { type: CertSubjectAlternativeNameType.EMAIL, value: "jürgen@example.com" }
+    ]);
+
+    expect(blocked.subject.isBlocking).toBe(true);
+    expect(blocked.sans.rows.map((row) => Boolean(row.error))).toEqual([true, false]);
+
+    const punycode = evaluate("xn--bcher-kva.example.com", [
+      { type: CertSubjectAlternativeNameType.DNS_NAME, value: "xn--bcher-kva.example.com" }
+    ]);
+
+    expect(punycode.subject.isBlocking).toBe(false);
+    expect(punycode.sans.isBlocking).toBe(false);
+  });
+
+  it("accepts an ASCII name with surrounding whitespace that submission trims", () => {
+    const result = evaluate("api.example.com ", [
+      { type: CertSubjectAlternativeNameType.DNS_NAME, value: "\tapi.example.com " }
+    ]);
+
+    expect(result.subject.isBlocking).toBe(false);
+    expect(result.sans.isBlocking).toBe(false);
+  });
+});
+
+describe("evaluateSubjectStep with a policy that allows wildcards", () => {
+  it("leaves a non-ASCII common name and DNS SAN alone", () => {
+    const result = evaluateSubjectStep({
+      rules: buildPolicyRules({ allowWildcardCertificates: true } as unknown as TCertificatePolicy),
+      subjectAttributes: [
+        { type: CertSubjectAttributeType.COMMON_NAME, value: "bücher.example.com" }
+      ],
+      subjectAltNames: [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "bücher.example.com" }
+      ],
+      isSubjectSectionShown: true,
+      isSanSectionShown: true
+    });
+
+    expect(result.subject.isBlocking).toBe(false);
+    expect(result.sans.isBlocking).toBe(false);
+  });
+});

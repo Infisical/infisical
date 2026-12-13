@@ -1,5 +1,5 @@
 import { TableName, TUsers } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -54,7 +54,7 @@ export class UserStore implements TUserStore {
           knex.ref("protectedKeyTag").withSchema(TableName.UserEncryptionKey),
           knex.ref("encryptedPrivateKey").withSchema(TableName.UserEncryptionKey)
         )
-        .first()) as (TUsers & Omit<TUserProfile, keyof TUsers>) | undefined;
+        .first()) as Omit<TUserProfile, "encryptionVersion" | "hashedPassword"> | undefined;
       return row ? { ...row, hashedPassword: null } : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find user profile" });
@@ -233,7 +233,7 @@ export class UserStore implements TUserStore {
         .where("superAdmin", true)
         .count({ count: "*" })
         .first()) as { count?: string | number } | undefined;
-      return Number(result?.count ?? 0);
+      return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count server admins" });
     }
@@ -299,7 +299,7 @@ export class UserStore implements TUserStore {
       adminsOnly
     }: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
     options?: TReadOptions
-  ): Promise<{ users: TUsers[]; total: number }> {
+  ): Promise<{ users: User[]; total: number }> {
     try {
       let query = this.connection.reader(options)(TableName.Users).where("isGhost", "=", false);
       if (searchTerm) {
@@ -319,7 +319,7 @@ export class UserStore implements TUserStore {
         >,
         countQuery.count("*", { as: "count" }).first() as Promise<{ count?: string | number } | undefined>
       ]);
-      return { users, total: Number(totalResult?.count || 0) };
+      return { users: users.map((row) => User.restore(row)), total: toCount(totalResult?.count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "List users for server admin" });
     }

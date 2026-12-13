@@ -251,7 +251,12 @@ const SearchContent = ({
               }}
             />
           </InlineGrow>
-          <Button variant="primary" type="submit" disabled={!value} loading={search.isPending}>
+          <Button
+            variant="primary"
+            type="submit"
+            disabledReason={value ? undefined : "Enter a value to search for first"}
+            loading={search.isPending}
+          >
             Search
           </Button>
         </Inline>

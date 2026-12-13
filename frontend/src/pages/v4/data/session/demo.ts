@@ -7,11 +7,14 @@ import type { V4Session } from "./contract";
 
 export const demoSession: V4Session = {
   user: { id: "u-sarah", name: "Sarah Lin", email: "sarah@acme.dev", superAdmin: true },
-  organization: { id: V4_DEMO_ORG_ID, name: "Acme Corp", isSubOrganization: false },
+  organization: {
+    id: V4_DEMO_ORG_ID,
+    name: "Acme Corp",
+    isSubOrganization: false,
+    rootId: V4_DEMO_ORG_ID
+  },
   organizations: [
     { id: V4_DEMO_ORG_ID, name: "Acme Corp", group: "Current organization" },
-    { id: "acme-eu", name: "acme-eu", group: "Sub-organizations" },
-    { id: "acme-labs", name: "acme-labs", group: "Sub-organizations" },
     { id: "globex", name: "Globex", group: "Other organizations" },
     { id: "initech", name: "Initech", group: "Other organizations" }
   ],
@@ -30,7 +33,15 @@ export const demoSession: V4Session = {
 
 const demoSubOrgSession: V4Session = {
   ...demoSession,
-  organization: { id: V4_DEMO_ORG_ID, name: "acme-eu", isSubOrganization: true }
+  organization: {
+    id: V4_DEMO_ORG_ID,
+    name: "acme-eu",
+    isSubOrganization: true,
+    rootId: "acme-corp"
+  },
+  organizations: demoSession.organizations.map((entry) =>
+    entry.id === V4_DEMO_ORG_ID ? { ...entry, id: "acme-corp" } : entry
+  )
 };
 
 export const useDemoSession = () =>

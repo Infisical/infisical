@@ -1,11 +1,28 @@
 import { randomUUID } from "node:crypto";
 
-import { TLdapConfigs } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { asDate } from "@app/lib/fn/dates";
 import { isPatchValueChanged } from "@app/lib/fn/undefined";
 
-export type TLdapConfigRecord = TLdapConfigs;
+export type TLdapConfigRecord = {
+  id: string;
+  orgId: string;
+  isActive: boolean;
+  url: string;
+  searchBase: string;
+  searchFilter: string;
+  groupSearchBase: string;
+  groupSearchFilter: string;
+  uniqueUserAttribute: string;
+  encryptedLdapBindDN: Buffer;
+  encryptedLdapBindPass: Buffer;
+  encryptedLdapCaCertificate?: Buffer | null;
+  encryptedLdapClientCertificate?: Buffer | null;
+  encryptedLdapClientKeyCertificate?: Buffer | null;
+  lastUsed?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // What an admin sets. The bind DN, bind password and certificates arrive encrypted under the org's data key; a client
 // certificate or key the admin removed is null.
@@ -29,10 +46,32 @@ export type TLdapConfigSettings = {
 export class LdapConfig {
   private lastUsedReset = false;
 
-  private constructor(private record: TLdapConfigRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly orgId: string,
+    private active: boolean,
+    private serverUrl: string,
+    private searchBase: string,
+    private searchFilter: string,
+    private groupBase: string,
+    private groupSearchFilter: string,
+    private uniqueUserAttribute: string,
+    private encryptedLdapBindDN: Buffer,
+    private encryptedLdapBindPass: Buffer,
+    private encryptedLdapCaCertificate: Buffer | null | undefined,
+    private encryptedLdapClientCertificate: Buffer | null | undefined,
+    private encryptedLdapClientKeyCertificate: Buffer | null | undefined,
+    private lastUsedAt: Date | null,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {}
 
   static create({ orgId, ...settings }: { orgId: string } & TLdapConfigSettings, now: Date = new Date()): LdapConfig {
-    const record: TLdapConfigRecord = {
+    LdapConfig.assertMtlsPaired({
+      clientCertificate: settings.encryptedLdapClientCertificate ?? null,
+      clientKeyCertificate: settings.encryptedLdapClientKeyCertificate ?? null
+    });
+    return LdapConfig.restore({
       id: randomUUID(),
       orgId,
       isActive: settings.isActive,
@@ -47,24 +86,10 @@ export class LdapConfig {
       encryptedLdapCaCertificate: settings.encryptedLdapCaCertificate ?? null,
       encryptedLdapClientCertificate: settings.encryptedLdapClientCertificate ?? null,
       encryptedLdapClientKeyCertificate: settings.encryptedLdapClientKeyCertificate ?? null,
-      encryptedBindDN: null,
-      bindDNIV: null,
-      bindDNTag: null,
-      encryptedBindPass: null,
-      bindPassIV: null,
-      bindPassTag: null,
-      encryptedCACert: null,
-      caCertIV: null,
-      caCertTag: null,
       lastUsed: null,
       createdAt: now,
       updatedAt: now
-    };
-    LdapConfig.assertMtlsPaired({
-      clientCertificate: record.encryptedLdapClientCertificate,
-      clientKeyCertificate: record.encryptedLdapClientKeyCertificate
     });
-    return new LdapConfig(record);
   }
 
   // Plain or encrypted, a client certificate and its key come together or not at all.
@@ -83,28 +108,33 @@ export class LdapConfig {
   }
 
   static restore(record: TLdapConfigRecord): LdapConfig {
-    return new LdapConfig({
-      ...record,
-      lastUsed: record.lastUsed ? asDate(record.lastUsed) : null,
-      createdAt: asDate(record.createdAt),
-      updatedAt: asDate(record.updatedAt)
-    });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
+    return new LdapConfig(
+      record.id,
+      record.orgId,
+      record.isActive,
+      record.url,
+      record.searchBase,
+      record.searchFilter,
+      record.groupSearchBase,
+      record.groupSearchFilter,
+      record.uniqueUserAttribute,
+      record.encryptedLdapBindDN,
+      record.encryptedLdapBindPass,
+      record.encryptedLdapCaCertificate,
+      record.encryptedLdapClientCertificate,
+      record.encryptedLdapClientKeyCertificate,
+      record.lastUsed ? asDate(record.lastUsed) : null,
+      asDate(record.createdAt),
+      asDate(record.updatedAt)
+    );
   }
 
   get isActive(): boolean {
-    return this.record.isActive;
+    return this.active;
   }
 
   get lastUsed(): Date | null {
-    return this.record.lastUsed ?? null;
+    return this.lastUsedAt ?? null;
   }
 
   get isLastUsedReset(): boolean {
@@ -112,36 +142,36 @@ export class LdapConfig {
   }
 
   get url(): string {
-    return this.record.url;
+    return this.serverUrl;
   }
 
   get groupSearchBase(): string {
-    return this.record.groupSearchBase;
+    return this.groupBase;
   }
 
   get encryptedBindDN(): Buffer {
-    return this.record.encryptedLdapBindDN;
+    return this.encryptedLdapBindDN;
   }
 
   get encryptedBindPass(): Buffer {
-    return this.record.encryptedLdapBindPass;
+    return this.encryptedLdapBindPass;
   }
 
   get encryptedCaCertificate(): Buffer | null {
-    return this.record.encryptedLdapCaCertificate ?? null;
+    return this.encryptedLdapCaCertificate ?? null;
   }
 
   get encryptedClientCertificate(): Buffer | null {
-    return this.record.encryptedLdapClientCertificate ?? null;
+    return this.encryptedLdapClientCertificate ?? null;
   }
 
   get encryptedClientKeyCertificate(): Buffer | null {
-    return this.record.encryptedLdapClientKeyCertificate ?? null;
+    return this.encryptedLdapClientKeyCertificate ?? null;
   }
 
   // Group maps resolve an LDAP group by CN under this base, so mapping groups needs one.
   assertGroupSearchConfigured(): void {
-    if (!this.record.groupSearchBase) {
+    if (!this.groupBase) {
       throw new RuleViolationError({
         message: "Configure a group search base in your LDAP configuration in order to proceed."
       });
@@ -157,35 +187,70 @@ export class LdapConfig {
     patch: Partial<TLdapConfigSettings>,
     { credentialsChanged }: { credentialsChanged: boolean }
   ): { connectionChanged: boolean; enforcementMustBeDisabled: boolean } {
-    const current = this.record;
+    const wasActive = this.active;
     const connectionChanged =
       credentialsChanged ||
       (
         [
-          [patch.isActive, current.isActive],
-          [patch.url, current.url],
-          [patch.searchBase, current.searchBase],
-          [patch.searchFilter, current.searchFilter],
-          [patch.uniqueUserAttribute, current.uniqueUserAttribute]
+          [patch.isActive, this.active],
+          [patch.url, this.serverUrl],
+          [patch.searchBase, this.searchBase],
+          [patch.searchFilter, this.searchFilter],
+          [patch.uniqueUserAttribute, this.uniqueUserAttribute]
         ] as [unknown, unknown][]
       ).some(([next, now]) => isPatchValueChanged(next, now));
 
-    const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-    const next = { ...current, ...defined, ...(connectionChanged ? { lastUsed: null } : {}) };
-    LdapConfig.assertMtlsPaired({
-      clientCertificate: next.encryptedLdapClientCertificate,
-      clientKeyCertificate: next.encryptedLdapClientKeyCertificate
-    });
-    this.record = next;
+    const clientCertificate =
+      patch.encryptedLdapClientCertificate === undefined
+        ? this.encryptedLdapClientCertificate
+        : patch.encryptedLdapClientCertificate;
+    const clientKeyCertificate =
+      patch.encryptedLdapClientKeyCertificate === undefined
+        ? this.encryptedLdapClientKeyCertificate
+        : patch.encryptedLdapClientKeyCertificate;
+    LdapConfig.assertMtlsPaired({ clientCertificate, clientKeyCertificate });
+
+    this.active = patch.isActive ?? this.active;
+    this.serverUrl = patch.url ?? this.serverUrl;
+    this.searchBase = patch.searchBase ?? this.searchBase;
+    this.searchFilter = patch.searchFilter ?? this.searchFilter;
+    this.groupBase = patch.groupSearchBase ?? this.groupBase;
+    this.groupSearchFilter = patch.groupSearchFilter ?? this.groupSearchFilter;
+    this.uniqueUserAttribute = patch.uniqueUserAttribute ?? this.uniqueUserAttribute;
+    this.encryptedLdapBindDN = patch.encryptedLdapBindDN ?? this.encryptedLdapBindDN;
+    this.encryptedLdapBindPass = patch.encryptedLdapBindPass ?? this.encryptedLdapBindPass;
+    if (patch.encryptedLdapCaCertificate !== undefined)
+      this.encryptedLdapCaCertificate = patch.encryptedLdapCaCertificate;
+    this.encryptedLdapClientCertificate = clientCertificate;
+    this.encryptedLdapClientKeyCertificate = clientKeyCertificate;
+    if (connectionChanged) this.lastUsedAt = null;
     this.lastUsedReset = this.lastUsedReset || connectionChanged;
-    return { connectionChanged, enforcementMustBeDisabled: connectionChanged && current.isActive };
+    return { connectionChanged, enforcementMustBeDisabled: connectionChanged && wasActive };
   }
 
   recordUse(now: Date = new Date()): void {
-    this.record = { ...this.record, lastUsed: now };
+    this.lastUsedAt = now;
   }
 
   toJSON(): TLdapConfigRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      orgId: this.orgId,
+      isActive: this.active,
+      url: this.serverUrl,
+      searchBase: this.searchBase,
+      searchFilter: this.searchFilter,
+      groupSearchBase: this.groupBase,
+      groupSearchFilter: this.groupSearchFilter,
+      uniqueUserAttribute: this.uniqueUserAttribute,
+      encryptedLdapBindDN: this.encryptedLdapBindDN,
+      encryptedLdapBindPass: this.encryptedLdapBindPass,
+      encryptedLdapCaCertificate: this.encryptedLdapCaCertificate,
+      encryptedLdapClientCertificate: this.encryptedLdapClientCertificate,
+      encryptedLdapClientKeyCertificate: this.encryptedLdapClientKeyCertificate,
+      lastUsed: this.lastUsedAt,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

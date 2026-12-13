@@ -102,7 +102,7 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityOciAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL
         };
       } catch (error) {
@@ -179,14 +179,14 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
           accessTokenMaxTTL: z
             .number()
             .int()
-            .min(1)
+            .min(0)
             .max(315360000)
             .default(2592000)
             .describe(OCI_AUTH.ATTACH.accessTokenMaxTTL),
           accessTokenNumUsesLimit: z.number().int().min(0).default(0).describe(OCI_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
         .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+          (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
           "Access Token TTL cannot be greater than Access Token Max TTL."
         ),
       response: {

@@ -1,4 +1,4 @@
-import { OrganizationActionScope, OrgMembershipRole, TScimEvents, TScimTokens } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
@@ -18,8 +18,8 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 
-import { ScimEvent, ScimEventType } from "../../models/scim-event";
-import { ScimToken } from "../../models/scim-token";
+import { ScimEvent, ScimEventType, TScimEventRecord } from "../../models/scim-event";
+import { ScimToken, TScimTokenRecord } from "../../models/scim-token";
 import { TScimEventStore, TScimTokenStore, TUserFederationEeStores } from "../dependencies";
 
 export type TScimConfig = {
@@ -50,10 +50,15 @@ export type TScimService = {
     description: string;
     ttlDays: number;
   }): Promise<{ scimToken: string }>;
-  listTokens(input: { actor: TActorContext; orgId: string }): Promise<TScimTokens[]>;
-  deleteToken(input: { actor: TActorContext; scimTokenId: string }): Promise<TScimTokens>;
+  listTokens(input: { actor: TActorContext; orgId: string }): Promise<TScimTokenRecord[]>;
+  deleteToken(input: { actor: TActorContext; scimTokenId: string }): Promise<TScimTokenRecord>;
   // Newest first, from `since` (an ms duration such as "1d") ago.
-  listEvents(input: { actor: TActorContext; since?: string; limit?: number; offset?: number }): Promise<TScimEvents[]>;
+  listEvents(input: {
+    actor: TActorContext;
+    since?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TScimEventRecord[]>;
   // Mails each org's admins about its tokens that expire within a week, once per token. Returns how many it looked at.
   notifyExpiringTokens(): Promise<number>;
   // The token id comes from the bearer token's signed payload.
@@ -104,13 +109,13 @@ export class ScimService implements TScimService {
     return { scimToken };
   }
 
-  async listTokens({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TScimTokens[]> {
+  async listTokens({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TScimTokenRecord[]> {
     await this.assertAllowed(actor, orgId, OrgPermissionActions.Read);
     const tokens = await this.scimTokenStore.listByOrgId(orgId);
     return tokens.map((token) => token.toJSON());
   }
 
-  async deleteToken({ actor, scimTokenId }: { actor: TActorContext; scimTokenId: string }): Promise<TScimTokens> {
+  async deleteToken({ actor, scimTokenId }: { actor: TActorContext; scimTokenId: string }): Promise<TScimTokenRecord> {
     const notFound = new EntityNotFoundError({ message: `SCIM token with ID '${scimTokenId}' not found` });
     const token = await this.scimTokenStore.findById(scimTokenId, { readFrom: ReadFrom.Primary });
     if (!token?.belongsTo(actor.org.id)) throw notFound;
@@ -131,7 +136,7 @@ export class ScimService implements TScimService {
     since?: string;
     limit?: number;
     offset?: number;
-  }): Promise<TScimEvents[]> {
+  }): Promise<TScimEventRecord[]> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, orgId, OrgPermissionActions.Read);
     (await this.licenseService.getPlan(orgId)).assert(

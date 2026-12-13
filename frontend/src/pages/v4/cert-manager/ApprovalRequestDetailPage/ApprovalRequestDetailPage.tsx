@@ -174,7 +174,11 @@ const DecisionDialog = ({
           </Field>
         </form>
         <DialogFooter>
-          <Button variant="ghost" onClick={close} disabled={pending}>
+          <Button
+            variant="ghost"
+            onClick={close}
+            disabledReason={pending ? "Wait for your response to submit" : undefined}
+          >
             Cancel
           </Button>
           <Button

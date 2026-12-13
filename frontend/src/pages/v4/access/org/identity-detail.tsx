@@ -52,9 +52,10 @@ import { useOrgPageScope } from "../../shell/page-scope";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
+import { DELETE_PROTECTED } from "../project/identity-common";
 import { formatDateTime, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, EditDetailsButton, Gate, RESTRICTED } from "../ui";
+import { AccessRestricted, EditDetailsButton, RESTRICTED, orgPermission } from "../ui";
 import {
   AUTH_METHOD_ORDER,
   type AuthIdentity,
@@ -230,8 +231,10 @@ const IdentityHeaderActions = ({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete || (owned && identity.hasDeleteProtection)}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={
+            (!canDelete && RESTRICTED) ||
+            (owned && identity.hasDeleteProtection ? DELETE_PROTECTED : undefined)
+          }
           onSelect={onDelete}
         >
           <Icon name="trash" />
@@ -263,7 +266,11 @@ export const OrgIdentityDetail = () => {
   if (permissionPending || isPending)
     return <Loader size="page" label="Loading machine identity" />;
   if (!can(OrgPermissionIdentityActions.Read))
-    return <AccessRestricted requirement="read Identity" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionIdentityActions.Read, OrgPermissionSubjects.Identity)]}
+      />
+    );
   if (!membership)
     return (
       <EmptyState
@@ -295,11 +302,14 @@ export const OrgIdentityDetail = () => {
   const roleRef = { role: membership.role, roleId: membership.customRole?.id };
 
   const addAuthButton = (
-    <Gate allowed={canEditAuth}>
-      <Button variant="accent" icon="plus" disabled={!canEditAuth} onClick={() => setAuthForm({})}>
-        Add auth method
-      </Button>
-    </Gate>
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={canEditAuth ? undefined : RESTRICTED}
+      onClick={() => setAuthForm({})}
+    >
+      Add auth method
+    </Button>
   );
 
   const authColumns: DataTableColumn<IdentityAuthMethod>[] = [
@@ -344,8 +354,7 @@ export const OrgIdentityDetail = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canRevokeAuth}
-          description={canRevokeAuth ? undefined : RESTRICTED}
+          disabledReason={canRevokeAuth ? undefined : RESTRICTED}
           onSelect={() => setRemovingAuth(method)}
         >
           <Icon name="trash" />

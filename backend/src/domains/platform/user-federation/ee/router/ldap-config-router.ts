@@ -14,8 +14,7 @@ import { LDAP_CONFIG_AUDIT_FIELDS } from "../models/sso-config-fields";
 import { sanitizeLdapConfigAuditFields } from "../services/helpers/ldap-config-audit";
 import { TLdapConfigRouterDeps } from "./types";
 
-// Mounted at /api/v1/sso/ldap, and at /api/v1/ldap with isLegacyPath, which has no delete and no operationIds. The
-// legacy LDAP router keeps the sign-in route under both.
+// Mounted at /api/v1/sso/ldap, and at /api/v1/ldap with isLegacyPath, which has no delete and no operationIds.
 export const registerLdapConfigRouter = async (
   server: FastifyZodProvider,
   { ldapService, auditLogRecorderService, telemetry, isLegacyPath = false }: TLdapConfigRouterDeps

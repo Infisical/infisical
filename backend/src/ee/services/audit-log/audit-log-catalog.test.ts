@@ -4,6 +4,7 @@ import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } fr
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
 import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
 import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
+import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
 import type {
@@ -45,7 +46,6 @@ import type {
   TUpdateAppConnectionDTO
 } from "@app/services/app-connection/app-connection-types";
 import type { TApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-policy-types";
-import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import type {
   CaCrlRegenerationTrigger,
   CaStatus

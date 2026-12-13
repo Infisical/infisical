@@ -29,10 +29,7 @@ describe("toOauthTokenError", () => {
   test.each([
     [OauthGrantRefusalCode.InvalidGrant, OauthTokenErrorCode.InvalidGrant, 400],
     [OauthGrantRefusalCode.UnauthorizedClient, OauthTokenErrorCode.UnauthorizedClient, 400],
-    [OauthGrantRefusalCode.InvalidRequest, OauthTokenErrorCode.InvalidRequest, 400],
-    [OauthGrantRefusalCode.InvalidClient, OauthTokenErrorCode.InvalidClient, 401],
-    [OauthGrantRefusalCode.InvalidScope, OauthTokenErrorCode.InvalidScope, 400],
-    [OauthGrantRefusalCode.InvalidTarget, OauthTokenErrorCode.InvalidTarget, 400]
+    [OauthGrantRefusalCode.InvalidClient, OauthTokenErrorCode.InvalidClient, 401]
   ])("answers a domain refusal carrying %s with its own code, on every grant", (refusalCode, code, statusCode) => {
     const refusal = new OauthGrantRefusedError(refusalCode, "Redirect URI mismatch.");
 

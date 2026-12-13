@@ -6,6 +6,7 @@ import {
   TGatewayPoolRecord,
   TGatewayReadService,
   TGatewayRecord,
+  TGatewayRootOrgUsage,
   TGatewayWithOrgName,
   TRelayRecord
 } from "../services/dependencies";
@@ -22,6 +23,9 @@ export class FakeGatewayReadService implements TGatewayReadService {
 
   // orgId -> name, for the reads that return the org's name.
   readonly orgNames = new Map<string, string>();
+
+  // Returned as is by getUsageByRootOrg.
+  usageByRootOrg: TGatewayRootOrgUsage[] = [];
 
   addGateway(gateway: Partial<TGatewayRecord> & { orgId: string }): TGatewayRecord {
     const now = new Date();
@@ -92,5 +96,9 @@ export class FakeGatewayReadService implements TGatewayReadService {
   async findRelayForToken(relayId: string) {
     const relay = this.relays.get(relayId);
     return relay ? { ...relay } : null;
+  }
+
+  async getUsageByRootOrg() {
+    return this.usageByRootOrg.map((usage) => ({ ...usage }));
   }
 }

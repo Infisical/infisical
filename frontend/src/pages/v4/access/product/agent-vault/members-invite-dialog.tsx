@@ -183,7 +183,7 @@ export const InviteMembersDialog = ({
             type="submit"
             form="add-agent-vault-users"
             loading={pending}
-            disabled={!selected.length}
+            disabledReason={selected.length ? undefined : "Select at least one user first"}
           >
             Add users
           </Button>

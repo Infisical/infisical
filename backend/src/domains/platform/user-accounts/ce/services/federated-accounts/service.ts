@@ -15,17 +15,17 @@ import { TOrganizationsService } from "@app/domains/platform/organizations/ce/mo
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
-import { sanitizeEmail } from "@app/lib/validator";
-import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
+import { EmailAddress } from "../../models/email-address";
 import { ExternalIdentity } from "../../models/external-identity";
 import { User, TUserRecord } from "../../models/user";
 import { TUserAliasRecord, UserAlias, UserAliasType } from "../../models/user-alias";
+import type { TIdpMfaSignal } from "../dependencies";
 import { TEmailDomainOwnership, TFederatedAccountStores, TUserAliasStore, TUserStore } from "../dependencies";
 import { mailVerificationCode } from "../helpers/email-verification";
+import { TSignInAudit, withSignInAudits } from "../helpers/sign-in-audit";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
-import { TProviderSession, TSignInService } from "../sign-in/service";
-import { TSignInAudit, withSignInAudits } from "../sign-in/sign-in-audit";
+import { TProviderSession, TSessionIssuanceService } from "../session-issuance/service";
 
 // The provider's id for the person. Without orgId, an alias of any org or none matches, as social sign-in looks it up.
 export type TExternalAccountRef = { aliasType: UserAliasType; externalId: string; orgId?: string };
@@ -171,7 +171,7 @@ export class FederatedAccountService implements TFederatedAccountService {
     private readonly organizationsService: TOrganizationsService,
     private readonly emailDomainOwnership: TEmailDomainOwnership,
     private readonly oneTimeTokenService: TOneTimeTokenService,
-    private readonly signInService: TSignInService,
+    private readonly sessionIssuanceService: TSessionIssuanceService,
     private readonly mailer: TDomainMailer,
     private readonly config: TFederatedAccountConfig
   ) {}
@@ -223,7 +223,7 @@ export class FederatedAccountService implements TFederatedAccountService {
       if (user.email && (!alias.isEmailVerified || (requireAcceptedAccount && !user.isAccepted))) {
         await this.sendVerificationCode(user, alias, verificationMailFailure);
       }
-      const session = await this.signInService.issueProviderSession({
+      const session = await this.sessionIssuanceService.issueProviderSession({
         user: user.toJSON(),
         authMethod,
         isEmailVerified: alias.isEmailVerified,
@@ -419,7 +419,7 @@ export class FederatedAccountService implements TFederatedAccountService {
     // Only an identifier that is already canonical can name the placeholder, whose username came from lowercasing the
     // provisioner's input. A differently cased identifier is a different subject (OIDC `sub` is case-sensitive), and
     // queryOrgMemberAccounts never folds when it looks the alias up again.
-    const shadowUsername = sanitizeEmail(externalId);
+    const shadowUsername = EmailAddress.normalize(externalId);
     if (!shadowUsername || shadowUsername !== externalId || shadowUsername === email) return null;
 
     const candidate = await this.userStore.findByUsername(shadowUsername);
@@ -488,7 +488,7 @@ export class FederatedAccountService implements TFederatedAccountService {
   ): Promise<User> {
     if (!alias.isEmailVerified) return user;
     const before = user.toJSON();
-    const assertedUsername = sanitizeEmail(email);
+    const assertedUsername = EmailAddress.normalize(email);
     const isEmailChanged = Boolean(assertedUsername) && assertedUsername !== before.username;
     const nameChanges: { firstName?: string; lastName?: string } = {};
     const firstName = assertedFirstName?.trim();

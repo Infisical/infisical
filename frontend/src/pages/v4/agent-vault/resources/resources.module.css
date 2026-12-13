@@ -1,12 +1,11 @@
-.chip {
+/* Logos draw smaller than icons, so a fixed box keeps the names after them lined up. */
+.glyph {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--cipher-size-control-sm);
-  height: var(--cipher-size-control-sm);
-  color: var(--cipher-muted);
-  background: var(--cipher-inset);
+  width: var(--cipher-size-icon);
+  height: var(--cipher-size-icon);
 }
 
 .detailPage {
@@ -21,12 +20,12 @@
   white-space: nowrap;
 }
 
-.description {
-  flex: 1 1 0;
-  min-width: 0;
+/* Lines a table row's description up with a name that follows a ServiceIcon. */
+.afterServiceIcon {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-inline-start: calc(var(--cipher-size-icon) + 8px);
 }
 
 .linkWrap {
@@ -106,4 +105,24 @@
   .headerFields .miniLabel[data-repeat] {
     display: block;
   }
+}
+
+.fitRow {
+  position: relative;
+  min-width: 0;
+}
+
+/* Lays out every item at full width, unseen, so useFittingCount can tell which ones fit. */
+.fitMeasure {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  gap: inherit;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.fitMeasure > * {
+  flex: none;
 }

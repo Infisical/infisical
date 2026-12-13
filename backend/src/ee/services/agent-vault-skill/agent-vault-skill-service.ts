@@ -54,7 +54,10 @@ type TAgentVaultSkillServiceFactoryDep = {
   agentVaultAccessBundleDAL: Pick<TAgentVaultAccessBundleDALFactory, "findByIdInProject" | "lockByIdInProject">;
   accessBundlePermissionService: Pick<
     TAccessBundlePermissionService,
-    "getAgentVaultPermission" | "getAccessBundlePermission" | "intersectAccessBundleIds"
+    | "getAgentVaultPermission"
+    | "getAccessBundlePermission"
+    | "getGrantedAccessBundlePermission"
+    | "intersectAccessBundleIds"
   >;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -101,6 +104,20 @@ export const agentVaultSkillServiceFactory = ({
       subject: ProjectPermissionSub.AgentVaultSkills
     });
     return accessBundleIds;
+  };
+
+  // Also reads the bundles granted to the caller, directly or through a group, which leave out an admin's role reach.
+  const $authorizeGrantedRead = async (scoped: TAgentVaultSkillScoped) => {
+    const { permission, accessBundleIds, grantedAccessBundleIds } =
+      await accessBundlePermissionService.getGrantedAccessBundlePermission({
+        actor: scoped.ctx,
+        projectId: scoped.projectId
+      });
+    permission.assert({
+      action: ProjectPermissionAgentVaultSkillActions.Read,
+      subject: ProjectPermissionSub.AgentVaultSkills
+    });
+    return { accessBundleIds, grantedAccessBundleIds };
   };
 
   // Adding a skill changes what a bundle hands out, so it is a bundle edit, and the skill has to be one the caller can see.
@@ -417,8 +434,11 @@ export const agentVaultSkillServiceFactory = ({
   };
 
   // On a user's behalf it lists the skills a session for them could name, scoped like the services list.
-  const listSkills = async ({ search, name, limit, offset, onBehalfOf, ...scoped }: TListSkillsDTO) => {
-    const accessBundleIds = await $authorizeRead(scoped);
+  // granted narrows which skills are listed, not the bundles each one shows, the same as the services list.
+  const listSkills = async ({ search, name, granted, limit, offset, onBehalfOf, ...scoped }: TListSkillsDTO) => {
+    const { accessBundleIds, grantedAccessBundleIds } = granted
+      ? await $authorizeGrantedRead(scoped)
+      : { accessBundleIds: await $authorizeRead(scoped), grantedAccessBundleIds: null };
     const scopeBundleIds = onBehalfOf
       ? (
           await findOnBehalfOfListScope(
@@ -426,7 +446,7 @@ export const agentVaultSkillServiceFactory = ({
             { ...scoped, onBehalfOf, callerAccessBundleIds: accessBundleIds }
           )
         ).scopeIds
-      : accessBundleIds;
+      : (grantedAccessBundleIds ?? accessBundleIds);
 
     const { skills, totalCount } = await agentVaultSkillDAL.findForList({
       projectId: scoped.projectId,
@@ -438,7 +458,7 @@ export const agentVaultSkillServiceFactory = ({
     });
     const bundlesBySkill = await agentVaultSkillBundleDAL.findBundlesForSkills(
       skills.map((skill) => skill.id),
-      scopeBundleIds
+      onBehalfOf ? scopeBundleIds : accessBundleIds
     );
     return {
       skills: skills.map((skill): TAgentVaultSkillWithBundles => ({

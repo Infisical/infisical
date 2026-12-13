@@ -18,8 +18,8 @@ import {
   Sheet,
   SheetBody,
   SheetContent,
+  SheetDescription,
   SheetHeader,
-  SheetSubheader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -218,7 +218,7 @@ function VersionItem({
                   variant="outline"
                   size="sm"
                   icon="sync"
-                  disabled={retrying}
+                  disabledReason={retrying ? "Wait for the retry to finish" : undefined}
                   onClick={async () => {
                     setRetrying(true);
                     try {
@@ -312,13 +312,13 @@ export function VersionHistorySheet({
       <SheetContent size="md" onOpenAutoFocus={(event) => event.preventDefault()}>
         <SheetHeader>
           <SheetTitle>Version history</SheetTitle>
+          <SheetDescription className={styles.subjectLine}>
+            <span className={styles.subjectName} data-mono>
+              {secret.name}
+            </span>
+            <Badge tone="outline">{environmentLabel}</Badge>
+          </SheetDescription>
         </SheetHeader>
-        <SheetSubheader className={styles.subject}>
-          <span className={styles.subjectName} data-mono>
-            {secret.name}
-          </span>
-          <Badge tone="outline">{environmentLabel}</Badge>
-        </SheetSubheader>
         <SheetBody>
           {open && isPending && (
             <Stack gap={24} role="status" aria-label="Loading versions">

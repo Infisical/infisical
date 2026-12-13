@@ -12,7 +12,6 @@ export class ServerAdmins {
     return this.userIds.length === 1 && this.userIds[0] === userId;
   }
 
-  // The server admin console's single delete.
   assertCanDeleteUser(userId: string): void {
     if (this.isOnly(userId)) {
       throw new RuleViolationError({

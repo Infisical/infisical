@@ -8,8 +8,8 @@ import { emitOrgMembershipRemoved, toOrgMembershipActors } from "@app/services/o
 
 import { TGroupMembershipCleanupDALFactory, TOrphanedGroupExitActor } from "./group-membership-cleanup-dal";
 
-export const GROUP_EXIT_SWEEP_LIMIT = 5000;
-export const GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS = 3 * 60_000;
+const GROUP_EXIT_SWEEP_LIMIT = 5000;
+const GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS = 3 * 60_000;
 
 type TGroupExitSweepQueueDep = {
   cronJob: TCronJobFactory;
@@ -18,13 +18,10 @@ type TGroupExitSweepQueueDep = {
   eventEmitter: TEventEmitter;
 };
 
-export type TGroupExitSweepQueueFactory = ReturnType<typeof groupExitSweepQueueFactory>;
-
-// Backstop for the group exit consumers, for an event the outbox gave up on: finds actors holding privileges, live PAM
-// sessions, Agent Vault values or alert recipient slots in an org's projects they reach in no way at all, and emits an
-// org membership removal for each so the consumers run again. Narrower than the PAM and Agent Vault consumers, which
-// also act on a member who still reaches the project but lost launch rights or a bundle with the group; those rows
-// would need the permission engine per row. Legacy project keys are not swept: without a membership they grant nothing.
+// Backstop for events the outbox gave up on: finds actors with privileges, live PAM sessions, Agent Vault values or
+// alert recipient slots in projects they don't reach at all, and emits an org membership removal for each so the
+// consumers run again. It misses members who still reach the project but lost launch rights or a bundle (that would
+// need the permission engine per row). Legacy project keys aren't swept: without a membership they grant nothing.
 export const groupExitSweepQueueFactory = ({
   cronJob,
   groupMembershipCleanupDAL,

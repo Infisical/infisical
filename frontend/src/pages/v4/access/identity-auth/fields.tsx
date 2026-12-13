@@ -3,12 +3,12 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { TagsInput } from "@infisical/cipher/ui/tags-input";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { IdentityAuthUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { usePlanGate } from "../plan-gate";
 
@@ -148,7 +148,8 @@ export const SelectField = ({
   options,
   onChange,
   placeholder,
-  description
+  description,
+  disabledReason
 }: {
   name: string;
   label: string;
@@ -157,15 +158,64 @@ export const SelectField = ({
   onChange: (value: string) => void;
   placeholder?: string;
   description?: ReactNode;
+  disabledReason?: string;
 }) => (
   <Field name={name} label={label} description={description}>
-    <Select
+    <OptionSelect
       label={label}
       placeholder={placeholder}
       value={value}
       options={options}
+      disabledReason={disabledReason}
       onChange={onChange}
     />
+  </Field>
+);
+
+// One Field for the amount and its unit, so a unit change clears the Field's error too.
+export const DurationField = ({
+  name,
+  label,
+  amount,
+  unit,
+  options,
+  onAmountChange,
+  onUnitChange,
+  placeholder,
+  description,
+  unitDisabledReason
+}: {
+  name: string;
+  label: string;
+  amount: string;
+  unit: string;
+  options: { value: string; label: string }[];
+  onAmountChange: (amount: string) => void;
+  onUnitChange: (unit: string) => void;
+  placeholder?: string;
+  description?: ReactNode;
+  unitDisabledReason?: string;
+}) => (
+  <Field name={name} label={label} description={description}>
+    <div className={css.split}>
+      <Input
+        type="number"
+        autoComplete="off"
+        min={0}
+        step={1}
+        placeholder={placeholder}
+        value={amount}
+        onChange={(event) => onAmountChange(event.target.value)}
+      />
+      <OptionSelect
+        id={`${name}-unit`}
+        label={`${label} unit`}
+        value={unit}
+        options={options}
+        disabledReason={unitDisabledReason}
+        onChange={onUnitChange}
+      />
+    </div>
   </Field>
 );
 

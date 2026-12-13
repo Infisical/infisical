@@ -1,14 +1,15 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { OrgMembershipState, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   LoginMethod,
   SignUpRefusal,
   TInstanceConfigService
 } from "@app/domains/platform/instance-config-core/ce/module";
-import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
+  EmailAddress,
   TExternalAccountResolution,
   TFederatedAccountService,
   TProviderSession,
@@ -17,7 +18,7 @@ import {
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
-import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
+import { isDisposableEmail, validateEmail } from "@app/lib/validator";
 
 import { resolveAndAdmitExternalAccount, TAccountAdmission } from "../helpers/account-admission";
 
@@ -49,7 +50,6 @@ export type TSocialSignIn = TProviderSession & {
 
 export type TSocialSignInConfig = { isCloud: boolean };
 
-// Sign-in through Google, GitHub or GitLab, on the federated account port.
 export type TSocialSignInService = {
   signIn(input: TSocialSignInInput): Promise<TSocialSignIn>;
 };
@@ -81,7 +81,7 @@ const refused = (message: string) => new RuleViolationError({ message, name: ERR
 export class SocialSignInService implements TSocialSignInService {
   constructor(
     private readonly federatedAccountService: TFederatedAccountService,
-    private readonly orgMembershipService: TOrgMembershipService,
+    private readonly orgUserMembershipService: TOrgUserMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
     private readonly membershipService: TMembershipService,
@@ -102,7 +102,7 @@ export class SocialSignInService implements TSocialSignInService {
   }: TSocialSignInInput): Promise<TSocialSignIn> {
     const provider = SOCIAL_PROVIDERS[authMethod];
     if (!provider) throw new RuleViolationError({ message: `Unsupported OAuth auth method: ${authMethod}` });
-    const email = sanitizeEmail(assertedEmail);
+    const email = EmailAddress.normalize(assertedEmail);
     validateEmail(email);
     // A disposable address never creates or renames an account, and verifies only an account already on it.
     const isDisposableAddress = isDisposableEmail(email);
@@ -117,7 +117,7 @@ export class SocialSignInService implements TSocialSignInService {
     const wasInvited =
       !wasAcceptedBeforeLogin && user
         ? (await this.membershipService.listUserOrgMemberships(user.id)).some(
-            (membership) => membership.status === OrgMembershipStatus.Invited
+            (membership) => OrgMembershipState.of(membership).isPendingInvitation
           )
         : false;
 
@@ -195,7 +195,7 @@ export class SocialSignInService implements TSocialSignInService {
     let orgId = defaultOrgId ?? "";
     let orgName: string | undefined;
     if (!orgId && orgSlug) {
-      const org = await this.organizationsService.findOrganizationBySlug(orgSlug);
+      const org = await this.organizationsService.findRootOrganizationBySlug(orgSlug);
       // Only an org the user actively belongs to, directly or through a group, is named in the session.
       if (
         org &&
@@ -216,7 +216,7 @@ export class SocialSignInService implements TSocialSignInService {
     // session as the account's owner. An already verified alias also heals an account that was never accepted.
     const isAliasVerified =
       isEmailVerifiedByProvider &&
-      (!isDisposableAddress || sanitizeEmail(resolution.user.email || resolution.user.username) === email);
+      (!isDisposableAddress || EmailAddress.normalize(resolution.user.email || resolution.user.username) === email);
 
     const {
       user: signedIn,
@@ -254,7 +254,10 @@ export class SocialSignInService implements TSocialSignInService {
   ): Promise<TExternalAccountResolution> {
     try {
       return await resolveAndAdmitExternalAccount(
-        { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+        {
+          federatedAccountService: this.federatedAccountService,
+          orgUserMembershipService: this.orgUserMembershipService
+        },
         input,
         admission
       );

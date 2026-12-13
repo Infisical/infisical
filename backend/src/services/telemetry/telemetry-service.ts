@@ -347,6 +347,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
     // Resolve org name: prefer explicit value, fall back to request context
     const resolvedOrgName = event.organizationName ?? requestContext.get(RequestContextKey.OrgName);
+    const eventProperties = event.channel ? { ...event.properties, channel: event.channel } : event.properties;
 
     if (POSTHOG_AGGREGATED_EVENTS.includes(event.event)) {
       await keyStore.streamAdd(
@@ -356,7 +357,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           data: JSON.stringify({
             distinctId: event.distinctId,
             event: event.event,
-            properties: event.properties,
+            properties: eventProperties,
             organizationId: event.organizationId,
             ...(resolvedOrgName ? { organizationName: resolvedOrgName } : {})
           })
@@ -410,9 +411,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       // shares) from inflating the person count while preserving event
       // counts, funnels, and breakdowns.
       const instanceId = await getInstanceId();
-      const baseProperties = event.anonymous
-        ? { ...event.properties, $process_person_profile: false }
-        : event.properties;
+      const baseProperties = event.anonymous ? { ...eventProperties, $process_person_profile: false } : eventProperties;
       const properties = instanceId ? { ...baseProperties, instanceId } : baseProperties;
 
       postHog.capture({

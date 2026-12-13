@@ -111,7 +111,7 @@ const DefaultOrganizationCard = ({ config }: { config: TServerConfig }) => {
       }}
     >
       <Field label="Organization">
-        <Select
+        <Combobox
           label="Organization"
           value={draft || ALL_ORGANIZATIONS}
           onChange={(next) => setDraft(next === ALL_ORGANIZATIONS ? "" : next)}

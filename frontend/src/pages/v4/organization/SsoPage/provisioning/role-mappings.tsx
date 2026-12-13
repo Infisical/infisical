@@ -2,11 +2,11 @@ import { useEffect } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { FieldError } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { z } from "zod";
@@ -140,8 +140,8 @@ export const ScimGroupRoleMappings = () => {
                     />
                     <FieldError>{error}</FieldError>
                   </div>
-                  <Select
-                    aria-label={`Role for mapping ${index + 1}`}
+                  <Combobox
+                    label={`Role for mapping ${index + 1}`}
                     placeholder="Select role"
                     options={(roles ?? []).map((role) => ({ value: role.slug, label: role.name }))}
                     value={values[index]?.roleSlug ?? ""}

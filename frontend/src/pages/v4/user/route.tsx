@@ -8,15 +8,16 @@ import { fetchOrganizations, organizationKeys } from "@app/hooks/api/organizatio
 import { V4PersonalSettingsLayout } from "./V4PersonalSettingsLayout";
 
 const SearchSchema = z.object({
-  selectedTab: z.enum(["general", "authentication", "api-keys"]).catch("general"),
+  selectedTab: z.enum(["general", "authentication"]).catch("general"),
   org: z.string().optional().catch(undefined)
 });
 
 export const Route = createFileRoute("/v4/personal-settings")({
   validateSearch: zodValidator(SearchSchema),
   beforeLoad: async ({ context, location, search }) => {
-    const { isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../mode");
+    const { assertDemoAvailable, isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../mode");
     if (search.org === V4_DEMO_ORG_ID) {
+      assertDemoAvailable();
       const [{ personalDemo }, { demoAdapters }] = await Promise.all([
         import("../data/personal/demo"),
         import("../data/demo")

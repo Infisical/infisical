@@ -1,12 +1,23 @@
 import { randomUUID } from "node:crypto";
 
-import { OrgMembershipRole, TExternalGroupOrgRoleMappings } from "@app/db/schemas";
+import { OrgMembershipRole } from "@app/db/schemas";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { asDate } from "@app/lib/fn/dates";
 
+// One stored mapping row.
+export type TStoredExternalGroupRoleMapping = {
+  id: string;
+  orgId: string;
+  groupName: string;
+  role: string;
+  roleId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export type TExternalGroupRoleMappingsRecord = {
   orgId: string;
-  mappings: TExternalGroupOrgRoleMappings[];
+  mappings: TStoredExternalGroupRoleMapping[];
 };
 
 // The org role a group from the identity provider gives its members. role is a built-in role slug, or "custom" with
@@ -24,7 +35,10 @@ const setKey = (mappings: readonly TExternalGroupRoleMapping[]) =>
 
 // Every group to org role mapping of an org (SCIM groups today), read and replaced as one set.
 export class ExternalGroupRoleMappings {
-  private constructor(private readonly record: TExternalGroupRoleMappingsRecord) {}
+  private constructor(
+    readonly orgId: string,
+    private readonly rows: TStoredExternalGroupRoleMapping[]
+  ) {}
 
   static create(
     { orgId, mappings }: { orgId: string; mappings: TExternalGroupRoleMapping[] },
@@ -39,9 +53,9 @@ export class ExternalGroupRoleMappings {
       }
       seen.add(groupName);
     });
-    return new ExternalGroupRoleMappings({
+    return new ExternalGroupRoleMappings(
       orgId,
-      mappings: mappings.map(({ groupName, role, roleId }) => ({
+      mappings.map(({ groupName, role, roleId }) => ({
         id: randomUUID(),
         orgId,
         groupName,
@@ -50,27 +64,26 @@ export class ExternalGroupRoleMappings {
         createdAt: now,
         updatedAt: now
       }))
-    });
+    );
   }
 
   static restore(record: TExternalGroupRoleMappingsRecord): ExternalGroupRoleMappings {
-    return new ExternalGroupRoleMappings({
-      orgId: record.orgId,
-      mappings: record.mappings.map((mapping) => ({
-        ...mapping,
+    return new ExternalGroupRoleMappings(
+      record.orgId,
+      record.mappings.map((mapping) => ({
+        id: mapping.id,
+        orgId: mapping.orgId,
+        groupName: mapping.groupName,
+        role: mapping.role,
         roleId: mapping.roleId ?? null,
         createdAt: asDate(mapping.createdAt),
         updatedAt: asDate(mapping.updatedAt)
       }))
-    });
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
+    );
   }
 
   get mappings(): TExternalGroupRoleMapping[] {
-    return this.record.mappings.map(({ groupName, role, roleId }) => ({ groupName, role, roleId: roleId ?? null }));
+    return this.rows.map(({ groupName, role, roleId }) => ({ groupName, role, roleId: roleId ?? null }));
   }
 
   // Null when the group isn't mapped: its members get the org's default role.
@@ -110,6 +123,6 @@ export class ExternalGroupRoleMappings {
   }
 
   toJSON(): TExternalGroupRoleMappingsRecord {
-    return { orgId: this.record.orgId, mappings: this.record.mappings.map((mapping) => ({ ...mapping })) };
+    return { orgId: this.orgId, mappings: this.rows.map((mapping) => ({ ...mapping })) };
   }
 }

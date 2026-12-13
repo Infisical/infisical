@@ -62,6 +62,8 @@ If the policy sets a request expiration and ServiceNow doesn't return a decision
   <Step>
     Elevate to the `x_infis_approvals.admin` role, which you need to change the application's settings. Select your user avatar in the top-right corner, then select **Elevate role**.
 
+    If you assigned the role to yourself in the previous step, [log out of ServiceNow and log in again](#elevate-role-missing) first. Until you do, **Elevate role** doesn't appear in the menu.
+
     ![Elevate Role in the User Menu](/images/platform/workflow-integrations/servicenow-integration/elevate-role-menu.png)
 
   </Step>
@@ -292,6 +294,15 @@ If your flow fills in **Approvals** or **Decision Notes** on the record, Infisic
 ## Troubleshooting
 
 <AccordionGroup>
+  <Accordion title="Elevate role doesn't appear in the user menu" id="elevate-role-missing">
+    ServiceNow picks up a new role only when you log in. If you got the
+    `x_infis_approvals.admin` role during your current session,
+    **Elevate role** doesn't appear in the user menu yet. This happens to the
+    person who installs the application if they assign the role to themselves
+    in [Step 1](#step-1-install-the-infisical-application).
+
+    Log out of ServiceNow and log in again, then select **Elevate role**.
+  </Accordion>
   <Accordion title="The Infisical Approvers group is missing" id="approvers-group-missing">
     The application creates the **Infisical Approvers** group and assigns it to
     **Infisical - Default Approval** when you install it. If you can't find the

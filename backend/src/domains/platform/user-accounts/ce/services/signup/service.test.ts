@@ -290,7 +290,9 @@ describe("SignupService.verifyEmailSignup", () => {
     const result = accounts.signupService.verifyEmailSignup({ email: "ada@example.com", code });
 
     // Assert
-    await expect(result).rejects.toThrow("Invalid or expired verification request");
+    await expect(result).rejects.toEqual(
+      new RuleViolationError({ message: "Invalid or expired verification request" })
+    );
   });
 
   test("should refuse when the instance closed signups", async () => {

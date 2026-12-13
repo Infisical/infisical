@@ -252,8 +252,11 @@ const AssetRow = ({
             variant="outline"
             size="sm"
             icon="trash"
-            disabledReason={canEdit ? undefined : NO_EDIT}
-            disabled={busy}
+            disabledReason={
+              (!canEdit && NO_EDIT) ||
+              (busy && "Wait for the current change to finish") ||
+              undefined
+            }
             onClick={() => setDeleting(true)}
           >
             Delete
@@ -263,8 +266,9 @@ const AssetRow = ({
           variant="outline"
           size="sm"
           icon="upload"
-          disabledReason={canEdit ? undefined : NO_EDIT}
-          disabled={busy}
+          disabledReason={
+            (!canEdit && NO_EDIT) || (busy && "Wait for the current change to finish") || undefined
+          }
           onClick={() => input.current?.click()}
         >
           {hasAsset ? "Replace" : "Upload"}

@@ -282,6 +282,12 @@ describe("honey token alert provider", () => {
     await expect(denied.assertPermission(permissionInput(AlertPermissionAction.Create, null))).rejects.toThrow();
   });
 
+  test("accepts project admins and plain email addresses as recipients", () => {
+    const { recipientPolicy } = buildProvider().provider;
+    expect(recipientPolicy?.allowProjectAdmins).toBe(true);
+    expect(recipientPolicy?.allowEmailAddresses).toBe(true);
+  });
+
   test("rejects a token from another project or org as not found", async () => {
     const { provider } = buildProvider();
     await expect(

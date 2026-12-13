@@ -6,7 +6,8 @@ import { SecretApprovalsPage } from "./SecretApprovalsPage";
 
 const SecretApprovalPageQueryParams = z.object({
   requestId: z.string().catch(""),
-  selectedTab: z.string().catch("")
+  selectedTab: z.string().catch(""),
+  focus: z.enum(["auto-approval"]).optional().catch(undefined)
 });
 
 export const Route = createFileRoute(

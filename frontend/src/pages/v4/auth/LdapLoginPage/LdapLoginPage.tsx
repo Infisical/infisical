@@ -36,7 +36,10 @@ export const LdapLoginPage = () => {
   );
   const [username, setUsername] = useState(passedUsername || "");
   const [password, setPassword] = useState("");
-  const isFormValid = Boolean(organizationSlug.trim() && username.trim() && password);
+  let ldapReason: string | undefined;
+  if (!organizationSlug.trim()) ldapReason = "Enter your organization slug first";
+  else if (!username.trim()) ldapReason = "Enter your username first";
+  else if (!password) ldapReason = "Enter your password first";
 
   const handleSubmission = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -111,7 +114,7 @@ export const LdapLoginPage = () => {
             variant="accent"
             size="lg"
             className="w-full"
-            disabled={!isFormValid}
+            disabledReason={ldapReason}
           >
             <ProviderMark provider="ldap" />
             Continue with LDAP

@@ -1,5 +1,5 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { Group, Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -99,7 +99,9 @@ const createService = () => {
   };
 };
 
-const orgGroup = (id: string, name: string) => ({ id, name, slug: name, orgId: ORG_ID, role: "member", roleId: null });
+const group = (id: string, name: string) =>
+  Group.restore({ id, name, slug: name, orgId: ORG_ID, createdAt: new Date(0), updatedAt: new Date(0) });
+const orgGroup = (id: string, name: string) => ({ group: group(id, name), role: "member", roleId: null });
 
 const actor = {
   principal: { type: ActorType.USER, id: "actor-1", authMethod: null },
@@ -129,10 +131,7 @@ describe("GitHub org sync membership changes", () => {
     const { service, groupManagementService, groupService, userGroupMemberships, addUsers, removeUsers } =
       createService();
     github.userTeams = ["kept", "existing", "brand-new"];
-    groupService.findUserGroupsInOrg.mockResolvedValue([
-      { id: "g-kept", name: "kept", slug: "kept", orgId: ORG_ID },
-      { id: "g-left", name: "left", slug: "left", orgId: ORG_ID }
-    ]);
+    groupService.findUserGroupsInOrg.mockResolvedValue([group("g-kept", "kept"), group("g-left", "left")]);
     groupManagementService.listOrgGroups.mockResolvedValue([
       orgGroup("g-kept", "kept"),
       orgGroup("g-existing", "existing"),

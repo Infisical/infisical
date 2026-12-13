@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
-import { Badge } from "@infisical/cipher/ui/badge";
+import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
@@ -36,7 +36,7 @@ import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/com
 import { useDebounced } from "../../access/org/use-debounced";
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
@@ -58,7 +58,7 @@ import {
 import { certificatesToCsv } from "./csv-export";
 import { enrollmentLabel, filterParams, inventoryFields } from "./inventory-filters";
 import { type InventoryView, useInventoryViewBand } from "./inventory-views";
-import { VIEW_KEY_ALGORITHMS } from "./view-key-algorithms";
+import { VIEW_ALGORITHM_FILTERS } from "./view-key-algorithms";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/inventory");
 
@@ -86,13 +86,13 @@ const filtersFromSearch = (search: InventorySearch): FilterBarFilter[] => {
       field: "enrollmentType",
       values: [search.filterEnrollmentType]
     });
-  const viewAlgorithms = VIEW_KEY_ALGORITHMS[search.viewId ?? ""];
+  const viewAlgorithmFilter = VIEW_ALGORITHM_FILTERS[search.viewId ?? ""];
   if (search.filterKeyAlgorithm)
     filters.push({
       field: "keyAlgorithm",
       values: [search.filterKeyAlgorithm]
     });
-  else if (viewAlgorithms) filters.push({ field: "keyAlgorithm", values: [...viewAlgorithms] });
+  else if (viewAlgorithmFilter) filters.push(viewAlgorithmFilter);
   if (search.filterCaId) filters.push({ field: "caId", values: [search.filterCaId] });
   if (search.filterExpiresDays)
     filters.push({
@@ -123,6 +123,8 @@ const optionalColumns = [
   { id: "algorithm", label: "Algorithm" },
   { id: "source", label: "Source" }
 ];
+
+const defaultHiddenColumns = ["issued", "application", "algorithm", "source"];
 
 const algorithmLabel = (algorithm?: string | null) =>
   (algorithm && certKeyAlgorithmToNameMap[algorithm as CertKeyAlgorithm]) || algorithm || "None";
@@ -256,35 +258,50 @@ const useInventoryAccess = (projectId: string) => {
 
 const ColumnsMenu = ({
   hidden,
+  total,
   onChange
 }: {
   hidden: string[];
+  total: number;
   onChange: (next: string[]) => void;
-}) => (
-  <DropdownMenu>
-    <Tooltip content="Columns" side="bottom">
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" icon="sidebar" iconOnly>
-          Columns
-        </Button>
-      </DropdownMenuTrigger>
-    </Tooltip>
-    <DropdownMenuContent align="end">
-      <DropdownMenuLabel>Columns</DropdownMenuLabel>
-      {optionalColumns.map((column) => (
-        <DropdownMenuCheckboxItem
-          key={column.id}
-          checked={!hidden.includes(column.id)}
-          onCheckedChange={(checked) =>
-            onChange(checked ? hidden.filter((id) => id !== column.id) : [...hidden, column.id])
-          }
-        >
-          {column.label}
-        </DropdownMenuCheckboxItem>
-      ))}
-    </DropdownMenuContent>
-  </DropdownMenu>
-);
+}) => {
+  const shown = total - hidden.length;
+  const summary = `Columns: ${shown} of ${total} shown`;
+  const customized =
+    hidden.length !== defaultHiddenColumns.length ||
+    hidden.some((id) => !defaultHiddenColumns.includes(id));
+  return (
+    <DropdownMenu>
+      <Tooltip content={summary} side="bottom">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon"
+            icon="columns"
+            iconOnly
+            cornerBadge={customized ? <Count>{shown}</Count> : undefined}
+          >
+            {summary}
+          </Button>
+        </DropdownMenuTrigger>
+      </Tooltip>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>Columns</DropdownMenuLabel>
+        {optionalColumns.map((column) => (
+          <DropdownMenuCheckboxItem
+            key={column.id}
+            checked={!hidden.includes(column.id)}
+            onCheckedChange={(checked) =>
+              onChange(checked ? hidden.filter((id) => id !== column.id) : [...hidden, column.id])
+            }
+          >
+            {column.label}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
 
 export const ExportCsvButton = ({ rows }: { rows: TCertificate[] }) => {
   const button = (
@@ -296,7 +313,9 @@ export const ExportCsvButton = ({ rows }: { rows: TCertificate[] }) => {
       disabledReason={rows.length ? undefined : "No certificates to export"}
       onClick={() =>
         FileSaver.saveAs(
-          new Blob([certificatesToCsv(rows)], { type: "text/csv;charset=utf-8;" }),
+          new Blob([certificatesToCsv(rows)], {
+            type: "text/csv;charset=utf-8;"
+          }),
           `certificates-export-${new Date().toISOString().split("T")[0]}.csv`
         )
       }
@@ -342,8 +361,9 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   const certificates = useV4Adapter("certificates");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FilterBarFilter[]>(() => filtersFromSearch(search));
-  const [hidden, setHidden] = useState<string[]>(["issued", "application", "algorithm", "source"]);
+  const [hidden, setHidden] = useState<string[]>(defaultHiddenColumns);
   const hiddenSet = new Set(hidden);
+  const columns = inventoryColumns(orgId, go);
   const [sort, setSort] = useState<{
     columnId: string;
     direction: "asc" | "desc";
@@ -453,7 +473,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           }
           actions={
             <>
-              <ColumnsMenu hidden={hidden} onChange={setHidden} />
+              <ColumnsMenu hidden={hidden} total={columns.length} onChange={setHidden} />
               <ExportCsvButton rows={rows} />
             </>
           }
@@ -463,7 +483,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           label="Certificates"
           rows={rows}
           loading={isPending && !error}
-          columns={inventoryColumns(orgId, go).filter((column) => !hiddenSet.has(column.id))}
+          columns={columns.filter((column) => !hiddenSet.has(column.id))}
           getRowId={(r) => r.id}
           rowLabel={(r) => certificateName(r)}
           rowActions={{
@@ -546,7 +566,10 @@ const InventoryGate = ({ orgId }: { orgId: string }) => {
         description={errorMessage(admin.error) ?? "Reload the page to try again."}
       />
     );
-  if (!admin.isAdmin) return <AccessRestricted requirement="Certificate Management admin" />;
+  if (!admin.isAdmin)
+    return (
+      <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
+    );
   return <Inventory orgId={orgId} projectId={projectId} />;
 };
 

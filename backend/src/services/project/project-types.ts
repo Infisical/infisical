@@ -76,6 +76,7 @@ export type TUpdateProjectDTO = {
     secretDetectionIgnoreValues?: string[];
     enforceEncryptedSecretManagerSecretMetadata?: boolean;
     auditLogsRetentionDays?: number;
+    defaultMembershipRoleSlug?: string;
   };
 } & TActorInput;
 
@@ -122,6 +123,7 @@ export type TListProjectCertsDTO = {
   metadataFilter?: Array<{ key: string; value?: string }>;
   extendedKeyUsage?: string;
   keyAlgorithm?: string | string[];
+  excludeKeyAlgorithm?: string[];
   signatureAlgorithm?: string;
   keySizes?: number[];
   caIds?: string[];

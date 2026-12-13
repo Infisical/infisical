@@ -258,14 +258,22 @@ export const SkillUploadDialog = ({
             )}
           </Stack>
           <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={requestDiscard}>
+            <Button
+              variant="outline"
+              disabledReason={pending ? "Wait for the save to finish" : undefined}
+              onClick={requestDiscard}
+            >
               Cancel
             </Button>
             {skill && (
               <Button
                 variant="accent"
                 loading={pending}
-                disabled={upload.status !== "ready" || !latest.data}
+                disabledReason={
+                  (upload.status !== "ready" && "Upload a valid skill file first") ||
+                  (!latest.data && "Loading the latest version") ||
+                  undefined
+                }
                 onClick={publish}
               >
                 {conflict === undefined ? "Save version" : "Save anyway"}

@@ -80,6 +80,7 @@ import {
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { useLocalStorageState } from "@app/hooks";
 import { DashboardSecretsOrderBy } from "@app/hooks/api/dashboard/types";
 import type { TCreateDynamicSecretDTO } from "@app/hooks/api/dynamicSecret/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
@@ -144,6 +145,7 @@ import {
 import { BulkTagDialog } from "./secrets/bulk/bulk-tag-dialog";
 import { type CopySecretsInvocation, CopySecretsSheet } from "./secrets/bulk/copy-secrets-sheet";
 import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
+import { useChangeRequestToast } from "./secrets/change-request-toast";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
 import { AddEnvironmentDialog, EnvironmentPicker } from "./secrets/environment-picker";
@@ -290,6 +292,7 @@ const parseList = (value?: string) =>
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
+const ALL_ENVIRONMENTS: string[] = [];
 const errorText = (error: unknown) => errorMessage(error) || "Please try again.";
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
@@ -385,15 +388,41 @@ export const OverviewPage = () => {
   setEnvironmentOptions(projectEnvironments);
   const planGates = usePlanGateHost(projectId, projectEnvironments.length);
   const activationNudge = useSecretsActivationNudge();
+  const notifyChangeRequest = useChangeRequestToast(orgId, projectId);
   const startRowAction = (next: RowAction) =>
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
       : setRowAction(next);
   const viewCommits = (environment: { value: string; label: string }) =>
     planGates.guard("commits", () => setCommitEnvironment(environment));
-  const environmentIds = search.environments.filter((slug) =>
-    projectEnvironments.some((environment) => environment.value === slug)
+  const [storedEnvironmentIds, setStoredEnvironmentIds] = useLocalStorageState(
+    `v4-overview-environments-${projectId}`,
+    ALL_ENVIRONMENTS,
+    { tabLocal: true }
   );
+  const isProjectEnvironment = (slug: string) =>
+    projectEnvironments.some((environment) => environment.value === slug);
+  const linkedEnvironmentIds = search.environments.filter(isProjectEnvironment);
+  const linkedEnvironments = linkedEnvironmentIds.join(",");
+  useEffect(() => {
+    if (linkedEnvironments) setStoredEnvironmentIds(linkedEnvironments.split(","));
+  }, [linkedEnvironments, setStoredEnvironmentIds]);
+  const savedEnvironments = storedEnvironmentIds.filter(isProjectEnvironment).join(",");
+  const restoredEnvironmentsFor = useRef<string | undefined>(undefined);
+  const restoringEnvironments = restoredEnvironmentsFor.current !== projectId;
+  useEffect(() => {
+    if (!projectQuery.data || restoredEnvironmentsFor.current === projectId) return;
+    restoredEnvironmentsFor.current = projectId;
+    if (linkedEnvironments || !savedEnvironments) return;
+    routerNavigate({
+      replace: true,
+      search: (previous) => ({ ...previous, environments: savedEnvironments.split(",") })
+    });
+  }, [linkedEnvironments, projectId, projectQuery.data, routerNavigate, savedEnvironments]);
+  const environmentIds =
+    linkedEnvironmentIds.length || !restoringEnvironments
+      ? linkedEnvironmentIds
+      : parseList(savedEnvironments);
   const visibleEnvironments = projectEnvironments.filter(
     (environment) => !environmentIds.length || environmentIds.includes(environment.value)
   );
@@ -525,12 +554,22 @@ export const OverviewPage = () => {
           .filter(
             (entry) =>
               !entry.isReserved &&
-              Boolean(entry.importEnv.projectId) &&
-              entry.importEnv.projectId !== projectId
+              (Boolean(entry.isReplication) ||
+                (Boolean(entry.importEnv.projectId) && entry.importEnv.projectId !== projectId))
           )
           .map((entry) => entry.environment ?? "")
       )
     ]
+  });
+  const runningReplications = (overview.data?.imports ?? [])
+    .filter((entry) => entry.isReplicationRunning)
+    .map((entry) => ({ id: entry.id, environment: entry.environment ?? "" }));
+  const runningReplicationsRef = useRef(runningReplications);
+  useEffect(() => {
+    runningReplicationsRef.current
+      .filter((entry) => !runningReplications.some((running) => running.id === entry.id))
+      .forEach((entry) => foreignImports[entry.environment]?.refetch?.());
+    runningReplicationsRef.current = runningReplications;
   });
   const resourcesRef = useRef<Resource[]>([]);
   const resources = replaceEqualDeep(
@@ -726,11 +765,7 @@ export const OverviewPage = () => {
       ({ written, held }) => {
         if (!feedback) return true;
         if (held.length && !written.length) {
-          toast({
-            tone: "neutral",
-            title: "Change request opened",
-            description: "An approval policy covers this folder, so changes wait for review."
-          });
+          notifyChangeRequest(held, "Change request opened");
           return true;
         }
         const isHeld = (environment: string, secretPath: string) =>
@@ -820,7 +855,10 @@ export const OverviewPage = () => {
     (overview.isPending || projectQuery.isPending) && !noEnvironments && !legacy && !failed;
   const unavailable = loading || noEnvironments || legacy || failed;
   let writeBlock: string | undefined;
-  if (unavailable) writeBlock = "Resources are not available right now";
+  if (loading) writeBlock = "Wait for secrets to load";
+  else if (noEnvironments) writeBlock = "Add an environment first";
+  else if (legacy) writeBlock = "Upgrade this project first";
+  else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 300);
     return () => window.clearTimeout(timer);
@@ -834,10 +872,11 @@ export const OverviewPage = () => {
           { secretPath: "/", search: "", environments: [] }
         )
     });
-  const setEnvironmentIds = (value: string[] | ((current: string[]) => string[])) =>
-    updateSearch({
-      environments: typeof value === "function" ? value(environmentIds) : value
-    });
+  const setEnvironmentIds = (value: string[] | ((current: string[]) => string[])) => {
+    const next = typeof value === "function" ? value(environmentIds) : value;
+    setStoredEnvironmentIds(next);
+    updateSearch({ environments: next });
+  };
   const setTypes = (value: ResourceKind[]) =>
     updateSearch({ filterBy: value.map((kind) => filterRowTypes[kind]).join(",") || undefined });
   const setTags = (value: string[]) => updateSearch({ tags: value.join(",") || undefined });
@@ -1025,15 +1064,18 @@ export const OverviewPage = () => {
             changes.some((change) => change.type === "create" && change.next?.kind === "secret")
           )
             activationNudge.checkActivation();
-          toast(
-            response.approval
-              ? {
-                  tone: "neutral",
-                  title: "Change request opened",
-                  description: "An approval policy covers this folder, so changes wait for review."
+          if (response.approval)
+            notifyChangeRequest(
+              [
+                {
+                  environment: target.environment,
+                  path: target.path,
+                  requestId: response.approval.id
                 }
-              : { tone: "ok", title }
-          );
+              ],
+              "Change request opened"
+            );
+          else toast({ tone: "ok", title });
         },
         (error: unknown) => {
           if (wasErrorReported(error)) return;
@@ -1161,11 +1203,23 @@ export const OverviewPage = () => {
           return;
         }
         if (result.value.approval) {
-          toast({
-            tone: "neutral",
-            title: `Change request opened for ${label}`,
-            description: "An approval policy covers this folder, so changes wait for review."
-          });
+          if (group.projectId === projectId)
+            notifyChangeRequest(
+              [
+                {
+                  environment: group.environment,
+                  path: group.secretPath,
+                  requestId: result.value.approval.id
+                }
+              ],
+              `Change request opened for ${label}`
+            );
+          else
+            toast({
+              tone: "neutral",
+              title: `Change request opened for ${label}`,
+              description: "An approval policy covers this folder, so changes wait for review."
+            });
           return;
         }
         toast({ tone: "ok", title: `Saved ${changeCount(inGroup(key).length)} in ${label}` });
@@ -1321,26 +1375,12 @@ export const OverviewPage = () => {
     selectionDisabled: pendingHere.length > 0,
     ...rowEvents
   };
-  const importedFrom = (environment: string, key: string) =>
-    resources
-      .filter(
-        (resource): resource is Of<"import"> =>
-          resource.kind === "import" &&
-          !resource.revoked &&
-          resource.project === project &&
-          resource.path === path &&
-          resource.environment === environment
-      )
-      .find((entry) =>
-        resources.some(
-          (resource) =>
-            resource.kind === "secret" &&
-            resource.name === key &&
-            scopeMatches(resource, entry.source)
-        )
-      )?.source.environment;
+  // A replication import's secrets live in its reserved folder and only arrive there once the change request that
+  // copies them is approved, so they come from the imported secrets endpoint rather than the source folder.
+  const readsSourceScope = (entry: Of<"import">) =>
+    entry.source.project === projectId && !entry.replicated;
   const sourceSecrets = (entry: Of<"import">) => {
-    if (entry.source.project === projectId)
+    if (readsSourceScope(entry))
       return resources.filter(
         (resource): resource is Secret =>
           resource.kind === "secret" && scopeMatches(resource, entry.source)
@@ -1350,6 +1390,7 @@ export const OverviewPage = () => {
       imported.find((candidate) => candidate.importId === entry.id) ??
       imported.find(
         (candidate) =>
+          !entry.replicated &&
           !candidate.importId &&
           candidate.environment === entry.source.environment &&
           candidate.secretPath === entry.source.path
@@ -1362,7 +1403,7 @@ export const OverviewPage = () => {
             (resource.kind === "secret" && scopeMatches(resource, destination)) ||
             (resource.kind === "import" &&
               resource.id !== entry.id &&
-              resource.source.project === projectId &&
+              readsSourceScope(resource) &&
               scopeMatches(resource, destination))
         )
         .flatMap((resource) =>
@@ -1400,10 +1441,29 @@ export const OverviewPage = () => {
   };
 
   const sourceState = (entry: Of<"import">): ScopeState => {
-    if (entry.source.project !== projectId)
-      return foreignImports[entry.environment]?.status ?? "loading";
+    if (!readsSourceScope(entry)) return foreignImports[entry.environment]?.status ?? "loading";
     return breadth.state(entry.source);
   };
+  const importedFrom = (environment: string, key: string) =>
+    resources
+      .filter(
+        (resource): resource is Of<"import"> =>
+          resource.kind === "import" &&
+          !resource.revoked &&
+          resource.project === project &&
+          resource.path === path &&
+          resource.environment === environment
+      )
+      .find((entry) =>
+        entry.replicated
+          ? sourceSecrets(entry).some((secret) => secret.name === key)
+          : resources.some(
+              (resource) =>
+                resource.kind === "secret" &&
+                resource.name === key &&
+                scopeMatches(resource, entry.source)
+            )
+      )?.source.environment;
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,
@@ -2035,7 +2095,7 @@ export const OverviewPage = () => {
                   <Button
                     variant="outline"
                     icon="upload"
-                    disabled={Boolean(writeBlock)}
+                    disabledReason={writeBlock}
                     onClick={() => setImportRequest({ step: "upload" })}
                   >
                     Upload secrets
@@ -2045,7 +2105,7 @@ export const OverviewPage = () => {
                   writeBlock,
                   <Button
                     icon="plus"
-                    disabled={Boolean(writeBlock)}
+                    disabledReason={writeBlock}
                     onClick={() => openFlow("secret")}
                   >
                     Add a new secret
@@ -2229,8 +2289,8 @@ export const OverviewPage = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(writeBlock)}
-          description={writeBlock}
+          disabledReason={writeBlock}
+
           onSelect={() => setDeletingEnvironment(environment)}
         >
           <Icon name="trash" />
@@ -2323,7 +2383,7 @@ export const OverviewPage = () => {
                       }}
                       onCreated={() => projectQuery.refetch?.()}
                       report={report}
-                      disabled={unavailable}
+                      disabledReason={writeBlock}
                     />
                   </div>
                   <div className={styles.search}>
@@ -2450,7 +2510,11 @@ export const OverviewPage = () => {
                                 <Button
                                   variant="ghost"
                                   size="xs"
-                                  disabled={!expandableKeysOnPage.length}
+                                  disabledReason={
+                                    expandableKeysOnPage.length
+                                      ? undefined
+                                      : "No secrets on this page to open"
+                                  }
                                   onClick={() =>
                                     setExpandedRows(
                                       allOpen
@@ -2498,6 +2562,7 @@ export const OverviewPage = () => {
                     />
                     {unavailableState ?? (
                       <Table
+                        raised
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}

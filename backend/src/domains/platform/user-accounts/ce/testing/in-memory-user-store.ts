@@ -254,7 +254,7 @@ export class InMemoryUserStore implements TUserStore {
     offset: number;
     searchTerm: string;
     adminsOnly: boolean;
-  }): Promise<{ users: TUsers[]; total: number }> {
+  }): Promise<{ users: User[]; total: number }> {
     const term = searchTerm.toLowerCase();
     // Postgres compares lower("username") with the term as typed, so an upper-case term never matches the username.
     const matches = [...this.rows.values()]
@@ -266,7 +266,7 @@ export class InMemoryUserStore implements TUserStore {
           row.username.toLowerCase().includes(searchTerm)
       )
       .sort((a, b) => a.username.localeCompare(b.username));
-    return { users: matches.slice(offset, offset + limit).map((row) => ({ ...row })), total: matches.length };
+    return { users: matches.slice(offset, offset + limit).map((row) => User.restore(row)), total: matches.length };
   }
 
   async saveDevices(user: User): Promise<User> {
@@ -333,12 +333,18 @@ export class InMemoryUserStore implements TUserStore {
   }
 
   snapshot(): unknown {
-    return new Map([...this.rows].map(([id, row]) => [id, { ...row }]));
+    return {
+      rows: new Map([...this.rows].map(([id, row]) => [id, { ...row }])),
+      keys: new Map([...this.keys].map(([id, keys]) => [id, { ...keys }]))
+    };
   }
 
   restore(snapshot: unknown): void {
+    const { rows, keys } = snapshot as { rows: Map<string, TUsers>; keys: Map<string, TKeyMaterial> };
     this.rows.clear();
-    (snapshot as Map<string, TUsers>).forEach((row, id) => this.rows.set(id, { ...row }));
+    rows.forEach((row, id) => this.rows.set(id, { ...row }));
+    this.keys.clear();
+    keys.forEach((material, id) => this.keys.set(id, { ...material }));
   }
 
   private update(id: string, changes: Partial<TUsers>): User {

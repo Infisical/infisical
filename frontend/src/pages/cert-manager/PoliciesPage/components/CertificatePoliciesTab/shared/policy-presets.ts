@@ -19,7 +19,7 @@ export interface CertificatePolicyPreset {
   readonly name: string;
   readonly description: string;
   readonly useCase: string;
-  readonly formData: Omit<PolicyFormData, "preset">;
+  readonly formData: Omit<PolicyFormData, "preset" | "allowWildcardCertificates">;
 }
 
 export const CERTIFICATE_POLICY_PRESETS: CertificatePolicyPreset[] = [

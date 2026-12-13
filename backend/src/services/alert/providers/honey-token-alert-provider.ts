@@ -250,7 +250,7 @@ export const honeyTokenAlertProviderFactory = ({
     targetId: (target) => target.honeyTokenId,
     assertPermission,
     assertResourceInScope,
-    recipientPolicy: { allowProjectAdmins: true },
+    recipientPolicy: { allowProjectAdmins: true, allowEmailAddresses: true },
     resolveProjectId: async ({ orgId, resourceId }) => {
       if (!resourceId) {
         throw new BadRequestError({ message: "Honey token alerts must be managed within a project" });

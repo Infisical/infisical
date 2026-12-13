@@ -1,10 +1,11 @@
-import { AccessScope, TGroups } from "@app/db/schemas";
+import { AccessScope } from "@app/db/schemas";
 import { Actor, TGroupMemberKind, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
 
 import { ActorGrants } from "../models/actor-grants";
+import { Group } from "../models/group";
 import { GroupMember } from "../models/group-member";
 import { Membership, TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
@@ -41,8 +42,6 @@ export type TUserIdPage = { afterUserId?: string; limit: number };
 export type TDueInvitation = { membershipId: string; orgId: string; userId: string; inviteEmail: string | null };
 
 export type TGrantScope = TMembershipScope;
-
-export type TGroup = Pick<TGroups, "id" | "orgId" | "name" | "slug">;
 
 // Held directly or through one of the actor's groups.
 export type TOrgRoleAssignee = { orgId: string; userId: string };
@@ -86,7 +85,7 @@ export type TGrantStore = {
   ): Promise<TActorMembership[]>;
   // Slugs with no custom role are left out.
   findRolesBySlugs(input: { owner: TRoleOwner; slugs: string[] }, options?: TReadOptions): Promise<Role[]>;
-  findGroupsByIds(ids: string[], options?: TReadOptions): Promise<TGroup[]>;
+  findGroupsByIds(ids: string[], options?: TReadOptions): Promise<Group[]>;
 };
 
 // For managing roles. The grant hot path reads them through TGrantStore.
@@ -226,7 +225,7 @@ export type TMembershipStore = {
     options?: TReadOptions
   ): Promise<string[]>;
   // The groups the user is in that hold a membership in the org (its own groups and those linked from its root).
-  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<TGroup[]>;
+  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<Group[]>;
   saveProjectFavorites(membership: Membership): Promise<void>;
   // Stamps the sign-in on the user's own org membership. Nothing happens without one.
   recordUserLogin(input: { userId: string; orgId: string; authMethod: string; at: Date }): Promise<void>;
@@ -236,7 +235,6 @@ export type TMembershipStore = {
   // Pending org invitations due a reminder at `now`: never reminded and sent between a week and 360 days ago, or last
   // reminded over a week ago and sent within the last 30 days. Users only. Read from the replica.
   listInvitationsDue(now: Date, options?: TReadOptions): Promise<TDueInvitation[]>;
-  // Stamps lastInvitedAt on these user org memberships.
   markInvited(input: { membershipIds: string[]; at: Date }): Promise<void>;
   listGroupMemberships(
     scope: TGroupMembershipScope,
@@ -340,7 +338,6 @@ export type TGroupMemberStore = {
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;
-  // Returns the rows it deleted.
   removeMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
   // Only groups these orgs own: a root org's group linked into a sub-org is the root's to manage.
   removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;
@@ -414,7 +411,10 @@ export type TOrgGroupRole = {
 };
 
 // The org's own group, or a root org's group linked into a sub-org.
-export type TOrgGroup = { group: TGroups; membershipId: string; roles: TOrgGroupRole[] };
+export type TOrgGroup = { group: Group; membershipId: string; roles: TOrgGroupRole[] };
+
+// One org role of a group.
+export type TOrgGroupRoleEntry = { group: Group; role: string; roleId: string | null };
 
 // A filter on the groups an org owns. name is matched exactly, case included.
 export type TOwnGroupsQuery = { orgId: string; name?: string; id?: string };
@@ -422,41 +422,42 @@ export type TOwnGroupsQuery = { orgId: string; name?: string; id?: string };
 // customRoleId is null for a built-in slug.
 export type TGroupRoleInput = { slug: string; customRoleId: string | null };
 
+// Without a slug the group derives one from its name.
+export type TCreateGroupInput = { orgId: string; name: string; slug?: string; role: TGroupRoleInput };
+
 // EE. Implemented in ee/ and wired in domains.ts. The scope owner authorizes first.
 export type TGroupManagementService = {
   // Group and its org membership in one transaction. Refuses a name or slug another group of the org uses.
-  createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
+  createGroup(input: TCreateGroupInput): Promise<Group>;
   // Rename and role change in one transaction. Returns the group after the change.
   updateGroup(input: {
     orgId: string;
     groupId: string;
     rename?: { name?: string; slug?: string };
     role?: TGroupRoleInput;
-  }): Promise<TGroups>;
+  }): Promise<Group>;
   findOrgGroup(input: { orgId: string; groupId: string }): Promise<TOrgGroup | null>;
   // One entry per role of each group's org membership.
-  listOrgGroups(orgId: string, options?: TReadOptions): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+  listOrgGroups(orgId: string, options?: TReadOptions): Promise<TOrgGroupRoleEntry[]>;
   // A page of the groups the org owns (not a root org's groups linked into it), ordered by id, with how many match. A
   // limit of 0 means no limit, and an offset of 0 or less starts at the first.
   listOwnGroups(
     query: TOwnGroupsQuery & { offset: number; limit: number }
-  ): Promise<{ groups: TGroups[]; totalCount: number }>;
+  ): Promise<{ groups: Group[]; totalCount: number }>;
   // A group the org owns. Null for any other group, a root org's group linked into it included.
-  findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null>;
+  findOwnGroup(input: { orgId: string; groupId: string }): Promise<Group | null>;
   within(tx: TTransaction): TGroupManagementTransaction;
 };
 
 // What SCIM does to a group inside its own transaction, so the group, its members, its name and the role mapping
 // that follows the name commit together. No network, no cache.
 export type TGroupManagementTransaction = {
-  // As createGroup, on the caller's transaction.
-  createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
+  createGroup(input: TCreateGroupInput): Promise<Group>;
   // Refuses a name another group of the org uses. Returns the group as stored.
-  renameGroup(input: { groupId: string; name: string }): Promise<TGroups>;
-  // As findOwnGroup, read in the caller's transaction.
-  findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null>;
+  renameGroup(input: { groupId: string; name: string }): Promise<Group>;
+  findOwnGroup(input: { orgId: string; groupId: string }): Promise<Group | null>;
   // The group the org owns with exactly this name, case included.
-  findOwnGroupByName(input: { orgId: string; name: string }): Promise<TGroups | null>;
+  findOwnGroupByName(input: { orgId: string; name: string }): Promise<Group | null>;
 };
 
 export type TAccessControlStores = {

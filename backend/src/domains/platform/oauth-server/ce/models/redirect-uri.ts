@@ -1,6 +1,5 @@
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1"]);
 
-// A URI an authorization code is sent back to.
 export class RedirectUri {
   private constructor(private readonly url: URL) {}
 
@@ -12,15 +11,13 @@ export class RedirectUri {
     }
   }
 
-  // https may name any host. Plaintext http is only allowed for loopback addresses (local development), per RFC 8252
-  // and the OAuth 2.0 security BCP: http to an arbitrary host would expose authorization codes and tokens to network
-  // interception.
+  // Plain http only for loopback (RFC 8252 and the OAuth security BCP): elsewhere it'd expose codes and tokens to
+  // network interception.
   get isPermitted(): boolean {
     return this.url.protocol === "https:" || this.isLoopbackHttp;
   }
 
-  // Whether `candidate` is one of the registered URIs. RFC 8252 section 7.3: a native app listens on whichever
-  // loopback port is free when it starts the flow, so a loopback URI matches on any port.
+  // RFC 8252 section 7.3: a native app listens on whichever loopback port is free, so a loopback URI matches any port.
   static isRegisteredIn(registeredUris: string[], candidate: string): boolean {
     const requested = RedirectUri.parse(candidate);
     return registeredUris.some((uri) => {

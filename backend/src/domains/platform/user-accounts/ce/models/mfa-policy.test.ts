@@ -1,9 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
-import { MfaPolicy, RECOVERY_CODE_MFA_ASSURANCE } from "./mfa-policy";
+import { SsoMfaTrust, MfaPolicy, RECOVERY_CODE_MFA_ASSURANCE } from "./mfa-policy";
 
 describe("MfaPolicy.isProofAccepted", () => {
   test("accepts only a factor the action would itself challenge", () => {
@@ -73,6 +72,27 @@ describe("MfaPolicy.isRequiredFor", () => {
 
   test("an org without settings requires nothing of a user who has not enabled MFA", () => {
     expect(MfaPolicy.forOrg(null).isRequiredFor({})).toBe(false);
+  });
+});
+
+describe("MfaPolicy.satisfiedBy", () => {
+  const org = { id: "org-a", enforceMfa: true, ssoMfaTrust: SsoMfaTrust.Signal };
+
+  test("should say MFA was not required when neither the org nor the user asks for it", () => {
+    expect(MfaPolicy.forOrg(null).satisfiedBy({ user: {}, authMethod: AuthMethod.EMAIL })).toBe("not-required");
+  });
+
+  test("should credit the IdP when the org trusts its signal for this org", () => {
+    expect(MfaPolicy.forOrg(org).satisfiedBy({ user: {}, authMethod: AuthMethod.OIDC, idpMfaOrgId: org.id })).toBe(
+      "idp"
+    );
+  });
+
+  test("should credit Infisical when MFA is required and the IdP does not stand in", () => {
+    expect(MfaPolicy.forOrg(org).satisfiedBy({ user: {}, authMethod: AuthMethod.EMAIL })).toBe("infisical");
+    expect(MfaPolicy.forOrg(null).satisfiedBy({ user: { isMfaEnabled: true }, authMethod: AuthMethod.OIDC })).toBe(
+      "infisical"
+    );
   });
 });
 

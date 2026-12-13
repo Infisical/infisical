@@ -43,17 +43,17 @@ import { isCustomOrgRole } from "@app/helpers/roles";
 import type { TOrgRole } from "@app/hooks/api/roles/types";
 
 import { useV4Adapter } from "../../data/adapters";
+import { useV4Session } from "../../data/session/contract";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { failed, saved } from "../toast";
-import { Gate, RESTRICTED, usePagedList } from "../ui";
+import { RESTRICTED, usePagedList } from "../ui";
 import { useCustomRoleGate } from "./custom-role-gate";
 
 import styles from "../access.module.css";
 
-const DEFAULT_REASON =
-  "Cannot delete default organization membership role. Re-assign default to allow deletion.";
+const DEFAULT_REASON = "Set another role as the default first";
 
 const toSlug = (value: string) => slugify(value, { lowercase: true });
 
@@ -184,8 +184,10 @@ export const OrgRolesTab = () => {
   const canEdit = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Role);
   const canDelete = permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.Role);
   const canEditSettings = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings);
+  const isSubOrg = useV4Session().organization.isSubOrganization;
   const isDefault = (role: TOrgRole) =>
-    org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug;
+    !isSubOrg &&
+    (org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug);
   const list = usePagedList({
     table: "orgRolesTable",
     rows: roles,
@@ -280,17 +282,15 @@ export const OrgRolesTab = () => {
       return (
         <>
           <DropdownMenuItem
-            disabled={!canEdit}
-            description={canEdit ? undefined : RESTRICTED}
+            disabledReason={canEdit ? undefined : RESTRICTED}
             onSelect={() => openRole(role)}
           >
             {custom ? <Icon name="pencil" /> : <Icon name="eye" />}
             {custom ? "Edit role" : "View role"}
           </DropdownMenuItem>
-          {!roleIsDefault && (
+          {!roleIsDefault && !isSubOrg && (
             <DropdownMenuItem
-              disabled={!canEditSettings}
-              description={canEditSettings ? undefined : RESTRICTED}
+              disabledReason={canEditSettings ? undefined : RESTRICTED}
               onSelect={() => setDefault(role)}
             >
               <Icon name="id-card" />
@@ -302,8 +302,7 @@ export const OrgRolesTab = () => {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!canDelete || roleIsDefault}
-                description={
+                disabledReason={
                   (!canDelete && RESTRICTED) || (roleIsDefault ? DEFAULT_REASON : undefined)
                 }
                 onSelect={() => setDeleting(role)}
@@ -337,16 +336,14 @@ export const OrgRolesTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate}>
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => setDialog({})}
-            >
-              Create
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setDialog({})}
+          >
+            Create
+          </Button>
         }
       />
       <DataTable

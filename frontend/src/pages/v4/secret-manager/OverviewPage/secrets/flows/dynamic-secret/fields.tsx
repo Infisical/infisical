@@ -22,7 +22,6 @@ import {
 } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
@@ -34,6 +33,7 @@ import {
   type TDynamicSecretProviderFieldGroup,
   type TDynamicSecretProviderFormItem
 } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/types";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 export const fieldError = (error?: { message?: unknown }) =>
   typeof error?.message === "string" ? error.message : undefined;
@@ -77,13 +77,14 @@ export function ProviderFields<TValues extends FieldValues>({
             let input: ReactNode;
             if (definition.type === "select")
               input = (
-                <Select
+                <OptionSelect
+                  label={definition.label}
                   value={String(value)}
                   disabled={definition.isDisabled}
                   placeholder={definition.placeholder}
                   invalid={Boolean(error)}
                   options={definition.options}
-                  onValueChange={(next) => {
+                  onChange={(next) => {
                     if (!next || next === String(value)) return;
                     field.onChange(next);
                   }}

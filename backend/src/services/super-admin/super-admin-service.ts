@@ -17,8 +17,8 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
-import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
-import type { TSignInService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
+import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
+import type { TAccountDeletionService, TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
 import {
   TInviteeAccountService,
   TOneTimeTokenService,
@@ -86,14 +86,14 @@ type TSuperAdminServiceFactoryDep = {
   eventBusService: Pick<TEventBusService, "publish">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
-  orgMembershipService: Pick<TOrgMembershipService, "within">;
+  orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findByFilter">;
   emailDomainService: Pick<
     TEmailDomainService,
     "assignEmailDomainAsInstanceAdmin" | "deleteEmailDomainAsInstanceAdmin"
   >;
-  signInService: Pick<TSignInService, "issueUserTokens">;
+  sessionIssuanceService: Pick<TSessionIssuanceService, "issueUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
   keyStore: Pick<TKeyStoreFactory, "getItem">;
@@ -104,7 +104,7 @@ type TSuperAdminServiceFactoryDep = {
   smtpService: Pick<TSmtpService, "sendMail">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   inviteeAccountService: Pick<TInviteeAccountService, "within">;
-  userService: Pick<TUserService, "authorizeAdminDeletion" | "within">;
+  accountDeletionService: Pick<TAccountDeletionService, "authorizeAdminDeletion" | "within">;
 };
 
 export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFactory>;
@@ -117,7 +117,7 @@ export const superAdminServiceFactory = ({
   userAliasDAL,
   emailDomainDAL,
   emailDomainService,
-  signInService,
+  sessionIssuanceService,
   orgService,
   keyStore,
   kmsRootKeyService,
@@ -136,10 +136,10 @@ export const superAdminServiceFactory = ({
   gatewayConnectionService,
   eventBusService,
   projectAccessRevokeService,
-  orgMembershipService,
+  orgUserMembershipService,
   auditLogService,
   inviteeAccountService,
-  userService
+  accountDeletionService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
     // The lockout guard protects a user admin. A machine identity admin signs in with none of these
@@ -267,8 +267,10 @@ export const superAdminServiceFactory = ({
     await usageMeteringService.syncSeats(organization.id);
     usageMeteringService.emit(organization.id, Meter.PamIdentities);
     await instanceConfigService.refreshSharedCopy();
+    // Not awaited: a slow License Server must not hold up signup.
+    void licenseService.bindInstanceLicense();
 
-    const token = await signInService.issueUserTokens({
+    const token = await sessionIssuanceService.issueUserTokens({
       userId: userInfo.user.id,
       authMethod: AuthMethod.EMAIL,
       ip,
@@ -334,7 +336,7 @@ export const superAdminServiceFactory = ({
       );
 
       const newIdentity = await identityDAL.create({ name: "Instance Admin Identity", orgId: newOrganization.id }, tx);
-      await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+      await orgUserMembershipService.within(sealKnexTransaction(tx)).addMember({
         orgId: newOrganization.id,
         actor: Actor.identity(newIdentity.id),
         roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
@@ -395,6 +397,8 @@ export const superAdminServiceFactory = ({
     await usageMeteringService.syncSeats(organization.id);
     usageMeteringService.emit(organization.id, Meter.PamIdentities);
     await instanceConfigService.refreshSharedCopy();
+    // Not awaited: a slow License Server must not hold up signup.
+    void licenseService.bindInstanceLicense();
 
     return {
       user: userInfo,
@@ -413,7 +417,7 @@ export const superAdminServiceFactory = ({
     ]);
 
   const deleteUser = async (userId: string) => {
-    await userService.authorizeAdminDeletion({ userId });
+    await accountDeletionService.authorizeAdminDeletion({ userId });
 
     const orgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
@@ -424,7 +428,7 @@ export const superAdminServiceFactory = ({
 
     const user = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayConnectionService, eventBusService },
+        { accountDeletionService, alertChannelRecipientDAL, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds: [userId], orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;
@@ -438,7 +442,7 @@ export const superAdminServiceFactory = ({
   };
 
   const deleteUsers = async (userIds: string[]) => {
-    await userService.authorizeAdminDeletion({ userIds });
+    await accountDeletionService.authorizeAdminDeletion({ userIds });
 
     const orgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
@@ -449,7 +453,7 @@ export const superAdminServiceFactory = ({
 
     const users = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayConnectionService, eventBusService },
+        { accountDeletionService, alertChannelRecipientDAL, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds, orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;
@@ -536,7 +540,7 @@ export const superAdminServiceFactory = ({
 
       const users = await inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees(inviteAdminEmails);
       for await (const inviteeUser of users) {
-        await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+        await orgUserMembershipService.within(sealKnexTransaction(tx)).addMember({
           orgId: org.id,
           actor: Actor.user(inviteeUser.id),
           roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
@@ -630,7 +634,7 @@ export const superAdminServiceFactory = ({
       orgMembershipIds: [membershipId],
       orgId: organizationId,
       orgDAL,
-      orgMembershipService,
+      orgUserMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actorType === ActorType.USER ? actorId : undefined,
@@ -667,13 +671,15 @@ export const superAdminServiceFactory = ({
     }
 
     const orgMembership = await orgDAL.transaction(async (tx) => {
-      const { roles: _roles, ...membership } = await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
-        orgId: org.id,
-        actor: Actor.user(serverAdmin.id),
-        roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
-        customRoleIds: new Map(),
-        status: OrgMembershipStatus.Accepted
-      });
+      const { roles: _roles, ...membership } = await orgUserMembershipService
+        .within(sealKnexTransaction(tx))
+        .addMember({
+          orgId: org.id,
+          actor: Actor.user(serverAdmin.id),
+          roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: OrgMembershipStatus.Accepted
+        });
       return { ...membership, role: OrgMembershipRole.Admin, orgId: org.id };
     });
 

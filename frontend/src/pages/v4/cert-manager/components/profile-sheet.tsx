@@ -58,7 +58,7 @@ import {
   usageLabel,
   validateExtensionValue
 } from "./policy-model";
-import { CertificatePolicySheet } from "./policy-sheet";
+import { CertificatePolicySheet, SanValueCombobox } from "./policy-sheet";
 import {
   type DefaultEntry,
   defaultsToApi,
@@ -89,9 +89,11 @@ const EntryList = <T extends string>({
   typeLabels,
   shortLabels,
   placeholder,
-  canAdd,
+  addReason,
   onAdd,
-  onChange
+  onChange,
+  allowsCommonName,
+  rowErrors
 }: {
   legend: string;
   emptyText: string;
@@ -101,70 +103,80 @@ const EntryList = <T extends string>({
   typeLabels: Record<T, string>;
   shortLabels: Record<T, string>;
   placeholder: (type: T) => string;
-  canAdd: boolean;
+  addReason?: string;
   onAdd: () => void;
   onChange: (entries: DefaultEntry<T>[]) => void;
-}) => (
-  <FieldSet
-    legend={legend}
-    actions={
-      <Button variant="outline" size="sm" icon="plus" disabled={!canAdd} onClick={onAdd}>
-        {addLabel}
-      </Button>
-    }
-  >
-    <Stack gap={8}>
-      {entries.length === 0 && <SmallText muted>{emptyText}</SmallText>}
-      {entries.map((entry) => (
-        <Inline key={entry.key} gap={8} align="start" wrap={false}>
-          <InlineGrow>
-            <Inline gap={8} align="center">
-              <Select
-                aria-label={`${legend} type`}
-                width="xs"
-                menuWidth="var(--cipher-size-field-md)"
-                options={[...new Set([entry.type, ...types(entry)])].map((type) =>
-                  ruleTypeOption(type, shortLabels, typeLabels)
-                )}
-                value={entry.type}
-                onChange={(type) =>
-                  onChange(
-                    entries.map((item) =>
-                      item.key === entry.key ? { ...item, type: type as T } : item
-                    )
-                  )
-                }
-              />
-              <InlineGrow>
-                <Input
-                  aria-label={`${typeLabels[entry.type]} value`}
-                  placeholder={placeholder(entry.type)}
-                  value={entry.value}
-                  autoComplete="off"
-                  onChange={(event) =>
+  allowsCommonName?: boolean;
+  rowErrors?: Record<string, string>;
+}) => {
+  const setValue = (key: string, value: string) =>
+    onChange(entries.map((item) => (item.key === key ? { ...item, value } : item)));
+  return (
+    <FieldSet
+      legend={legend}
+      actions={
+        <Button variant="outline" size="sm" icon="plus" disabledReason={addReason} onClick={onAdd}>
+          {addLabel}
+        </Button>
+      }
+    >
+      <Stack gap={8}>
+        {entries.length === 0 && <SmallText muted>{emptyText}</SmallText>}
+        {entries.map((entry) => (
+          <Inline key={entry.key} gap={8} align="start" wrap={false}>
+            <InlineGrow>
+              <Inline gap={8} align="center">
+                <Combobox
+                  label={`${legend} type`}
+                  width="xs"
+                  options={[...new Set([entry.type, ...types(entry)])].map((type) =>
+                    ruleTypeOption(type, shortLabels, typeLabels)
+                  )}
+                  value={entry.type}
+                  onChange={(type) =>
                     onChange(
                       entries.map((item) =>
-                        item.key === entry.key ? { ...item, value: event.target.value } : item
+                        item.key === entry.key ? { ...item, type: type as T } : item
                       )
                     )
                   }
                 />
-              </InlineGrow>
-            </Inline>
-          </InlineGrow>
-          <Button
-            variant="ghost"
-            icon="trash"
-            iconOnly
-            onClick={() => onChange(entries.filter((item) => item.key !== entry.key))}
-          >
-            Remove entry
-          </Button>
-        </Inline>
-      ))}
-    </Stack>
-  </FieldSet>
-);
+                <InlineGrow>
+                  <Field error={rowErrors?.[entry.key]}>
+                    {allowsCommonName ? (
+                      <SanValueCombobox
+                        type={entry.type as SanType}
+                        value={entry.value}
+                        onChange={(value) => setValue(entry.key, value)}
+                      />
+                    ) : (
+                      <Input
+                        aria-label={`${typeLabels[entry.type]} value`}
+                        placeholder={placeholder(entry.type)}
+                        value={entry.value}
+                        invalid={Boolean(rowErrors?.[entry.key])}
+                        autoComplete="off"
+                        onChange={(event) => setValue(entry.key, event.target.value)}
+                      />
+                    )}
+                  </Field>
+                </InlineGrow>
+              </Inline>
+            </InlineGrow>
+            <Button
+              variant="ghost"
+              icon="trash"
+              iconOnly
+              onClick={() => onChange(entries.filter((item) => item.key !== entry.key))}
+            >
+              Remove entry
+            </Button>
+          </Inline>
+        ))}
+      </Stack>
+    </FieldSet>
+  );
+};
 
 const UsageChecks = ({
   legend,
@@ -274,8 +286,8 @@ const ExtensionDefaults = ({
                 <InlineGrow>
                   <Inline gap={12} align="center">
                     {selectable ? (
-                      <Select
-                        aria-label="Extension"
+                      <Combobox
+                        label="Extension"
                         width="md"
                         placeholder="Select an extension"
                         options={selectable
@@ -615,8 +627,8 @@ const AlgorithmDefaults = ({
     <Inline gap={12} align="start">
       {!externalAdcs && (
         <Field label="Signature algorithm">
-          <Select
-            aria-label="Signature algorithm"
+          <Combobox
+            label="Signature algorithm"
             width="md"
             options={availableFirst<SelectOption>([
               { value: NO_DEFAULT, label: "No default" },
@@ -637,8 +649,8 @@ const AlgorithmDefaults = ({
         </Field>
       )}
       <Field label="Key algorithm">
-        <Select
-          aria-label="Key algorithm"
+        <Combobox
+          label="Key algorithm"
           width="md"
           options={[
             { value: NO_DEFAULT, label: "No default" },
@@ -693,6 +705,7 @@ const BasicConstraintsDefaults = ({
 const DefaultsFields = ({
   draft,
   errors,
+  sanErrors,
   setDefaults,
   clearTtlError,
   constraints,
@@ -704,6 +717,7 @@ const DefaultsFields = ({
 }: {
   draft: ProfileDraft;
   errors: ProfileErrors;
+  sanErrors: Record<string, string>;
   setDefaults: (patch: Partial<ProfileDefaultsDraft>) => void;
   clearTtlError: () => void;
   constraints?: PolicyConstraints;
@@ -716,6 +730,18 @@ const DefaultsFields = ({
   const { defaults } = draft;
   const { usedSubjectTypes, availableSubjectTypes, keyUsageOptions, extendedKeyUsageOptions } =
     defaultOptionsOf(constraints, defaults.subjectAttributes);
+  let subjectAddReason: string | undefined;
+  let sanAddReason: string | undefined;
+  if (!constraints) {
+    subjectAddReason = "Wait for the policy to load";
+    sanAddReason = subjectAddReason;
+  } else {
+    if (!availableSubjectTypes.length)
+      subjectAddReason = constraints.subjectTypes.length
+        ? "Every allowed attribute is already added"
+        : "The policy allows no subject attributes";
+    if (!constraints.sanTypes.length) sanAddReason = "The policy allows no SANs";
+  }
   return !draft.policyId ? (
     <EmptyState
       size="sm"
@@ -748,8 +774,12 @@ const DefaultsFields = ({
         }
         typeLabels={SUBJECT_LABELS}
         shortLabels={SUBJECT_SHORT_LABELS}
-        placeholder={(type) => SUBJECT_PLACEHOLDERS[type]}
-        canAdd={availableSubjectTypes.length > 0}
+        placeholder={(type) =>
+          type === "common_name" && constraints?.allowsWildcards === false
+            ? "e.g. example.com"
+            : SUBJECT_PLACEHOLDERS[type]
+        }
+        addReason={subjectAddReason}
         onAdd={() =>
           setDefaults({
             subjectAttributes: [
@@ -768,8 +798,10 @@ const DefaultsFields = ({
         types={() => constraints?.sanTypes ?? []}
         typeLabels={SAN_LABELS}
         shortLabels={SAN_SHORT_LABELS}
-        placeholder={() => "example.com or *.example.com"}
-        canAdd={(constraints?.sanTypes.length ?? 0) > 0}
+        placeholder={() =>
+          constraints?.allowsWildcards === false ? "example.com" : "example.com or *.example.com"
+        }
+        addReason={sanAddReason}
         onAdd={() =>
           setDefaults({
             sans: [
@@ -779,6 +811,8 @@ const DefaultsFields = ({
           })
         }
         onChange={(sans) => setDefaults({ sans })}
+        allowsCommonName
+        rowErrors={sanErrors}
       />
       <Separator />
       <AlgorithmDefaults
@@ -860,6 +894,7 @@ export const CertificateProfileSheet = ({
   );
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<ProfileErrors>({});
+  const [sanErrors, setSanErrors] = useState<Record<string, string>>({});
   const [creatingPolicy, setCreatingPolicy] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
@@ -889,8 +924,10 @@ export const CertificateProfileSheet = ({
     setCreatedAuthorities((current) => [...current, ca]);
     set({ caId: ca.id, template: "" }, "caId");
   });
-  const setDefaults = (patch: Partial<ProfileDefaultsDraft>) =>
+  const setDefaults = (patch: Partial<ProfileDefaultsDraft>) => {
     setDraft((current) => ({ ...current, defaults: { ...current.defaults, ...patch } }));
+    if (patch.sans) setSanErrors({});
+  };
   const report = (next: ProfileErrors) => {
     setErrors(next);
     return !Object.values(next).some(Boolean);
@@ -938,12 +975,19 @@ export const CertificateProfileSheet = ({
     });
   const validateDefaults = () => {
     const ttl = draft.defaults.ttlDays.trim();
-    return report({
+    const emptySans = Object.fromEntries(
+      draft.defaults.sans
+        .filter((san) => !san.value.trim())
+        .map((san) => [san.key, "Enter a value, or remove this SAN."])
+    );
+    setSanErrors(emptySans);
+    const isValid = report({
       ttlDays:
         ttl && !isAwsAcmPublic && !(Number.parseInt(ttl, 10) >= 1)
           ? "Enter at least 1 day, or leave it empty."
           : undefined
     });
+    return isValid && !Object.keys(emptySans).length;
   };
 
   const save = async () => {
@@ -1052,6 +1096,7 @@ export const CertificateProfileSheet = ({
       <DefaultsFields
         draft={draft}
         errors={errors}
+        sanErrors={sanErrors}
         setDefaults={setDefaults}
         clearTtlError={() => setErrors((current) => ({ ...current, ttlDays: undefined }))}
         constraints={constraints}

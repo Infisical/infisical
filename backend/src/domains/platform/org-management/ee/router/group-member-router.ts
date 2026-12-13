@@ -18,8 +18,8 @@ const GroupUserSchema = SanitizedUserSchema.pick({
   id: true
 });
 
-// Mounted at /api/v1/groups, beside the org group router and the legacy one that still serves group
-// deletion, the member lists and machine identity members.
+// Mounted at /api/v1/groups, beside the org group router and the legacy one that still serves group deletion, the
+// member and project lists, and machine identity members.
 export const registerUserGroupMemberRouter = async (
   server: FastifyZodProvider,
   { userGroupMemberService, auditLogRecorderService, telemetry }: TUserGroupMemberRouterDeps

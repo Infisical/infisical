@@ -24,50 +24,20 @@ import {
   TOauthServerStores,
   TSubjectTokenVerifier
 } from "./services/dependencies";
+import { McpAccessService, TMcpAccessService } from "./services/mcp-access/service";
 import { OauthAuthorizationService, TOauthAuthorizationService } from "./services/oauth-authorization/service";
 import { OauthClientService, TOauthClientService } from "./services/oauth-clients/service";
+import { OauthTokenExchangeService, TOauthTokenExchangeService } from "./services/oauth-token-exchange/service";
+import { OauthTokenService, TOauthTokenService } from "./services/oauth-tokens/service";
 
-export { AuthorizationClient } from "./models/authorization-client";
-export { AuthorizationCode } from "./models/authorization-code";
-export type { TAuthorizationCodeIssue, TAuthorizationCodeRecord } from "./models/authorization-code";
-export { OauthAuthorization, OauthAuthorizationResource } from "./models/oauth-authorization";
-export type { TOauthAuthorizationRecord } from "./models/oauth-authorization";
-export { OauthClient } from "./models/oauth-client";
-export type {
-  TOauthClientChange,
-  TOauthClientRecord,
-  TOauthClientView,
-  TRegisterOauthClientInput
-} from "./models/oauth-client";
-export { OauthGrantRefusalCode, OauthGrantRefusedError } from "./models/oauth-grant-refused-error";
-export { OauthIssuanceFailedError } from "./models/oauth-issuance-failed-error";
-export { OauthScopeRequest } from "./models/oauth-scope-request";
-export { PublicOauthClient } from "./models/public-oauth-client";
-export type { TPublicOauthClientRecord } from "./models/public-oauth-client";
-export { RedirectUri } from "./models/redirect-uri";
 export { registerMcpConnectionRouter } from "./router/mcp-connection-router";
 export { registerOauthRouter, registerOauthServerMetadataRouter } from "./router/oauth-router";
 export { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "./router/oauth-token-error";
-export type { TMcpConnectionRouterDeps, TOauthRouterDeps, TOauthServerMetadataRouterDeps } from "./router/types";
-export type {
-  TAuthorizationCodeCache,
-  TClientMetadataDocumentClient,
-  TOauthAuthorizationRow,
-  TOauthAuthorizationStore,
-  TOauthClientStore,
-  TSubjectTokenVerifier
-} from "./services/dependencies";
-export type {
-  TAuthorizeInfo,
-  TConsent,
-  TExchangedToken,
-  TIssuedTokens,
-  TListMcpConnectionsInput,
-  TMcpConnection,
-  TOauthAuthorizationService,
-  TOauthServerUrls
-} from "./services/oauth-authorization/service";
-export type { TOauthClientService, TOauthClientWithSecret } from "./services/oauth-clients/service";
+export type { TMcpAccessService } from "./services/mcp-access/service";
+export type { TOauthAuthorizationService } from "./services/oauth-authorization/service";
+export type { TOauthClientService } from "./services/oauth-clients/service";
+export type { TOauthTokenExchangeService } from "./services/oauth-token-exchange/service";
+export type { TOauthTokenService } from "./services/oauth-tokens/service";
 
 export type TOauthServerDeps = {
   db: TDbClient;
@@ -97,6 +67,12 @@ export class OauthServerModule {
 
   readonly oauthAuthorizationService: TOauthAuthorizationService;
 
+  readonly oauthTokenService: TOauthTokenService;
+
+  readonly oauthTokenExchangeService: TOauthTokenExchangeService;
+
+  readonly mcpAccessService: TMcpAccessService;
+
   constructor(deps: TOauthServerDeps) {
     const oauthClientStore: TOauthClientStore = new OauthClientStore(poolStoreConnection(deps.db));
     const oauthAuthorizationStore: TOauthAuthorizationStore = new OauthAuthorizationStore(poolStoreConnection(deps.db));
@@ -117,6 +93,11 @@ export class OauthServerModule {
       deps.sessionService,
       { accessTokenLifetime: deps.config.accessTokenLifetime, saltRounds: deps.config.saltRounds }
     );
+    const tokenLifetimes = {
+      accessTokenLifetime: deps.config.accessTokenLifetime,
+      refreshTokenLifetime: deps.config.refreshTokenLifetime
+    };
+
     this.oauthAuthorizationService = new OauthAuthorizationService(
       oauthClientStore,
       oauthAuthorizationStore,
@@ -126,18 +107,39 @@ export class OauthServerModule {
       deps.organizationsService,
       deps.actorContextService,
       deps.orgPermissionService,
+      deps.userService,
+      deps.sessionService,
+      { siteUrl: deps.config.siteUrl, mcpServerUrl: deps.config.mcpServerUrl }
+    );
+    this.oauthTokenService = new OauthTokenService(
+      oauthClientStore,
+      oauthAuthorizationStore,
+      authorizationCodeCache,
+      deps.organizationsService,
+      deps.sessionService,
+      tokenLifetimes
+    );
+    this.oauthTokenExchangeService = new OauthTokenExchangeService(
+      oauthClientStore,
+      oauthAuthorizationStore,
+      deps.organizationsService,
+      deps.actorContextService,
+      deps.orgPermissionService,
       deps.membershipService,
       deps.userService,
       deps.federatedAccountService,
       deps.sessionService,
       deps.subjectTokenVerifier,
-      new ActorContextMemo<TOrganizationSettings | null>(),
-      {
-        siteUrl: deps.config.siteUrl,
-        mcpServerUrl: deps.config.mcpServerUrl,
-        accessTokenLifetime: deps.config.accessTokenLifetime,
-        refreshTokenLifetime: deps.config.refreshTokenLifetime
-      }
+      tokenLifetimes
+    );
+    this.mcpAccessService = new McpAccessService(
+      oauthAuthorizationStore,
+      deps.organizationsService,
+      deps.orgPermissionService,
+      deps.membershipService,
+      deps.userService,
+      deps.sessionService,
+      new ActorContextMemo<TOrganizationSettings | null>()
     );
   }
 }

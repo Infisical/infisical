@@ -6,6 +6,7 @@ import { Gateway, TGatewayRecord } from "../models/gateway";
 import {
   TGatewayListItem,
   TGatewayOfflineClaim,
+  TGatewayRootOrgUsageCounts,
   TGatewayStore,
   TGatewayTransportWrite
 } from "../services/dependencies";
@@ -25,10 +26,14 @@ export class InMemoryGatewayStore implements TGatewayStore {
 
   private readonly organizationNames = new Map<string, string>();
 
+  // Sub-org id -> root org id; an org not listed is a root org.
+  private readonly rootOrgIds = new Map<string, string>();
+
   private readonly identityNames = new Map<string, string>();
 
-  seedOrganization(id: string, name: string): void {
+  seedOrganization(id: string, name: string, rootOrgId?: string): void {
     this.organizationNames.set(id, name);
+    if (rootOrgId) this.rootOrgIds.set(id, rootOrgId);
   }
 
   seedIdentity(id: string, name: string): void {
@@ -239,6 +244,39 @@ export class InMemoryGatewayStore implements TGatewayStore {
       }
     }
     return claimed;
+  }
+
+  async listUsageByRootOrg(): Promise<TGatewayRootOrgUsageCounts[]> {
+    const now = new Date();
+    const usage = new Map<string, TGatewayRootOrgUsageCounts>();
+    for (const row of this.all()) {
+      if (this.organizationNames.has(row.orgId)) {
+        const rootOrgId = this.rootOrgIds.get(row.orgId) ?? row.orgId;
+        const entry = usage.get(rootOrgId) ?? {
+          rootOrgId,
+          gateways: 0,
+          reachableGateways: 0,
+          directOnlyGateways: 0,
+          relayOnlyGateways: 0,
+          directAndRelayGateways: 0,
+          gatewaysWithUnreportedCliVersion: 0,
+          gatewaysWithUnknownCliVersion: 0,
+          cliVersions: []
+        };
+        const hasDirect = Boolean(row.directAddress);
+        const hasRelay = Boolean(row.relayId);
+        entry.gateways += 1;
+        if (Gateway.restore(row).isReachable(now)) entry.reachableGateways += 1;
+        if (hasDirect && !hasRelay) entry.directOnlyGateways += 1;
+        if (!hasDirect && hasRelay) entry.relayOnlyGateways += 1;
+        if (hasDirect && hasRelay) entry.directAndRelayGateways += 1;
+        if (!row.cliVersion && row.cliVersionReportedAt) entry.gatewaysWithUnreportedCliVersion += 1;
+        if (!row.cliVersion && !row.cliVersionReportedAt) entry.gatewaysWithUnknownCliVersion += 1;
+        if (row.cliVersion && !entry.cliVersions.includes(row.cliVersion)) entry.cliVersions.push(row.cliVersion);
+        usage.set(rootOrgId, entry);
+      }
+    }
+    return [...usage.values()];
   }
 
   snapshot(): unknown {

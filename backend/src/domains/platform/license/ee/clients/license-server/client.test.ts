@@ -199,6 +199,8 @@ describe("LicenseServerClient on a self-hosted license", () => {
   });
 });
 
+const noOrgs = { findOldestRootOrgId: async () => null };
+
 describe("LicenseServerClient.fromConfig", () => {
   test.each([
     ["self-hosted", { LICENSE_KEY: "key" }],
@@ -207,7 +209,8 @@ describe("LicenseServerClient.fromConfig", () => {
     // Setup + Action
     const client = LicenseServerClient.fromConfig({
       envConfig: { LICENSE_SERVER_URL: "http://license.example.com", ...keys },
-      isOffline: false
+      isOffline: false,
+      instanceOrgs: noOrgs
     });
 
     // Assert
@@ -219,7 +222,8 @@ describe("LicenseServerClient.fromConfig", () => {
     // Setup + Action
     const client = LicenseServerClient.fromConfig({
       envConfig: { LICENSE_SERVER_URL: SERVER_URL, LICENSE_KEY: "key" },
-      isOffline: false
+      isOffline: false,
+      instanceOrgs: noOrgs
     });
 
     // Assert
@@ -231,7 +235,8 @@ describe("LicenseServerClient.fromConfig", () => {
     // Setup + Action
     const client = LicenseServerClient.fromConfig({
       envConfig: { LICENSE_SERVER_URL: "ftp://license.example.com", LICENSE_SERVER_V2_SERVICE_KEY: "signing-key" },
-      isOffline: false
+      isOffline: false,
+      instanceOrgs: noOrgs
     });
 
     // Assert
@@ -242,7 +247,8 @@ describe("LicenseServerClient.fromConfig", () => {
     // Setup + Action
     const client = LicenseServerClient.fromConfig({
       envConfig: { LICENSE_SERVER_URL: SERVER_URL, LICENSE_KEY: "offline-key" },
-      isOffline: true
+      isOffline: true,
+      instanceOrgs: noOrgs
     });
 
     // Assert

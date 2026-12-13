@@ -57,9 +57,8 @@ export type TOauthClientService = {
 const clientNotFound = (clientDbId: string) =>
   new EntityNotFoundError({ message: `OAuth client with ID '${clientDbId}' not found` });
 
-// The applications an org admin registers. Every change that takes back what a client could do revokes its sessions
-// once the change has committed, so a failure in between leaves the sessions until the next attempt rather than a
-// client that still holds trust it lost.
+// A change that takes back what a client could do revokes its sessions in the same transaction, since a retry would
+// find nothing left to revoke for.
 export class OauthClientService implements TOauthClientService {
   constructor(
     private readonly oauthClientStore: TOauthClientStore,
@@ -108,9 +107,8 @@ export class OauthClientService implements TOauthClientService {
     client.reconfigure(change);
     if (touchesTrust) await this.assertOrgCanVerifySubjectTokens(actor.org.id);
 
-    // Applied again to the row as it stands, locked: the save writes every configuration column, so a change committed
-    // since the read above would otherwise be undone. Sessions are revoked in the same transaction because a retry
-    // sees no withdrawal left to revoke for.
+    // Reapplied to the locked row: the save writes every configuration column, so a change committed since the read
+    // above would otherwise be undone.
     return this.transactionRunner.run(async ({ stores: { oauthClientStore }, tx }) => {
       const current = await oauthClientStore.findForUpdate(client.id);
       if (!current) throw clientNotFound(clientDbId);
@@ -128,7 +126,6 @@ export class OauthClientService implements TOauthClientService {
     await this.assertClientPermission(actor, OrgPermissionActions.Delete);
     const client = await this.findOrgClient(clientDbId, actor.org.id);
 
-    // One transaction: a retry after a failed revoke would find no client left to revoke for.
     return this.transactionRunner.run(async ({ stores: { oauthClientStore }, tx }) => {
       const deleted = await oauthClientStore.delete(client.id);
       if (!deleted) throw clientNotFound(clientDbId);
@@ -171,9 +168,8 @@ export class OauthClientService implements TOauthClientService {
     permission.assert({ action, subject: OrgPermissionSubjects.OauthClients });
   }
 
-  // Token exchange turns externally-issued tokens into Infisical user tokens, so establishing that trust (or handing
-  // out a credential for it) changes the org's federation posture, not just an application. `action` goes in the
-  // error because it's not obvious why an OAuth change wants SSO permission.
+  // Token exchange turns external tokens into Infisical user tokens, so setting it up changes the org's federation
+  // posture. `action` goes in the error because it's not obvious why an OAuth change wants SSO permission.
   private async assertSsoPermission(actor: TActorContext, action: string): Promise<void> {
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
@@ -199,7 +195,6 @@ export class OauthClientService implements TOauthClientService {
     if (blocker) throw new RuleViolationError({ message: blocker });
   }
 
-  // One org can never address another's client.
   private async findOrgClient(clientDbId: string, orgId: string): Promise<OauthClient> {
     const client = await this.oauthClientStore.findByIdInOrg(clientDbId, orgId);
     if (!client) throw clientNotFound(clientDbId);

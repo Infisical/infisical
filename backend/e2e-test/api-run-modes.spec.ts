@@ -61,9 +61,8 @@ describe("INFISICAL_RUN_MODES route registration", () => {
       workerQueue = queueServiceFactory(envConfig);
       workerRedis = buildRedisFromConfig(envConfig);
 
-      // registerRoutes publishes its own services and domains to globalThis.testServices and
-      // globalThis.testDomains under NODE_ENV=test, so booting a second server hands every later spec
-      // this pod's services, which point at a different smtp mock and belong to a server this file closes.
+      // Under NODE_ENV=test registerRoutes publishes its services and domains to globalThis, so a second server would
+      // hand later specs this pod's services (a different smtp mock, on a server this file closes).
       sharedTestServices = testGlobals().testServices;
       sharedTestDomains = testGlobals().testDomains;
 

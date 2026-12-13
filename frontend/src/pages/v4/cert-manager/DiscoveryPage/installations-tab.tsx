@@ -169,8 +169,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
           renderMenu: (installation) => (
             <>
               <DropdownMenuItem
-                disabled={Boolean(can(ProjectPermissionPkiCertificateInstallationActions.Edit))}
-                description={can(ProjectPermissionPkiCertificateInstallationActions.Edit)}
+                disabledReason={can(ProjectPermissionPkiCertificateInstallationActions.Edit)}
                 onSelect={() => setEditing(installation)}
               >
                 <Icon name="pencil" />
@@ -178,8 +177,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
               </DropdownMenuItem>
               {canSetKeystorePassword(installation) && (
                 <DropdownMenuItem
-                  disabled={!access.canRescan}
-                  description={access.canRescan ? undefined : RESTRICTED}
+                  disabledReason={access.canRescan ? undefined : RESTRICTED}
                   onSelect={() => setSettingPassword(installation)}
                 >
                   <Icon name="key" />
@@ -189,8 +187,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(can(ProjectPermissionPkiCertificateInstallationActions.Delete))}
-                description={can(ProjectPermissionPkiCertificateInstallationActions.Delete)}
+                disabledReason={can(ProjectPermissionPkiCertificateInstallationActions.Delete)}
                 onSelect={() => setDeleting(installation)}
               >
                 <Icon name="trash" />

@@ -2,6 +2,7 @@ import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
+import { agentVaultResourceViewSearchParams } from "@app/helpers/agentVaultResourceView";
 import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCreateIntent";
 
 import { AgentVaultServicesPage } from "./AgentVaultServicesPage";
@@ -12,7 +13,7 @@ export const Route = createFileRoute(
   staticData: { readiness: "full" },
   component: AgentVaultServicesPage,
   validateSearch: zodValidator(
-    agentVaultCreateIntentSearchParams.extend({
+    agentVaultCreateIntentSearchParams.merge(agentVaultResourceViewSearchParams).extend({
       requiresSetup: z.boolean().optional().catch(undefined)
     })
   ),

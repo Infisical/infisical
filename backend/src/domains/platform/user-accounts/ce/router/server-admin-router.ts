@@ -51,7 +51,10 @@ export const registerServerAdminUserRouter = async (
         verifySuperAdmin(req, res, done);
       });
     },
-    handler: async (req) => serverAdminService.listUsers(req.query)
+    handler: async (req) => {
+      const { users, total } = await serverAdminService.listUsers(req.query);
+      return { users: users.map((user) => user.toJSON()), total };
+    }
   });
 
   server.route({

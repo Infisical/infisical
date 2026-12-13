@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 
 import { PostHogEventTypes } from "./telemetry-types";
 
@@ -542,5 +543,56 @@ describe("telemetry aggregated event storage", () => {
 
     expect(postHogClient.capture).toHaveBeenCalledTimes(1);
     expect(drainTrims(keyStore)).toEqual([[streamKey, "3-0", true]]);
+  });
+});
+
+describe("telemetry event channel", () => {
+  const capturedProperties = () =>
+    postHogClient.capture.mock.calls.map(([arg]) => (arg as { properties: Record<string, unknown> }).properties);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("an event's channel reaches PostHog as a property", async () => {
+    const { telemetryService } = createHarness();
+
+    await telemetryService.sendPostHogEvents({
+      distinctId: "user-1",
+      organizationId: "org-1",
+      channel: UserAgentType.REMOTE_MCP,
+      event: PostHogEventTypes.EnvironmentCreated,
+      properties: { projectId: "project-1", environmentName: "Staging", environmentSlug: "staging" }
+    });
+
+    expect(capturedProperties()).toEqual([
+      { projectId: "project-1", environmentName: "Staging", environmentSlug: "staging", channel: "remote-mcp" }
+    ]);
+  });
+
+  test("an aggregated event keeps its channel in the shard it is buffered in", async () => {
+    const { keyStore, telemetryService } = createHarness();
+
+    await telemetryService.sendPostHogEvents(pulledEvent({ channel: UserAgentType.REMOTE_MCP }) as never);
+
+    const [, , fields] = keyStore.streamAdd.mock.calls[0];
+    expect((JSON.parse(fields.data) as { properties: unknown }).properties).toEqual({
+      numberOfSecrets: 3,
+      environment: "prod",
+      channel: "remote-mcp"
+    });
+  });
+
+  test("an event sent without one keeps the channel in its own properties", async () => {
+    const { telemetryService } = createHarness();
+
+    await telemetryService.sendPostHogEvents({
+      distinctId: "user-1",
+      organizationId: "org-1",
+      event: PostHogEventTypes.SecretCreated,
+      properties: { numberOfSecrets: 1, projectId: "project-1", environment: "dev", secretPath: "/", channel: "cli" }
+    });
+
+    expect(capturedProperties()[0]).toMatchObject({ channel: "cli" });
   });
 });

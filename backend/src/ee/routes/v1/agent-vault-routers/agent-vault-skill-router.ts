@@ -101,6 +101,12 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
             .max(AGENT_VAULT_SKILL_NAME_MAX_LENGTH)
             .optional()
             .describe(AGENT_VAULT.SKILL.nameFilter),
+          // Only true, like the services list: false would read like "only the ones I reach as an admin".
+          granted: z
+            .literal("true")
+            .transform(() => true)
+            .optional()
+            .describe(AGENT_VAULT.SKILL.granted),
           onBehalfOfUserId: z.string().uuid().optional().describe(AGENT_VAULT.SKILL.onBehalfOfUserId),
           onBehalfOfUserEmail: z
             .string()
@@ -114,6 +120,10 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
         })
         .refine((query) => !(query.onBehalfOfUserId && query.onBehalfOfUserEmail), {
           message: "Name the user by onBehalfOfUserId or by onBehalfOfUserEmail, not both"
+        })
+        .refine((query) => query.granted === undefined || !(query.onBehalfOfUserId || query.onBehalfOfUserEmail), {
+          message:
+            "granted filters your own skills, so it can't be combined with onBehalfOfUserId or onBehalfOfUserEmail"
         }),
       response: {
         200: z.object({

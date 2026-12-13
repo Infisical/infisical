@@ -33,7 +33,7 @@ import { KMS_KEY_SUBJECTS, PROJECT_SUBJECTS } from "../../../access/roles/catalo
 import { projectToApi } from "../../../access/roles/permissions-model";
 import { RoleEditor } from "../../../access/roles/role-detail";
 import { failed, saved } from "../../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useGo } from "../../../links";
 import { productOf } from "../../../shell/navigation";
@@ -308,7 +308,12 @@ export const TemplateDetail = ({
   let body;
   if (permissionPending || subscriptionPending || (canRead && inPlan && isPending))
     body = <PageLoader label="Loading project template" />;
-  else if (!canRead) body = <AccessRestricted requirement="read Project Templates" />;
+  else if (!canRead)
+    body = (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)]}
+      />
+    );
   else if (!inPlan)
     body = (
       <EmptyState

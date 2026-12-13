@@ -18,8 +18,8 @@ export class OauthAuthorization {
   private constructor(
     private readonly sessionId: string,
     private readonly orgId: string,
-    private readonly clientName: string,
-    private readonly scopes: string[],
+    readonly clientName: string,
+    private readonly grantedScopes: string[],
     private readonly resource: OauthAuthorizationResource
   ) {}
 
@@ -27,12 +27,20 @@ export class OauthAuthorization {
     return new OauthAuthorization(sessionId, orgId, clientName, [...scopes], resource);
   }
 
+  static restore({ sessionId, orgId, clientName, scopes, resource }: TOauthAuthorizationRecord): OauthAuthorization {
+    return new OauthAuthorization(sessionId, orgId, clientName, [...scopes], resource);
+  }
+
+  get scopes(): string[] {
+    return [...this.grantedScopes];
+  }
+
   toJSON(): TOauthAuthorizationRecord {
     return {
       sessionId: this.sessionId,
       orgId: this.orgId,
       clientName: this.clientName,
-      scopes: [...this.scopes],
+      scopes: [...this.grantedScopes],
       resource: this.resource
     };
   }

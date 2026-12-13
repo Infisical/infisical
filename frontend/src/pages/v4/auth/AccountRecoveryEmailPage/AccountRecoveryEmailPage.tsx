@@ -121,7 +121,9 @@ export const AccountRecoveryEmailPage = () => {
             size="lg"
             className="w-full"
             loading={loading}
-            disabled={requiresCaptcha && !captchaToken}
+            disabledReason={
+              requiresCaptcha && !captchaToken ? "Complete the captcha first" : undefined
+            }
           >
             Continue
           </Button>

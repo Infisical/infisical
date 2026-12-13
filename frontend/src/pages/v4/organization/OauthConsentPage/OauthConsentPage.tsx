@@ -80,6 +80,9 @@ const OauthConsent = () => {
   // the redirect_uri in the URL is untrusted, so Deny must not follow it (open redirect).
   const isRequestValidated = !info.isPending && Boolean(info.data) && !info.error;
   const isPkceMissing = Boolean(info.data?.requirePkce) && !search.code_challenge;
+  const invalidReason = info.isPending
+    ? "Checking the authorization request"
+    : "This authorization request is invalid";
 
   const handleAuthorize = async () => {
     try {
@@ -144,7 +147,11 @@ const OauthConsent = () => {
             size="lg"
             className="flex-1"
             onClick={handleDeny}
-            disabled={consent.isPending || !isRequestValidated}
+            disabledReason={
+              (consent.isPending && "Wait for the authorization to finish") ||
+              (!isRequestValidated && invalidReason) ||
+              undefined
+            }
           >
             Deny
           </Button>
@@ -154,7 +161,11 @@ const OauthConsent = () => {
             className="flex-1"
             onClick={handleAuthorize}
             loading={consent.isPending}
-            disabled={!isRequestValidated || isPkceMissing}
+            disabledReason={
+              (!isRequestValidated && invalidReason) ||
+              (isPkceMissing && "The request has no PKCE code challenge") ||
+              undefined
+            }
           >
             Authorize
           </Button>

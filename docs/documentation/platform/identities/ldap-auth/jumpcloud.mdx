@@ -47,17 +47,17 @@ description: "Learn how to authenticate with Infisical using LDAP with JumpCloud
     
     After selecting **LDAP Auth**, you'll see the form you need to fill out to configure LDAP auth for your identity. The following fields are available:
 
-    - `URL`: The LDAP server to connect to (`ldaps://ldap.jumpcloud.com:636`).
-    - `Bind DN`: The distinguished name of object to bind when performing the user search (`uid=<ldap-user-username>,ou=Users,o=<your-org-id>,dc=jumpcloud,dc=com`).
-    - `Bind Pass`: The password to use along with Bind DN when performing the user search. This is the password for the user created in the previous step.
-    - `Search Base / DN`: Base DN under which to perform user search (`ou=Users,o=<your-org-id>,dc=jumpcloud,dc=com`).
-    - `User Search Filter`: Template used to construct the LDAP user search filter (`(uid={{username}})`).
-    - `Required Attributes`: A key/value pair of attributes that must be present in the LDAP user entry for them to be authenticated. As an example, if you set key `uid` to value `user1,user2,user3`, then only users with `uid` of `user1`, `user2`, or `user3` will be able to login with this identity. Each value is a comma separated list of attributes.
-    - `CA Certificate`: The CA certificate to use when verifying the LDAP server certificate (instructions to obtain the certificate for JumpCloud [here](https://jumpcloud.com/support/connect-to-ldap-with-tls-ssl)).
-    - `Access Token TTL` _(default is 2592000 equivalent to 30 days)_: The lifetime for an access token in seconds. This value will be referenced at renewal time.
-    - `Access Token Max TTL` _(default is 2592000 equivalent to 30 days)_: The maximum lifetime for an access token in seconds. This value will be referenced at renewal time.
-    - `Access Token Max Number of Uses` _(default is 0)_: The maximum number of times that an access token can be used; a value of 0 implies infinite number of uses.
-    - `Access Token Trusted IPs`: The IPs or CIDR ranges that access tokens can be used from. By default, each token is given the 0.0.0.0/0, allowing usage from any network address.
+    - **URL**: The LDAP server to connect to (`ldaps://ldap.jumpcloud.com:636`)
+    - **Bind DN**: The distinguished name of object to bind when performing the user search (`uid=<ldap-user-username>,ou=Users,o=<your-org-id>,dc=jumpcloud,dc=com`)
+    - **Bind Pass**: The password of the user created in the previous step, used along with Bind DN when performing the user search
+    - **Search Base / DN**: Base DN under which to perform user search (`ou=Users,o=<your-org-id>,dc=jumpcloud,dc=com`)
+    - **User Search Filter**: Template used to construct the LDAP user search filter (`(uid={{username}})`)
+    - **Required Attributes**: A key/value pair of attributes, each value a comma-separated list, that must be present in the LDAP user entry for the user to authenticate (for example, key `uid` with value `user1,user2,user3` lets only users with `uid` of `user1`, `user2`, or `user3` log in with this identity)
+    - **CA Certificate**: The CA certificate to use when verifying the LDAP server certificate (instructions to obtain the certificate for JumpCloud [here](https://jumpcloud.com/support/connect-to-ldap-with-tls-ssl))
+    - **Access Token TTL** (default is 30 days): The time an access token stays valid after it's issued or renewed
+    - **Access Token Max TTL** (default is 30 days): The total time an access token can be renewed for, counted from when it was first issued
+    - **Access Token Max Number of Uses** (default is 0): The maximum number of times that an access token can be used; a value of 0 implies infinite number of uses
+    - **Access Token Trusted IPs**: The IPs or CIDR ranges that access tokens can be used from (by default `0.0.0.0/0`, which allows any network address)
 
     Once you've filled out the form, select **Add** to save your changes.
 

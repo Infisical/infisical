@@ -5,11 +5,10 @@ import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/modul
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { UserAliasType, ProviderAuthResult } from "@app/domains/platform/user-accounts/ce/module";
 import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
 import { SocialSignInService, TSocialSignInInput } from "./service";
 
@@ -33,7 +32,7 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   const org = actorOrg({ name: "Corp" });
   const accessControl = buildAccessControl();
   const organizations = buildOrganizations(accessControl);
-  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService, orgMembershipService } =
+  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService, orgUserMembershipService } =
     organizations;
   const accounts = buildUserAccounts({
     ...accessControl,
@@ -45,7 +44,7 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   });
   const socialSignInService = new SocialSignInService(
     accounts.federatedAccountService,
-    orgMembershipService!,
+    orgUserMembershipService!,
     accounts.instanceConfigService,
     organizations.organizationsService!,
     accessControl.membershipService,
@@ -54,10 +53,10 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   organizationStore.add(org);
   organizationStore.setDefaultMembershipRole(org.id, OrgMembershipRole.Member);
 
-  const addMember = (userId: string, overrides: { status?: string; role?: string } = {}) => {
+  const addMember = (userId: string, overrides: { status?: string; role?: string; orgId?: string } = {}) => {
     return accessControl.seed.membership({
       scope: AccessScope.Organization,
-      orgId: org.id,
+      orgId: overrides.orgId ?? org.id,
       actor: { userId },
       status: overrides.status ?? OrgMembershipStatus.Accepted,
       roles: [{ role: overrides.role ?? OrgMembershipRole.Member }]
@@ -434,6 +433,23 @@ describe("SocialSignInService.signIn", () => {
       // Assert
       expect(login.orgId).toBe("");
       expect(accounts.orgMembershipOf(user.id)).toMatchObject({ status: OrgMembershipStatus.Invited });
+    });
+
+    test("should leave the organization out when the slug names a sub-organization", async () => {
+      // Setup
+      const accounts = arrange();
+      const subOrg = actorOrg({ rootOrgId: accounts.org.id, parentOrgId: accounts.org.id });
+      accounts.organizationStore.add(subOrg);
+      const user = accounts.userStore.add({ username: "bob@corp.com", email: "bob@corp.com" });
+      await accounts.addMember(user.id, { orgId: subOrg.id });
+
+      // Action
+      const login = await accounts.socialSignInService.signIn(
+        googleLogin({ email: "bob@corp.com", orgSlug: `org-${subOrg.id}` })
+      );
+
+      // Assert
+      expect(login.orgId).toBe("");
     });
 
     test("should leave the organization out when no organization has the slug", async () => {

@@ -113,5 +113,19 @@ describe("SamlConfig", () => {
       expect(draft.isActive).toBe(false);
       expect(config.syncsGroups).toBe(false);
     });
+
+    test("should check group sync against the current provider and turn it off when the provider changes", () => {
+      // Setup
+      const okta = usedConfig({ authProvider: SamlProviders.OKTA_SAML });
+      const google = usedConfig({ authProvider: SamlProviders.GOOGLE_SAML, enableGroupSync: true });
+
+      // Action
+      const turnOn = () => okta.reconfigure({ enableGroupSync: true }, { secretsChanged: false, hasCertificate: true });
+      google.reconfigure({ authProvider: SamlProviders.OKTA_SAML }, { secretsChanged: false, hasCertificate: true });
+
+      // Assert
+      expect(turnOn).toThrow("Group sync is not supported for this SAML provider.");
+      expect(google.syncsGroups).toBe(false);
+    });
   });
 });

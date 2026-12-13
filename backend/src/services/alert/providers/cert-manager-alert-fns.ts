@@ -9,6 +9,7 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { toIdSet } from "@app/lib/fn";
 import { TCertManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
 import { getRevocationReasonLabel } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -67,6 +68,40 @@ export const filterIdsSchema = (field: string, noun: string) =>
     .optional();
 
 export const formatIds = (ids: string[]) => ids.map((id) => `'${id}'`).join(", ");
+
+type TFilterIdLookup = {
+  ids?: string[];
+  savedIds?: string[];
+  findExisting: (ids: string[]) => Promise<string[]>;
+  notFound: { one: string; many: string };
+};
+
+// Only IDs the condition adds are looked up, so an edit isn't refused for an ID saved earlier whose resource has
+// since been deleted. Lookups run together; the first filter with a missing ID decides the error.
+export const assertAddedFilterIdsExist = async (lookups: TFilterIdLookup[]): Promise<void> => {
+  const missingByLookup = await Promise.all(
+    lookups.map(async ({ ids = [], savedIds, findExisting }) => {
+      const saved = toIdSet(savedIds);
+      const added = ids.filter((id) => !saved.has(id.toLowerCase()));
+      if (!added.length) return [];
+      const found = toIdSet(await findExisting(added));
+      return added.filter((id) => !found.has(id.toLowerCase()));
+    })
+  );
+  lookups.forEach(({ notFound }, index) => {
+    const missing = missingByLookup[index];
+    if (missing.length) {
+      throw new NotFoundError({
+        message: `${missing.length === 1 ? notFound.one : notFound.many} not found in Certificate Manager: ${formatIds(missing)}`
+      });
+    }
+  });
+};
+
+export const withFilterNames = (entries: { id: string; name: string }[]) => {
+  const nameById = new Map(entries.map((entry) => [entry.id.toLowerCase(), entry.name]));
+  return (ids: string[] = []) => ids.map((id) => ({ id, name: nameById.get(id.toLowerCase()) ?? null }));
+};
 
 const DAILY_SCAN_DEDUP_MARGIN_HOURS = 4;
 
@@ -296,5 +331,46 @@ export const buildCertificateAlertPayload = ({
         url: `${getConfig().SITE_URL}/organizations/${alert.orgId}/cert-manager/certificates/${certificate.id}`
       };
     })
+  };
+};
+
+// The payload shell shared by organization-wide expiry alerts (signers, CAs); each provider supplies its own items.
+export const buildScopeWideExpiryPayload = ({
+  alert,
+  viewUrl,
+  eventKey,
+  resourceKind,
+  noun,
+  notAfters,
+  items
+}: {
+  alert: TAlertContext;
+  viewUrl: string;
+  eventKey: string;
+  resourceKind: string;
+  noun: { one: string; many: string };
+  notAfters: Date[];
+  items: TAlertPayload["items"];
+}): TAlertPayload => {
+  const { alertBefore } = alert.condition as { alertBefore: string };
+  return {
+    alert: {
+      id: alert.id,
+      name: alert.name,
+      orgId: alert.orgId,
+      ...(alert.projectId ? { projectId: alert.projectId } : {}),
+      resourceType: alert.resourceType,
+      condition: alertBefore,
+      viewUrl
+    },
+    eventKey,
+    eventLabel: "Expiration",
+    webhookType: `com.infisical.${eventKey}`,
+    webhookSource: getScopeWideAlertWebhookSource({ alertId: alert.id }),
+    resourceKind,
+    resourceOwnerKind: "Certificate Manager",
+    severity: expirySeverity(notAfters),
+    summary: `${notAfters.length} ${notAfters.length === 1 ? noun.one : noun.many} expiring within ${humanizeDays(durationToDays(alertBefore))}`,
+    items
   };
 };

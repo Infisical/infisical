@@ -160,6 +160,7 @@ export type PolicyConstraints = {
   sanTypes: SanType[];
   customExtensions: { oid: string; label?: string; critical?: Criticality }[] | null;
   allowsCA: boolean;
+  allowsWildcards: boolean;
 };
 
 const unique = <T>(values: T[]) => [...new Set(values)];
@@ -203,7 +204,8 @@ export const policyConstraintsOf = (policy: TCertificatePolicy): PolicyConstrain
             critical: (rule.critical ?? undefined) as Criticality | undefined
           }))
       : null,
-    allowsCA: isCA === "allowed" || isCA === "required"
+    allowsCA: isCA === "allowed" || isCA === "required",
+    allowsWildcards: policy.allowWildcardCertificates
   };
 };
 

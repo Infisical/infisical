@@ -10,10 +10,13 @@ import { isIPv4, isIPv6 } from "@app/helpers/ip";
 import { CaType } from "@app/hooks/api/ca";
 import { TCertificateProfileDefaults } from "@app/hooks/api/certificateProfiles/types";
 
-export const getSanPlaceholder = (sanType: CertSubjectAlternativeNameType): string => {
+export const getSanPlaceholder = (
+  sanType: CertSubjectAlternativeNameType,
+  allowsWildcards = true
+): string => {
   switch (sanType) {
     case CertSubjectAlternativeNameType.DNS_NAME:
-      return "example.com or *.example.com";
+      return allowsWildcards ? "example.com or *.example.com" : "example.com";
     case CertSubjectAlternativeNameType.IP_ADDRESS:
       return "192.168.1.1";
     case CertSubjectAlternativeNameType.EMAIL:
@@ -168,3 +171,7 @@ export const isExternalTemplateCa = (externalCaType?: CaType | string | null) =>
 
 export const EXTERNAL_CA_TEMPLATE_HINT =
   "Validity, key usages, extended key usages and basic constraints are controlled by the external CA's certificate template.";
+
+export const ZEROSSL_DEFAULT_TTL = "90d";
+
+export const ZEROSSL_TTL_HINT = "ZeroSSL only supports exact 90d or 200d validity periods.";

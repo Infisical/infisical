@@ -1,27 +1,32 @@
 ---
-title: "Adding custom certificates"
-sidebarTitle: "Custom certificates"
-description: "Learn how to configure Infisical with custom certificates"
+title: "Custom certificates"
+description: "Make Infisical trust certificates from your private certificate authorities."
 ---
 
-By default, the Infisical Docker image includes certificates from well-known public certificate authorities.
-However, some integrations with Infisical may need to communicate with your internal services that use private certificate authorities.
-To configure trust for custom certificates, follow these steps. This is particularly useful for connecting Infisical with self-hosted services like GitLab.
+The Infisical Docker image trusts certificates from well-known public certificate authorities. However, Infisical may also need to communicate with your internal services that use private certificate authorities. You can configure trust for these certificates as well.
 
 ## Prerequisites
 
-- Docker
-- Standalone [Infisical image](https://hub.docker.com/r/infisical/infisical)
-- Certificate public key `.crt` files
+- Infisical running from the [Infisical Docker image](https://hub.docker.com/r/infisical/infisical)
+- The certificates of your private certificate authorities as `.crt` files
 
-## Setup
+## Add your certificates
 
-1. Place all your public key `.crt` files into a single directory.
-2. Mount the directory containing the `.crt` files to the `/usr/local/share/ca-certificates/` path in the Infisical container.
-3. Set the following environment variable on your Infisical container:
-   ```
-   NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
-   ```
-4. Start the Infisical container.
+<Steps>
+  <Step>
+    Put all your `.crt` files in one directory.
+  </Step>
+  <Step>
+    Mount the directory at `/usr/local/share/ca-certificates/` in the Infisical container.
+  </Step>
+  <Step>
+    Set this environment variable on the Infisical container:
 
-By following these steps, your Infisical container will trust the specified certificates, allowing you to securely connect Infisical to your internal services.
+    ```bash
+    NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+    ```
+  </Step>
+  <Step>
+    Start the Infisical container.
+  </Step>
+</Steps>

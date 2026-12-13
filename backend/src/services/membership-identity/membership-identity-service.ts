@@ -4,7 +4,7 @@ import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TOrgIdentityMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -40,7 +40,7 @@ import { newProjectMembershipIdentityFactory } from "./project/project-membershi
 
 type TMembershipIdentityServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within">;
-  orgMembershipService: TOrgMembershipService;
+  orgIdentityMembershipService: TOrgIdentityMembershipService;
   projectMembershipService: Pick<
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
@@ -70,7 +70,7 @@ export type TMembershipIdentityServiceFactory = ReturnType<typeof membershipIden
 
 export const membershipIdentityServiceFactory = ({
   membershipService,
-  orgMembershipService,
+  orgIdentityMembershipService,
   projectMembershipService,
   membershipIdentityDAL,
   orgPermissionService,
@@ -114,7 +114,7 @@ export const membershipIdentityServiceFactory = ({
   // The revocation markers are written in the same tx as the membership.
   const $createOrgMembership = async (dto: TCreateMembershipIdentityDTO) => {
     const { identityId } = dto.data;
-    const addition = await orgMembershipService.authorizeIdentityAdd({
+    const addition = await orgIdentityMembershipService.authorizeIdentityAdd({
       actor: dto.actor,
       identityId,
       roles: dto.data.roles,
@@ -128,7 +128,7 @@ export const membershipIdentityServiceFactory = ({
     });
 
     const membership = await membershipIdentityDAL.transaction(async (tx) => {
-      await orgMembershipService.within(sealKnexTransaction(tx)).addMember(addition);
+      await orgIdentityMembershipService.within(sealKnexTransaction(tx)).addMember(addition);
       // Re-adding an identity that was previously removed must lift the org-scoped
       // token revocation, atomically with the membership insert.
       await identityAccessTokenService.removeOrgMembershipRevocationMarkers({
@@ -149,7 +149,7 @@ export const membershipIdentityServiceFactory = ({
 
   const $updateOrgMembership = async (dto: TUpdateMembershipIdentityDTO) => {
     const { identityId } = dto.selector;
-    const change = await orgMembershipService.authorizeIdentityUpdate({
+    const change = await orgIdentityMembershipService.authorizeIdentityUpdate({
       actor: dto.actor,
       identityId,
       roles: dto.data.roles,
@@ -160,7 +160,9 @@ export const membershipIdentityServiceFactory = ({
     let shouldRevokeOrgTokens = false;
     let shouldRestoreOrgTokens = false;
     const membershipDoc = await membershipIdentityDAL.transaction(async (tx) => {
-      const { wasActive, membership } = await orgMembershipService.within(sealKnexTransaction(tx)).applyChange(change);
+      const { wasActive, membership } = await orgIdentityMembershipService
+        .within(sealKnexTransaction(tx))
+        .applyChange(change);
       shouldRevokeOrgTokens = dto.data.isActive === false && wasActive !== false;
       shouldRestoreOrgTokens = dto.data.isActive === true && wasActive === false;
 
@@ -295,7 +297,7 @@ export const membershipIdentityServiceFactory = ({
 
   const $authorizeOrgRemoval = async (dto: TDeleteMembershipIdentityDTO) => {
     const { identityId } = dto.selector;
-    const { membershipId } = await orgMembershipService.authorizeIdentityRemoval({
+    const { membershipId } = await orgIdentityMembershipService.authorizeIdentityRemoval({
       actor: dto.actor,
       identityId,
       assertIdentity: async () => {

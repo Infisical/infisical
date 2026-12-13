@@ -85,7 +85,7 @@ export const registerIdentityAzureAuthRouter = async (server: FastifyZodProvider
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityAzureAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityAzureAuth.accessTokenMaxTTL
         };
       } catch (error) {
@@ -175,7 +175,7 @@ export const registerIdentityAzureAuthRouter = async (server: FastifyZodProvider
             .describe(AZURE_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
         .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+          (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
           "Access Token TTL cannot be greater than Access Token Max TTL."
         ),
       response: {

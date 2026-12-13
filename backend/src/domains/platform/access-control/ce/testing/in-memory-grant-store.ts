@@ -16,12 +16,13 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 
 import { ActorGrants } from "../models/actor-grants";
+import { Group } from "../models/group";
 import { Membership, TMembershipRecord } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
 import { Role } from "../models/role";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
-import { TActorMembership, TGrantScope, TGrantStore, TGroup, TRoleOwner } from "../services/dependencies";
+import { TActorMembership, TGrantScope, TGrantStore, TRoleOwner } from "../services/dependencies";
 
 export type TInMemoryGrantRows = {
   memberships: Map<string, TMemberships>;
@@ -213,11 +214,11 @@ export class InMemoryGrantStore implements TGrantStore {
       .map((role) => Role.restore(role));
   }
 
-  async findGroupsByIds(ids: string[]): Promise<TGroup[]> {
+  async findGroupsByIds(ids: string[]): Promise<Group[]> {
     return [...this.rows.groups.values()]
       .filter((group) => ids.includes(group.id))
       .sort(byId)
-      .map(({ id, orgId, name, slug }) => ({ id, orgId, name, slug }));
+      .map((group) => Group.restore(group));
   }
 
   private actorMemberships(actor: TPrincipalActor): TMemberships[] {

@@ -67,7 +67,7 @@ import { GitLabDataSourceScope } from "@app/hooks/api/secretScanningV2/types/git
 
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage, failed, toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -205,7 +205,11 @@ const AddResourceSheet = ({
                 variant="outline"
                 size="sm"
                 loading={pendingName === name}
-                disabled={Boolean(pendingName) && pendingName !== name}
+                disabledReason={
+                  pendingName && pendingName !== name
+                    ? `Wait for scanning to turn on for ${pendingName}`
+                    : undefined
+                }
                 onClick={() => add(name)}
               >
                 Enable scanning
@@ -306,7 +310,17 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
     if (page > lastPage) setPage(lastPage);
   }, [totalCount, page, pageSize]);
 
-  if (!canRead) return <AccessRestricted requirement={`Read ${resource.pluralNoun}`} />;
+  if (!canRead)
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionSecretScanningDataSourceActions.ReadResources,
+            ProjectPermissionSub.SecretScanningDataSources
+          )
+        ]}
+      />
+    );
 
   let scanReason: string | undefined;
   if (!canScan) scanReason = RESTRICTED;

@@ -170,6 +170,7 @@ export const registerSamlConfigRouter = async (
             samlConfigId: samlCfg.id,
             organizationName: samlCfg.organizationName,
             ...sanitizeSamlConfigAuditFields(pick(req.body, [...SAML_CONFIG_AUDIT_FIELDS])),
+            enableGroupSync: samlCfg.enableGroupSync,
             certUpdated: cert !== undefined,
             ssoEnforcementDisabled: samlCfg.ssoEnforcementDisabled
           }

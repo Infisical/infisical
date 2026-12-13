@@ -31,7 +31,15 @@ export type TMfaSessionCompletion = "same-session" | "needs-cli-handoff" | "refu
 // A challenge a user must pass before one sensitive action, bound to the user, the resource and, when given, the login
 // session that raised it.
 export class MfaSession {
-  private constructor(private readonly record: Readonly<TMfaSessionRecord>) {}
+  private constructor(
+    private readonly sessionId: string,
+    readonly userId: string,
+    readonly resourceId: string,
+    readonly status: MfaSessionStatus,
+    readonly mfaMethod: MfaMethod,
+    readonly initiatingTokenVersionId: string | undefined,
+    private readonly allowCliHandoff: boolean | undefined
+  ) {}
 
   static create({
     userId,
@@ -40,7 +48,7 @@ export class MfaSession {
     initiatingTokenVersionId,
     allowCliHandoff
   }: Omit<TMfaSessionRecord, "sessionId" | "status">): MfaSession {
-    return new MfaSession({
+    return MfaSession.restore({
       sessionId: crypto.randomBytes(32).toString("hex"),
       userId,
       resourceId,
@@ -52,43 +60,31 @@ export class MfaSession {
   }
 
   static restore(record: TMfaSessionRecord): MfaSession {
-    return new MfaSession(Object.freeze({ ...record }));
+    return new MfaSession(
+      record.sessionId,
+      record.userId,
+      record.resourceId,
+      record.status,
+      record.mfaMethod,
+      record.initiatingTokenVersionId,
+      record.allowCliHandoff
+    );
   }
 
   get id(): string {
-    return this.record.sessionId;
-  }
-
-  get userId(): string {
-    return this.record.userId;
-  }
-
-  get resourceId(): string {
-    return this.record.resourceId;
-  }
-
-  get status(): MfaSessionStatus {
-    return this.record.status;
-  }
-
-  get mfaMethod(): MfaMethod {
-    return this.record.mfaMethod;
-  }
-
-  get initiatingTokenVersionId(): string | undefined {
-    return this.record.initiatingTokenVersionId;
+    return this.sessionId;
   }
 
   get isActive(): boolean {
-    return this.record.status === MfaSessionStatus.ACTIVE;
+    return this.status === MfaSessionStatus.ACTIVE;
   }
 
   // The session may be completed from the login session that raised it; from another only when it allowed a CLI
   // handoff, which the caller confirms by looking at the raising session's client.
   completionFrom(tokenVersionId: string): TMfaSessionCompletion {
-    const initiating = this.record.initiatingTokenVersionId;
+    const initiating = this.initiatingTokenVersionId;
     if (!initiating || initiating === tokenVersionId) return "same-session";
-    return this.record.allowCliHandoff ? "needs-cli-handoff" : "refused";
+    return this.allowCliHandoff ? "needs-cli-handoff" : "refused";
   }
 
   // Verified, for this user and resource, from the session that raised it, and for a factor the action accepts. Step-up
@@ -105,18 +101,26 @@ export class MfaSession {
     tokenVersionId: string;
     acceptedMfaMethods?: MfaMethod[];
   }): boolean {
-    if (!this.isActive || this.record.userId !== userId || this.record.resourceId !== resourceId) return false;
-    const initiating = this.record.initiatingTokenVersionId;
+    if (!this.isActive || this.userId !== userId || this.resourceId !== resourceId) return false;
+    const initiating = this.initiatingTokenVersionId;
     if (initiating && initiating !== tokenVersionId) return false;
-    if (acceptedMfaMethods && !MfaPolicy.isProofAccepted(this.record.mfaMethod, acceptedMfaMethods)) return false;
+    if (acceptedMfaMethods && !MfaPolicy.isProofAccepted(this.mfaMethod, acceptedMfaMethods)) return false;
     return true;
   }
 
   activate(): MfaSession {
-    return new MfaSession({ ...this.record, status: MfaSessionStatus.ACTIVE });
+    return MfaSession.restore({ ...this.toJSON(), status: MfaSessionStatus.ACTIVE });
   }
 
   toJSON(): TMfaSessionRecord {
-    return { ...this.record };
+    return {
+      sessionId: this.sessionId,
+      userId: this.userId,
+      resourceId: this.resourceId,
+      status: this.status,
+      mfaMethod: this.mfaMethod,
+      initiatingTokenVersionId: this.initiatingTokenVersionId,
+      allowCliHandoff: this.allowCliHandoff
+    };
   }
 }

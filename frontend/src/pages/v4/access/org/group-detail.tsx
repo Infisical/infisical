@@ -71,8 +71,8 @@ import { formatDate, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved, toast } from "../toast";
 import {
   AccessRestricted,
+  orgPermission,
   EditDetailsButton,
-  Gate,
   ListToolbar,
   Muted,
   RESTRICTED,
@@ -200,7 +200,12 @@ const AddMembersDialog = ({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={!count} loading={pending} onClick={assign}>
+          <Button
+            variant="primary"
+            disabledReason={count ? undefined : "Select at least one member first"}
+            loading={pending}
+            onClick={assign}
+          >
             {count ? `Assign ${plural(count)}` : "Assign members"}
           </Button>
         </DialogFooter>
@@ -311,11 +316,14 @@ const GroupMembersSection = ({
   const totalCount = data?.totalCount ?? 0;
   const filtered = Boolean(debouncedSearch || kinds.length);
   const addButton = isLinked ? null : (
-    <Gate allowed={canEdit}>
-      <Button variant="accent" icon="plus" disabled={!canEdit} onClick={() => setAdding(true)}>
-        Add member
-      </Button>
-    </Gate>
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={canEdit ? undefined : RESTRICTED}
+      onClick={() => setAdding(true)}
+    >
+      Add member
+    </Button>
   );
   const columns: DataTableColumn<TGroupMember>[] = [
     {
@@ -348,8 +356,7 @@ const GroupMembersSection = ({
     renderMenu: (member) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={Boolean(removeReason(member, canEdit, oidcManaged))}
-        description={removeReason(member, canEdit, oidcManaged)}
+        disabledReason={removeReason(member, canEdit, oidcManaged)}
         onSelect={() => setRemoving(member)}
       >
         <Icon name="trash" />
@@ -463,7 +470,11 @@ export const OrgGroupDetail = () => {
   const back = () => go(accessLinks.org(orgId, OrgAccessControlTabSections.Groups));
   if (permissionPending || isPending) return <Loader size="page" label="Loading group" />;
   if (!permission.can(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups))
-    return <AccessRestricted requirement="read Groups" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups)]}
+      />
+    );
   const group = data?.group;
   if (!group)
     return (
@@ -510,8 +521,7 @@ export const OrgGroupDetail = () => {
                 </DropdownMenuItem>
                 {!isLinked && (
                   <DropdownMenuItem
-                    disabled={!canEdit}
-                    description={canEdit ? undefined : RESTRICTED}
+                    disabledReason={canEdit ? undefined : RESTRICTED}
                     onSelect={() => setEditing(true)}
                   >
                     <Icon name="pencil" />
@@ -521,10 +531,7 @@ export const OrgGroupDetail = () => {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={
-                    !permission.can(OrgPermissionGroupActions.Delete, OrgPermissionSubjects.Groups)
-                  }
-                  description={
+                  disabledReason={
                     permission.can(OrgPermissionGroupActions.Delete, OrgPermissionSubjects.Groups)
                       ? undefined
                       : RESTRICTED

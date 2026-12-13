@@ -209,8 +209,7 @@ export const ProjectTemplatesSection = ({
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={Boolean(reason)}
-                      description={reason || undefined}
+                      disabledReason={reason}
                       onSelect={() => setDeleting(template)}
                     >
                       <Icon name="trash" />

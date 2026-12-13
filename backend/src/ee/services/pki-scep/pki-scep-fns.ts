@@ -138,6 +138,7 @@ export const SCEP_RA_CA_SIGNING_SUPPORTED_BY_CA_TYPE: Record<CaType, boolean> = 
   [CaType.ACME]: false,
   [CaType.DIGICERT]: false,
   [CaType.GODADDY]: false,
+  [CaType.ZEROSSL]: false,
   [CaType.AWS_ACM_PUBLIC_CA]: false
 };
 

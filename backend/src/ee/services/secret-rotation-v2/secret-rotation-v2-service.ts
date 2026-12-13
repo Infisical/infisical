@@ -96,12 +96,20 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { previousSecretLocation } from "@app/services/secret-folder/secret-folder-events";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
+import {
+  assertFolderSizeWithinLimit,
+  assertRewrittenSecretsWithinSizeLimits,
+  isSecretSizeLimitActive,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
+} from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkDelete,
   fnSecretBulkInsert,
   fnSecretBulkUpdate,
   fnUpdateMovedSecretReferences,
+  queueDeferredReferenceSyncs,
   reshapeBridgeSecret
 } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
@@ -170,6 +178,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
     | "insertMany"
     | "deleteMany"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "find"
     | "findOne"
     | "updateById"
@@ -663,6 +672,16 @@ export const secretRotationV2ServiceFactory = ({
       folderId: folder.id
     });
 
+    // The provider generates the values only once it has issued the credentials, and a refusal after that would
+    // orphan them, so only the names are held to the folder size limit here and the insert below skips it.
+    if (isSecretSizeLimitActive()) {
+      assertFolderSizeWithinLimit({
+        used: (await secretV2BridgeDAL.sumSecretBytesInFolder(folder.id)).shared,
+        adding: Object.values(secretsMapping).reduce((total, key) => total + Buffer.byteLength(key, "utf8"), 0),
+        scope: { projectId, environment, secretPath }
+      });
+    }
+
     try {
       const currentTime = new Date();
 
@@ -745,7 +764,8 @@ export const secretRotationV2ServiceFactory = ({
             actor: {
               type: actor.principal.type,
               actorId: actor.principal.id
-            }
+            },
+            providerGeneratedValues: true
           });
 
           await secretRotationV2DAL.insertSecretMappings(
@@ -1181,6 +1201,8 @@ export const secretRotationV2ServiceFactory = ({
 
     const { encryptor: secretManagerEncryptor, decryptor: secretManagerDecryptor } = projectCipher;
 
+    const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
+
     const updatedRotation = await secretRotationV2DAL.transaction(async (tx) => {
       const conflictingRotation = await secretRotationV2DAL.findOne({
         name: secretRotation.name,
@@ -1204,6 +1226,14 @@ export const secretRotationV2ServiceFactory = ({
             .join(", ")}. Set "overwriteDestination" to true to replace them.`
         });
       }
+
+      // Unlike issuing credentials, a move changes nothing at the provider, so it is held to the destination's size cap.
+      // Measured across the whole move, so an overwrite that leaves the folder smaller is not refused halfway.
+      const finishDestinationSizeCheck = await startDeferredFolderSizeCheck(
+        () => secretV2BridgeDAL.sumSecretBytesInFolder(destinationFolder.id, tx),
+        { environment: destinationEnvironment, secretPath: destinationSecretPath }
+      );
+      const referenceRewrites = new Map<string, TRewrittenSecret>();
 
       if (conflictingDestinationSecrets.length && overwriteDestination) {
         // Require secret-level delete permission.
@@ -1305,15 +1335,26 @@ export const secretRotationV2ServiceFactory = ({
             encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
             decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
             blindIndexer,
-            tx
+            tx,
+            collectRewrites: referenceRewrites,
+            deferredSyncs: referenceSyncs
           });
         }
       }
+
+      await assertRewrittenSecretsWithinSizeLimits({
+        rewrites: referenceRewrites.values(),
+        deferredFolderIds: [destinationFolder.id],
+        sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+      });
+      await finishDestinationSizeCheck();
 
       return secretRotationV2DAL.updateById(rotationId, { folderId: destinationFolder.id }, tx);
     });
 
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
 
     await secretQueueService.syncSecrets({
       orgId: connection.orgId,
@@ -1504,7 +1545,8 @@ export const secretRotationV2ServiceFactory = ({
                 type: ActorType.PLATFORM
               },
               secretTagDAL,
-              resourceMetadataDAL
+              resourceMetadataDAL,
+              providerGeneratedValues: true
             });
 
             const currentTime = new Date();
@@ -2227,7 +2269,8 @@ export const secretRotationV2ServiceFactory = ({
             folderCommitService,
             actor: { type: ActorType.PLATFORM },
             secretTagDAL,
-            resourceMetadataDAL
+            resourceMetadataDAL,
+            providerGeneratedValues: true
           });
 
           isRecovery = await $markRotationSucceeded(rotationId, tx);

@@ -101,13 +101,21 @@ const AddDialog = ({
           />
         </Field>
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            disabledReason={pending ? `Wait for the ${plural} to be added` : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
           <Button
             variant="accent"
             loading={pending}
-            disabled={selected.length === 0 || isOverLimit}
+            disabledReason={
+              (selected.length === 0 && `Select at least one ${noun} first`) ||
+              (isOverLimit && `Select up to ${limit} ${plural}`) ||
+              undefined
+            }
             onClick={async () => {
               if (await onAdd(selected)) onOpenChange(false);
             }}

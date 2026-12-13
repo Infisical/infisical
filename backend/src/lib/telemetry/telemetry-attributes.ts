@@ -1,3 +1,5 @@
+import { DiagLogLevel } from "@opentelemetry/api";
+
 // Allowlist for the "InfisicalCore" meter. Any attribute not listed is dropped by the SDK View.
 // Per-tenant/per-actor ids (org id, user id/email, identity id, ip, user agent, reqId) and free-form
 // values (environment slug) are excluded on purpose: they scale series with customer count. Use audit logs.
@@ -48,6 +50,8 @@ export const INFISICAL_CORE_METER_ATTRIBUTES = [
   "ocsp.cache",
   "ocsp.shed_reason",
   "rate_limit.bucket",
+  // Which secret size limit a write went over: value or folder.
+  "size_limit.name",
   "estimate.source",
   // The license plan's slug: one value per plan, never one per organization.
   "plan.slug",
@@ -87,6 +91,34 @@ export const resolveHttpSemconvOptIn = (current?: string): string => {
 
   const otherNamespaces = tokens.filter((token) => token.toLowerCase() !== "http");
   return [...otherNamespaces, "http"].join(",");
+};
+
+export const DEFAULT_DIAG_LOG_LEVEL = DiagLogLevel.WARN;
+
+const DIAG_LOG_LEVELS = new Map<string, DiagLogLevel>([
+  ["NONE", DiagLogLevel.NONE],
+  ["ERROR", DiagLogLevel.ERROR],
+  ["WARN", DiagLogLevel.WARN],
+  ["INFO", DiagLogLevel.INFO],
+  ["DEBUG", DiagLogLevel.DEBUG],
+  ["VERBOSE", DiagLogLevel.VERBOSE],
+  ["ALL", DiagLogLevel.ALL]
+]);
+
+// Accepts OTel's level names in any case. Anything else falls back with a warning instead of refusing to boot.
+// console, not diag: diag prints nothing until setLogger, which needs this result, and the app logger isn't loaded yet.
+export const parseDiagLogLevel = (value?: string): DiagLogLevel => {
+  const name = value?.trim().toUpperCase();
+  if (!name) return DEFAULT_DIAG_LOG_LEVEL;
+  const level = DIAG_LOG_LEVELS.get(name);
+  if (level === undefined) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `Telemetry: ignoring OTEL_DIAG_LOG_LEVEL "${value}", expected one of NONE, ERROR, WARN, INFO, DEBUG, VERBOSE or ALL. Using WARN.`
+    );
+    return DEFAULT_DIAG_LOG_LEVEL;
+  }
+  return level;
 };
 
 // Allowlist for http.server.duration: bounded labels only; drops unbounded host/peer attrs an upgrade might reintroduce.

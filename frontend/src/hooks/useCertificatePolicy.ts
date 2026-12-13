@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UseFormSetValue, UseFormWatch } from "react-hook-form";
 
+import { useSubscription } from "@app/context";
 import {
   CertPolicyState,
   CertSubjectAlternativeNameType,
@@ -18,8 +19,10 @@ import {
   getProfileReferenceSans,
   isValidSanValue,
   SubjectAltName,
-  SubjectAttribute
+  SubjectAttribute,
+  ZEROSSL_DEFAULT_TTL
 } from "@app/helpers/certificateUtils";
+import { CaType } from "@app/hooks/api/ca/enums";
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
@@ -267,7 +270,9 @@ export const useCertificatePolicy = (
       const profileTtlDays = defaults?.ttlDays;
       const policyMaxValidity = templateData.validity?.max;
 
-      // Set TTL: use min(profile.defaults.ttlDays, policy.maxValidity)
+      const isZeroSslProfile =
+        selectedProfile?.certificateAuthority?.externalType === CaType.ZEROSSL;
+
       if (profileTtlDays && policyMaxValidity) {
         const profileTtlMs = profileTtlDays * 24 * 60 * 60 * 1000;
         const policyMaxMs = parseTtlToMs(policyMaxValidity);
@@ -275,8 +280,12 @@ export const useCertificatePolicy = (
         setValue("ttl", convertTemplateTtlToCertificateTtl(ttl));
       } else if (profileTtlDays) {
         setValue("ttl", `${profileTtlDays}d`);
+      } else if (isZeroSslProfile) {
+        setValue("ttl", ZEROSSL_DEFAULT_TTL);
       } else if (policyMaxValidity) {
         setValue("ttl", convertTemplateTtlToCertificateTtl(policyMaxValidity));
+      } else if (profileChanged) {
+        setValue("ttl", "30d");
       }
 
       // Set basic constraints defaults
@@ -470,6 +479,8 @@ export const useCertificatePolicy = (
     setValue
   ]);
 
+  const { subscription } = useSubscription();
+  const maxSansPerCertificate = subscription?.maxSansPerCertificate;
   const [dismissedCommonNameSanTypes, setDismissedCommonNameSanTypes] = useState<
     CertSubjectAlternativeNameType[]
   >([]);
@@ -506,6 +517,12 @@ export const useCertificatePolicy = (
               isValidSanValue(type, currentCommonName) &&
               !isListed(type)
           )
+          .slice(
+            0,
+            typeof maxSansPerCertificate === "number"
+              ? Math.max(0, maxSansPerCertificate - requestedRows.length)
+              : undefined
+          )
           .map(({ type }) => ({ type, value: currentCommonName, isFromCommonName: true }))
       : [];
     if (dismissedCommonNameSanTypes.length && !requestedRows.length && !commonNameRows.length) {
@@ -528,6 +545,7 @@ export const useCertificatePolicy = (
     commonName,
     profileReferenceSans,
     dismissedCommonNameSanTypes,
+    maxSansPerCertificate,
     setValue,
     watch
   ]);

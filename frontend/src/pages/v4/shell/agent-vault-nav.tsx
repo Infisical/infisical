@@ -3,13 +3,21 @@ import { Badge } from "@infisical/cipher/ui/badge";
 
 import {
   ProjectPermissionActions,
-  ProjectPermissionAgentVaultHookActions,
+  ProjectPermissionAgentVaultSessionActions,
+  ProjectPermissionAgentVaultSkillActions,
+  ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionAuditLogsActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { canManageAgentVaultSkills } from "@app/helpers/agentVaultPermissions";
+import {
+  canManageAgentVaultAccessBundles,
+  canManageAgentVaultHooks,
+  canManageAgentVaultProxies,
+  canManageAgentVaultServices,
+  canManageAgentVaultSkills
+} from "@app/helpers/agentVaultPermissions";
 import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSessionLogs";
 
 import { useProjectPermission } from "../access/permissions";
@@ -22,10 +30,14 @@ const attention = (tone: "warn" | "bad") => (
   </>
 );
 
-export const useAgentVaultNav = (orgId: string, projectId: string | undefined) => {
+export const useAgentVaultNav = (
+  orgId: string,
+  isAgentVault: boolean,
+  projectId: string | undefined
+) => {
   const enabled = Boolean(projectId);
   const id = projectId ?? "";
-  const { permission } = useProjectPermission(id);
+  const { permission, isPending: isPermissionPending } = useProjectPermission(id);
   const canReadSettings =
     enabled && permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings);
   const settingsAdapter = useV4Adapter("agentVaultSettings");
@@ -47,27 +59,64 @@ export const useAgentVaultNav = (orgId: string, projectId: string | undefined) =
     ProjectPermissionAuditLogsActions.Read,
     ProjectPermissionSub.AuditLogs
   );
-  const canManageSkills = canManageAgentVaultSkills(permission);
-  const canReadHooks = permission.can(
-    ProjectPermissionAgentVaultHookActions.Read,
-    ProjectPermissionSub.AgentVaultHooks
+  const canReadSkills = permission.can(
+    ProjectPermissionAgentVaultSkillActions.Read,
+    ProjectPermissionSub.AgentVaultSkills
   );
+  const canReadAnySession = permission.can(
+    ProjectPermissionAgentVaultSessionActions.ReadAny,
+    ProjectPermissionSub.AgentVaultSessions
+  );
+  const canReadGlobalVariables = permission.can(
+    ProjectPermissionAgentVaultVariableActions.Read,
+    ProjectPermissionSub.AgentVaultVariables
+  );
+  const canManageBundles = canManageAgentVaultAccessBundles(permission);
+  const canManageServices = canManageAgentVaultServices(permission);
+  const canManageSkills = canManageAgentVaultSkills(permission);
+  const canManageHooks = canManageAgentVaultHooks(permission);
+  const canManageProxies = canManageAgentVaultProxies(permission);
+  // Until the project and its permissions load, every gated row stays hidden, so a member never sees an admin row
+  // and an admin's rows appear once.
+  const isResolved = enabled && !isPermissionPending;
+  // Administration rows check a write action, or a member's read access would put them back in the sidebar.
   const hidden = useMemo(
     () =>
-      enabled
+      isAgentVault
         ? (
             [
+              ["skills", canReadSkills],
+              ["sessions", canReadAnySession],
+              ["all-resources", canManageBundles || canManageServices || canManageSkills],
+              ["all-access-bundles", canManageBundles],
+              ["all-services", canManageServices],
+              ["all-skills", canManageSkills],
+              ["global-variables", canReadGlobalVariables],
+              ["hooks", canManageHooks],
+              ["proxies", canManageProxies],
               ["access", canReadAccess],
               ["audit", canReadAudit],
-              ["skills", canManageSkills],
-              ["hooks", canReadHooks],
-              ["session-logs", canReadSettings]
+              ["settings", canReadSettings]
             ] as const
           )
-            .filter(([, isAllowed]) => !isAllowed)
+            .filter(([, isAllowed]) => !isResolved || !isAllowed)
             .map(([itemId]) => itemId)
         : [],
-    [enabled, canReadAccess, canReadAudit, canManageSkills, canReadHooks, canReadSettings]
+    [
+      isAgentVault,
+      isResolved,
+      canReadSkills,
+      canReadAnySession,
+      canManageBundles,
+      canManageServices,
+      canManageSkills,
+      canReadGlobalVariables,
+      canManageHooks,
+      canManageProxies,
+      canReadAccess,
+      canReadAudit,
+      canReadSettings
+    ]
   );
   if (!enabled) return { hidden, badges: {} };
 
