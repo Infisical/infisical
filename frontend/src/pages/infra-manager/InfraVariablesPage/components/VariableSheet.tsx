@@ -1,9 +1,11 @@
+import { useCallback, useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
 import {
   Button,
+  DiscardChangesAlertDialog,
   Field,
   FieldContent,
   FieldDescription,
@@ -26,6 +28,7 @@ import {
   Toggle
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { useDiscardChangesGuard } from "@app/hooks";
 import {
   infraManagerActions,
   InfraVariableCategory,
@@ -69,12 +72,28 @@ type Props = {
   defaultCategory: InfraVariableCategory;
 };
 
-const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "isOpen">) => {
+const VariableForm = ({
+  onOpenChange,
+  variable,
+  defaultCategory,
+  onRequestClose,
+  onBlockingChange
+}: Omit<Props, "isOpen"> & {
+  onRequestClose: () => void;
+  onBlockingChange: (state: { isDirty: boolean; isSubmitting: boolean }) => void;
+}) => {
   const { projectId } = useProject();
-  const { control, handleSubmit } = useForm<TForm>({
+  const {
+    control,
+    handleSubmit,
+    formState: { isDirty, isSubmitting }
+  } = useForm<TForm>({
     resolver: zodResolver(schema),
     defaultValues: formOf(variable, defaultCategory)
   });
+  useEffect(() => {
+    onBlockingChange({ isDirty, isSubmitting });
+  }, [isDirty, isSubmitting, onBlockingChange]);
   const category = useWatch({ control, name: "category" });
 
   const onSubmit = async (data: TForm) => {
@@ -88,7 +107,8 @@ const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "
         hcl: data.category === InfraVariableCategory.Terraform && data.hcl,
         description: data.description
       }),
-      `Variable "${data.key}" ${variable ? "updated" : "added"}`
+      `Variable "${data.key}" ${variable ? "updated" : "added"}`,
+      "Couldn't save the variable"
     );
     if (isSaved) onOpenChange(false);
   };
@@ -213,10 +233,10 @@ const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "
         />
       </div>
       <SheetFooter className="justify-end border-t">
-        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+        <Button type="button" variant="ghost" onClick={onRequestClose} isDisabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" variant="project">
+        <Button type="submit" variant="project" isPending={isSubmitting}>
           {variable ? "Save" : "Add Variable"}
         </Button>
       </SheetFooter>
@@ -224,17 +244,41 @@ const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "
   );
 };
 
-export const VariableSheet = ({ isOpen, onOpenChange, variable, defaultCategory }: Props) => (
-  <Sheet open={isOpen} onOpenChange={onOpenChange}>
-    <SheetContent>
-      {isOpen && (
-        <VariableForm
-          key={variable?.id ?? "new"}
-          onOpenChange={onOpenChange}
-          variable={variable}
-          defaultCategory={defaultCategory}
-        />
-      )}
-    </SheetContent>
-  </Sheet>
-);
+export const VariableSheet = ({ isOpen, onOpenChange, variable, defaultCategory }: Props) => {
+  const [blocking, setBlocking] = useState({ isDirty: false, isSubmitting: false });
+  const close = useCallback(() => {
+    setBlocking({ isDirty: false, isSubmitting: false });
+    onOpenChange(false);
+  }, [onOpenChange]);
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty: blocking.isDirty, onDiscard: close });
+  const requestClose = () => {
+    if (!blocking.isSubmitting) requestDiscard();
+  };
+
+  return (
+    <>
+      <Sheet open={isOpen} onOpenChange={(open) => (open ? onOpenChange(true) : requestClose())}>
+        <SheetContent>
+          {isOpen && (
+            <VariableForm
+              key={variable?.id ?? "new"}
+              onOpenChange={(open) => (open ? onOpenChange(true) : close())}
+              variable={variable}
+              defaultCategory={defaultCategory}
+              onRequestClose={requestClose}
+              onBlockingChange={setBlocking}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard This Variable?"
+        description="The changes you made to this variable will be lost."
+      />
+    </>
+  );
+};

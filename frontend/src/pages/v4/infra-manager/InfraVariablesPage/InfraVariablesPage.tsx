@@ -34,6 +34,7 @@ import {
 
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { InfraLoadError } from "../resources/load-error";
 import { attempt } from "../resources/shared";
 import { VariableSheet } from "../resources/variable-sheet";
 
@@ -52,7 +53,7 @@ const variableBadges = (variable: TInfraVariable) => (
 export const InfraVariablesPage = () => {
   const { projectId } = useParams({ from: route });
   const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const { variables } = useWorkspace(projectId);
+  const { variables, loadError } = useWorkspace(projectId);
   const [variableSheet, setVariableSheet] = useState<{ variable?: TInfraVariable }>();
   const [deleting, setDeleting] = useState<TInfraVariable>();
 
@@ -125,6 +126,7 @@ export const InfraVariablesPage = () => {
             </Button>
           }
         />
+        <InfraLoadError message={loadError} />
         <DataTable
           label="Variables"
           rows={variables}

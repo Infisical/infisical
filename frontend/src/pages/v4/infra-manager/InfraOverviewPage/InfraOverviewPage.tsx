@@ -12,17 +12,19 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { Link, useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   formatInfraRelativeTime,
   getInfraEngineLabel,
   INFRA_TRIGGER_MODE_DISPLAY,
-  INFRA_VCS_PROVIDER_LABELS,
   InfraRunStatus,
   InfraStateBackendType
 } from "@app/hooks/api/infraManager";
 
+import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo, v4Path } from "../../links";
+import { InfraLoadError } from "../resources/load-error";
 import { RunsTable } from "../resources/runs-table";
 import { infraHref } from "../resources/shared";
 import { StartRunDialog } from "../resources/start-run-dialog";
@@ -57,6 +59,7 @@ export const InfraOverviewPage = () => {
             </Button>
           }
         />
+        <InfraLoadError message={workspace.loadError} />
         {awaiting.length > 0 && (
           <Card
             title="Awaiting confirmation"
@@ -131,7 +134,15 @@ export const InfraOverviewPage = () => {
                 variant="props"
                 density="compact"
                 items={[
-                  ["Provider", INFRA_VCS_PROVIDER_LABELS[vcs.provider]],
+                  [
+                    "Provider",
+                    <ProviderLabel
+                      key="provider"
+                      kind="app-connection"
+                      value={AppConnection.GitHub}
+                      size="sm"
+                    />
+                  ],
                   ["Repository", vcs.repository],
                   ["Branch", vcs.branch],
                   ["Runs on", INFRA_TRIGGER_MODE_DISPLAY[vcs.triggerMode].label],

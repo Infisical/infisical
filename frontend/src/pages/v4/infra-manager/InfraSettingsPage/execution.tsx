@@ -13,6 +13,7 @@ import { INFRA_ENGINE_DISPLAY, InfraEngine } from "@app/hooks/api/infraManager";
 import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
+import { InfraLoadError } from "../resources/load-error";
 
 const canRunIac = (gateway: TGatewayV2) =>
   gateway.capabilities?.[GatewayCapability.IacRuns] === true;
@@ -187,6 +188,8 @@ const ExecutionSettingsForm = () => {
 // The form reads its initial values once, so it mounts only after the settings have loaded.
 export const ExecutionSettings = () => {
   const { projectId } = useProjectScope();
-  const { isPending } = useV4Adapter("infraManager").useWorkspace(projectId);
-  return isPending ? <Skeleton height={240} /> : <ExecutionSettingsForm />;
+  const { isPending, loadError } = useV4Adapter("infraManager").useWorkspace(projectId);
+  if (isPending) return <Skeleton height={240} />;
+  // A form built from settings that failed to load would save defaults over the real ones.
+  return loadError ? <InfraLoadError message={loadError} /> : <ExecutionSettingsForm />;
 };

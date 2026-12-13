@@ -228,7 +228,7 @@ describe("IaC repository events", () => {
     const changes = await iac.iacRunService.getPlanChanges({ actor: viewer, projectId, runId: run!.id });
 
     // Assert
-    expect(changes?.[0].change.after).toEqual({ name: "main", password: IAC_REDACTED_VALUE });
+    expect(changes?.resourceChanges[0].change.after).toEqual({ name: "main", password: IAC_REDACTED_VALUE });
     expect(JSON.stringify(changes)).not.toContain("hunter2");
   });
 

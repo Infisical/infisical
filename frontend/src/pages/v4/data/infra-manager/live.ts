@@ -6,5 +6,5 @@ import type { InfraManagerAdapter } from "./contract";
 export const infraManagerLive: InfraManagerAdapter = {
   useWorkspace: useInfraWorkspace,
   actions: infraManagerActions,
-  useAvailableConnections: (app) => useListAvailableAppConnections(app, undefined)
+  useAvailableConnections: (app, projectId) => useListAvailableAppConnections(app, projectId)
 };

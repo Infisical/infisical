@@ -266,6 +266,33 @@ export enum ProjectPermissionHsmConnectorActions {
   Attach = "attach-hsm-connectors"
 }
 
+export enum ProjectPermissionIacRunActions {
+  Read = "read",
+  Plan = "plan",
+  Apply = "apply",
+  Cancel = "cancel"
+}
+
+export enum ProjectPermissionIacVariableActions {
+  Read = "read",
+  Create = "create",
+  Edit = "edit",
+  Delete = "delete"
+}
+
+export enum ProjectPermissionIacStateActions {
+  Read = "read",
+  ReadRaw = "read-raw",
+  Lock = "lock",
+  ForceUnlock = "force-unlock",
+  Rollback = "rollback"
+}
+
+export enum ProjectPermissionIacSettingsActions {
+  Read = "read",
+  Edit = "edit"
+}
+
 export enum PermissionConditionOperators {
   $IN = "$in",
   $ALL = "$all",
@@ -511,6 +538,10 @@ export enum ProjectPermissionSub {
   AgentVaultSkills = "agent-vault-skills",
   AgentVaultVariables = "agent-vault-variables",
   AgentVaultHooks = "agent-vault-hooks",
+  IacRuns = "iac-runs",
+  IacVariables = "iac-variables",
+  IacState = "iac-state",
+  IacSettings = "iac-settings",
   ApprovalRequests = "approval-requests",
   ApprovalRequestGrants = "approval-request-grants",
   ProjectFolderGrant = "project-folder-grant",
@@ -798,6 +829,10 @@ export type ProjectPermissionSet =
   | [ProjectPermissionAgentVaultSkillActions, ProjectPermissionSub.AgentVaultSkills]
   | [ProjectPermissionAgentVaultVariableActions, ProjectPermissionSub.AgentVaultVariables]
   | [ProjectPermissionAgentVaultHookActions, ProjectPermissionSub.AgentVaultHooks]
+  | [ProjectPermissionIacRunActions, ProjectPermissionSub.IacRuns]
+  | [ProjectPermissionIacVariableActions, ProjectPermissionSub.IacVariables]
+  | [ProjectPermissionIacStateActions, ProjectPermissionSub.IacState]
+  | [ProjectPermissionIacSettingsActions, ProjectPermissionSub.IacSettings]
   | [
       ProjectPermissionProjectFolderGrantActions,
       (

@@ -92,7 +92,8 @@ export const ExecutionSection = () => {
             ? { gatewayId: nextGatewayId, gatewayPoolId: nextPoolId, name: executorName }
             : null
       }),
-      "Execution settings saved"
+      "Execution settings saved",
+      "Couldn't save execution settings"
     );
     if (isSaved) reset(data);
   };

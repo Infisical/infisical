@@ -82,6 +82,31 @@ describe("IacPlanDocument", () => {
     expect(JSON.stringify(changes)).not.toMatch(/from-variables|from-state|from-config/);
   });
 
+  test("should list changed outputs with sensitive values replaced and leave unchanged ones out", () => {
+    const outputs = plan({
+      output_changes: {
+        url: { actions: ["update"], before: "http://old", after: "http://new" },
+        token: { actions: ["create"], before: null, after: "s3cr3t", after_sensitive: true },
+        same: { actions: ["no-op"], before: "x", after: "x" }
+      }
+    }).reviewableOutputChanges;
+
+    expect(outputs.map((output) => output.name)).toEqual(["url", "token"]);
+    expect(outputs[0]).toMatchObject({ before: "http://old", after: "http://new", sensitive: false });
+    expect(outputs[1]).toMatchObject({ after: IAC_REDACTED_VALUE, sensitive: true });
+    expect(JSON.stringify(outputs)).not.toContain("s3cr3t");
+  });
+
+  test("should report the address a resource moved from", () => {
+    const [resource] = plan({
+      resource_changes: [
+        { address: "null_resource.new", previous_address: "null_resource.old", change: { actions: ["no-op"] } }
+      ]
+    }).reviewableChanges;
+
+    expect(resource.previous_address).toBe("null_resource.old");
+  });
+
   test("should refuse a body that is not a JSON object", () => {
     expect(() => IacPlanDocument.parse(Buffer.from("not json"))).toThrow("not valid JSON");
     expect(() => IacPlanDocument.parse(Buffer.from("[]"))).toThrow("not a plan document");

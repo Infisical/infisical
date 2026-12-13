@@ -2,8 +2,6 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   DatabaseIcon,
-  EyeIcon,
-  EyeOffIcon,
   LockIcon,
   MoreHorizontalIcon,
   RotateCcwIcon,
@@ -20,7 +18,6 @@ import {
   Badge,
   Button,
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -83,6 +80,7 @@ import {
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { InfraLoadError } from "../components/InfraLoadError";
 import { runInfraAction } from "../components/runInfraAction";
 
 const LockDialog = ({
@@ -94,8 +92,14 @@ const LockDialog = ({
 }) => {
   const { projectId } = useProject();
   const { user } = useUser();
-  const { control, handleSubmit, reset } = useForm({ defaultValues: { reason: "" } });
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting }
+  } = useForm({ defaultValues: { reason: "" } });
   const close = () => {
+    if (isSubmitting) return;
     reset();
     onOpenChange(false);
   };
@@ -108,9 +112,12 @@ const LockDialog = ({
           onSubmit={handleSubmit(async ({ reason }) => {
             const isLocked = await runInfraAction(
               infraManagerActions.lock(projectId, user.email ?? user.username, reason.trim()),
-              "State locked"
+              "State locked",
+              "Couldn't lock state"
             );
-            if (isLocked) close();
+            if (!isLocked) return;
+            reset();
+            onOpenChange(false);
           })}
         >
           <DialogHeader>
@@ -208,14 +215,26 @@ export const InfraStatePage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
   const { user } = useUser();
-  const { resources, outputs, stateVersions, settings } = useInfraWorkspace(projectId);
+  const workspace = useInfraWorkspace(projectId);
+  const { resources, outputs, stateVersions, settings } = workspace;
   const [search, setSearch] = useState("");
   const [isLockOpen, setIsLockOpen] = useState(false);
   const [resource, setResource] = useState<TInfraResource | null>(null);
   const [rollbackTo, setRollbackTo] = useState<TInfraStateVersion | null>(null);
-  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [isForceUnlockOpen, setIsForceUnlockOpen] = useState(false);
 
   const { lock, stateBackend } = settings;
+  const unlock = () => {
+    if (lock?.heldBy === "run" || lock?.heldBy === "member") {
+      setIsForceUnlockOpen(true);
+      return;
+    }
+    runInfraAction(
+      infraManagerActions.unlock(projectId, { force: false }),
+      "State unlocked",
+      "Couldn't unlock state"
+    );
+  };
   const current = stateVersions[0];
   const term = search.trim().toLowerCase();
   const displayed = resources.filter((r) => !term || r.address.toLowerCase().includes(term));
@@ -230,12 +249,7 @@ export const InfraStatePage = () => {
         description="The resources this project manages, its outputs, and every version of its state."
       >
         {lock ? (
-          <Button
-            variant="outline"
-            onClick={() => {
-              runInfraAction(infraManagerActions.unlock(projectId), "State unlocked");
-            }}
-          >
+          <Button variant="outline" onClick={unlock}>
             <UnlockIcon />
             Unlock State
           </Button>
@@ -247,6 +261,8 @@ export const InfraStatePage = () => {
         )}
       </PageHeader>
 
+      <InfraLoadError message={workspace.loadError} />
+
       {lock && (
         <Alert variant="warning">
           <LockIcon />
@@ -256,13 +272,7 @@ export const InfraStatePage = () => {
           <AlertDescription>
             <p>{lock.reason || "No reason given."} Runs can&apos;t start until it is unlocked.</p>
             <AlertAction>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  runInfraAction(infraManagerActions.unlock(projectId), "State unlocked")
-                }
-              >
+              <Button variant="outline" size="sm" onClick={unlock}>
                 Unlock
               </Button>
             </AlertAction>
@@ -377,7 +387,7 @@ export const InfraStatePage = () => {
             <CardHeader>
               <CardTitle>Outputs</CardTitle>
               <CardDescription>
-                Values your configuration exports. Sensitive ones stay hidden until revealed.
+                Values your configuration exports. A sensitive value is only in the raw state.
               </CardDescription>
             </CardHeader>
             {outputs.length === 0 ? (
@@ -402,45 +412,29 @@ export const InfraStatePage = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {outputs.map((output) => {
-                    const isHidden = output.sensitive && !revealed.has(output.name);
-                    return (
-                      <TableRow key={output.name}>
-                        <TableCell className="font-mono text-sm">
-                          <span className="flex items-center gap-2">
-                            {output.name}
-                            {output.sensitive && <Badge variant="neutral">Sensitive</Badge>}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-muted">{output.type}</TableCell>
-                        <TableCell className="font-mono text-xs break-all whitespace-normal">
-                          {isHidden ? "••••••••••••" : output.value}
-                        </TableCell>
-                        <TableCell variant="action">
-                          <span className="flex items-center justify-end gap-1">
-                            {output.sensitive && (
-                              <IconButton
-                                variant="ghost"
-                                size="xs"
-                                aria-label={isHidden ? "Reveal value" : "Hide value"}
-                                onClick={() =>
-                                  setRevealed((previous) => {
-                                    const next = new Set(previous);
-                                    if (isHidden) next.add(output.name);
-                                    else next.delete(output.name);
-                                    return next;
-                                  })
-                                }
-                              >
-                                {isHidden ? <EyeIcon /> : <EyeOffIcon />}
-                              </IconButton>
-                            )}
-                            <CopyButton value={output.value} ariaLabel={`Copy ${output.name}`} />
-                          </span>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                  {outputs.map((output) => (
+                    <TableRow key={output.name}>
+                      <TableCell className="font-mono text-sm">
+                        <span className="flex items-center gap-2">
+                          {output.name}
+                          {output.sensitive && <Badge variant="neutral">Sensitive</Badge>}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-muted">{output.type}</TableCell>
+                      <TableCell className="font-mono text-xs break-all whitespace-normal">
+                        {output.sensitive ? (
+                          <span className="text-muted">Hidden</span>
+                        ) : (
+                          output.value
+                        )}
+                      </TableCell>
+                      <TableCell variant="action">
+                        {!output.sensitive && (
+                          <CopyButton value={output.value} ariaLabel={`Copy ${output.name}`} />
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             )}
@@ -455,9 +449,6 @@ export const InfraStatePage = () => {
                 Each apply writes a new version. Rolling back writes an earlier version as the
                 newest one, without changing real infrastructure.
               </CardDescription>
-              <CardAction>
-                <Badge variant="neutral">Keeps the last {stateBackend.retainVersions}</Badge>
-              </CardAction>
             </CardHeader>
             {stateVersions.length === 0 ? (
               <CardContent>
@@ -533,12 +524,44 @@ export const InfraStatePage = () => {
                 </TableBody>
               </Table>
             )}
+            {workspace.hasMoreStateVersions && (
+              <CardContent>
+                <Button
+                  variant="outline"
+                  isPending={workspace.isLoadingMoreStateVersions}
+                  onClick={workspace.loadMoreStateVersions}
+                >
+                  Load Older Versions
+                </Button>
+              </CardContent>
+            )}
           </Card>
         </TabsContent>
       </Tabs>
 
       <LockDialog isOpen={isLockOpen} onOpenChange={setIsLockOpen} />
       <ResourceSheet resource={resource} onClose={() => setResource(null)} />
+      <ConfirmationAlertDialog
+        isOpen={isForceUnlockOpen}
+        onOpenChange={setIsForceUnlockOpen}
+        title={`Force unlock the state locked by ${lock?.lockedBy ?? ""}`}
+        description={
+          lock?.heldBy === "run"
+            ? "A run holds this lock. Forcing it ends that run as failed, and an apply it had started can leave resources that the state doesn't record."
+            : "Another member holds this lock. Forcing it lets runs start again before they have finished what they locked it for."
+        }
+        confirmKey="unlock"
+        confirmLabel="Force Unlock"
+        confirmVariant="danger"
+        onConfirm={() => {
+          runInfraAction(
+            infraManagerActions.unlock(projectId, { force: true }),
+            "State unlocked",
+            "Couldn't force unlock state"
+          );
+          setIsForceUnlockOpen(false);
+        }}
+      />
       <ConfirmationAlertDialog
         isOpen={Boolean(rollbackTo)}
         onOpenChange={(isOpen) => !isOpen && setRollbackTo(null)}
@@ -555,7 +578,8 @@ export const InfraStatePage = () => {
               rollbackTo.id,
               user.email ?? user.username
             ),
-            `State rolled back to the version from ${formatInfraRelativeTime(rollbackTo.createdAt)}`
+            `State rolled back to the version from ${formatInfraRelativeTime(rollbackTo.createdAt)}`,
+            "Couldn't roll back state"
           );
           setRollbackTo(null);
         }}

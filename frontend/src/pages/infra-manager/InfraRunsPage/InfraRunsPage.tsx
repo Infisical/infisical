@@ -3,6 +3,7 @@ import { ListChecksIcon, SearchIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  Button,
   Card,
   CardAction,
   CardContent,
@@ -31,6 +32,7 @@ import {
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { InfraLoadError } from "../components/InfraLoadError";
 import { RunsTable } from "../components/RunsTable";
 import { StartRunButton } from "../components/StartRunButton";
 
@@ -61,7 +63,8 @@ const FILTERS: Record<RunFilter, { label: string; matches: (run: TInfraRun) => b
 
 export const InfraRunsPage = () => {
   const { projectId } = useProject();
-  const { runs } = useInfraWorkspace(projectId);
+  const { runs, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
+    useInfraWorkspace(projectId);
   const [filter, setFilter] = useState(RunFilter.All);
   const [search, setSearch] = useState("");
 
@@ -84,6 +87,7 @@ export const InfraRunsPage = () => {
         title="Runs"
         description="Every plan and apply for this project, including speculative plans from pull requests."
       />
+      <InfraLoadError message={loadError} />
       <Card>
         <CardHeader>
           <CardTitle>Runs</CardTitle>
@@ -138,6 +142,13 @@ export const InfraRunsPage = () => {
           </CardContent>
         ) : (
           <RunsTable runs={displayed} />
+        )}
+        {hasMoreRuns && (
+          <CardContent>
+            <Button variant="outline" isPending={isLoadingMoreRuns} onClick={loadMoreRuns}>
+              Load Older Runs
+            </Button>
+          </CardContent>
         )}
       </Card>
     </div>

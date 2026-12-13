@@ -32,18 +32,23 @@ const VariableParams = ProjectParams.extend({ variableId: z.string().uuid() });
 const StateVersionParams = ProjectParams.extend({ stateVersionId: z.string().uuid() });
 
 const Pagination = z.object({
-  offset: z.coerce.number().int().min(0).max(100_000).default(0),
-  limit: z.coerce.number().int().min(1).max(100).default(25)
+  offset: z.coerce.number().int().min(0).max(100_000).default(0).describe("How many items to skip."),
+  limit: z.coerce.number().int().min(1).max(100).default(25).describe("How many items to return, at most 100.")
 });
 
 const VariableBody = z.object({
-  key: z.string().trim().min(1).max(255),
-  category: z.nativeEnum(IacVariableCategory),
+  key: z.string().trim().min(1).max(255).describe("The variable's name, unique within its category."),
+  category: z
+    .nativeEnum(IacVariableCategory)
+    .describe("Whether runs receive it as an engine input variable or as an environment variable."),
   // Not trimmed: whitespace in a value is the user's.
-  value: z.string().max(256 * 1024),
-  isSensitive: z.boolean().default(false),
-  isHcl: z.boolean().default(false),
-  description: z.string().trim().max(512).default("")
+  value: z
+    .string()
+    .max(256 * 1024)
+    .describe("The value runs receive."),
+  isSensitive: z.boolean().default(false).describe("Hides the value from API responses and masks it in run logs."),
+  isHcl: z.boolean().default(false).describe("Parses the value as HCL instead of a string."),
+  description: z.string().trim().max(512).default("").describe("A note on what the variable is for.")
 });
 
 // Routes under /api/v1/iac/projects/:projectId.
@@ -364,12 +369,36 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       operationId: "getIacRunPlan",
       params: RunParams,
       // Shaped like the engine's `show -json` output with sensitive values replaced, or null before the plan finishes.
-      response: { 200: z.object({ plan: z.object({ resource_changes: z.unknown().array() }).nullable() }) }
+      response: {
+        200: z.object({
+          plan: z
+            .object({
+              resource_changes: z
+                .unknown()
+                .array()
+                .describe("Each resource the plan would change, including resources that only move to a new address."),
+              output_changes: z
+                .object({
+                  name: z.string(),
+                  actions: z.string().array(),
+                  before: z.unknown(),
+                  after: z.unknown(),
+                  after_unknown: z.boolean().describe("Whether the new value is only known after the apply."),
+                  sensitive: z.boolean()
+                })
+                .array()
+                .describe("Each output the plan would change.")
+            })
+            .nullable()
+        })
+      }
     },
     onRequest: AUTH,
     handler: async (req) => {
       const changes = await services.iacRunService.getPlanChanges({ actor: req.actor, ...req.params });
-      return { plan: changes ? { resource_changes: changes } : null };
+      return {
+        plan: changes ? { resource_changes: changes.resourceChanges, output_changes: changes.outputChanges } : null
+      };
     }
   });
 

@@ -8,5 +8,9 @@ export type InfraManagerAdapter = {
   /** Pass `detailRunId` to load that run's plan and logs into `runs`. */
   useWorkspace: (projectId: string, detailRunId?: string) => TInfraWorkspace;
   actions: TInfraManagerActions;
-  useAvailableConnections: (app: AppConnection) => V4QueryResult<TAvailableAppConnection[]>;
+  /** Includes the connections the project owns along with the organization's. */
+  useAvailableConnections: (
+    app: AppConnection,
+    projectId: string
+  ) => V4QueryResult<TAvailableAppConnection[]>;
 };

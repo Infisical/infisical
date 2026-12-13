@@ -43,6 +43,7 @@ import {
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { InfraLoadError } from "../components/InfraLoadError";
 import { runInfraAction } from "../components/runInfraAction";
 import { VariableSheet } from "./components/VariableSheet";
 
@@ -92,7 +93,7 @@ const RowActions = ({
 
 export const InfraVariablesPage = () => {
   const { projectId } = useProject();
-  const { variables } = useInfraWorkspace(projectId);
+  const { variables, loadError } = useInfraWorkspace(projectId);
   const [category, setCategory] = useState(InfraVariableCategory.Terraform);
   const [variableSheet, setVariableSheet] = useState<{ variable: TInfraVariable | null } | null>(
     null
@@ -110,6 +111,7 @@ export const InfraVariablesPage = () => {
         title="Variables"
         description="Inputs and secrets that every run in this project receives."
       />
+      <InfraLoadError message={loadError} />
 
       <Card>
         <CardHeader>
@@ -212,7 +214,8 @@ export const InfraVariablesPage = () => {
           if (!variableToDelete) return;
           runInfraAction(
             infraManagerActions.deleteVariable(projectId, variableToDelete.id),
-            `Variable "${variableToDelete.key}" deleted`
+            `Variable "${variableToDelete.key}" deleted`,
+            "Couldn't delete the variable"
           );
           setVariableToDelete(null);
         }}

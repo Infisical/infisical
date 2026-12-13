@@ -20,6 +20,7 @@ import {
 
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { InfraLoadError } from "../resources/load-error";
 import { RunsTable } from "../resources/runs-table";
 import { StartRunDialog } from "../resources/start-run-dialog";
 
@@ -45,7 +46,8 @@ const VIEWS: { value: string; label: string; match: (run: TInfraRun) => boolean 
 
 export const InfraRunsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  const { runs } = useV4Adapter("infraManager").useWorkspace(projectId);
+  const { runs, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
+    useV4Adapter("infraManager").useWorkspace(projectId);
   const [view, setView] = useState("all");
   const [search, setSearch] = useState("");
   const [starting, setStarting] = useState(false);
@@ -111,6 +113,7 @@ export const InfraRunsPage = () => {
             />
           }
         />
+        <InfraLoadError message={loadError} />
         <FilterBar
           label="Run filters"
           searchValue={search}
@@ -126,6 +129,11 @@ export const InfraRunsPage = () => {
           }
         />
         <RunsTable orgId={orgId} projectId={projectId} runs={visible} empty={empty} />
+        {hasMoreRuns && (
+          <Button variant="outline" loading={isLoadingMoreRuns} onClick={loadMoreRuns}>
+            Load older runs
+          </Button>
+        )}
       </Stack>
       {starting && (
         <StartRunDialog orgId={orgId} projectId={projectId} onOpenChange={setStarting} />

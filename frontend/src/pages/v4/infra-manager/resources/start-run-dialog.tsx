@@ -37,9 +37,10 @@ export const StartRunDialog = ({
   const go = useGo();
   const [kind, setKind] = useState(InfraRunKind.PlanAndApply);
   const [message, setMessage] = useState("");
+  const [starting, setStarting] = useState(false);
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={(open) => !starting && onOpenChange(open)}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Start run</DialogTitle>
@@ -48,6 +49,8 @@ export const StartRunDialog = ({
           id="infra-start-run"
           onSubmit={async (event) => {
             event.preventDefault();
+            if (starting) return;
+            setStarting(true);
             let runId = "";
             const isStarted = await attempt(
               actions
@@ -63,6 +66,7 @@ export const StartRunDialog = ({
               "Run started",
               "Couldn't start the run"
             );
+            setStarting(false);
             if (!isStarted) return;
             onOpenChange(false);
             go(infraHref(orgId, projectId, `/runs/${runId}`));
@@ -92,10 +96,14 @@ export const StartRunDialog = ({
           </Stack>
         </form>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button
+            variant="ghost"
+            disabledReason={starting ? "The run is being started." : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
-          <Button variant="accent" type="submit" form="infra-start-run">
+          <Button variant="accent" type="submit" form="infra-start-run" loading={starting}>
             Start run
           </Button>
         </DialogFooter>

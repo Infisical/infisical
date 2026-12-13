@@ -23,9 +23,12 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-  PageHeader
+  PageHeader,
+  ProviderIcon
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
+import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   formatInfraRelativeTime,
   getInfraEngineLabel,
@@ -37,6 +40,7 @@ import {
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { InfraLoadError } from "../components/InfraLoadError";
 import { RunsTable } from "../components/RunsTable";
 import { StartRunButton } from "../components/StartRunButton";
 
@@ -53,7 +57,7 @@ const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; h
 export const InfraOverviewPage = () => {
   const { projectId, currentProject } = useProject();
   const { currentOrg } = useOrganization();
-  const { runs, resources, settings, variables } = useInfraWorkspace(projectId);
+  const { runs, resources, settings, variables, loadError } = useInfraWorkspace(projectId);
   const params = { orgId: currentOrg.id, projectId };
   const pending = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
@@ -73,6 +77,7 @@ export const InfraOverviewPage = () => {
       >
         <StartRunButton variant={pending.length ? "outline" : "project"} />
       </PageHeader>
+      <InfraLoadError message={loadError} />
 
       {settings.lock && (
         <Alert variant="warning">
@@ -176,9 +181,18 @@ export const InfraOverviewPage = () => {
             <Detail>
               <DetailLabel>Repository</DetailLabel>
               <DetailValue>
-                {vcs
-                  ? `${INFRA_VCS_PROVIDER_LABELS[vcs.provider]} · ${vcs.repository}`
-                  : "Not connected"}
+                {vcs ? (
+                  <span className="flex items-center gap-1.5">
+                    <ProviderIcon
+                      alt=""
+                      icon={APP_CONNECTION_MAP[AppConnection.GitHub].image}
+                      className="w-4 shrink-0"
+                    />
+                    {`${INFRA_VCS_PROVIDER_LABELS[vcs.provider]} · ${vcs.repository}`}
+                  </span>
+                ) : (
+                  "Not connected"
+                )}
               </DetailValue>
             </Detail>
             <Detail>

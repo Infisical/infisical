@@ -2,6 +2,7 @@ import { Field } from "@infisical/cipher/ui/field";
 
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 
+import { useProjectScope } from "../../access/project/scope";
 import { ConnectionCombobox } from "../../components/connection-combobox";
 import { useOrgConnectionCreateAction } from "../../components/connection-create-action";
 import { providerOf } from "../../components/provider-label";
@@ -22,8 +23,11 @@ export const ConnectionField = ({
   error?: string;
   onChange: (value: ConnectionValue) => void;
 }) => {
-  const { data: connections, isPending } =
-    useV4Adapter("infraManager").useAvailableConnections(app);
+  const { projectId } = useProjectScope();
+  const { data: connections, isPending } = useV4Adapter("infraManager").useAvailableConnections(
+    app,
+    projectId
+  );
   const create = useOrgConnectionCreateAction({
     app,
     onCreated: (connection) => onChange({ id: connection.id, name: connection.name })

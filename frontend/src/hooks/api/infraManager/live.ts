@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 
 import { apiRequest } from "@app/config/request";
+import { useUser } from "@app/context";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
@@ -106,8 +108,17 @@ type TApiVcsConnection = {
 };
 
 type TPlanJson = {
+  output_changes?: {
+    name: string;
+    actions: string[];
+    before: unknown;
+    after: unknown;
+    after_unknown: boolean;
+    sensitive: boolean;
+  }[];
   resource_changes?: {
     address: string;
+    previous_address?: string;
     type: string;
     provider_name?: string;
     change: {
@@ -137,7 +148,23 @@ export const infraManagerKeys = {
 
 const ACTIVE_POLL_MS = 3000;
 const IDLE_POLL_MS = 15000;
-const RUN_PAGE_SIZE = 100;
+const PAGE_SIZE = 100;
+
+const nextOffset = (pageCount: number, lastPageSize: number, totalCount: number) =>
+  lastPageSize === PAGE_SIZE && pageCount * PAGE_SIZE < totalCount
+    ? pageCount * PAGE_SIZE
+    : undefined;
+
+const uniqueById = <T extends { id: string }>(rows: T[]) => [
+  ...new Map(rows.map((row) => [row.id, row])).values()
+];
+
+const errorMessage = (error: unknown) => {
+  const message: unknown = isAxiosError(error) ? error.response?.data?.message : undefined;
+  return typeof message === "string" && message
+    ? message
+    : "Couldn't load this project's infrastructure data. Try again.";
+};
 const APPLY_LOG_MARKER = "Fetching source for apply...";
 
 const display = (value: unknown) => {
@@ -161,9 +188,45 @@ const PLAN_ACTIONS: Record<string, InfraChangeAction> = {
   "create,delete": InfraChangeAction.Replace
 };
 
-export const toInfraResourceChanges = (plan: TPlanJson | null): TInfraResourceChange[] =>
+// An output that changes is listed beside the resources, addressed as `output.<name>`.
+const toInfraOutputChanges = (plan: TPlanJson | null): TInfraResourceChange[] =>
+  (plan?.output_changes ?? []).flatMap((output) => {
+    const action = PLAN_ACTIONS[output.actions.join(",")];
+    if (!action) return [];
+    return [
+      {
+        address: `output.${output.name}`,
+        type: "output",
+        provider: "Output",
+        action,
+        attributes: [
+          {
+            key: "value",
+            before: display(output.before),
+            after: output.after_unknown ? "(known after apply)" : display(output.after),
+            sensitive: output.sensitive
+          }
+        ]
+      }
+    ];
+  });
+
+const toInfraPlannedResources = (plan: TPlanJson | null): TInfraResourceChange[] =>
   (plan?.resource_changes ?? []).flatMap((resource) => {
-    const action = PLAN_ACTIONS[resource.change.actions.join(",")];
+    const moved: TInfraAttributeChange[] = resource.previous_address
+      ? [
+          {
+            key: "address (moved)",
+            before: resource.previous_address,
+            after: resource.address,
+            sensitive: false
+          }
+        ]
+      : [];
+    // A move with nothing else to change is still written to state by the apply.
+    const action =
+      PLAN_ACTIONS[resource.change.actions.join(",")] ??
+      (moved.length ? InfraChangeAction.Update : undefined);
     if (!action) return [];
     const { before, after, after_unknown: unknown } = resource.change;
     const keys = [
@@ -189,19 +252,36 @@ export const toInfraResourceChanges = (plan: TPlanJson | null): TInfraResourceCh
         type: resource.type,
         provider: (resource.provider_name ?? "").split("/").slice(-2).join("/"),
         action,
-        attributes
+        attributes: [...moved, ...attributes]
       }
     ];
   });
 
-const fetchRunDetail = async (projectId: string, runId: string) => {
+export const toInfraResourceChanges = (plan: TPlanJson | null): TInfraResourceChange[] => [
+  ...toInfraPlannedResources(plan),
+  ...toInfraOutputChanges(plan)
+];
+
+type TRunDetail = {
+  run: TApiRun;
+  changes: ReturnType<typeof toInfraResourceChanges>;
+  log: string;
+  logCursor: string | null;
+};
+
+// `previous` is the last result for this run: its log is kept and only what was added since is downloaded.
+const fetchRunDetail = async (
+  projectId: string,
+  runId: string,
+  previous?: TRunDetail
+): Promise<TRunDetail> => {
   const url = `${base(projectId)}/runs/${runId}`;
   const [{ data: detail }, { data: plan }] = await Promise.all([
     apiRequest.get<{ run: TApiRun }>(url),
     apiRequest.get<{ plan: TPlanJson | null }>(`${url}/plan`)
   ]);
-  let text = "";
-  let cursor: string | null = null;
+  let text = previous?.log ?? "";
+  let cursor: string | null = previous?.logCursor ?? null;
   // Each page is one chunk the executor uploaded; an absent next cursor means the end was reached.
   for (let page = 0; page < 500; page += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -213,7 +293,12 @@ const fetchRunDetail = async (projectId: string, runId: string) => {
     if (!data.nextCursor || data.nextCursor === cursor || !data.text) break;
     cursor = data.nextCursor;
   }
-  return { run: detail.run, changes: toInfraResourceChanges(plan.plan), log: text };
+  return {
+    run: detail.run,
+    changes: toInfraResourceChanges(plan.plan),
+    log: text,
+    logCursor: cursor
+  };
 };
 
 const durationSeconds = (run: TApiRun) => {
@@ -245,18 +330,27 @@ const DEFAULT_SETTINGS: TInfraSettings = {
 };
 
 export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInfraWorkspace => {
-  const runsQuery = useQuery({
+  const runsQuery = useInfiniteQuery({
     queryKey: infraManagerKeys.runs(projectId),
-    queryFn: async () =>
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) =>
       (
-        await apiRequest.get<{ runs: TApiRun[] }>(`${base(projectId)}/runs`, {
-          params: { limit: RUN_PAGE_SIZE }
+        await apiRequest.get<{ runs: TApiRun[]; totalCount: number }>(`${base(projectId)}/runs`, {
+          params: { limit: PAGE_SIZE, offset: pageParam }
         })
-      ).data.runs,
+      ).data,
+    getNextPageParam: (last, pages) => nextOffset(pages.length, last.runs.length, last.totalCount),
     refetchInterval: (query) =>
-      query.state.data?.some(isInfraRunActive) ? ACTIVE_POLL_MS : IDLE_POLL_MS
+      query.state.data?.pages.some((page) => page.runs.some(isInfraRunActive))
+        ? ACTIVE_POLL_MS
+        : IDLE_POLL_MS
   });
-  const hasActiveRun = Boolean(runsQuery.data?.some(isInfraRunActive));
+  // A run started while older pages load shifts every offset, so a run can arrive on two pages.
+  const apiRuns = useMemo(
+    () => uniqueById(runsQuery.data?.pages.flatMap((page) => page.runs) ?? []),
+    [runsQuery.data]
+  );
+  const hasActiveRun = apiRuns.some(isInfraRunActive);
   const activePoll = hasActiveRun ? ACTIVE_POLL_MS : false;
 
   const workspaceQuery = useQuery({
@@ -277,16 +371,23 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     queryFn: async () =>
       (await apiRequest.get<{ state: TApiState | null }>(`${base(projectId)}/state`)).data.state
   });
-  const stateVersionsQuery = useQuery({
+  const stateVersionsQuery = useInfiniteQuery({
     queryKey: infraManagerKeys.stateVersions(projectId),
-    queryFn: async () =>
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) =>
       (
-        await apiRequest.get<{ versions: TApiStateVersion[] }>(
+        await apiRequest.get<{ versions: TApiStateVersion[]; totalCount: number }>(
           `${base(projectId)}/state-versions`,
-          { params: { limit: 100 } }
+          { params: { limit: PAGE_SIZE, offset: pageParam } }
         )
-      ).data.versions
+      ).data,
+    getNextPageParam: (last, pages) =>
+      nextOffset(pages.length, last.versions.length, last.totalCount)
   });
+  const apiStateVersions = useMemo(
+    () => uniqueById(stateVersionsQuery.data?.pages.flatMap((page) => page.versions) ?? []),
+    [stateVersionsQuery.data]
+  );
   const vcsQuery = useQuery({
     queryKey: infraManagerKeys.vcs(projectId),
     queryFn: async () =>
@@ -298,10 +399,19 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   });
   const detailQuery = useQuery({
     queryKey: infraManagerKeys.run(projectId, detailRunId ?? ""),
-    queryFn: () => fetchRunDetail(projectId, detailRunId as string),
+    queryFn: () =>
+      fetchRunDetail(
+        projectId,
+        detailRunId as string,
+        queryClient.getQueryData<TRunDetail>(infraManagerKeys.run(projectId, detailRunId ?? ""))
+      ),
     enabled: Boolean(detailRunId),
-    refetchInterval: (query) =>
-      query.state.data && !isInfraRunActive(query.state.data.run) ? false : ACTIVE_POLL_MS
+    refetchInterval: (query) => {
+      const status = query.state.data?.run.status;
+      if (!status || isInfraRunActive({ status })) return ACTIVE_POLL_MS;
+      // Someone else can confirm or discard a run that waits for confirmation.
+      return status === InfraRunStatus.NeedsConfirmation ? IDLE_POLL_MS : false;
+    }
   });
 
   // A run that just finished may have written state and released the lock.
@@ -313,17 +423,35 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     return undefined;
   }, [hasActiveRun, projectId]);
 
-  const { data: members } = useGetWorkspaceUsers(projectId);
+  const { user: caller } = useUser();
+  const { data: members, isError: isMembersUnavailable } = useGetWorkspaceUsers(projectId);
   const { data: gateways } = useQuery(gatewaysQueryKeys.listAll());
   const { data: pools } = useQuery(gatewayPoolsQueryKeys.list());
-  const { data: connections } = useListAvailableAppConnections(AppConnection.GitHub, undefined);
+  const { data: connections } = useListAvailableAppConnections(AppConnection.GitHub, projectId);
+
+  const failed = [
+    workspaceQuery,
+    runsQuery,
+    variablesQuery,
+    stateQuery,
+    stateVersionsQuery,
+    vcsQuery,
+    detailQuery
+  ].find((query) => query.isError);
+  const loadError = failed ? errorMessage(failed.error) : null;
+  const { fetchNextPage: fetchMoreRuns, isFetchingNextPage: isLoadingMoreRuns } = runsQuery;
+  const hasMoreRuns = runsQuery.hasNextPage;
+  const { fetchNextPage: fetchMoreStateVersions, isFetchingNextPage: isLoadingMoreStateVersions } =
+    stateVersionsQuery;
+  const hasMoreStateVersions = stateVersionsQuery.hasNextPage;
 
   return useMemo(() => {
     const workspace = workspaceQuery.data;
     const userName = (userId: string | null, fallback: string) => {
       if (!userId) return fallback;
       const member = members?.find(({ user }) => user.id === userId)?.user;
-      if (!member) return "A former member";
+      // Without permission to list members nobody can be looked up, which says nothing about this user.
+      if (!member) return isMembersUnavailable ? "A member" : "A former member";
       return member.email || member.username;
     };
 
@@ -345,12 +473,14 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     let lock: TInfraSettings["lock"] = null;
     if (workspace?.lock?.kind === "run") {
       lock = {
+        heldBy: "run",
         lockedBy: `Run ${workspace.lock.runId.slice(0, 8)}`,
         lockedAt: workspace.lock.lockedAt,
         reason: "Held while the run is in progress"
       };
     } else if (workspace?.lock?.kind === "user") {
       lock = {
+        heldBy: workspace.lock.userId === caller?.id ? "caller" : "member",
         lockedBy: userName(workspace.lock.userId, "A member"),
         lockedAt: workspace.lock.lockedAt,
         reason: workspace.lock.reason
@@ -418,7 +548,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
       errorMessage: run.errorMessage ?? undefined
     });
 
-    let runs = (runsQuery.data ?? []).map(toRun);
+    let runs = apiRuns.map(toRun);
     const detail = detailQuery.data;
     if (detail) {
       const [planLog, applyLog] = detail.log.split(APPLY_LOG_MARKER);
@@ -441,8 +571,19 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
         vcsQuery.isPending ||
         runsQuery.isPending ||
         (Boolean(detailRunId) && detailQuery.isPending),
+      loadError,
       runs,
-      stateVersions: (stateVersionsQuery.data ?? []).map((version) => ({
+      hasMoreRuns,
+      isLoadingMoreRuns,
+      loadMoreRuns: () => {
+        fetchMoreRuns();
+      },
+      hasMoreStateVersions,
+      isLoadingMoreStateVersions,
+      loadMoreStateVersions: () => {
+        fetchMoreStateVersions();
+      },
+      stateVersions: apiStateVersions.map((version) => ({
         id: version.id,
         createdAt: version.createdAt,
         createdBy: userName(version.createdByUserId, "Run"),
@@ -474,13 +615,22 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     detailRunId,
     workspaceQuery.data,
     workspaceQuery.isPending,
-    runsQuery.data,
+    apiRuns,
     runsQuery.isPending,
+    loadError,
+    hasMoreRuns,
+    isLoadingMoreRuns,
+    fetchMoreRuns,
+    hasMoreStateVersions,
+    isLoadingMoreStateVersions,
+    fetchMoreStateVersions,
+    isMembersUnavailable,
+    caller?.id,
     detailQuery.data,
     detailQuery.isPending,
     variablesQuery.data,
     stateQuery.data,
-    stateVersionsQuery.data,
+    apiStateVersions,
     vcsQuery.data,
     vcsQuery.isPending,
     members,
@@ -515,15 +665,8 @@ export const infraManagerActions: TInfraManagerActions = {
     await apiRequest.post(`${base(projectId)}/workspace/lock`, { reason });
     await refresh(projectId);
   },
-  unlock: async (projectId) => {
-    const workspace = queryClient.getQueryData<TApiWorkspace>(
-      infraManagerKeys.workspace(projectId)
-    );
-    const unlock = (force: boolean) =>
-      apiRequest.post(`${base(projectId)}/workspace/unlock`, { force });
-    if (workspace?.lock?.kind === "run") await unlock(true);
-    // Another member's lock is refused without force; the server decides whether the caller may force it.
-    else await unlock(false).catch(() => unlock(true));
+  unlock: async (projectId, { force }) => {
+    await apiRequest.post(`${base(projectId)}/workspace/unlock`, { force });
     await refresh(projectId);
   },
   rollbackState: async (projectId, stateVersionId) => {

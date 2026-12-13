@@ -56,6 +56,7 @@ import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
+import { InfraLoadError } from "../resources/load-error";
 import { attempt } from "../resources/shared";
 
 const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/state");
@@ -116,13 +117,14 @@ const versionBadges = (currentId?: string) => (version: TInfraStateVersion) =>
 export const InfraStatePage = () => {
   const { projectId } = useParams({ from: route });
   const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const { resources, outputs, stateVersions, settings } = useWorkspace(projectId);
+  const workspace = useWorkspace(projectId);
+  const { resources, outputs, stateVersions, settings } = workspace;
   const { user } = useV4Session();
   const actor = user.name || user.email;
   const [tab, setTab] = useState("resources");
   const [search, setSearch] = useState("");
   const [locking, setLocking] = useState(false);
-  const [revealed, setRevealed] = useState<string[]>([]);
+  const [forcing, setForcing] = useState(false);
   const [viewing, setViewing] = useState<TInfraResource>();
   const [rollingBack, setRollingBack] = useState<TInfraStateVersion>();
   const current = stateVersions[0];
@@ -178,8 +180,8 @@ export const InfraStatePage = () => {
       minWidth: 320,
       // v4-check-ignore mono-named-entity -- a Terraform output value, copied verbatim into other configuration
       mono: true,
-      text: (output) =>
-        output.sensitive && !revealed.includes(output.name) ? "••••••••••••" : output.value
+      // The API never returns a sensitive output's value, so there is nothing to reveal.
+      text: (output) => (output.sensitive ? "Hidden" : output.value)
     }
   ];
 
@@ -221,7 +223,15 @@ export const InfraStatePage = () => {
                 variant="outline"
                 icon="lock"
                 onClick={() => {
-                  attempt(actions.unlock(projectId), "State unlocked", "Couldn't unlock state");
+                  if (settings.lock?.heldBy === "run" || settings.lock?.heldBy === "member") {
+                    setForcing(true);
+                    return;
+                  }
+                  attempt(
+                    actions.unlock(projectId, { force: false }),
+                    "State unlocked",
+                    "Couldn't unlock state"
+                  );
                 }}
               >
                 Unlock state
@@ -245,6 +255,7 @@ export const InfraStatePage = () => {
             />
           }
         />
+        <InfraLoadError message={workspace.loadError} />
         {settings.lock && (
           <Alert tone="warn" title={`Locked by ${settings.lock.lockedBy}`}>
             {`${settings.lock.reason || "No reason given."} Locked ${formatInfraRelativeTime(settings.lock.lockedAt)}.`}
@@ -323,21 +334,12 @@ export const InfraStatePage = () => {
             rowActions={{
               inline: [
                 {
-                  label: (output) =>
-                    revealed.includes(output.name) ? "Hide value" : "Reveal value",
-                  icon: "eye",
-                  disabledReason: (output) =>
-                    output.sensitive ? undefined : "This output isn't sensitive",
-                  onSelect: (output) =>
-                    setRevealed((names) =>
-                      names.includes(output.name)
-                        ? names.filter((name) => name !== output.name)
-                        : [...names, output.name]
-                    )
-                },
-                {
                   label: "Copy value",
                   icon: "copy",
+                  disabledReason: (output) =>
+                    output.sensitive
+                      ? "A sensitive output's value is only in the raw state"
+                      : undefined,
                   onSelect: (output) => {
                     navigator.clipboard
                       .writeText(output.value)
@@ -384,6 +386,15 @@ export const InfraStatePage = () => {
             }
           />
         )}
+        {tab === "versions" && workspace.hasMoreStateVersions && (
+          <Button
+            variant="outline"
+            loading={workspace.isLoadingMoreStateVersions}
+            onClick={workspace.loadMoreStateVersions}
+          >
+            Load older versions
+          </Button>
+        )}
       </Stack>
       {locking && (
         <LockDialog
@@ -394,6 +405,34 @@ export const InfraStatePage = () => {
           }}
         />
       )}
+      <AlertDialog open={forcing} onOpenChange={setForcing}>
+        <AlertDialogContent tone="danger">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{`Force unlock the state locked by ${settings.lock?.lockedBy ?? ""}?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {settings.lock?.heldBy === "run"
+                ? "A run holds this lock. Forcing it ends that run as failed, and an apply it had started can leave resources that the state doesn't record."
+                : "Another member holds this lock. Forcing it lets runs start again before they have finished what they locked it for."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                attempt(
+                  actions.unlock(projectId, { force: true }),
+                  "State unlocked",
+                  "Couldn't force unlock state"
+                );
+                setForcing(false);
+              }}
+            >
+              Force unlock
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Sheet open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(undefined)}>
         <SheetContent>
           <SheetHeader>

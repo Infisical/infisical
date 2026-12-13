@@ -45,12 +45,18 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
   const { currentOrg } = useOrganization();
   const { user } = useUser();
   const navigate = useNavigate();
-  const { control, handleSubmit, reset } = useForm<TForm>({
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting }
+  } = useForm<TForm>({
     resolver: zodResolver(schema),
     defaultValues: { message: "", kind: InfraRunKind.PlanAndApply }
   });
 
   const close = () => {
+    if (isSubmitting) return;
     reset();
     onOpenChange(false);
   };
@@ -63,10 +69,12 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
         .then((started) => {
           run = started;
         }),
-      "Run started"
+      "Run started",
+      "Couldn't start the run"
     );
     if (!isStarted || !run) return;
-    close();
+    reset();
+    onOpenChange(false);
     navigate({
       to: "/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
       params: { orgId: currentOrg.id, projectId, runId: run.id }
@@ -128,10 +136,10 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
             )}
           />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={close} isDisabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" variant="project">
+            <Button type="submit" variant="project" isPending={isSubmitting}>
               Start Run
             </Button>
           </DialogFooter>
