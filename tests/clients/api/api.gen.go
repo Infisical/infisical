@@ -14354,6 +14354,390 @@ const (
 	GetHoneyToken200JSONResponseBodyHoneyTokenConfigManagedByOrganization GetHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy = "organization"
 )
 
+// Defines values for ListIacJobVariables200JSONResponseBodyVariablesCategory.
+const (
+	ListIacJobVariables200JSONResponseBodyVariablesCategoryEnv       ListIacJobVariables200JSONResponseBodyVariablesCategory = "env"
+	ListIacJobVariables200JSONResponseBodyVariablesCategoryTerraform ListIacJobVariables200JSONResponseBodyVariablesCategory = "terraform"
+)
+
+// Defines values for ClaimIacJob200JSONResponseBodyJobSpecEngine.
+const (
+	ClaimIacJob200JSONResponseBodyJobSpecEngineCustom    ClaimIacJob200JSONResponseBodyJobSpecEngine = "custom"
+	ClaimIacJob200JSONResponseBodyJobSpecEngineOpentofu  ClaimIacJob200JSONResponseBodyJobSpecEngine = "opentofu"
+	ClaimIacJob200JSONResponseBodyJobSpecEngineTerraform ClaimIacJob200JSONResponseBodyJobSpecEngine = "terraform"
+)
+
+// Defines values for ClaimIacJob200JSONResponseBodyJobSpecType.
+const (
+	ClaimIacJob200JSONResponseBodyJobSpecTypeApply ClaimIacJob200JSONResponseBodyJobSpecType = "apply"
+	ClaimIacJob200JSONResponseBodyJobSpecTypePlan  ClaimIacJob200JSONResponseBodyJobSpecType = "plan"
+)
+
+// Defines values for ListIacRunsParamsStatus.
+const (
+	ListIacRunsParamsStatusApplied            ListIacRunsParamsStatus = "applied"
+	ListIacRunsParamsStatusApplying           ListIacRunsParamsStatus = "applying"
+	ListIacRunsParamsStatusCanceled           ListIacRunsParamsStatus = "canceled"
+	ListIacRunsParamsStatusDiscarded          ListIacRunsParamsStatus = "discarded"
+	ListIacRunsParamsStatusErrored            ListIacRunsParamsStatus = "errored"
+	ListIacRunsParamsStatusNeedsConfirmation  ListIacRunsParamsStatus = "needs-confirmation"
+	ListIacRunsParamsStatusPending            ListIacRunsParamsStatus = "pending"
+	ListIacRunsParamsStatusPlannedAndFinished ListIacRunsParamsStatus = "planned-and-finished"
+	ListIacRunsParamsStatusPlanning           ListIacRunsParamsStatus = "planning"
+)
+
+// Defines values for ListIacRuns200JSONResponseBodyRunsEngine.
+const (
+	ListIacRuns200JSONResponseBodyRunsEngineCustom    ListIacRuns200JSONResponseBodyRunsEngine = "custom"
+	ListIacRuns200JSONResponseBodyRunsEngineOpentofu  ListIacRuns200JSONResponseBodyRunsEngine = "opentofu"
+	ListIacRuns200JSONResponseBodyRunsEngineTerraform ListIacRuns200JSONResponseBodyRunsEngine = "terraform"
+)
+
+// Defines values for ListIacRuns200JSONResponseBodyRunsKind.
+const (
+	ListIacRuns200JSONResponseBodyRunsKindDestroy      ListIacRuns200JSONResponseBodyRunsKind = "destroy"
+	ListIacRuns200JSONResponseBodyRunsKindPlanAndApply ListIacRuns200JSONResponseBodyRunsKind = "plan-and-apply"
+	ListIacRuns200JSONResponseBodyRunsKindSpeculative  ListIacRuns200JSONResponseBodyRunsKind = "speculative"
+)
+
+// Defines values for ListIacRuns200JSONResponseBodyRunsStatus.
+const (
+	ListIacRuns200JSONResponseBodyRunsStatusApplied            ListIacRuns200JSONResponseBodyRunsStatus = "applied"
+	ListIacRuns200JSONResponseBodyRunsStatusApplying           ListIacRuns200JSONResponseBodyRunsStatus = "applying"
+	ListIacRuns200JSONResponseBodyRunsStatusCanceled           ListIacRuns200JSONResponseBodyRunsStatus = "canceled"
+	ListIacRuns200JSONResponseBodyRunsStatusDiscarded          ListIacRuns200JSONResponseBodyRunsStatus = "discarded"
+	ListIacRuns200JSONResponseBodyRunsStatusErrored            ListIacRuns200JSONResponseBodyRunsStatus = "errored"
+	ListIacRuns200JSONResponseBodyRunsStatusNeedsConfirmation  ListIacRuns200JSONResponseBodyRunsStatus = "needs-confirmation"
+	ListIacRuns200JSONResponseBodyRunsStatusPending            ListIacRuns200JSONResponseBodyRunsStatus = "pending"
+	ListIacRuns200JSONResponseBodyRunsStatusPlannedAndFinished ListIacRuns200JSONResponseBodyRunsStatus = "planned-and-finished"
+	ListIacRuns200JSONResponseBodyRunsStatusPlanning           ListIacRuns200JSONResponseBodyRunsStatus = "planning"
+)
+
+// Defines values for ListIacRuns200JSONResponseBodyRunsTrigger.
+const (
+	ListIacRuns200JSONResponseBodyRunsTriggerManual      ListIacRuns200JSONResponseBodyRunsTrigger = "manual"
+	ListIacRuns200JSONResponseBodyRunsTriggerPullRequest ListIacRuns200JSONResponseBodyRunsTrigger = "pull-request"
+	ListIacRuns200JSONResponseBodyRunsTriggerVcsPush     ListIacRuns200JSONResponseBodyRunsTrigger = "vcs-push"
+)
+
+// Defines values for CreateIacRunJSONBodyKind.
+const (
+	CreateIacRunJSONBodyKindDestroy      CreateIacRunJSONBodyKind = "destroy"
+	CreateIacRunJSONBodyKindPlanAndApply CreateIacRunJSONBodyKind = "plan-and-apply"
+	CreateIacRunJSONBodyKindSpeculative  CreateIacRunJSONBodyKind = "speculative"
+)
+
+// Defines values for CreateIacRun200JSONResponseBodyRunEngine.
+const (
+	CreateIacRun200JSONResponseBodyRunEngineCustom    CreateIacRun200JSONResponseBodyRunEngine = "custom"
+	CreateIacRun200JSONResponseBodyRunEngineOpentofu  CreateIacRun200JSONResponseBodyRunEngine = "opentofu"
+	CreateIacRun200JSONResponseBodyRunEngineTerraform CreateIacRun200JSONResponseBodyRunEngine = "terraform"
+)
+
+// Defines values for CreateIacRun200JSONResponseBodyRunKind.
+const (
+	CreateIacRun200JSONResponseBodyRunKindDestroy      CreateIacRun200JSONResponseBodyRunKind = "destroy"
+	CreateIacRun200JSONResponseBodyRunKindPlanAndApply CreateIacRun200JSONResponseBodyRunKind = "plan-and-apply"
+	CreateIacRun200JSONResponseBodyRunKindSpeculative  CreateIacRun200JSONResponseBodyRunKind = "speculative"
+)
+
+// Defines values for CreateIacRun200JSONResponseBodyRunStatus.
+const (
+	CreateIacRun200JSONResponseBodyRunStatusApplied            CreateIacRun200JSONResponseBodyRunStatus = "applied"
+	CreateIacRun200JSONResponseBodyRunStatusApplying           CreateIacRun200JSONResponseBodyRunStatus = "applying"
+	CreateIacRun200JSONResponseBodyRunStatusCanceled           CreateIacRun200JSONResponseBodyRunStatus = "canceled"
+	CreateIacRun200JSONResponseBodyRunStatusDiscarded          CreateIacRun200JSONResponseBodyRunStatus = "discarded"
+	CreateIacRun200JSONResponseBodyRunStatusErrored            CreateIacRun200JSONResponseBodyRunStatus = "errored"
+	CreateIacRun200JSONResponseBodyRunStatusNeedsConfirmation  CreateIacRun200JSONResponseBodyRunStatus = "needs-confirmation"
+	CreateIacRun200JSONResponseBodyRunStatusPending            CreateIacRun200JSONResponseBodyRunStatus = "pending"
+	CreateIacRun200JSONResponseBodyRunStatusPlannedAndFinished CreateIacRun200JSONResponseBodyRunStatus = "planned-and-finished"
+	CreateIacRun200JSONResponseBodyRunStatusPlanning           CreateIacRun200JSONResponseBodyRunStatus = "planning"
+)
+
+// Defines values for CreateIacRun200JSONResponseBodyRunTrigger.
+const (
+	CreateIacRun200JSONResponseBodyRunTriggerManual      CreateIacRun200JSONResponseBodyRunTrigger = "manual"
+	CreateIacRun200JSONResponseBodyRunTriggerPullRequest CreateIacRun200JSONResponseBodyRunTrigger = "pull-request"
+	CreateIacRun200JSONResponseBodyRunTriggerVcsPush     CreateIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for GetIacRun200JSONResponseBodyJobsStatus.
+const (
+	GetIacRun200JSONResponseBodyJobsStatusCanceled GetIacRun200JSONResponseBodyJobsStatus = "canceled"
+	GetIacRun200JSONResponseBodyJobsStatusFailed   GetIacRun200JSONResponseBodyJobsStatus = "failed"
+	GetIacRun200JSONResponseBodyJobsStatusFinished GetIacRun200JSONResponseBodyJobsStatus = "finished"
+	GetIacRun200JSONResponseBodyJobsStatusQueued   GetIacRun200JSONResponseBodyJobsStatus = "queued"
+	GetIacRun200JSONResponseBodyJobsStatusRunning  GetIacRun200JSONResponseBodyJobsStatus = "running"
+)
+
+// Defines values for GetIacRun200JSONResponseBodyJobsType.
+const (
+	GetIacRun200JSONResponseBodyJobsTypeApply GetIacRun200JSONResponseBodyJobsType = "apply"
+	GetIacRun200JSONResponseBodyJobsTypePlan  GetIacRun200JSONResponseBodyJobsType = "plan"
+)
+
+// Defines values for GetIacRun200JSONResponseBodyRunEngine.
+const (
+	GetIacRun200JSONResponseBodyRunEngineCustom    GetIacRun200JSONResponseBodyRunEngine = "custom"
+	GetIacRun200JSONResponseBodyRunEngineOpentofu  GetIacRun200JSONResponseBodyRunEngine = "opentofu"
+	GetIacRun200JSONResponseBodyRunEngineTerraform GetIacRun200JSONResponseBodyRunEngine = "terraform"
+)
+
+// Defines values for GetIacRun200JSONResponseBodyRunKind.
+const (
+	GetIacRun200JSONResponseBodyRunKindDestroy      GetIacRun200JSONResponseBodyRunKind = "destroy"
+	GetIacRun200JSONResponseBodyRunKindPlanAndApply GetIacRun200JSONResponseBodyRunKind = "plan-and-apply"
+	GetIacRun200JSONResponseBodyRunKindSpeculative  GetIacRun200JSONResponseBodyRunKind = "speculative"
+)
+
+// Defines values for GetIacRun200JSONResponseBodyRunStatus.
+const (
+	GetIacRun200JSONResponseBodyRunStatusApplied            GetIacRun200JSONResponseBodyRunStatus = "applied"
+	GetIacRun200JSONResponseBodyRunStatusApplying           GetIacRun200JSONResponseBodyRunStatus = "applying"
+	GetIacRun200JSONResponseBodyRunStatusCanceled           GetIacRun200JSONResponseBodyRunStatus = "canceled"
+	GetIacRun200JSONResponseBodyRunStatusDiscarded          GetIacRun200JSONResponseBodyRunStatus = "discarded"
+	GetIacRun200JSONResponseBodyRunStatusErrored            GetIacRun200JSONResponseBodyRunStatus = "errored"
+	GetIacRun200JSONResponseBodyRunStatusNeedsConfirmation  GetIacRun200JSONResponseBodyRunStatus = "needs-confirmation"
+	GetIacRun200JSONResponseBodyRunStatusPending            GetIacRun200JSONResponseBodyRunStatus = "pending"
+	GetIacRun200JSONResponseBodyRunStatusPlannedAndFinished GetIacRun200JSONResponseBodyRunStatus = "planned-and-finished"
+	GetIacRun200JSONResponseBodyRunStatusPlanning           GetIacRun200JSONResponseBodyRunStatus = "planning"
+)
+
+// Defines values for GetIacRun200JSONResponseBodyRunTrigger.
+const (
+	GetIacRun200JSONResponseBodyRunTriggerManual      GetIacRun200JSONResponseBodyRunTrigger = "manual"
+	GetIacRun200JSONResponseBodyRunTriggerPullRequest GetIacRun200JSONResponseBodyRunTrigger = "pull-request"
+	GetIacRun200JSONResponseBodyRunTriggerVcsPush     GetIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for CancelIacRun200JSONResponseBodyRunEngine.
+const (
+	CancelIacRun200JSONResponseBodyRunEngineCustom    CancelIacRun200JSONResponseBodyRunEngine = "custom"
+	CancelIacRun200JSONResponseBodyRunEngineOpentofu  CancelIacRun200JSONResponseBodyRunEngine = "opentofu"
+	CancelIacRun200JSONResponseBodyRunEngineTerraform CancelIacRun200JSONResponseBodyRunEngine = "terraform"
+)
+
+// Defines values for CancelIacRun200JSONResponseBodyRunKind.
+const (
+	CancelIacRun200JSONResponseBodyRunKindDestroy      CancelIacRun200JSONResponseBodyRunKind = "destroy"
+	CancelIacRun200JSONResponseBodyRunKindPlanAndApply CancelIacRun200JSONResponseBodyRunKind = "plan-and-apply"
+	CancelIacRun200JSONResponseBodyRunKindSpeculative  CancelIacRun200JSONResponseBodyRunKind = "speculative"
+)
+
+// Defines values for CancelIacRun200JSONResponseBodyRunStatus.
+const (
+	CancelIacRun200JSONResponseBodyRunStatusApplied            CancelIacRun200JSONResponseBodyRunStatus = "applied"
+	CancelIacRun200JSONResponseBodyRunStatusApplying           CancelIacRun200JSONResponseBodyRunStatus = "applying"
+	CancelIacRun200JSONResponseBodyRunStatusCanceled           CancelIacRun200JSONResponseBodyRunStatus = "canceled"
+	CancelIacRun200JSONResponseBodyRunStatusDiscarded          CancelIacRun200JSONResponseBodyRunStatus = "discarded"
+	CancelIacRun200JSONResponseBodyRunStatusErrored            CancelIacRun200JSONResponseBodyRunStatus = "errored"
+	CancelIacRun200JSONResponseBodyRunStatusNeedsConfirmation  CancelIacRun200JSONResponseBodyRunStatus = "needs-confirmation"
+	CancelIacRun200JSONResponseBodyRunStatusPending            CancelIacRun200JSONResponseBodyRunStatus = "pending"
+	CancelIacRun200JSONResponseBodyRunStatusPlannedAndFinished CancelIacRun200JSONResponseBodyRunStatus = "planned-and-finished"
+	CancelIacRun200JSONResponseBodyRunStatusPlanning           CancelIacRun200JSONResponseBodyRunStatus = "planning"
+)
+
+// Defines values for CancelIacRun200JSONResponseBodyRunTrigger.
+const (
+	CancelIacRun200JSONResponseBodyRunTriggerManual      CancelIacRun200JSONResponseBodyRunTrigger = "manual"
+	CancelIacRun200JSONResponseBodyRunTriggerPullRequest CancelIacRun200JSONResponseBodyRunTrigger = "pull-request"
+	CancelIacRun200JSONResponseBodyRunTriggerVcsPush     CancelIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for ConfirmIacRun200JSONResponseBodyRunEngine.
+const (
+	ConfirmIacRun200JSONResponseBodyRunEngineCustom    ConfirmIacRun200JSONResponseBodyRunEngine = "custom"
+	ConfirmIacRun200JSONResponseBodyRunEngineOpentofu  ConfirmIacRun200JSONResponseBodyRunEngine = "opentofu"
+	ConfirmIacRun200JSONResponseBodyRunEngineTerraform ConfirmIacRun200JSONResponseBodyRunEngine = "terraform"
+)
+
+// Defines values for ConfirmIacRun200JSONResponseBodyRunKind.
+const (
+	ConfirmIacRun200JSONResponseBodyRunKindDestroy      ConfirmIacRun200JSONResponseBodyRunKind = "destroy"
+	ConfirmIacRun200JSONResponseBodyRunKindPlanAndApply ConfirmIacRun200JSONResponseBodyRunKind = "plan-and-apply"
+	ConfirmIacRun200JSONResponseBodyRunKindSpeculative  ConfirmIacRun200JSONResponseBodyRunKind = "speculative"
+)
+
+// Defines values for ConfirmIacRun200JSONResponseBodyRunStatus.
+const (
+	ConfirmIacRun200JSONResponseBodyRunStatusApplied            ConfirmIacRun200JSONResponseBodyRunStatus = "applied"
+	ConfirmIacRun200JSONResponseBodyRunStatusApplying           ConfirmIacRun200JSONResponseBodyRunStatus = "applying"
+	ConfirmIacRun200JSONResponseBodyRunStatusCanceled           ConfirmIacRun200JSONResponseBodyRunStatus = "canceled"
+	ConfirmIacRun200JSONResponseBodyRunStatusDiscarded          ConfirmIacRun200JSONResponseBodyRunStatus = "discarded"
+	ConfirmIacRun200JSONResponseBodyRunStatusErrored            ConfirmIacRun200JSONResponseBodyRunStatus = "errored"
+	ConfirmIacRun200JSONResponseBodyRunStatusNeedsConfirmation  ConfirmIacRun200JSONResponseBodyRunStatus = "needs-confirmation"
+	ConfirmIacRun200JSONResponseBodyRunStatusPending            ConfirmIacRun200JSONResponseBodyRunStatus = "pending"
+	ConfirmIacRun200JSONResponseBodyRunStatusPlannedAndFinished ConfirmIacRun200JSONResponseBodyRunStatus = "planned-and-finished"
+	ConfirmIacRun200JSONResponseBodyRunStatusPlanning           ConfirmIacRun200JSONResponseBodyRunStatus = "planning"
+)
+
+// Defines values for ConfirmIacRun200JSONResponseBodyRunTrigger.
+const (
+	ConfirmIacRun200JSONResponseBodyRunTriggerManual      ConfirmIacRun200JSONResponseBodyRunTrigger = "manual"
+	ConfirmIacRun200JSONResponseBodyRunTriggerPullRequest ConfirmIacRun200JSONResponseBodyRunTrigger = "pull-request"
+	ConfirmIacRun200JSONResponseBodyRunTriggerVcsPush     ConfirmIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for DiscardIacRun200JSONResponseBodyRunEngine.
+const (
+	DiscardIacRun200JSONResponseBodyRunEngineCustom    DiscardIacRun200JSONResponseBodyRunEngine = "custom"
+	DiscardIacRun200JSONResponseBodyRunEngineOpentofu  DiscardIacRun200JSONResponseBodyRunEngine = "opentofu"
+	DiscardIacRun200JSONResponseBodyRunEngineTerraform DiscardIacRun200JSONResponseBodyRunEngine = "terraform"
+)
+
+// Defines values for DiscardIacRun200JSONResponseBodyRunKind.
+const (
+	DiscardIacRun200JSONResponseBodyRunKindDestroy      DiscardIacRun200JSONResponseBodyRunKind = "destroy"
+	DiscardIacRun200JSONResponseBodyRunKindPlanAndApply DiscardIacRun200JSONResponseBodyRunKind = "plan-and-apply"
+	DiscardIacRun200JSONResponseBodyRunKindSpeculative  DiscardIacRun200JSONResponseBodyRunKind = "speculative"
+)
+
+// Defines values for DiscardIacRun200JSONResponseBodyRunStatus.
+const (
+	DiscardIacRun200JSONResponseBodyRunStatusApplied            DiscardIacRun200JSONResponseBodyRunStatus = "applied"
+	DiscardIacRun200JSONResponseBodyRunStatusApplying           DiscardIacRun200JSONResponseBodyRunStatus = "applying"
+	DiscardIacRun200JSONResponseBodyRunStatusCanceled           DiscardIacRun200JSONResponseBodyRunStatus = "canceled"
+	DiscardIacRun200JSONResponseBodyRunStatusDiscarded          DiscardIacRun200JSONResponseBodyRunStatus = "discarded"
+	DiscardIacRun200JSONResponseBodyRunStatusErrored            DiscardIacRun200JSONResponseBodyRunStatus = "errored"
+	DiscardIacRun200JSONResponseBodyRunStatusNeedsConfirmation  DiscardIacRun200JSONResponseBodyRunStatus = "needs-confirmation"
+	DiscardIacRun200JSONResponseBodyRunStatusPending            DiscardIacRun200JSONResponseBodyRunStatus = "pending"
+	DiscardIacRun200JSONResponseBodyRunStatusPlannedAndFinished DiscardIacRun200JSONResponseBodyRunStatus = "planned-and-finished"
+	DiscardIacRun200JSONResponseBodyRunStatusPlanning           DiscardIacRun200JSONResponseBodyRunStatus = "planning"
+)
+
+// Defines values for DiscardIacRun200JSONResponseBodyRunTrigger.
+const (
+	DiscardIacRun200JSONResponseBodyRunTriggerManual      DiscardIacRun200JSONResponseBodyRunTrigger = "manual"
+	DiscardIacRun200JSONResponseBodyRunTriggerPullRequest DiscardIacRun200JSONResponseBodyRunTrigger = "pull-request"
+	DiscardIacRun200JSONResponseBodyRunTriggerVcsPush     DiscardIacRun200JSONResponseBodyRunTrigger = "vcs-push"
+)
+
+// Defines values for ListIacVariables200JSONResponseBodyVariablesCategory.
+const (
+	ListIacVariables200JSONResponseBodyVariablesCategoryEnv       ListIacVariables200JSONResponseBodyVariablesCategory = "env"
+	ListIacVariables200JSONResponseBodyVariablesCategoryTerraform ListIacVariables200JSONResponseBodyVariablesCategory = "terraform"
+)
+
+// Defines values for CreateIacVariableJSONBodyCategory.
+const (
+	CreateIacVariableJSONBodyCategoryEnv       CreateIacVariableJSONBodyCategory = "env"
+	CreateIacVariableJSONBodyCategoryTerraform CreateIacVariableJSONBodyCategory = "terraform"
+)
+
+// Defines values for CreateIacVariable200JSONResponseBodyVariableCategory.
+const (
+	CreateIacVariable200JSONResponseBodyVariableCategoryEnv       CreateIacVariable200JSONResponseBodyVariableCategory = "env"
+	CreateIacVariable200JSONResponseBodyVariableCategoryTerraform CreateIacVariable200JSONResponseBodyVariableCategory = "terraform"
+)
+
+// Defines values for DeleteIacVariable200JSONResponseBodyVariableCategory.
+const (
+	DeleteIacVariable200JSONResponseBodyVariableCategoryEnv       DeleteIacVariable200JSONResponseBodyVariableCategory = "env"
+	DeleteIacVariable200JSONResponseBodyVariableCategoryTerraform DeleteIacVariable200JSONResponseBodyVariableCategory = "terraform"
+)
+
+// Defines values for UpdateIacVariableJSONBodyCategory.
+const (
+	UpdateIacVariableJSONBodyCategoryEnv       UpdateIacVariableJSONBodyCategory = "env"
+	UpdateIacVariableJSONBodyCategoryTerraform UpdateIacVariableJSONBodyCategory = "terraform"
+)
+
+// Defines values for UpdateIacVariable200JSONResponseBodyVariableCategory.
+const (
+	UpdateIacVariable200JSONResponseBodyVariableCategoryEnv       UpdateIacVariable200JSONResponseBodyVariableCategory = "env"
+	UpdateIacVariable200JSONResponseBodyVariableCategoryTerraform UpdateIacVariable200JSONResponseBodyVariableCategory = "terraform"
+)
+
+// Defines values for DeleteIacVcsConnection200JSONResponseBodyConnectionProvider.
+const (
+	DeleteIacVcsConnection200JSONResponseBodyConnectionProviderGithub DeleteIacVcsConnection200JSONResponseBodyConnectionProvider = "github"
+)
+
+// Defines values for GetIacVcsConnection200JSONResponseBodyConnectionProvider.
+const (
+	GetIacVcsConnection200JSONResponseBodyConnectionProviderGithub GetIacVcsConnection200JSONResponseBodyConnectionProvider = "github"
+)
+
+// Defines values for SaveIacVcsConnection200JSONResponseBodyConnectionProvider.
+const (
+	SaveIacVcsConnection200JSONResponseBodyConnectionProviderGithub SaveIacVcsConnection200JSONResponseBodyConnectionProvider = "github"
+)
+
+// Defines values for GetIacWorkspace200JSONResponseBodyWorkspaceEngine.
+const (
+	GetIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    GetIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
+	GetIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  GetIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
+	GetIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform GetIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
+)
+
+// Defines values for GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
+const (
+	GetIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
+)
+
+// Defines values for GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
+const (
+	GetIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
+)
+
+// Defines values for UpdateIacWorkspaceJSONBodyEngine.
+const (
+	UpdateIacWorkspaceJSONBodyEngineCustom    UpdateIacWorkspaceJSONBodyEngine = "custom"
+	UpdateIacWorkspaceJSONBodyEngineOpentofu  UpdateIacWorkspaceJSONBodyEngine = "opentofu"
+	UpdateIacWorkspaceJSONBodyEngineTerraform UpdateIacWorkspaceJSONBodyEngine = "terraform"
+)
+
+// Defines values for UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine.
+const (
+	UpdateIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
+	UpdateIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
+	UpdateIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
+)
+
+// Defines values for UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
+const (
+	UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
+)
+
+// Defines values for UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
+const (
+	UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
+)
+
+// Defines values for LockIacWorkspace200JSONResponseBodyWorkspaceEngine.
+const (
+	LockIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    LockIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
+	LockIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  LockIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
+	LockIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform LockIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
+)
+
+// Defines values for LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
+const (
+	LockIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
+)
+
+// Defines values for LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
+const (
+	LockIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
+)
+
+// Defines values for UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine.
+const (
+	UnlockIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
+	UnlockIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
+	UnlockIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
+)
+
+// Defines values for UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
+const (
+	UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
+)
+
+// Defines values for UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
+const (
+	UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
+)
+
 // Defines values for ListIdentityAuthTemplatesParamsAuthMethod.
 const (
 	ListIdentityAuthTemplatesParamsAuthMethodKubernetes ListIdentityAuthTemplatesParamsAuthMethod = "kubernetes"
@@ -51167,6 +51551,354 @@ type ListHoneyTokenEventsParams struct {
 	Limit  *float32 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// AppendIacJobLogsJSONBody defines parameters for AppendIacJobLogs.
+type AppendIacJobLogsJSONBody = interface{}
+
+// UploadIacJobPlanJSONBody defines parameters for UploadIacJobPlan.
+type UploadIacJobPlanJSONBody struct {
+	PlanFile string `json:"planFile"`
+	PlanJson string `json:"planJson"`
+}
+
+// ReportIacJobResultJSONBody defines parameters for ReportIacJobResult.
+type ReportIacJobResultJSONBody struct {
+	ErrorMessage *string `json:"errorMessage,omitempty"`
+	ExitCode     int     `json:"exitCode"`
+}
+
+// WriteIacJobStateJSONBody defines parameters for WriteIacJobState.
+type WriteIacJobStateJSONBody = interface{}
+
+// WriteIacJobStateParams defines parameters for WriteIacJobState.
+type WriteIacJobStateParams struct {
+	ID *string `form:"ID,omitempty" json:"ID,omitempty"`
+}
+
+// LockIacJobStateJSONBody defines parameters for LockIacJobState.
+type LockIacJobStateJSONBody struct {
+	ID                   string                 `json:"ID"`
+	AdditionalProperties map[string]interface{} `json:"-"`
+}
+
+// ListIacJobVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacJobVariables.
+type ListIacJobVariables200JSONResponseBodyVariablesCategory string
+
+// ClaimIacJob200JSONResponseBodyJobSpecEngine defines parameters for ClaimIacJob.
+type ClaimIacJob200JSONResponseBodyJobSpecEngine string
+
+// ClaimIacJob200JSONResponseBodyJobSpecType defines parameters for ClaimIacJob.
+type ClaimIacJob200JSONResponseBodyJobSpecType string
+
+// ListIacRunsParams defines parameters for ListIacRuns.
+type ListIacRunsParams struct {
+	Offset *int                       `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *int                       `form:"limit,omitempty" json:"limit,omitempty"`
+	Status *[]ListIacRunsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListIacRunsParamsStatus defines parameters for ListIacRuns.
+type ListIacRunsParamsStatus string
+
+// ListIacRuns200JSONResponseBodyRunsEngine defines parameters for ListIacRuns.
+type ListIacRuns200JSONResponseBodyRunsEngine string
+
+// ListIacRuns200JSONResponseBodyRunsKind defines parameters for ListIacRuns.
+type ListIacRuns200JSONResponseBodyRunsKind string
+
+// ListIacRuns200JSONResponseBodyRunsStatus defines parameters for ListIacRuns.
+type ListIacRuns200JSONResponseBodyRunsStatus string
+
+// ListIacRuns200JSONResponseBodyRunsTrigger defines parameters for ListIacRuns.
+type ListIacRuns200JSONResponseBodyRunsTrigger string
+
+// CreateIacRunJSONBody defines parameters for CreateIacRun.
+type CreateIacRunJSONBody struct {
+	Branch  *string                   `json:"branch,omitempty"`
+	Kind    *CreateIacRunJSONBodyKind `json:"kind,omitempty"`
+	Message *string                   `json:"message,omitempty"`
+}
+
+// CreateIacRunJSONBodyKind defines parameters for CreateIacRun.
+type CreateIacRunJSONBodyKind string
+
+// CreateIacRun200JSONResponseBodyRunEngine defines parameters for CreateIacRun.
+type CreateIacRun200JSONResponseBodyRunEngine string
+
+// CreateIacRun200JSONResponseBodyRunKind defines parameters for CreateIacRun.
+type CreateIacRun200JSONResponseBodyRunKind string
+
+// CreateIacRun200JSONResponseBodyRunStatus defines parameters for CreateIacRun.
+type CreateIacRun200JSONResponseBodyRunStatus string
+
+// CreateIacRun200JSONResponseBodyRunTrigger defines parameters for CreateIacRun.
+type CreateIacRun200JSONResponseBodyRunTrigger string
+
+// GetIacRun200JSONResponseBodyJobsStatus defines parameters for GetIacRun.
+type GetIacRun200JSONResponseBodyJobsStatus string
+
+// GetIacRun200JSONResponseBodyJobsType defines parameters for GetIacRun.
+type GetIacRun200JSONResponseBodyJobsType string
+
+// GetIacRun200JSONResponseBodyRunEngine defines parameters for GetIacRun.
+type GetIacRun200JSONResponseBodyRunEngine string
+
+// GetIacRun200JSONResponseBodyRunKind defines parameters for GetIacRun.
+type GetIacRun200JSONResponseBodyRunKind string
+
+// GetIacRun200JSONResponseBodyRunStatus defines parameters for GetIacRun.
+type GetIacRun200JSONResponseBodyRunStatus string
+
+// GetIacRun200JSONResponseBodyRunTrigger defines parameters for GetIacRun.
+type GetIacRun200JSONResponseBodyRunTrigger string
+
+// CancelIacRun200JSONResponseBodyRunEngine defines parameters for CancelIacRun.
+type CancelIacRun200JSONResponseBodyRunEngine string
+
+// CancelIacRun200JSONResponseBodyRunKind defines parameters for CancelIacRun.
+type CancelIacRun200JSONResponseBodyRunKind string
+
+// CancelIacRun200JSONResponseBodyRunStatus defines parameters for CancelIacRun.
+type CancelIacRun200JSONResponseBodyRunStatus string
+
+// CancelIacRun200JSONResponseBodyRunTrigger defines parameters for CancelIacRun.
+type CancelIacRun200JSONResponseBodyRunTrigger string
+
+// ConfirmIacRun200JSONResponseBodyRunEngine defines parameters for ConfirmIacRun.
+type ConfirmIacRun200JSONResponseBodyRunEngine string
+
+// ConfirmIacRun200JSONResponseBodyRunKind defines parameters for ConfirmIacRun.
+type ConfirmIacRun200JSONResponseBodyRunKind string
+
+// ConfirmIacRun200JSONResponseBodyRunStatus defines parameters for ConfirmIacRun.
+type ConfirmIacRun200JSONResponseBodyRunStatus string
+
+// ConfirmIacRun200JSONResponseBodyRunTrigger defines parameters for ConfirmIacRun.
+type ConfirmIacRun200JSONResponseBodyRunTrigger string
+
+// DiscardIacRun200JSONResponseBodyRunEngine defines parameters for DiscardIacRun.
+type DiscardIacRun200JSONResponseBodyRunEngine string
+
+// DiscardIacRun200JSONResponseBodyRunKind defines parameters for DiscardIacRun.
+type DiscardIacRun200JSONResponseBodyRunKind string
+
+// DiscardIacRun200JSONResponseBodyRunStatus defines parameters for DiscardIacRun.
+type DiscardIacRun200JSONResponseBodyRunStatus string
+
+// DiscardIacRun200JSONResponseBodyRunTrigger defines parameters for DiscardIacRun.
+type DiscardIacRun200JSONResponseBodyRunTrigger string
+
+// GetIacRunLogsParams defines parameters for GetIacRunLogs.
+type GetIacRunLogsParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListIacStateVersionsParams defines parameters for ListIacStateVersions.
+type ListIacStateVersionsParams struct {
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListIacVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacVariables.
+type ListIacVariables200JSONResponseBodyVariablesCategory string
+
+// CreateIacVariableJSONBody defines parameters for CreateIacVariable.
+type CreateIacVariableJSONBody struct {
+	Category    CreateIacVariableJSONBodyCategory `json:"category"`
+	Description *string                           `json:"description,omitempty"`
+	IsHcl       *bool                             `json:"isHcl,omitempty"`
+	IsSensitive *bool                             `json:"isSensitive,omitempty"`
+	Key         string                            `json:"key"`
+	Value       string                            `json:"value"`
+}
+
+// CreateIacVariableJSONBodyCategory defines parameters for CreateIacVariable.
+type CreateIacVariableJSONBodyCategory string
+
+// CreateIacVariable200JSONResponseBodyVariableCategory defines parameters for CreateIacVariable.
+type CreateIacVariable200JSONResponseBodyVariableCategory string
+
+// DeleteIacVariable200JSONResponseBodyVariableCategory defines parameters for DeleteIacVariable.
+type DeleteIacVariable200JSONResponseBodyVariableCategory string
+
+// UpdateIacVariableJSONBody defines parameters for UpdateIacVariable.
+type UpdateIacVariableJSONBody struct {
+	Category    *UpdateIacVariableJSONBodyCategory `json:"category,omitempty"`
+	Description *string                            `json:"description,omitempty"`
+	IsHcl       *bool                              `json:"isHcl,omitempty"`
+	IsSensitive *bool                              `json:"isSensitive,omitempty"`
+	Key         *string                            `json:"key,omitempty"`
+	Value       *string                            `json:"value,omitempty"`
+}
+
+// UpdateIacVariableJSONBodyCategory defines parameters for UpdateIacVariable.
+type UpdateIacVariableJSONBodyCategory string
+
+// UpdateIacVariable200JSONResponseBodyVariableCategory defines parameters for UpdateIacVariable.
+type UpdateIacVariable200JSONResponseBodyVariableCategory string
+
+// DeleteIacVcsConnection200JSONResponseBodyConnectionProvider defines parameters for DeleteIacVcsConnection.
+type DeleteIacVcsConnection200JSONResponseBodyConnectionProvider string
+
+// GetIacVcsConnection200JSONResponseBodyConnectionProvider defines parameters for GetIacVcsConnection.
+type GetIacVcsConnection200JSONResponseBodyConnectionProvider string
+
+// SaveIacVcsConnectionJSONBody defines parameters for SaveIacVcsConnection.
+type SaveIacVcsConnectionJSONBody struct {
+	AppConnectionId         openapi_types.UUID `json:"appConnectionId"`
+	Branch                  string             `json:"branch"`
+	PostPlanComments        *bool              `json:"postPlanComments,omitempty"`
+	Repository              string             `json:"repository"`
+	SpeculativePlansEnabled *bool              `json:"speculativePlansEnabled,omitempty"`
+	TriggerPaths            *[]string          `json:"triggerPaths,omitempty"`
+}
+
+// SaveIacVcsConnection200JSONResponseBodyConnectionProvider defines parameters for SaveIacVcsConnection.
+type SaveIacVcsConnection200JSONResponseBodyConnectionProvider string
+
+// GetIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for GetIacWorkspace.
+type GetIacWorkspace200JSONResponseBodyWorkspaceEngine string
+
+// GetIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for GetIacWorkspace.
+type GetIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
+	Kind     GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
+	LockedAt time.Time                                            `json:"lockedAt"`
+	RunId    string                                               `json:"runId"`
+}
+
+// GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for GetIacWorkspace.
+type GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
+
+// GetIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for GetIacWorkspace.
+type GetIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
+	Kind     GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
+	LockedAt time.Time                                            `json:"lockedAt"`
+	Reason   string                                               `json:"reason"`
+	UserId   string                                               `json:"userId"`
+}
+
+// GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for GetIacWorkspace.
+type GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
+
+// GetIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for GetIacWorkspace.
+type GetIacWorkspace200JSONResponseBody_Workspace_Lock struct {
+	union json.RawMessage
+}
+
+// UpdateIacWorkspaceJSONBody defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspaceJSONBody struct {
+	AutoApply        *bool                             `json:"autoApply,omitempty"`
+	CustomCommand    *string                           `json:"customCommand,omitempty"`
+	CustomImage      *string                           `json:"customImage,omitempty"`
+	Engine           *UpdateIacWorkspaceJSONBodyEngine `json:"engine,omitempty"`
+	EngineVersion    *string                           `json:"engineVersion,omitempty"`
+	GatewayId        *openapi_types.UUID               `json:"gatewayId,omitempty"`
+	GatewayPoolId    *openapi_types.UUID               `json:"gatewayPoolId,omitempty"`
+	WorkingDirectory *string                           `json:"workingDirectory,omitempty"`
+}
+
+// UpdateIacWorkspaceJSONBodyEngine defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspaceJSONBodyEngine string
+
+// UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine string
+
+// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
+	Kind     UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
+	LockedAt time.Time                                               `json:"lockedAt"`
+	RunId    string                                                  `json:"runId"`
+}
+
+// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
+
+// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
+	Kind     UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
+	LockedAt time.Time                                               `json:"lockedAt"`
+	Reason   string                                                  `json:"reason"`
+	UserId   string                                                  `json:"userId"`
+}
+
+// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
+
+// UpdateIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for UpdateIacWorkspace.
+type UpdateIacWorkspace200JSONResponseBody_Workspace_Lock struct {
+	union json.RawMessage
+}
+
+// LockIacWorkspaceJSONBody defines parameters for LockIacWorkspace.
+type LockIacWorkspaceJSONBody struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
+// LockIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for LockIacWorkspace.
+type LockIacWorkspace200JSONResponseBodyWorkspaceEngine string
+
+// LockIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for LockIacWorkspace.
+type LockIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
+	Kind     LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
+	LockedAt time.Time                                             `json:"lockedAt"`
+	RunId    string                                                `json:"runId"`
+}
+
+// LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for LockIacWorkspace.
+type LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
+
+// LockIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for LockIacWorkspace.
+type LockIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
+	Kind     LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
+	LockedAt time.Time                                             `json:"lockedAt"`
+	Reason   string                                                `json:"reason"`
+	UserId   string                                                `json:"userId"`
+}
+
+// LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for LockIacWorkspace.
+type LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
+
+// LockIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for LockIacWorkspace.
+type LockIacWorkspace200JSONResponseBody_Workspace_Lock struct {
+	union json.RawMessage
+}
+
+// UnlockIacWorkspaceJSONBody defines parameters for UnlockIacWorkspace.
+type UnlockIacWorkspaceJSONBody struct {
+	Force *bool `json:"force,omitempty"`
+}
+
+// UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for UnlockIacWorkspace.
+type UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine string
+
+// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for UnlockIacWorkspace.
+type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
+	Kind     UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
+	LockedAt time.Time                                               `json:"lockedAt"`
+	RunId    string                                                  `json:"runId"`
+}
+
+// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for UnlockIacWorkspace.
+type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
+
+// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for UnlockIacWorkspace.
+type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
+	Kind     UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
+	LockedAt time.Time                                               `json:"lockedAt"`
+	Reason   string                                                  `json:"reason"`
+	UserId   string                                                  `json:"userId"`
+}
+
+// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for UnlockIacWorkspace.
+type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
+
+// UnlockIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for UnlockIacWorkspace.
+type UnlockIacWorkspace200JSONResponseBody_Workspace_Lock struct {
+	union json.RawMessage
+}
+
+// ReceiveIacGitHubWebhookJSONBody defines parameters for ReceiveIacGitHubWebhook.
+type ReceiveIacGitHubWebhookJSONBody = interface{}
+
 // CreateMachineIdentityJSONBody defines parameters for CreateMachineIdentity.
 type CreateMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
@@ -66713,6 +67445,45 @@ type CreateHoneyTokenJSONRequestBody CreateHoneyTokenJSONBody
 // UpsertAwsHoneyTokenConfigJSONRequestBody defines body for UpsertAwsHoneyTokenConfig for application/json ContentType.
 type UpsertAwsHoneyTokenConfigJSONRequestBody UpsertAwsHoneyTokenConfigJSONBody
 
+// AppendIacJobLogsJSONRequestBody defines body for AppendIacJobLogs for application/json ContentType.
+type AppendIacJobLogsJSONRequestBody = AppendIacJobLogsJSONBody
+
+// UploadIacJobPlanJSONRequestBody defines body for UploadIacJobPlan for application/json ContentType.
+type UploadIacJobPlanJSONRequestBody UploadIacJobPlanJSONBody
+
+// ReportIacJobResultJSONRequestBody defines body for ReportIacJobResult for application/json ContentType.
+type ReportIacJobResultJSONRequestBody ReportIacJobResultJSONBody
+
+// WriteIacJobStateJSONRequestBody defines body for WriteIacJobState for application/json ContentType.
+type WriteIacJobStateJSONRequestBody = WriteIacJobStateJSONBody
+
+// LockIacJobStateJSONRequestBody defines body for LockIacJobState for application/json ContentType.
+type LockIacJobStateJSONRequestBody LockIacJobStateJSONBody
+
+// CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
+type CreateIacRunJSONRequestBody CreateIacRunJSONBody
+
+// CreateIacVariableJSONRequestBody defines body for CreateIacVariable for application/json ContentType.
+type CreateIacVariableJSONRequestBody CreateIacVariableJSONBody
+
+// UpdateIacVariableJSONRequestBody defines body for UpdateIacVariable for application/json ContentType.
+type UpdateIacVariableJSONRequestBody UpdateIacVariableJSONBody
+
+// SaveIacVcsConnectionJSONRequestBody defines body for SaveIacVcsConnection for application/json ContentType.
+type SaveIacVcsConnectionJSONRequestBody SaveIacVcsConnectionJSONBody
+
+// UpdateIacWorkspaceJSONRequestBody defines body for UpdateIacWorkspace for application/json ContentType.
+type UpdateIacWorkspaceJSONRequestBody UpdateIacWorkspaceJSONBody
+
+// LockIacWorkspaceJSONRequestBody defines body for LockIacWorkspace for application/json ContentType.
+type LockIacWorkspaceJSONRequestBody LockIacWorkspaceJSONBody
+
+// UnlockIacWorkspaceJSONRequestBody defines body for UnlockIacWorkspace for application/json ContentType.
+type UnlockIacWorkspaceJSONRequestBody UnlockIacWorkspaceJSONBody
+
+// ReceiveIacGitHubWebhookJSONRequestBody defines body for ReceiveIacGitHubWebhook for application/json ContentType.
+type ReceiveIacGitHubWebhookJSONRequestBody = ReceiveIacGitHubWebhookJSONBody
+
 // CreateMachineIdentityJSONRequestBody defines body for CreateMachineIdentity for application/json ContentType.
 type CreateMachineIdentityJSONRequestBody CreateMachineIdentityJSONBody
 
@@ -67584,6 +68355,72 @@ func (a ListPkiSyncCertificates200JSONResponseBody_Certificates_SyncMetadata) Ma
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'isDefault': %w", err)
 		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
+// Getter for additional properties for LockIacJobStateJSONBody. Returns the specified
+// element and whether it was found
+func (a LockIacJobStateJSONBody) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for LockIacJobStateJSONBody
+func (a *LockIacJobStateJSONBody) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for LockIacJobStateJSONBody to handle AdditionalProperties
+func (a *LockIacJobStateJSONBody) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["ID"]; found {
+		err = json.Unmarshal(raw, &a.ID)
+		if err != nil {
+			return fmt.Errorf("error reading 'ID': %w", err)
+		}
+		delete(object, "ID")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for LockIacJobStateJSONBody to handle AdditionalProperties
+func (a LockIacJobStateJSONBody) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["ID"], err = json.Marshal(a.ID)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'ID': %w", err)
 	}
 
 	for fieldName, field := range a.AdditionalProperties {
@@ -92737,6 +93574,254 @@ func (t UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Marsh
 }
 
 func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as a GetIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t GetIacWorkspace200JSONResponseBody_Workspace_Lock) AsGetIacWorkspace200JSONResponseBodyWorkspaceLock0() (GetIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
+	var body GetIacWorkspace200JSONResponseBodyWorkspaceLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) FromGetIacWorkspace200JSONResponseBodyWorkspaceLock0(v GetIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock0(v GetIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as a GetIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t GetIacWorkspace200JSONResponseBody_Workspace_Lock) AsGetIacWorkspace200JSONResponseBodyWorkspaceLock1() (GetIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
+	var body GetIacWorkspace200JSONResponseBodyWorkspaceLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) FromGetIacWorkspace200JSONResponseBodyWorkspaceLock1(v GetIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock1(v GetIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as a UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0() (UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
+	var body UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as a UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1() (UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
+	var body UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsLockIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as a LockIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t LockIacWorkspace200JSONResponseBody_Workspace_Lock) AsLockIacWorkspace200JSONResponseBodyWorkspaceLock0() (LockIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
+	var body LockIacWorkspace200JSONResponseBodyWorkspaceLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLockIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) FromLockIacWorkspace200JSONResponseBodyWorkspaceLock0(v LockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock0(v LockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLockIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as a LockIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t LockIacWorkspace200JSONResponseBody_Workspace_Lock) AsLockIacWorkspace200JSONResponseBodyWorkspaceLock1() (LockIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
+	var body LockIacWorkspace200JSONResponseBodyWorkspaceLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLockIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) FromLockIacWorkspace200JSONResponseBodyWorkspaceLock1(v LockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock1(v LockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LockIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as a UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0() (UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
+	var body UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
+func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as a UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1() (UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
+	var body UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
+func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -126038,6 +127123,1055 @@ func (c *ClientWithResponses) RevokeHoneyTokenWithResponse(ctx context.Context, 
 	req := c.newRequest(http.MethodPost, "/api/v1/honey-tokens/{id}/revoke")
 	req.pathParam("id", id)
 	res := new(RevokeHoneyTokenResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// HeartbeatIacJobResponse is the answer to HeartbeatIacJob.
+type HeartbeatIacJobResponse struct {
+	Response
+	JSON200 *struct {
+		CancelRequested bool `json:"cancelRequested"`
+	}
+}
+
+// HeartbeatIacJobWithResponse calls POST /api/v1/iac/executor/job/heartbeat.
+func (c *ClientWithResponses) HeartbeatIacJobWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*HeartbeatIacJobResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/job/heartbeat")
+	res := new(HeartbeatIacJobResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AppendIacJobLogsResponse is the answer to AppendIacJobLogs.
+type AppendIacJobLogsResponse struct {
+	Response
+	JSON200 *struct {
+		CancelRequested bool `json:"cancelRequested"`
+	}
+}
+
+// AppendIacJobLogsWithResponse calls POST /api/v1/iac/executor/job/logs with a typed body.
+func (c *ClientWithResponses) AppendIacJobLogsWithResponse(ctx context.Context, body AppendIacJobLogsJSONRequestBody, reqEditors ...RequestEditorFn) (*AppendIacJobLogsResponse, error) {
+	return c.AppendIacJobLogsWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AppendIacJobLogsWithBodyWithResponse calls POST /api/v1/iac/executor/job/logs.
+func (c *ClientWithResponses) AppendIacJobLogsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendIacJobLogsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/job/logs")
+	req.setBody(contentType, body)
+	res := new(AppendIacJobLogsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DownloadIacJobPlanResponse is the answer to DownloadIacJobPlan.
+type DownloadIacJobPlanResponse struct {
+	Response
+}
+
+// DownloadIacJobPlanWithResponse calls GET /api/v1/iac/executor/job/plan.
+func (c *ClientWithResponses) DownloadIacJobPlanWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DownloadIacJobPlanResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/executor/job/plan")
+	res := new(DownloadIacJobPlanResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// UploadIacJobPlanResponse is the answer to UploadIacJobPlan.
+type UploadIacJobPlanResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// UploadIacJobPlanWithResponse calls PUT /api/v1/iac/executor/job/plan with a typed body.
+func (c *ClientWithResponses) UploadIacJobPlanWithResponse(ctx context.Context, body UploadIacJobPlanJSONRequestBody, reqEditors ...RequestEditorFn) (*UploadIacJobPlanResponse, error) {
+	return c.UploadIacJobPlanWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UploadIacJobPlanWithBodyWithResponse calls PUT /api/v1/iac/executor/job/plan.
+func (c *ClientWithResponses) UploadIacJobPlanWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadIacJobPlanResponse, error) {
+	req := c.newRequest(http.MethodPut, "/api/v1/iac/executor/job/plan")
+	req.setBody(contentType, body)
+	res := new(UploadIacJobPlanResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ReportIacJobResultResponse is the answer to ReportIacJobResult.
+type ReportIacJobResultResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// ReportIacJobResultWithResponse calls POST /api/v1/iac/executor/job/result with a typed body.
+func (c *ClientWithResponses) ReportIacJobResultWithResponse(ctx context.Context, body ReportIacJobResultJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportIacJobResultResponse, error) {
+	return c.ReportIacJobResultWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ReportIacJobResultWithBodyWithResponse calls POST /api/v1/iac/executor/job/result.
+func (c *ClientWithResponses) ReportIacJobResultWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportIacJobResultResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/job/result")
+	req.setBody(contentType, body)
+	res := new(ReportIacJobResultResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DownloadIacJobSourceResponse is the answer to DownloadIacJobSource.
+type DownloadIacJobSourceResponse struct {
+	Response
+}
+
+// DownloadIacJobSourceWithResponse calls GET /api/v1/iac/executor/job/source.
+func (c *ClientWithResponses) DownloadIacJobSourceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DownloadIacJobSourceResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/executor/job/source")
+	res := new(DownloadIacJobSourceResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// GetIacJobStateResponse is the answer to GetIacJobState.
+type GetIacJobStateResponse struct {
+	Response
+}
+
+// GetIacJobStateWithResponse calls GET /api/v1/iac/executor/job/state.
+func (c *ClientWithResponses) GetIacJobStateWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetIacJobStateResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/executor/job/state")
+	res := new(GetIacJobStateResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// WriteIacJobStateResponse is the answer to WriteIacJobState.
+type WriteIacJobStateResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// WriteIacJobStateWithResponse calls POST /api/v1/iac/executor/job/state with a typed body.
+func (c *ClientWithResponses) WriteIacJobStateWithResponse(ctx context.Context, params *WriteIacJobStateParams, body WriteIacJobStateJSONRequestBody, reqEditors ...RequestEditorFn) (*WriteIacJobStateResponse, error) {
+	return c.WriteIacJobStateWithBodyWithResponse(ctx, params, "application/json", jsonBody(body), reqEditors...)
+}
+
+// WriteIacJobStateWithBodyWithResponse calls POST /api/v1/iac/executor/job/state.
+func (c *ClientWithResponses) WriteIacJobStateWithBodyWithResponse(ctx context.Context, params *WriteIacJobStateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*WriteIacJobStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/job/state")
+	if params != nil {
+		req.queryParam("ID", params.ID)
+	}
+	req.setBody(contentType, body)
+	res := new(WriteIacJobStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// LockIacJobStateResponse is the answer to LockIacJobState.
+type LockIacJobStateResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+	JSON423 *map[string]interface{}
+}
+
+// LockIacJobStateWithResponse calls POST /api/v1/iac/executor/job/state/lock with a typed body.
+func (c *ClientWithResponses) LockIacJobStateWithResponse(ctx context.Context, body LockIacJobStateJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacJobStateResponse, error) {
+	return c.LockIacJobStateWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// LockIacJobStateWithBodyWithResponse calls POST /api/v1/iac/executor/job/state/lock.
+func (c *ClientWithResponses) LockIacJobStateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacJobStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/job/state/lock")
+	req.setBody(contentType, body)
+	res := new(LockIacJobStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200), decodeJSON("423", &res.JSON423))
+}
+
+// UnlockIacJobStateResponse is the answer to UnlockIacJobState.
+type UnlockIacJobStateResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// UnlockIacJobStateWithResponse calls POST /api/v1/iac/executor/job/state/unlock.
+func (c *ClientWithResponses) UnlockIacJobStateWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*UnlockIacJobStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/job/state/unlock")
+	res := new(UnlockIacJobStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacJobVariablesResponse is the answer to ListIacJobVariables.
+type ListIacJobVariablesResponse struct {
+	Response
+	JSON200 *struct {
+		Variables []struct {
+			Category    ListIacJobVariables200JSONResponseBodyVariablesCategory `json:"category"`
+			IsHcl       bool                                                    `json:"isHcl"`
+			IsSensitive bool                                                    `json:"isSensitive"`
+			Key         string                                                  `json:"key"`
+			Value       string                                                  `json:"value"`
+		} `json:"variables"`
+	}
+}
+
+// ListIacJobVariablesWithResponse calls GET /api/v1/iac/executor/job/variables.
+func (c *ClientWithResponses) ListIacJobVariablesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListIacJobVariablesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/executor/job/variables")
+	res := new(ListIacJobVariablesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ClaimIacJobResponse is the answer to ClaimIacJob.
+type ClaimIacJobResponse struct {
+	Response
+	JSON200 *struct {
+		Job *struct {
+			Spec struct {
+				CustomCommand    *string                                     `json:"customCommand"`
+				CustomImage      *string                                     `json:"customImage"`
+				Engine           ClaimIacJob200JSONResponseBodyJobSpecEngine `json:"engine"`
+				EngineVersion    string                                      `json:"engineVersion"`
+				IsDestroy        bool                                        `json:"isDestroy"`
+				IsSpeculative    bool                                        `json:"isSpeculative"`
+				JobId            string                                      `json:"jobId"`
+				LeaseSeconds     float32                                     `json:"leaseSeconds"`
+				ProjectId        string                                      `json:"projectId"`
+				RunId            string                                      `json:"runId"`
+				Type             ClaimIacJob200JSONResponseBodyJobSpecType   `json:"type"`
+				WorkingDirectory string                                      `json:"workingDirectory"`
+			} `json:"spec"`
+			Token string `json:"token"`
+		} `json:"job"`
+	}
+}
+
+// ClaimIacJobWithResponse calls POST /api/v1/iac/executor/jobs/claim.
+func (c *ClientWithResponses) ClaimIacJobWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ClaimIacJobResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/jobs/claim")
+	res := new(ClaimIacJobResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacRunsResponse is the answer to ListIacRuns.
+type ListIacRunsResponse struct {
+	Response
+	JSON200 *struct {
+		Runs []struct {
+			AutoApply          bool                                      `json:"autoApply"`
+			Branch             string                                    `json:"branch"`
+			CommitSha          string                                    `json:"commitSha"`
+			ConfirmedByUserId  *string                                   `json:"confirmedByUserId"`
+			CreatedAt          time.Time                                 `json:"createdAt"`
+			CreatedByUserId    *string                                   `json:"createdByUserId"`
+			Engine             ListIacRuns200JSONResponseBodyRunsEngine  `json:"engine"`
+			EngineVersion      string                                    `json:"engineVersion"`
+			ErrorMessage       *string                                   `json:"errorMessage"`
+			FinishedAt         *time.Time                                `json:"finishedAt"`
+			Id                 string                                    `json:"id"`
+			Kind               ListIacRuns200JSONResponseBodyRunsKind    `json:"kind"`
+			Message            string                                    `json:"message"`
+			ProjectId          string                                    `json:"projectId"`
+			PullRequestNumber  *float32                                  `json:"pullRequestNumber"`
+			ResourcesToAdd     *float32                                  `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                  `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                  `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                `json:"startedAt"`
+			Status             ListIacRuns200JSONResponseBodyRunsStatus  `json:"status"`
+			Trigger            ListIacRuns200JSONResponseBodyRunsTrigger `json:"trigger"`
+			WorkingDirectory   string                                    `json:"workingDirectory"`
+		} `json:"runs"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListIacRunsWithResponse calls GET /api/v1/iac/projects/{projectId}/runs.
+func (c *ClientWithResponses) ListIacRunsWithResponse(ctx context.Context, projectId string, params *ListIacRunsParams, reqEditors ...RequestEditorFn) (*ListIacRunsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs")
+	req.pathParam("projectId", projectId)
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+		req.queryParam("status", params.Status)
+	}
+	res := new(ListIacRunsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIacRunResponse is the answer to CreateIacRun.
+type CreateIacRunResponse struct {
+	Response
+	JSON200 *struct {
+		Run struct {
+			AutoApply          bool                                      `json:"autoApply"`
+			Branch             string                                    `json:"branch"`
+			CommitSha          string                                    `json:"commitSha"`
+			ConfirmedByUserId  *string                                   `json:"confirmedByUserId"`
+			CreatedAt          time.Time                                 `json:"createdAt"`
+			CreatedByUserId    *string                                   `json:"createdByUserId"`
+			Engine             CreateIacRun200JSONResponseBodyRunEngine  `json:"engine"`
+			EngineVersion      string                                    `json:"engineVersion"`
+			ErrorMessage       *string                                   `json:"errorMessage"`
+			FinishedAt         *time.Time                                `json:"finishedAt"`
+			Id                 string                                    `json:"id"`
+			Kind               CreateIacRun200JSONResponseBodyRunKind    `json:"kind"`
+			Message            string                                    `json:"message"`
+			ProjectId          string                                    `json:"projectId"`
+			PullRequestNumber  *float32                                  `json:"pullRequestNumber"`
+			ResourcesToAdd     *float32                                  `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                  `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                  `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                `json:"startedAt"`
+			Status             CreateIacRun200JSONResponseBodyRunStatus  `json:"status"`
+			Trigger            CreateIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+			WorkingDirectory   string                                    `json:"workingDirectory"`
+		} `json:"run"`
+	}
+}
+
+// CreateIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs with a typed body.
+func (c *ClientWithResponses) CreateIacRunWithResponse(ctx context.Context, projectId string, body CreateIacRunJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
+	return c.CreateIacRunWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIacRunWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/runs.
+func (c *ClientWithResponses) CreateIacRunWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(CreateIacRunResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacRunResponse is the answer to GetIacRun.
+type GetIacRunResponse struct {
+	Response
+	JSON200 *struct {
+		Jobs []struct {
+			CancelRequestedAt *time.Time                             `json:"cancelRequestedAt"`
+			ClaimedAt         *time.Time                             `json:"claimedAt"`
+			CreatedAt         time.Time                              `json:"createdAt"`
+			ErrorMessage      *string                                `json:"errorMessage"`
+			ExitCode          *float32                               `json:"exitCode"`
+			FinishedAt        *time.Time                             `json:"finishedAt"`
+			GatewayId         *string                                `json:"gatewayId"`
+			Id                string                                 `json:"id"`
+			Status            GetIacRun200JSONResponseBodyJobsStatus `json:"status"`
+			Type              GetIacRun200JSONResponseBodyJobsType   `json:"type"`
+		} `json:"jobs"`
+		Run struct {
+			AutoApply          bool                                   `json:"autoApply"`
+			Branch             string                                 `json:"branch"`
+			CommitSha          string                                 `json:"commitSha"`
+			ConfirmedByUserId  *string                                `json:"confirmedByUserId"`
+			CreatedAt          time.Time                              `json:"createdAt"`
+			CreatedByUserId    *string                                `json:"createdByUserId"`
+			Engine             GetIacRun200JSONResponseBodyRunEngine  `json:"engine"`
+			EngineVersion      string                                 `json:"engineVersion"`
+			ErrorMessage       *string                                `json:"errorMessage"`
+			FinishedAt         *time.Time                             `json:"finishedAt"`
+			Id                 string                                 `json:"id"`
+			Kind               GetIacRun200JSONResponseBodyRunKind    `json:"kind"`
+			Message            string                                 `json:"message"`
+			ProjectId          string                                 `json:"projectId"`
+			PullRequestNumber  *float32                               `json:"pullRequestNumber"`
+			ResourcesToAdd     *float32                               `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                               `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                               `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                             `json:"startedAt"`
+			Status             GetIacRun200JSONResponseBodyRunStatus  `json:"status"`
+			Trigger            GetIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+			WorkingDirectory   string                                 `json:"workingDirectory"`
+		} `json:"run"`
+	}
+}
+
+// GetIacRunWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}.
+func (c *ClientWithResponses) GetIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("runId", runId)
+	res := new(GetIacRunResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CancelIacRunResponse is the answer to CancelIacRun.
+type CancelIacRunResponse struct {
+	Response
+	JSON200 *struct {
+		Run struct {
+			AutoApply          bool                                      `json:"autoApply"`
+			Branch             string                                    `json:"branch"`
+			CommitSha          string                                    `json:"commitSha"`
+			ConfirmedByUserId  *string                                   `json:"confirmedByUserId"`
+			CreatedAt          time.Time                                 `json:"createdAt"`
+			CreatedByUserId    *string                                   `json:"createdByUserId"`
+			Engine             CancelIacRun200JSONResponseBodyRunEngine  `json:"engine"`
+			EngineVersion      string                                    `json:"engineVersion"`
+			ErrorMessage       *string                                   `json:"errorMessage"`
+			FinishedAt         *time.Time                                `json:"finishedAt"`
+			Id                 string                                    `json:"id"`
+			Kind               CancelIacRun200JSONResponseBodyRunKind    `json:"kind"`
+			Message            string                                    `json:"message"`
+			ProjectId          string                                    `json:"projectId"`
+			PullRequestNumber  *float32                                  `json:"pullRequestNumber"`
+			ResourcesToAdd     *float32                                  `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                  `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                  `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                `json:"startedAt"`
+			Status             CancelIacRun200JSONResponseBodyRunStatus  `json:"status"`
+			Trigger            CancelIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+			WorkingDirectory   string                                    `json:"workingDirectory"`
+		} `json:"run"`
+	}
+}
+
+// CancelIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/cancel.
+func (c *ClientWithResponses) CancelIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/cancel")
+	req.pathParam("projectId", projectId)
+	req.pathParam("runId", runId)
+	res := new(CancelIacRunResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ConfirmIacRunResponse is the answer to ConfirmIacRun.
+type ConfirmIacRunResponse struct {
+	Response
+	JSON200 *struct {
+		Run struct {
+			AutoApply          bool                                       `json:"autoApply"`
+			Branch             string                                     `json:"branch"`
+			CommitSha          string                                     `json:"commitSha"`
+			ConfirmedByUserId  *string                                    `json:"confirmedByUserId"`
+			CreatedAt          time.Time                                  `json:"createdAt"`
+			CreatedByUserId    *string                                    `json:"createdByUserId"`
+			Engine             ConfirmIacRun200JSONResponseBodyRunEngine  `json:"engine"`
+			EngineVersion      string                                     `json:"engineVersion"`
+			ErrorMessage       *string                                    `json:"errorMessage"`
+			FinishedAt         *time.Time                                 `json:"finishedAt"`
+			Id                 string                                     `json:"id"`
+			Kind               ConfirmIacRun200JSONResponseBodyRunKind    `json:"kind"`
+			Message            string                                     `json:"message"`
+			ProjectId          string                                     `json:"projectId"`
+			PullRequestNumber  *float32                                   `json:"pullRequestNumber"`
+			ResourcesToAdd     *float32                                   `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                   `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                   `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                 `json:"startedAt"`
+			Status             ConfirmIacRun200JSONResponseBodyRunStatus  `json:"status"`
+			Trigger            ConfirmIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+			WorkingDirectory   string                                     `json:"workingDirectory"`
+		} `json:"run"`
+	}
+}
+
+// ConfirmIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/confirm.
+func (c *ClientWithResponses) ConfirmIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ConfirmIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/confirm")
+	req.pathParam("projectId", projectId)
+	req.pathParam("runId", runId)
+	res := new(ConfirmIacRunResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DiscardIacRunResponse is the answer to DiscardIacRun.
+type DiscardIacRunResponse struct {
+	Response
+	JSON200 *struct {
+		Run struct {
+			AutoApply          bool                                       `json:"autoApply"`
+			Branch             string                                     `json:"branch"`
+			CommitSha          string                                     `json:"commitSha"`
+			ConfirmedByUserId  *string                                    `json:"confirmedByUserId"`
+			CreatedAt          time.Time                                  `json:"createdAt"`
+			CreatedByUserId    *string                                    `json:"createdByUserId"`
+			Engine             DiscardIacRun200JSONResponseBodyRunEngine  `json:"engine"`
+			EngineVersion      string                                     `json:"engineVersion"`
+			ErrorMessage       *string                                    `json:"errorMessage"`
+			FinishedAt         *time.Time                                 `json:"finishedAt"`
+			Id                 string                                     `json:"id"`
+			Kind               DiscardIacRun200JSONResponseBodyRunKind    `json:"kind"`
+			Message            string                                     `json:"message"`
+			ProjectId          string                                     `json:"projectId"`
+			PullRequestNumber  *float32                                   `json:"pullRequestNumber"`
+			ResourcesToAdd     *float32                                   `json:"resourcesToAdd"`
+			ResourcesToChange  *float32                                   `json:"resourcesToChange"`
+			ResourcesToDestroy *float32                                   `json:"resourcesToDestroy"`
+			StartedAt          *time.Time                                 `json:"startedAt"`
+			Status             DiscardIacRun200JSONResponseBodyRunStatus  `json:"status"`
+			Trigger            DiscardIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+			WorkingDirectory   string                                     `json:"workingDirectory"`
+		} `json:"run"`
+	}
+}
+
+// DiscardIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/discard.
+func (c *ClientWithResponses) DiscardIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DiscardIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/discard")
+	req.pathParam("projectId", projectId)
+	req.pathParam("runId", runId)
+	res := new(DiscardIacRunResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacRunLogsResponse is the answer to GetIacRunLogs.
+type GetIacRunLogsResponse struct {
+	Response
+	JSON200 *struct {
+		IsComplete bool    `json:"isComplete"`
+		NextCursor *string `json:"nextCursor"`
+		Text       string  `json:"text"`
+	}
+}
+
+// GetIacRunLogsWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}/logs.
+func (c *ClientWithResponses) GetIacRunLogsWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, params *GetIacRunLogsParams, reqEditors ...RequestEditorFn) (*GetIacRunLogsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}/logs")
+	req.pathParam("projectId", projectId)
+	req.pathParam("runId", runId)
+	if params != nil {
+		req.queryParam("cursor", params.Cursor)
+	}
+	res := new(GetIacRunLogsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacRunPlanResponse is the answer to GetIacRunPlan.
+type GetIacRunPlanResponse struct {
+	Response
+	JSON200 *struct {
+		Plan *struct {
+			ResourceChanges []interface{} `json:"resource_changes"`
+		} `json:"plan"`
+	}
+}
+
+// GetIacRunPlanWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}/plan.
+func (c *ClientWithResponses) GetIacRunPlanWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunPlanResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}/plan")
+	req.pathParam("projectId", projectId)
+	req.pathParam("runId", runId)
+	res := new(GetIacRunPlanResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacStateResponse is the answer to GetIacState.
+type GetIacStateResponse struct {
+	Response
+	JSON200 *struct {
+		State *struct {
+			Outputs []struct {
+				Name      string `json:"name"`
+				Sensitive bool   `json:"sensitive"`
+				Type      string `json:"type"`
+				Value     string `json:"value"`
+			} `json:"outputs"`
+			Resources []struct {
+				Address    string            `json:"address"`
+				Attributes map[string]string `json:"attributes"`
+				Module     string            `json:"module"`
+				Name       string            `json:"name"`
+				Provider   string            `json:"provider"`
+				Type       string            `json:"type"`
+			} `json:"resources"`
+			Version struct {
+				Checksum        string    `json:"checksum"`
+				CreatedAt       time.Time `json:"createdAt"`
+				CreatedByUserId *string   `json:"createdByUserId"`
+				Id              string    `json:"id"`
+				Lineage         string    `json:"lineage"`
+				ProjectId       string    `json:"projectId"`
+				ResourceCount   float32   `json:"resourceCount"`
+				RunId           *string   `json:"runId"`
+				SizeBytes       float32   `json:"sizeBytes"`
+				Version         float32   `json:"version"`
+			} `json:"version"`
+		} `json:"state"`
+	}
+}
+
+// GetIacStateWithResponse calls GET /api/v1/iac/projects/{projectId}/state.
+func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacStateResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state")
+	req.pathParam("projectId", projectId)
+	res := new(GetIacStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacStateVersionsResponse is the answer to ListIacStateVersions.
+type ListIacStateVersionsResponse struct {
+	Response
+	JSON200 *struct {
+		CurrentStateVersionId *string `json:"currentStateVersionId"`
+		TotalCount            float32 `json:"totalCount"`
+		Versions              []struct {
+			Checksum        string    `json:"checksum"`
+			CreatedAt       time.Time `json:"createdAt"`
+			CreatedByUserId *string   `json:"createdByUserId"`
+			Id              string    `json:"id"`
+			Lineage         string    `json:"lineage"`
+			ProjectId       string    `json:"projectId"`
+			ResourceCount   float32   `json:"resourceCount"`
+			RunId           *string   `json:"runId"`
+			SizeBytes       float32   `json:"sizeBytes"`
+			Version         float32   `json:"version"`
+		} `json:"versions"`
+	}
+}
+
+// ListIacStateVersionsWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions.
+func (c *ClientWithResponses) ListIacStateVersionsWithResponse(ctx context.Context, projectId string, params *ListIacStateVersionsParams, reqEditors ...RequestEditorFn) (*ListIacStateVersionsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions")
+	req.pathParam("projectId", projectId)
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListIacStateVersionsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacStateVersionResponse is the answer to GetIacStateVersion.
+type GetIacStateVersionResponse struct {
+	Response
+	JSON200 *struct {
+		State struct {
+			Outputs []struct {
+				Name      string `json:"name"`
+				Sensitive bool   `json:"sensitive"`
+				Type      string `json:"type"`
+				Value     string `json:"value"`
+			} `json:"outputs"`
+			Resources []struct {
+				Address    string            `json:"address"`
+				Attributes map[string]string `json:"attributes"`
+				Module     string            `json:"module"`
+				Name       string            `json:"name"`
+				Provider   string            `json:"provider"`
+				Type       string            `json:"type"`
+			} `json:"resources"`
+			Version struct {
+				Checksum        string    `json:"checksum"`
+				CreatedAt       time.Time `json:"createdAt"`
+				CreatedByUserId *string   `json:"createdByUserId"`
+				Id              string    `json:"id"`
+				Lineage         string    `json:"lineage"`
+				ProjectId       string    `json:"projectId"`
+				ResourceCount   float32   `json:"resourceCount"`
+				RunId           *string   `json:"runId"`
+				SizeBytes       float32   `json:"sizeBytes"`
+				Version         float32   `json:"version"`
+			} `json:"version"`
+		} `json:"state"`
+	}
+}
+
+// GetIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}.
+func (c *ClientWithResponses) GetIacStateVersionWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStateVersionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stateVersionId", stateVersionId)
+	res := new(GetIacStateVersionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DownloadIacStateVersionResponse is the answer to DownloadIacStateVersion.
+type DownloadIacStateVersionResponse struct {
+	Response
+}
+
+// DownloadIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/raw.
+func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadIacStateVersionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/raw")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stateVersionId", stateVersionId)
+	res := new(DownloadIacStateVersionResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// RollbackIacStateResponse is the answer to RollbackIacState.
+type RollbackIacStateResponse struct {
+	Response
+	JSON200 *struct {
+		Version struct {
+			Checksum        string    `json:"checksum"`
+			CreatedAt       time.Time `json:"createdAt"`
+			CreatedByUserId *string   `json:"createdByUserId"`
+			Id              string    `json:"id"`
+			Lineage         string    `json:"lineage"`
+			ProjectId       string    `json:"projectId"`
+			ResourceCount   float32   `json:"resourceCount"`
+			RunId           *string   `json:"runId"`
+			SizeBytes       float32   `json:"sizeBytes"`
+			Version         float32   `json:"version"`
+		} `json:"version"`
+	}
+}
+
+// RollbackIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/rollback.
+func (c *ClientWithResponses) RollbackIacStateWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RollbackIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/rollback")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stateVersionId", stateVersionId)
+	res := new(RollbackIacStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacVariablesResponse is the answer to ListIacVariables.
+type ListIacVariablesResponse struct {
+	Response
+	JSON200 *struct {
+		Variables []struct {
+			Category    ListIacVariables200JSONResponseBodyVariablesCategory `json:"category"`
+			Description string                                               `json:"description"`
+			Id          string                                               `json:"id"`
+			IsHcl       bool                                                 `json:"isHcl"`
+			IsSensitive bool                                                 `json:"isSensitive"`
+			Key         string                                               `json:"key"`
+			ProjectId   string                                               `json:"projectId"`
+			UpdatedAt   time.Time                                            `json:"updatedAt"`
+			Value       *string                                              `json:"value"`
+		} `json:"variables"`
+	}
+}
+
+// ListIacVariablesWithResponse calls GET /api/v1/iac/projects/{projectId}/variables.
+func (c *ClientWithResponses) ListIacVariablesWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*ListIacVariablesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/variables")
+	req.pathParam("projectId", projectId)
+	res := new(ListIacVariablesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIacVariableResponse is the answer to CreateIacVariable.
+type CreateIacVariableResponse struct {
+	Response
+	JSON200 *struct {
+		Variable struct {
+			Category    CreateIacVariable200JSONResponseBodyVariableCategory `json:"category"`
+			Description string                                               `json:"description"`
+			Id          string                                               `json:"id"`
+			IsHcl       bool                                                 `json:"isHcl"`
+			IsSensitive bool                                                 `json:"isSensitive"`
+			Key         string                                               `json:"key"`
+			ProjectId   string                                               `json:"projectId"`
+			UpdatedAt   time.Time                                            `json:"updatedAt"`
+			Value       *string                                              `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// CreateIacVariableWithResponse calls POST /api/v1/iac/projects/{projectId}/variables with a typed body.
+func (c *ClientWithResponses) CreateIacVariableWithResponse(ctx context.Context, projectId string, body CreateIacVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacVariableResponse, error) {
+	return c.CreateIacVariableWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIacVariableWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/variables.
+func (c *ClientWithResponses) CreateIacVariableWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacVariableResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/variables")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(CreateIacVariableResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteIacVariableResponse is the answer to DeleteIacVariable.
+type DeleteIacVariableResponse struct {
+	Response
+	JSON200 *struct {
+		Variable struct {
+			Category    DeleteIacVariable200JSONResponseBodyVariableCategory `json:"category"`
+			Description string                                               `json:"description"`
+			Id          string                                               `json:"id"`
+			IsHcl       bool                                                 `json:"isHcl"`
+			IsSensitive bool                                                 `json:"isSensitive"`
+			Key         string                                               `json:"key"`
+			ProjectId   string                                               `json:"projectId"`
+			UpdatedAt   time.Time                                            `json:"updatedAt"`
+			Value       *string                                              `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// DeleteIacVariableWithResponse calls DELETE /api/v1/iac/projects/{projectId}/variables/{variableId}.
+func (c *ClientWithResponses) DeleteIacVariableWithResponse(ctx context.Context, projectId string, variableId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIacVariableResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/variables/{variableId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("variableId", variableId)
+	res := new(DeleteIacVariableResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacVariableResponse is the answer to UpdateIacVariable.
+type UpdateIacVariableResponse struct {
+	Response
+	JSON200 *struct {
+		Variable struct {
+			Category    UpdateIacVariable200JSONResponseBodyVariableCategory `json:"category"`
+			Description string                                               `json:"description"`
+			Id          string                                               `json:"id"`
+			IsHcl       bool                                                 `json:"isHcl"`
+			IsSensitive bool                                                 `json:"isSensitive"`
+			Key         string                                               `json:"key"`
+			ProjectId   string                                               `json:"projectId"`
+			UpdatedAt   time.Time                                            `json:"updatedAt"`
+			Value       *string                                              `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// UpdateIacVariableWithResponse calls PATCH /api/v1/iac/projects/{projectId}/variables/{variableId} with a typed body.
+func (c *ClientWithResponses) UpdateIacVariableWithResponse(ctx context.Context, projectId string, variableId openapi_types.UUID, body UpdateIacVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacVariableResponse, error) {
+	return c.UpdateIacVariableWithBodyWithResponse(ctx, projectId, variableId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacVariableWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/variables/{variableId}.
+func (c *ClientWithResponses) UpdateIacVariableWithBodyWithResponse(ctx context.Context, projectId string, variableId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacVariableResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/variables/{variableId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("variableId", variableId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacVariableResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteIacVcsConnectionResponse is the answer to DeleteIacVcsConnection.
+type DeleteIacVcsConnectionResponse struct {
+	Response
+	JSON200 *struct {
+		Connection struct {
+			AppConnectionId         string                                                      `json:"appConnectionId"`
+			Branch                  string                                                      `json:"branch"`
+			Id                      string                                                      `json:"id"`
+			IsWebhookRegistered     bool                                                        `json:"isWebhookRegistered"`
+			PostPlanComments        bool                                                        `json:"postPlanComments"`
+			ProjectId               string                                                      `json:"projectId"`
+			Provider                DeleteIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
+			Repository              string                                                      `json:"repository"`
+			SpeculativePlansEnabled bool                                                        `json:"speculativePlansEnabled"`
+			TriggerPaths            []string                                                    `json:"triggerPaths"`
+		} `json:"connection"`
+	}
+}
+
+// DeleteIacVcsConnectionWithResponse calls DELETE /api/v1/iac/projects/{projectId}/vcs-connection.
+func (c *ClientWithResponses) DeleteIacVcsConnectionWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*DeleteIacVcsConnectionResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/vcs-connection")
+	req.pathParam("projectId", projectId)
+	res := new(DeleteIacVcsConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacVcsConnectionResponse is the answer to GetIacVcsConnection.
+type GetIacVcsConnectionResponse struct {
+	Response
+	JSON200 *struct {
+		Connection *struct {
+			AppConnectionId         string                                                   `json:"appConnectionId"`
+			Branch                  string                                                   `json:"branch"`
+			Id                      string                                                   `json:"id"`
+			IsWebhookRegistered     bool                                                     `json:"isWebhookRegistered"`
+			PostPlanComments        bool                                                     `json:"postPlanComments"`
+			ProjectId               string                                                   `json:"projectId"`
+			Provider                GetIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
+			Repository              string                                                   `json:"repository"`
+			SpeculativePlansEnabled bool                                                     `json:"speculativePlansEnabled"`
+			TriggerPaths            []string                                                 `json:"triggerPaths"`
+		} `json:"connection"`
+	}
+}
+
+// GetIacVcsConnectionWithResponse calls GET /api/v1/iac/projects/{projectId}/vcs-connection.
+func (c *ClientWithResponses) GetIacVcsConnectionWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacVcsConnectionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/vcs-connection")
+	req.pathParam("projectId", projectId)
+	res := new(GetIacVcsConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// SaveIacVcsConnectionResponse is the answer to SaveIacVcsConnection.
+type SaveIacVcsConnectionResponse struct {
+	Response
+	JSON200 *struct {
+		Connection struct {
+			AppConnectionId         string                                                    `json:"appConnectionId"`
+			Branch                  string                                                    `json:"branch"`
+			Id                      string                                                    `json:"id"`
+			IsWebhookRegistered     bool                                                      `json:"isWebhookRegistered"`
+			PostPlanComments        bool                                                      `json:"postPlanComments"`
+			ProjectId               string                                                    `json:"projectId"`
+			Provider                SaveIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
+			Repository              string                                                    `json:"repository"`
+			SpeculativePlansEnabled bool                                                      `json:"speculativePlansEnabled"`
+			TriggerPaths            []string                                                  `json:"triggerPaths"`
+		} `json:"connection"`
+	}
+}
+
+// SaveIacVcsConnectionWithResponse calls PUT /api/v1/iac/projects/{projectId}/vcs-connection with a typed body.
+func (c *ClientWithResponses) SaveIacVcsConnectionWithResponse(ctx context.Context, projectId string, body SaveIacVcsConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveIacVcsConnectionResponse, error) {
+	return c.SaveIacVcsConnectionWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// SaveIacVcsConnectionWithBodyWithResponse calls PUT /api/v1/iac/projects/{projectId}/vcs-connection.
+func (c *ClientWithResponses) SaveIacVcsConnectionWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveIacVcsConnectionResponse, error) {
+	req := c.newRequest(http.MethodPut, "/api/v1/iac/projects/{projectId}/vcs-connection")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(SaveIacVcsConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacWorkspaceResponse is the answer to GetIacWorkspace.
+type GetIacWorkspaceResponse struct {
+	Response
+	JSON200 *struct {
+		Workspace struct {
+			AutoApply             bool                                               `json:"autoApply"`
+			CurrentStateVersionId *string                                            `json:"currentStateVersionId"`
+			CustomCommand         *string                                            `json:"customCommand"`
+			CustomImage           *string                                            `json:"customImage"`
+			Engine                GetIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
+			EngineVersion         string                                             `json:"engineVersion"`
+			GatewayId             *string                                            `json:"gatewayId"`
+			GatewayPoolId         *string                                            `json:"gatewayPoolId"`
+			Lock                  *GetIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
+			ProjectId             string                                             `json:"projectId"`
+			WorkingDirectory      string                                             `json:"workingDirectory"`
+		} `json:"workspace"`
+	}
+}
+
+// GetIacWorkspaceWithResponse calls GET /api/v1/iac/projects/{projectId}/workspace.
+func (c *ClientWithResponses) GetIacWorkspaceWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacWorkspaceResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/workspace")
+	req.pathParam("projectId", projectId)
+	res := new(GetIacWorkspaceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacWorkspaceResponse is the answer to UpdateIacWorkspace.
+type UpdateIacWorkspaceResponse struct {
+	Response
+	JSON200 *struct {
+		Workspace struct {
+			AutoApply             bool                                                  `json:"autoApply"`
+			CurrentStateVersionId *string                                               `json:"currentStateVersionId"`
+			CustomCommand         *string                                               `json:"customCommand"`
+			CustomImage           *string                                               `json:"customImage"`
+			Engine                UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
+			EngineVersion         string                                                `json:"engineVersion"`
+			GatewayId             *string                                               `json:"gatewayId"`
+			GatewayPoolId         *string                                               `json:"gatewayPoolId"`
+			Lock                  *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
+			ProjectId             string                                                `json:"projectId"`
+			WorkingDirectory      string                                                `json:"workingDirectory"`
+		} `json:"workspace"`
+	}
+}
+
+// UpdateIacWorkspaceWithResponse calls PATCH /api/v1/iac/projects/{projectId}/workspace with a typed body.
+func (c *ClientWithResponses) UpdateIacWorkspaceWithResponse(ctx context.Context, projectId string, body UpdateIacWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacWorkspaceResponse, error) {
+	return c.UpdateIacWorkspaceWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacWorkspaceWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/workspace.
+func (c *ClientWithResponses) UpdateIacWorkspaceWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacWorkspaceResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/workspace")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacWorkspaceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// LockIacWorkspaceResponse is the answer to LockIacWorkspace.
+type LockIacWorkspaceResponse struct {
+	Response
+	JSON200 *struct {
+		Workspace struct {
+			AutoApply             bool                                                `json:"autoApply"`
+			CurrentStateVersionId *string                                             `json:"currentStateVersionId"`
+			CustomCommand         *string                                             `json:"customCommand"`
+			CustomImage           *string                                             `json:"customImage"`
+			Engine                LockIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
+			EngineVersion         string                                              `json:"engineVersion"`
+			GatewayId             *string                                             `json:"gatewayId"`
+			GatewayPoolId         *string                                             `json:"gatewayPoolId"`
+			Lock                  *LockIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
+			ProjectId             string                                              `json:"projectId"`
+			WorkingDirectory      string                                              `json:"workingDirectory"`
+		} `json:"workspace"`
+	}
+}
+
+// LockIacWorkspaceWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/lock with a typed body.
+func (c *ClientWithResponses) LockIacWorkspaceWithResponse(ctx context.Context, projectId string, body LockIacWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacWorkspaceResponse, error) {
+	return c.LockIacWorkspaceWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// LockIacWorkspaceWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/lock.
+func (c *ClientWithResponses) LockIacWorkspaceWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacWorkspaceResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/workspace/lock")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(LockIacWorkspaceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UnlockIacWorkspaceResponse is the answer to UnlockIacWorkspace.
+type UnlockIacWorkspaceResponse struct {
+	Response
+	JSON200 *struct {
+		Workspace struct {
+			AutoApply             bool                                                  `json:"autoApply"`
+			CurrentStateVersionId *string                                               `json:"currentStateVersionId"`
+			CustomCommand         *string                                               `json:"customCommand"`
+			CustomImage           *string                                               `json:"customImage"`
+			Engine                UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
+			EngineVersion         string                                                `json:"engineVersion"`
+			GatewayId             *string                                               `json:"gatewayId"`
+			GatewayPoolId         *string                                               `json:"gatewayPoolId"`
+			Lock                  *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
+			ProjectId             string                                                `json:"projectId"`
+			WorkingDirectory      string                                                `json:"workingDirectory"`
+		} `json:"workspace"`
+	}
+}
+
+// UnlockIacWorkspaceWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/unlock with a typed body.
+func (c *ClientWithResponses) UnlockIacWorkspaceWithResponse(ctx context.Context, projectId string, body UnlockIacWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UnlockIacWorkspaceResponse, error) {
+	return c.UnlockIacWorkspaceWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UnlockIacWorkspaceWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/unlock.
+func (c *ClientWithResponses) UnlockIacWorkspaceWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnlockIacWorkspaceResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/workspace/unlock")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UnlockIacWorkspaceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ReceiveIacGitHubWebhookResponse is the answer to ReceiveIacGitHubWebhook.
+type ReceiveIacGitHubWebhookResponse struct {
+	Response
+	JSON200 *struct {
+		RunId *string `json:"runId"`
+	}
+}
+
+// ReceiveIacGitHubWebhookWithResponse calls POST /api/v1/iac/webhooks/github/{connectionId} with a typed body.
+func (c *ClientWithResponses) ReceiveIacGitHubWebhookWithResponse(ctx context.Context, connectionId openapi_types.UUID, body ReceiveIacGitHubWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*ReceiveIacGitHubWebhookResponse, error) {
+	return c.ReceiveIacGitHubWebhookWithBodyWithResponse(ctx, connectionId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ReceiveIacGitHubWebhookWithBodyWithResponse calls POST /api/v1/iac/webhooks/github/{connectionId}.
+func (c *ClientWithResponses) ReceiveIacGitHubWebhookWithBodyWithResponse(ctx context.Context, connectionId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveIacGitHubWebhookResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/webhooks/github/{connectionId}")
+	req.pathParam("connectionId", connectionId)
+	req.setBody(contentType, body)
+	res := new(ReceiveIacGitHubWebhookResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

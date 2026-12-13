@@ -59,6 +59,8 @@ func (a *Account) routes() *http.ServeMux {
 		a.secretRoutes(mux, "/repos/{owner}/{repo}/"+secretType+"/secrets")
 	}
 
+	a.repoRoutes(mux)
+
 	return mux
 }
 
@@ -223,7 +225,8 @@ func (a *Account) Snapshot() ([]byte, error) {
 	return json.Marshal(struct {
 		Login  string            `json:"login"`
 		Stores map[string]*Store `json:"stores"`
-	}{a.Login, a.Stores})
+		Repos  map[string]*Repo  `json:"repos,omitempty"`
+	}{a.Login, a.Stores, a.Repos})
 }
 
 // Seed merges a partial account in, so a test names only what it cares about.
@@ -246,6 +249,15 @@ func (a *Account) Seed(raw []byte) error {
 	}
 	if in.Emails != nil {
 		a.Emails = in.Emails
+	}
+	for name, repo := range in.Repos {
+		dst := a.repo(name)
+		for branch, commit := range repo.Branches {
+			dst.Branches[branch] = commit
+		}
+		for path, content := range repo.Files {
+			dst.Files[path] = content
+		}
 	}
 	for key, st := range in.Stores {
 		dst := a.store(key)

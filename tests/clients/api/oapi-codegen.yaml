@@ -566,6 +566,43 @@ output-options:
     - patchScimUser
     - deleteScimUser
     - listScimGroups
+    - claimIacJob
+    - heartbeatIacJob
+    - downloadIacJobSource
+    - listIacJobVariables
+    - uploadIacJobPlan
+    - downloadIacJobPlan
+    - reportIacJobResult
+    - getIacJobState
+    - lockIacJobState
+    - unlockIacJobState
+    - appendIacJobLogs
+    - writeIacJobState
+    - receiveIacGitHubWebhook
+    - getIacWorkspace
+    - updateIacWorkspace
+    - lockIacWorkspace
+    - unlockIacWorkspace
+    - listIacVariables
+    - createIacVariable
+    - updateIacVariable
+    - deleteIacVariable
+    - listIacRuns
+    - createIacRun
+    - getIacRun
+    - confirmIacRun
+    - discardIacRun
+    - cancelIacRun
+    - getIacRunLogs
+    - getIacRunPlan
+    - getIacState
+    - listIacStateVersions
+    - getIacStateVersion
+    - downloadIacStateVersion
+    - rollbackIacState
+    - getIacVcsConnection
+    - saveIacVcsConnection
+    - deleteIacVcsConnection
     - getScimGroup
     - createScimGroup
     - replaceScimGroup
