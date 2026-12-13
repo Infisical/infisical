@@ -402,19 +402,19 @@ func TestIacVcsConnection(t *testing.T) {
 			require.NoError(t, err)
 			return res
 		}
-		under := save([]string{"infra/modules/**"})
+		under := save([]string{"infra/modules/**", "app/[locale]"})
 
 		// Action
 		pattern := save([]string{"infra/*.tf"})
 
 		// Assert
 		require.NotNilf(t, under.JSON200, "saving a directory returned %d: %s", under.StatusCode(), apierr.Body(under.Body))
-		require.Equal(t, []string{"infra/modules"}, under.JSON200.Connection.TriggerPaths)
+		require.Equal(t, []string{"infra/modules", "app/[locale]"}, under.JSON200.Connection.TriggerPaths)
 		require.Equal(t, http.StatusBadRequest, pattern.StatusCode())
 		require.Contains(t, apierr.Body(pattern.Body), "'infra/*.tf' is a pattern")
 		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
 		require.NoError(t, err)
 		require.NotNil(t, connection.JSON200)
-		require.Equal(t, []string{"infra/modules"}, connection.JSON200.Connection.TriggerPaths)
+		require.Equal(t, []string{"infra/modules", "app/[locale]"}, connection.JSON200.Connection.TriggerPaths)
 	})
 }
