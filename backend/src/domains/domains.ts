@@ -2,15 +2,16 @@ import type { ClickHouseClient } from "@clickhouse/client";
 import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
+import { ProjectType } from "@app/db/schemas";
 import { KeyStoreTtls } from "@app/keystore/keystore";
 import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { crypto } from "@app/lib/crypto/cryptography";
 
-import { IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
 import { CertManagerModule } from "./certificates/cert-manager/ce/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
+import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
 import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
@@ -37,7 +38,7 @@ import { OrgManagementModule } from "./platform/org-management/ce/module";
 import { OrgManagementEeModule } from "./platform/org-management/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { OrganizationsEeModule } from "./platform/organizations/ee/module";
-import { ProjectManagementModule } from "./platform/project-management/ce/module";
+import { ProjectManagementModule, ProjectProductPolicy } from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
 import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
@@ -488,6 +489,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({ googleSsoLogins: userFederation.orgSsoSettingsService });
+  ProjectProductPolicy.useRoleRules(ProjectType.IacManagement, iacBuiltInRoles);
   const projects = new ProjectsModule({
     db: deps.db,
     keyStore: deps.keyStore,

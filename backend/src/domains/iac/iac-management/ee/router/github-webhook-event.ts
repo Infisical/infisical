@@ -3,10 +3,11 @@ import { z } from "zod";
 import { TIacVcsEvent } from "../models/iac-vcs-connection";
 
 const Repository = z.object({ full_name: z.string() });
+const CommitSha = z.string().regex(/^[0-9a-f]{40,64}$/);
 
 const PushPayload = z.object({
   ref: z.string(),
-  after: z.string(),
+  after: CommitSha,
   deleted: z.boolean().optional(),
   repository: Repository,
   head_commit: z.object({ message: z.string() }).nullable().optional(),
@@ -27,7 +28,7 @@ const PullRequestPayload = z.object({
   pull_request: z.object({
     title: z.string(),
     base: z.object({ ref: z.string(), repo: Repository }),
-    head: z.object({ ref: z.string(), sha: z.string(), repo: Repository.nullable() })
+    head: z.object({ ref: z.string(), sha: CommitSha, repo: Repository.nullable() })
   })
 });
 

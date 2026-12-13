@@ -25,6 +25,9 @@ import { endRun, findRunOrThrow, lockWorkspace } from "../helpers/run-lifecycle"
 const CLAIM_CANDIDATES = 10;
 const EXPIRED_LEASES_PER_SWEEP = 100;
 const MAX_LOG_CHUNK_BYTES = 256 * 1024;
+// A run controls what it prints, so what one job may store is bounded. Past it the run continues unlogged.
+const MAX_JOB_LOG_BYTES = 64 * 1024 * 1024;
+const LOG_LIMIT_NOTICE = `\n[The log reached the ${MAX_JOB_LOG_BYTES / (1024 * 1024)} MB limit. Later output was not kept.]\n`;
 const MAX_ERROR_MESSAGE_LENGTH = 2000;
 
 export type TIacJobSpec = {
@@ -167,8 +170,13 @@ export class IacExecutorService implements TIacExecutorService {
     }
     const job = await this.authenticate(token);
     if (chunk.length > 0) {
-      const encrypted = await this.cipher.encrypt(job.projectId, chunk);
-      await this.transactionRunner.run(({ stores }) => stores.runLogStore.append(job.id, encrypted));
+      const stored = await this.transactionRunner.run(({ stores }) => stores.runLogStore.sizeByJobId(job.id));
+      if (stored < MAX_JOB_LOG_BYTES) {
+        const isLast = stored + chunk.length >= MAX_JOB_LOG_BYTES;
+        const kept = isLast ? Buffer.concat([chunk, Buffer.from(LOG_LIMIT_NOTICE)]) : chunk;
+        const encrypted = await this.cipher.encrypt(job.projectId, kept);
+        await this.transactionRunner.run(({ stores }) => stores.runLogStore.append(job.id, encrypted));
+      }
     }
     return this.heartbeat(token);
   }

@@ -240,7 +240,17 @@ export const iacIntegrationsServiceFactory = ({
     rawBody,
     toEvent
   }) => {
-    const run = await iacVcsConnectionService.receiveWebhook({ connectionId, signature, rawBody, toEvent });
+    const run = await iacVcsConnectionService.receiveWebhook({
+      connectionId,
+      signature,
+      rawBody,
+      toEvent,
+      isBranchHead: async (connection, push) => {
+        const { client } = await loadGitHubClient(connection);
+        const head = await client.getBranchHead(connection.repository, push.branch);
+        return head.commitSha === push.commitSha;
+      }
+    });
     if (run) await reportRun(run);
     return run;
   };

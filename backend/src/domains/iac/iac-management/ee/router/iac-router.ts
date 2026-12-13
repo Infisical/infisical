@@ -362,13 +362,13 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "getIacRunPlan",
       params: RunParams,
-      // The engine's `show -json` output, or null before the plan finishes.
-      response: { 200: z.object({ plan: z.unknown().nullable() }) }
+      // Shaped like the engine's `show -json` output with sensitive values replaced, or null before the plan finishes.
+      response: { 200: z.object({ plan: z.object({ resource_changes: z.unknown().array() }).nullable() }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const planJson = await services.iacRunService.getPlanJson({ actor: req.actor, ...req.params });
-      return { plan: planJson ? (JSON.parse(planJson) as unknown) : null };
+      const changes = await services.iacRunService.getPlanChanges({ actor: req.actor, ...req.params });
+      return { plan: changes ? { resource_changes: changes } : null };
     }
   });
 
