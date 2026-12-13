@@ -305,3 +305,10 @@ func (ws *workspace) pullRequestPayload(number int, sha, headRepo string) map[st
 		},
 	}
 }
+
+func mustJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	require.NoError(t, err)
+	return raw
+}
