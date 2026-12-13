@@ -329,6 +329,14 @@ const DEFAULT_SETTINGS: TInfraSettings = {
   lock: null
 };
 
+// Listing a project's connections needs a project permission the organization's connections do not, so a member
+// without it still gets the organization's.
+export const useInfraAvailableConnections = (app: AppConnection, projectId: string) => {
+  const withProject = useListAvailableAppConnections(app, projectId);
+  const orgOnly = useListAvailableAppConnections(app, undefined, { enabled: withProject.isError });
+  return withProject.isError ? orgOnly : withProject;
+};
+
 export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInfraWorkspace => {
   const runsQuery = useInfiniteQuery({
     queryKey: infraManagerKeys.runs(projectId),
@@ -427,7 +435,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   const { data: members, isError: isMembersUnavailable } = useGetWorkspaceUsers(projectId);
   const { data: gateways } = useQuery(gatewaysQueryKeys.listAll());
   const { data: pools } = useQuery(gatewayPoolsQueryKeys.list());
-  const { data: connections } = useListAvailableAppConnections(AppConnection.GitHub, projectId);
+  const { data: connections } = useInfraAvailableConnections(AppConnection.GitHub, projectId);
 
   const failed = [
     workspaceQuery,
@@ -439,6 +447,8 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     detailQuery
   ].find((query) => query.isError);
   const loadError = failed ? errorMessage(failed.error) : null;
+  const failedSettings = [workspaceQuery, vcsQuery].find((query) => query.isLoadingError);
+  const settingsLoadError = failedSettings ? errorMessage(failedSettings.error) : null;
   const { fetchNextPage: fetchMoreRuns, isFetchingNextPage: isLoadingMoreRuns } = runsQuery;
   const hasMoreRuns = runsQuery.hasNextPage;
   const { fetchNextPage: fetchMoreStateVersions, isFetchingNextPage: isLoadingMoreStateVersions } =
@@ -572,6 +582,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
         runsQuery.isPending ||
         (Boolean(detailRunId) && detailQuery.isPending),
       loadError,
+      settingsLoadError,
       runs,
       hasMoreRuns,
       isLoadingMoreRuns,
@@ -618,6 +629,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     apiRuns,
     runsQuery.isPending,
     loadError,
+    settingsLoadError,
     hasMoreRuns,
     isLoadingMoreRuns,
     fetchMoreRuns,

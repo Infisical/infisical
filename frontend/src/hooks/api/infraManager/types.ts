@@ -207,6 +207,8 @@ export type TInfraWorkspace = {
   isPending?: boolean;
   /** Why the project's data could not be read, when it could not. */
   loadError?: string | null;
+  // Only what the settings forms are built from, so a denied read elsewhere does not hide them.
+  settingsLoadError?: string | null;
   runs: TInfraRun[];
   hasMoreRuns?: boolean;
   isLoadingMoreRuns?: boolean;

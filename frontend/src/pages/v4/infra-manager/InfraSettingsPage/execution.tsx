@@ -188,7 +188,8 @@ const ExecutionSettingsForm = () => {
 // The form reads its initial values once, so it mounts only after the settings have loaded.
 export const ExecutionSettings = () => {
   const { projectId } = useProjectScope();
-  const { isPending, loadError } = useV4Adapter("infraManager").useWorkspace(projectId);
+  const { isPending, settingsLoadError: loadError } =
+    useV4Adapter("infraManager").useWorkspace(projectId);
   if (isPending) return <Skeleton height={240} />;
   // A form built from settings that failed to load would save defaults over the real ones.
   return loadError ? <InfraLoadError message={loadError} /> : <ExecutionSettingsForm />;

@@ -13,7 +13,7 @@ import { VersionControlSection } from "./components/VersionControlSection";
 
 export const InfraSettingsPage = () => {
   const { projectId } = useProject();
-  const { isPending, loadError } = useInfraWorkspace(projectId);
+  const { isPending, settingsLoadError: loadError } = useInfraWorkspace(projectId);
   // The forms read their initial values once, so they mount only after the settings have loaded.
   const formKey = `${projectId}-${isPending}`;
 
