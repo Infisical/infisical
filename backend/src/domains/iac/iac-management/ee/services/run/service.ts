@@ -12,15 +12,7 @@ import { ProjectPermissionIacRunActions, ProjectPermissionSub } from "@app/domai
 import { IacPlanDocument } from "../../models/iac-plan-document";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
-import {
-  TIacCipher,
-  TIacClock,
-  TIacRunJobStore,
-  TIacRunLogStore,
-  TIacRunStore,
-  TIacStores,
-  TIacWorkspaceStore
-} from "../dependencies";
+import { TIacCipher, TIacClock, TIacRunJobStore, TIacRunLogStore, TIacRunStore, TIacStores } from "../dependencies";
 import { endRun, findRunOrThrow, lockWorkspace } from "../helpers/run-lifecycle";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
@@ -68,7 +60,6 @@ export type TIacRunService = {
 
 export class IacRunService implements TIacRunService {
   constructor(
-    private readonly workspaceStore: TIacWorkspaceStore,
     private readonly runStore: TIacRunStore,
     private readonly runJobStore: TIacRunJobStore,
     private readonly runLogStore: TIacRunLogStore,
@@ -88,29 +79,38 @@ export class IacRunService implements TIacRunService {
   }: TProjectInput & { kind: IacRunKind; message: string; branch: string; commitSha: string }): Promise<IacRun> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacRunActions.Plan, subject: ProjectPermissionSub.IacRuns });
-    // A run that can apply is refused up front for someone who could never confirm it only when it would apply by
-    // itself; otherwise a Planner may queue it and an Operator confirms.
-    if (kind !== IacRunKind.Speculative) {
-      const workspace = await this.workspaceStore.findByProjectId(projectId);
-      if (workspace?.executionSettings.autoApply && kind === IacRunKind.PlanAndApply) {
-        permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
+    return this.createRun(
+      {
+        projectId,
+        kind,
+        trigger: IacRunTrigger.Manual,
+        message,
+        branch,
+        commitSha,
+        createdByUserId: userIdOf(actor)
+      },
+      // A run that applies by itself is refused for someone who could never confirm it; otherwise a Planner may
+      // queue it and an Operator confirms. Checked on the settings the run is created with, not an earlier read.
+      (settings) => {
+        if (settings.autoApply && kind === IacRunKind.PlanAndApply) {
+          permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
+        }
       }
-    }
-    return this.queueRun({
-      projectId,
-      kind,
-      trigger: IacRunTrigger.Manual,
-      message,
-      branch,
-      commitSha,
-      createdByUserId: userIdOf(actor)
-    });
+    );
   }
 
   async queueRun(input: TQueueRunInput): Promise<IacRun> {
+    return this.createRun(input);
+  }
+
+  private async createRun(
+    input: TQueueRunInput,
+    assertAllowed?: (settings: { autoApply: boolean }) => void
+  ): Promise<IacRun> {
     return this.transactionRunner.run(async ({ stores }) => {
       // The lock makes the count and the insert one step, and reads the settings the run is created with.
       const workspace = await lockWorkspace(stores, input.projectId);
+      assertAllowed?.(workspace.executionSettings);
       if (!workspace.hasExecutor) {
         throw new RuleViolationError({
           message: "Choose a gateway or gateway pool in the project's execution settings before starting a run"
