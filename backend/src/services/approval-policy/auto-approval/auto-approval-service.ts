@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
@@ -12,7 +13,8 @@ import {
   AppConnectionProvider,
   decryptAppConnection,
   APP_CONNECTION_NAME_MAP,
-  TAppConnection
+  TAppConnection,
+  TAppConnectionRecord
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -210,9 +212,13 @@ export const autoApprovalServiceFactory = ({
     projectId: string;
     tx?: Knex;
   }): Promise<TAppConnection | null> => {
-    const raw = tx
-      ? await connectionAccessService.within(sealKnexTransaction(tx)).findById(connectionId)
-      : await connectionAccessService.findById(connectionId);
+    // Callers pass either a transaction or the pool itself (to read the primary), and only a transaction can be joined.
+    let raw: TAppConnectionRecord | undefined;
+    if (tx?.isTransaction) {
+      raw = await connectionAccessService.within(sealKnexTransaction(tx)).findById(connectionId);
+    } else {
+      raw = await connectionAccessService.findById(connectionId, tx ? { readFrom: ReadFrom.Primary } : undefined);
+    }
     if (!raw || raw.orgId !== orgId || (raw.projectId && raw.projectId !== projectId)) return null;
     return decryptAppConnection(raw, kmsDataKeyService);
   };

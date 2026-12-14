@@ -44,8 +44,11 @@ export class ConnectionUsageStore implements TConnectionUsageStore {
         );
 
       const externalCas = await knex(TableName.ExternalCertificateAuthority)
-        .where(`${TableName.ExternalCertificateAuthority}.appConnectionId`, connectionId)
-        .orWhere(`${TableName.ExternalCertificateAuthority}.dnsAppConnectionId`, connectionId)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.ExternalCertificateAuthority}.appConnectionId`, connectionId)
+            .orWhere(`${TableName.ExternalCertificateAuthority}.dnsAppConnectionId`, connectionId);
+        })
         .join(
           TableName.CertificateAuthority,
           `${TableName.ExternalCertificateAuthority}.caId`,

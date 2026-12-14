@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   actorContext,
@@ -839,5 +840,62 @@ describe("autoApprovalService checks that need another check", () => {
       "Rule 'Lead sign-off': 'Ticket had its status set by' also needs 'Ticket has status' in the same rule. Without it, the check passes for any status."
     );
     await expect(validate(["set-by", "status"])).resolves.toMatchObject({ rules: [{ name: "Lead sign-off" }] });
+  });
+});
+
+describe("autoApprovalService.evaluate loading a condition's connection", () => {
+  const jiraConnection = { id: "connection-1", orgId: "org-1", projectId: null, app: "jira", name: "Jira" };
+
+  const setupLoad = () => {
+    const txFindById = vi.fn(async () => jiraConnection);
+    const connectionAccessService = {
+      findById: vi.fn(async () => jiraConnection),
+      within: vi.fn(() => ({ findById: txFindById }))
+    };
+    const service = autoApprovalServiceFactory({
+      approvalPolicyAutoApprovalDAL: {} as never,
+      connectionAccessService: connectionAccessService as never,
+      aiService: {} as never,
+      kmsDataKeyService: {} as never,
+      gatewayConnectionService: {} as never,
+      gatewayRoutingService: {} as never,
+      membershipDAL: {} as never,
+      userDAL: {} as never,
+      groupDAL: {} as never,
+      userGroupMembershipDAL: {} as never
+    });
+    const evaluate = (tx?: object) =>
+      service.evaluate({
+        stored: { inputs: [], rules: [{ id: "rule-1", name: "Approved", conditions: [statusCondition("status", "Approved")] }] },
+        parsedInputs: [],
+        isRecordUsed: async () => false,
+        orgId: "org-1",
+        projectId: "project-1",
+        requesterId: "user-1",
+        ctx: { requester: { email: "dev@acme.com" } },
+        tx: tx as never
+      });
+    return { connectionAccessService, txFindById, evaluate };
+  };
+
+  // Secret change requests pass the pool to read the primary; only a transaction can be joined.
+  test("reads the primary when handed the pool rather than a transaction", async () => {
+    const { connectionAccessService, evaluate } = setupLoad();
+
+    const evidence = await evaluate({});
+
+    expect(connectionAccessService.within).not.toHaveBeenCalled();
+    expect(connectionAccessService.findById).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
+    expect(evidence.approvedByRuleId).toBe("rule-1");
+  });
+
+  test("joins the caller's transaction when handed one", async () => {
+    const { connectionAccessService, txFindById, evaluate } = setupLoad();
+
+    const evidence = await evaluate({ isTransaction: true, executionPromise: Promise.resolve() });
+
+    expect(connectionAccessService.within).toHaveBeenCalledOnce();
+    expect(txFindById).toHaveBeenCalledWith("connection-1");
+    expect(evidence.approvedByRuleId).toBe("rule-1");
   });
 });
