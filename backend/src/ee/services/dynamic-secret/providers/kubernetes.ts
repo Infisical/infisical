@@ -1,4 +1,4 @@
-import { AxiosError, isAxiosError } from "axios";
+import { AxiosError, AxiosRequestConfig, AxiosResponse, isAxiosError } from "axios";
 import https from "https";
 
 import { TDynamicSecrets } from "@app/db/schemas";
@@ -8,7 +8,7 @@ import { sanitizeString } from "@app/lib/fn";
 import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayHttpProxyActions, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { TKubernetesTokenRequest } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-types";
 
 import {
@@ -30,6 +30,29 @@ const EXTERNAL_REQUEST_TIMEOUT = 10 * 1000;
 
 // This value is just a placeholder. When using gateway auth method, the url is irrelevant.
 const GATEWAY_AUTH_DEFAULT_URL = "https://kubernetes.default.svc.cluster.local";
+
+type TKubernetesHttpClient = {
+  get: (url: string, config: AxiosRequestConfig) => Promise<AxiosResponse>;
+  post: <T = unknown>(url: string, data: unknown, config: AxiosRequestConfig) => Promise<AxiosResponse<T>>;
+  delete: (url: string, config: AxiosRequestConfig) => Promise<AxiosResponse>;
+};
+
+// Without a gateway, requests go through safeRequest, which connects to the address it checked, so a DNS answer that
+// changes after the check can't send the cluster token to an internal address. safeRequest builds its own agent, so
+// the CA settings go in as options instead of the agent the callbacks pass.
+const buildDirectClient = (inputs: {
+  ca?: string;
+  sslEnabled: boolean;
+  sslRejectUnauthorized: boolean;
+}): TKubernetesHttpClient => {
+  const tlsOptions =
+    inputs.ca && inputs.sslEnabled ? { ca: inputs.ca, rejectUnauthorized: inputs.sslRejectUnauthorized } : {};
+  return {
+    get: (url, { httpsAgent, ...config }) => safeRequest.get(url, { ...config, ...tlsOptions }),
+    post: (url, data, { httpsAgent, ...config }) => safeRequest.post(url, data, { ...config, ...tlsOptions }),
+    delete: (url, { httpsAgent, ...config }) => safeRequest.delete(url, { ...config, ...tlsOptions })
+  };
+};
 
 type TKubernetesProviderDTO = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
@@ -57,7 +80,12 @@ export const KubernetesProvider = ({
       httpsAgent?: https.Agent;
       reviewTokenThroughGateway: boolean;
     },
-    gatewayCallback: (host: string, port: number, httpsAgent?: https.Agent) => Promise<T>
+    gatewayCallback: (
+      host: string,
+      port: number,
+      httpsAgent: https.Agent | undefined,
+      kubeApi: TKubernetesHttpClient
+    ) => Promise<T>
   ): Promise<T> => {
     const gatewayV2ConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
       gatewayId: inputs.gatewayId,
@@ -76,7 +104,8 @@ export const KubernetesProvider = ({
         return gatewayCallback(
           inputs.reviewTokenThroughGateway ? "http://localhost" : "https://localhost",
           port,
-          inputs.httpsAgent
+          inputs.httpsAgent,
+          request
         );
       },
       {
@@ -103,7 +132,12 @@ export const KubernetesProvider = ({
       usernamePrefix: "dynamic-secret-sa-"
     });
 
-    const serviceAccountDynamicCallback = async (host: string, port: number, httpsAgent?: https.Agent) => {
+    const serviceAccountDynamicCallback = async (
+      host: string,
+      port: number,
+      httpsAgent: https.Agent | undefined,
+      kubeApi: TKubernetesHttpClient
+    ) => {
       if (providerInputs.credentialType !== KubernetesCredentialType.Dynamic) {
         throw new Error("invalid callback");
       }
@@ -117,7 +151,7 @@ export const KubernetesProvider = ({
       for await (const namespace of namespaces) {
         try {
           // 1. Create a test service account
-          await request.post(
+          await kubeApi.post(
             `${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts`,
             {
               metadata: {
@@ -153,7 +187,7 @@ export const KubernetesProvider = ({
             ...(providerInputs.roleType !== KubernetesRoleType.ClusterRole && { namespace })
           };
 
-          await request.post(
+          await kubeApi.post(
             roleBindingUrl,
             {
               metadata: roleBindingMetadata,
@@ -188,7 +222,7 @@ export const KubernetesProvider = ({
           );
 
           // 3. Request a token for the test service account
-          await request.post(
+          await kubeApi.post(
             `${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts/${serviceAccountName}/token`,
             {
               spec: {
@@ -215,7 +249,7 @@ export const KubernetesProvider = ({
 
           // 4. Cleanup: delete role binding and service account
           if (providerInputs.roleType === KubernetesRoleType.Role) {
-            await request.delete(
+            await kubeApi.delete(
               `${baseUrl}/apis/rbac.authorization.k8s.io/v1/namespaces/${namespace}/rolebindings/${roleBindingName}`,
               {
                 headers: {
@@ -234,7 +268,7 @@ export const KubernetesProvider = ({
               }
             );
           } else {
-            await request.delete(
+            await kubeApi.delete(
               `${baseUrl}/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/${roleBindingName}`,
               {
                 headers: {
@@ -254,7 +288,7 @@ export const KubernetesProvider = ({
             );
           }
 
-          await request.delete(`${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts/${serviceAccountName}`, {
+          await kubeApi.delete(`${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts/${serviceAccountName}`, {
             headers: {
               "Content-Type": "application/json",
               ...(providerInputs.authMethod === KubernetesAuthMethod.Gateway
@@ -283,14 +317,19 @@ export const KubernetesProvider = ({
       }
     };
 
-    const serviceAccountStaticCallback = async (host: string, port: number, httpsAgent?: https.Agent) => {
+    const serviceAccountStaticCallback = async (
+      host: string,
+      port: number,
+      httpsAgent: https.Agent | undefined,
+      kubeApi: TKubernetesHttpClient
+    ) => {
       if (providerInputs.credentialType !== KubernetesCredentialType.Static) {
         throw new Error("invalid callback");
       }
 
       const baseUrl = port ? `${host}:${port}` : host;
 
-      await request.get(
+      await kubeApi.get(
         `${baseUrl}/api/v1/namespaces/${providerInputs.namespace}/serviceaccounts/${providerInputs.serviceAccountName}`,
         {
           headers: {
@@ -356,9 +395,9 @@ export const KubernetesProvider = ({
           );
         }
       } else if (providerInputs.credentialType === KubernetesCredentialType.Static) {
-        await serviceAccountStaticCallback(k8sHost, k8sPort, httpsAgent);
+        await serviceAccountStaticCallback(k8sHost, k8sPort, httpsAgent, buildDirectClient(providerInputs));
       } else {
-        await serviceAccountDynamicCallback(k8sHost, k8sPort, httpsAgent);
+        await serviceAccountDynamicCallback(k8sHost, k8sPort, httpsAgent, buildDirectClient(providerInputs));
       }
 
       return true;
@@ -415,7 +454,12 @@ export const KubernetesProvider = ({
       usernamePrefix: "dynamic-secret-sa-"
     });
 
-    const serviceAccountDynamicCallback = async (host: string, port: number, httpsAgent?: https.Agent) => {
+    const serviceAccountDynamicCallback = async (
+      host: string,
+      port: number,
+      httpsAgent: https.Agent | undefined,
+      kubeApi: TKubernetesHttpClient
+    ) => {
       if (providerInputs.credentialType !== KubernetesCredentialType.Dynamic) {
         throw new Error("invalid callback");
       }
@@ -438,7 +482,7 @@ export const KubernetesProvider = ({
       }
 
       // 1. Create the service account
-      await request.post(
+      await kubeApi.post(
         `${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts`,
         {
           metadata: {
@@ -474,7 +518,7 @@ export const KubernetesProvider = ({
         ...(providerInputs.roleType !== KubernetesRoleType.ClusterRole && { namespace })
       };
 
-      await request.post(
+      await kubeApi.post(
         roleBindingUrl,
         {
           metadata: roleBindingMetadata,
@@ -509,7 +553,7 @@ export const KubernetesProvider = ({
       );
 
       // 3. Request a token for the service account
-      const res = await request.post<TKubernetesTokenRequest>(
+      const res = await kubeApi.post<TKubernetesTokenRequest>(
         `${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts/${serviceAccountName}/token`,
         {
           spec: {
@@ -537,7 +581,12 @@ export const KubernetesProvider = ({
       return { ...res.data, serviceAccountName };
     };
 
-    const tokenRequestStaticCallback = async (host: string, port: number, httpsAgent?: https.Agent) => {
+    const tokenRequestStaticCallback = async (
+      host: string,
+      port: number,
+      httpsAgent: https.Agent | undefined,
+      kubeApi: TKubernetesHttpClient
+    ) => {
       if (providerInputs.credentialType !== KubernetesCredentialType.Static) {
         throw new Error("invalid callback");
       }
@@ -550,7 +599,7 @@ export const KubernetesProvider = ({
 
       const baseUrl = port ? `${host}:${port}` : host;
 
-      const res = await request.post<TKubernetesTokenRequest>(
+      const res = await kubeApi.post<TKubernetesTokenRequest>(
         `${baseUrl}/api/v1/namespaces/${providerInputs.namespace}/serviceaccounts/${providerInputs.serviceAccountName}/token`,
         {
           spec: {
@@ -628,8 +677,8 @@ export const KubernetesProvider = ({
       } else {
         tokenData =
           providerInputs.credentialType === KubernetesCredentialType.Static
-            ? await tokenRequestStaticCallback(k8sHost, k8sPort, httpsAgent)
-            : await serviceAccountDynamicCallback(k8sHost, k8sPort, httpsAgent);
+            ? await tokenRequestStaticCallback(k8sHost, k8sPort, httpsAgent, buildDirectClient(providerInputs))
+            : await serviceAccountDynamicCallback(k8sHost, k8sPort, httpsAgent, buildDirectClient(providerInputs));
       }
 
       return {
@@ -671,7 +720,12 @@ export const KubernetesProvider = ({
   ) => {
     const providerInputs = await validateProviderInputs(inputs);
 
-    const serviceAccountDynamicCallback = async (host: string, port: number, httpsAgent?: https.Agent) => {
+    const serviceAccountDynamicCallback = async (
+      host: string,
+      port: number,
+      httpsAgent: https.Agent | undefined,
+      kubeApi: TKubernetesHttpClient
+    ) => {
       if (providerInputs.credentialType !== KubernetesCredentialType.Dynamic) {
         throw new Error("invalid callback");
       }
@@ -682,7 +736,7 @@ export const KubernetesProvider = ({
       const namespace = config?.namespace ?? providerInputs.namespace.split(",")[0].trim();
 
       if (providerInputs.roleType === KubernetesRoleType.Role) {
-        await request.delete(
+        await kubeApi.delete(
           `${baseUrl}/apis/rbac.authorization.k8s.io/v1/namespaces/${namespace}/rolebindings/${roleBindingName}`,
           {
             headers: {
@@ -701,7 +755,7 @@ export const KubernetesProvider = ({
           }
         );
       } else {
-        await request.delete(`${baseUrl}/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/${roleBindingName}`, {
+        await kubeApi.delete(`${baseUrl}/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/${roleBindingName}`, {
           headers: {
             "Content-Type": "application/json",
             ...(providerInputs.authMethod === KubernetesAuthMethod.Gateway
@@ -719,7 +773,7 @@ export const KubernetesProvider = ({
       }
 
       // Delete the service account
-      await request.delete(`${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts/${entityId}`, {
+      await kubeApi.delete(`${baseUrl}/api/v1/namespaces/${namespace}/serviceaccounts/${entityId}`, {
         headers: {
           "Content-Type": "application/json",
           ...(providerInputs.authMethod === KubernetesAuthMethod.Gateway
@@ -782,7 +836,7 @@ export const KubernetesProvider = ({
             );
           }
         } else {
-          await serviceAccountDynamicCallback(k8sHost, k8sPort, httpsAgent);
+          await serviceAccountDynamicCallback(k8sHost, k8sPort, httpsAgent, buildDirectClient(providerInputs));
         }
       } catch (error) {
         let errorMessage = error instanceof Error ? error.message : "Unknown error";
