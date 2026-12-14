@@ -52,6 +52,7 @@ import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
 } from "@app/services/external-migration/external-migration-types";
+import { TLegacyProjectMigrationSweepPayload } from "@app/services/legacy-project-migration/legacy-project-migration-types";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import {
   TQueuePkiSyncImportCertificatesByIdDTO,
@@ -100,6 +101,7 @@ export enum QueueName {
   PkiSync = "pki-sync",
   PkiSyncHealthCheck = "pki-sync-health-check",
   ProjectV3Migration = "project-v3-migration",
+  LegacyProjectMigration = "legacy-project-migration",
   AccessTokenStatusUpdate = "access-token-status-update",
   ImportSecretsFromExternalSource = "import-secrets-from-external-source",
   VaultImportSideEffects = "vault-import-side-effects",
@@ -166,6 +168,7 @@ export enum QueueJobs {
   SecretSync = "secret-sync", // parent queue to push integration sync, webhook, and secret replication
   PkiSync = "pki-sync",
   ProjectV3Migration = "project-v3-migration",
+  LegacyProjectMigrationSweep = "legacy-project-migration-sweep",
   IdentityAccessTokenStatusUpdate = "identity-access-token-status-update",
   ServiceTokenStatusUpdate = "service-token-status-update",
   ImportSecretsFromExternalSource = "import-secrets-from-external-source",
@@ -410,6 +413,10 @@ export type TQueueJobTypes = {
   [QueueName.ProjectV3Migration]: {
     name: QueueJobs.ProjectV3Migration;
     payload: { projectId: string };
+  };
+  [QueueName.LegacyProjectMigration]: {
+    name: QueueJobs.LegacyProjectMigrationSweep;
+    payload: TLegacyProjectMigrationSweepPayload;
   };
   [QueueName.FolderTreeCheckpoint]: {
     name: QueueJobs.CreateFolderTreeCheckpoint;

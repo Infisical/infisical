@@ -200,6 +200,7 @@ export const KeyStorePrefixes = {
   ProjectSSEConnectionSlots: (projectId: string) => `project-sse-connection-slots:${projectId}` as const,
 
   ProjectDeleteLock: (projectId: string) => `project-delete-lock-${projectId}` as const,
+  LegacyProjectMigrationSweepRun: "legacy-project-migration-sweep-run",
   HoneyTokenCreateLock: (orgId: string) => `honey-token-create-lock-${orgId}` as const,
 
   TelemetryIdentifyIdentity: (dedupKey: string) => `telemetry-identify-identity:${dedupKey}` as const,

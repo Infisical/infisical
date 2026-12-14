@@ -444,6 +444,9 @@ import { integrationDeprecationQueueFactory } from "@app/services/integration/in
 import { integrationServiceFactory } from "@app/services/integration/integration-service";
 import { legacyPkiDeprecationDALFactory } from "@app/services/legacy-pki-deprecation/legacy-pki-deprecation-dal";
 import { legacyPkiDeprecationQueueFactory } from "@app/services/legacy-pki-deprecation/legacy-pki-deprecation-queue";
+import { legacyProjectMigrationDALFactory } from "@app/services/legacy-project-migration/legacy-project-migration-dal";
+import { legacyProjectMigrationQueueFactory } from "@app/services/legacy-project-migration/legacy-project-migration-queue";
+import { legacyProjectMigrationServiceFactory } from "@app/services/legacy-project-migration/legacy-project-migration-service";
 import { memberPermissionAuditServiceFactory } from "@app/services/member-permission-audit/member-permission-audit-service";
 import { membershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { membershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
@@ -3346,6 +3349,27 @@ export const registerRoutes = async (
     licenseService
   });
 
+  const legacyProjectMigrationDAL = legacyProjectMigrationDALFactory(db);
+  const legacyProjectMigrationService = legacyProjectMigrationServiceFactory({
+    legacyProjectMigrationDAL,
+    projectDAL,
+    projectBotDAL,
+    folderDAL,
+    secretV2BridgeDAL,
+    secretVersionV2BridgeDAL,
+    secretTagDAL,
+    secretVersionTagV2BridgeDAL,
+    integrationAuthDAL,
+    kmsDataKeyService
+  });
+  const legacyProjectMigrationQueue = legacyProjectMigrationQueueFactory({
+    legacyProjectMigrationDAL,
+    legacyProjectMigrationService,
+    queueService,
+    keyStore,
+    cronJob
+  });
+
   const projectCleanupQueue = projectCleanupQueueFactory({
     cronJob,
     queueService,
@@ -5003,6 +5027,7 @@ export const registerRoutes = async (
   dailyResourceCleanUp.init();
   projectEnvQueue.init();
   projectCleanupQueue.init();
+  legacyProjectMigrationQueue.init();
   honeyTokenCleanupQueue.init();
   healthAlert.init();
   secretReadActivityQueue.init();
