@@ -46,6 +46,7 @@ export const InfraOverviewPage = () => {
   const { vcs, stateBackend } = settings;
   const setupSteps = getInfraSetupSteps(infraProject);
   const startRunBlocker = infraProject.isPending ? null : getInfraStartRunSetupBlocker(settings);
+  const hasChecklistStartRun = Boolean(setupSteps) && runs.length === 0;
   // A project with nothing run yet has only zeros to show.
   const isUnused = Boolean(setupSteps) && runs.length === 0 && resources.length === 0;
 
@@ -57,14 +58,16 @@ export const InfraOverviewPage = () => {
           title="Overview"
           description="The current state of this project's infrastructure and its most recent runs."
           actions={
-            <Button
-              variant={awaiting.length ? "outline" : "accent"}
-              icon="plus"
-              disabledReason={startRunBlocker ?? undefined}
-              onClick={() => setStarting(true)}
-            >
-              Start run
-            </Button>
+            hasChecklistStartRun ? undefined : (
+              <Button
+                variant={awaiting.length ? "outline" : "accent"}
+                icon="plus"
+                disabledReason={startRunBlocker ?? undefined}
+                onClick={() => setStarting(true)}
+              >
+                Start run
+              </Button>
+            )
           }
         />
         <InfraLoadError message={infraProject.loadError} />

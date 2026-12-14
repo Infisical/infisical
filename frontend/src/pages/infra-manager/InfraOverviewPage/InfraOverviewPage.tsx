@@ -64,6 +64,7 @@ export const InfraOverviewPage = () => {
   const setupSteps = getInfraSetupSteps(infraProject);
   // A project with nothing run yet has only zeros to show.
   const isUnused = Boolean(setupSteps) && runs.length === 0 && resources.length === 0;
+  const hasChecklistStartRun = Boolean(setupSteps) && runs.length === 0;
   const params = { orgId: currentOrg.id, projectId };
   const pending = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
@@ -81,7 +82,9 @@ export const InfraOverviewPage = () => {
           currentProject.description || "Runs, state and configuration for this infrastructure."
         }
       >
-        <StartRunButton variant={pending.length ? "outline" : "project"} />
+        {!hasChecklistStartRun && (
+          <StartRunButton variant={pending.length ? "outline" : "project"} />
+        )}
       </PageHeader>
       <InfraLoadError message={loadError} />
 
