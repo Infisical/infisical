@@ -23,7 +23,11 @@ export type TExternalGroupRoleMappingRouterDeps = {
 // Product analytics for a social sign-in, over the legacy telemetry service. Fire and forget.
 export type TSocialSignInTelemetry = Pick<
   TTelemetryServiceFactory,
-  "identifyUser" | "sendLoopsEvent" | "sendHubSpotSignupEvent" | "sendPostHogEvents" | "isHubSpotSignupAttributionEnabled"
+  | "identifyUser"
+  | "sendLoopsEvent"
+  | "sendHubSpotSignupEvent"
+  | "sendPostHogEvents"
+  | "isHubSpotSignupAttributionEnabled"
 >;
 
 export type TSocialSignInRouterDeps = TSignInAuditDeps & {
