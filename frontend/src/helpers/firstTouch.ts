@@ -1,5 +1,6 @@
 import { envConfig } from "@app/config/env";
 
+import { readConsentCookie } from "./consentCookie";
 import { isInfisicalCloud } from "./platform";
 
 // The cookie format is shared with the marketing site, which writes the same cookie on `.infisical.com`.
@@ -38,28 +39,6 @@ const IGNORED_REFERRER_HOSTS = ["accounts.google.com", "github.com", "gitlab.com
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/g;
-
-// The infisical.com consent banner (c15t) stores the visitor's answer in this cookie on `.infisical.com`, as
-// `c.necessary:1,c.marketing:1,i.t:...`. A category is listed only when granted, and the cookie only exists once the
-// visitor has answered. Keep the parsing in step with `parseMarketingConsent` in the backend.
-const CONSENT_COOKIE_NAME = "c15t";
-
-type TMarketingConsent = "granted" | "denied" | "unknown";
-
-const readMarketingConsent = (): TMarketingConsent => {
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${CONSENT_COOKIE_NAME}=([^;]*)`));
-  if (!match?.[1] || match[1].length > MAX_COOKIE_LENGTH) return "unknown";
-
-  const categories = match[1]
-    .split(",")
-    .map((pair) => pair.split(":"))
-    .filter(([key]) => key.startsWith("c."));
-  if (!categories.length) return "unknown";
-
-  return categories.some(([key, value]) => key === "c.marketing" && value === "1")
-    ? "granted"
-    : "denied";
-};
 
 // Attribution follows the instance's telemetry setting, the same one PostHog follows.
 const isAttributionEnabled = () => isInfisicalCloud() && envConfig.TELEMETRY_CAPTURING_ENABLED;
@@ -220,18 +199,34 @@ const clearFirstTouch = () => {
   localStorage.removeItem(FIRST_TOUCH_STORAGE_KEY);
 };
 
+// Held in memory, never storage, so a visitor who accepts the consent banner a few pages later is still attributed
+// to the page they landed on.
+let landingVisit: { href: string; referrer?: string } | undefined;
+
+const isRejected = () => {
+  const consent = readConsentCookie();
+  return consent.answered && !consent.marketing;
+};
+
+const recordLandingVisit = () => {
+  if (readCookie() || !landingVisit) return;
+  if (!isAppAttributionPath(new URL(landingVisit.href).pathname)) return;
+  const firstTouch = buildFirstTouch(landingVisit.href, landingVisit.referrer);
+  if (firstTouch) writeCookie(firstTouch);
+};
+
 /**
- * Keeps the first-touch cookie, shared with every infisical.com site, in line with the visitor's consent. With
- * marketing consent it records where the visitor first came from, once, from a public entry page; an existing cookie is
- * never overwritten, so the first visit wins. A rejection deletes it. Without an answer nothing new is recorded, since
- * the marketing site already records visitors the banner does not ask. Infisical Cloud with telemetry on only.
+ * Runs once when the app loads. Remembers the landing page for `applyMarketingConsent`, restores a first touch saved
+ * before an OAuth redirect, deletes it all when the visitor has rejected marketing cookies, and records the landing
+ * page when they already accepted them. Infisical Cloud with telemetry on only.
  */
 export const captureFirstTouch = (): void => {
   try {
     if (!isAttributionEnabled()) return;
+    landingVisit ??= { href: window.location.href, referrer: document.referrer || undefined };
 
-    const consent = readMarketingConsent();
-    if (consent === "denied") {
+    const consent = readConsentCookie();
+    if (consent.answered && !consent.marketing) {
       clearFirstTouch();
       return;
     }
@@ -239,12 +234,30 @@ export const captureFirstTouch = (): void => {
 
     // A return from OAuth can find the cookie cleared; the copy saved before the redirect is the real first touch.
     // That copy was made from a cookie that already existed, so restoring it needs no new consent.
-    const firstTouch =
-      readStoredFirstTouch() ??
-      (consent === "granted" && isAppAttributionPath(window.location.pathname)
-        ? buildFirstTouch(window.location.href, document.referrer || undefined)
-        : undefined);
-    if (firstTouch) writeCookie(firstTouch);
+    const restored = readStoredFirstTouch();
+    if (restored) {
+      writeCookie(restored);
+    } else if (consent.marketing) {
+      recordLandingVisit();
+    }
+  } catch {
+    // attribution must never break the app
+  }
+};
+
+/**
+ * Applies the consent banner's marketing decision: records the landing page, once and only from a public entry page,
+ * when marketing is allowed (including where the banner does not need to ask), and deletes the first touch when it is
+ * not. An existing first touch is never overwritten, so the first visit wins.
+ */
+export const applyMarketingConsent = (granted: boolean): void => {
+  try {
+    if (!isAttributionEnabled()) return;
+    if (granted) {
+      recordLandingVisit();
+    } else {
+      clearFirstTouch();
+    }
   } catch {
     // attribution must never break the app
   }
@@ -256,7 +269,7 @@ export const captureFirstTouch = (): void => {
  */
 export const getFirstTouch = (): TFirstTouch | undefined => {
   try {
-    if (!isAttributionEnabled() || readMarketingConsent() === "denied") return undefined;
+    if (!isAttributionEnabled() || isRejected()) return undefined;
     return readCookie() ?? readStoredFirstTouch();
   } catch {
     return undefined;
@@ -269,7 +282,7 @@ export const getFirstTouch = (): TFirstTouch | undefined => {
  */
 export const preserveFirstTouch = (): void => {
   try {
-    if (!isAttributionEnabled() || readMarketingConsent() === "denied") return;
+    if (!isAttributionEnabled() || isRejected()) return;
     const firstTouch = readCookie();
     if (firstTouch) {
       localStorage.setItem(
@@ -287,6 +300,6 @@ export const preserveFirstTouch = (): void => {
  * marketing rejection, only.
  */
 export const getSignupPageUri = (): string | undefined =>
-  isAttributionEnabled() && readMarketingConsent() !== "denied"
+  isAttributionEnabled() && !isRejected()
     ? sanitizeAttributionUrl(window.location.href, true)
     : undefined;

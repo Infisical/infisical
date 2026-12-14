@@ -2,6 +2,7 @@ import type { BeforeSendFn, CaptureResult, PostHog, Properties } from "posthog-j
 import posthog from "posthog-js";
 
 import { envConfig } from "@app/config/env";
+import { readConsentCookie } from "@app/helpers/consentCookie";
 
 let postHogClient: PostHog | undefined;
 let resolveRouteId: ((pathname: string) => string | undefined) | undefined;
@@ -159,6 +160,11 @@ export const isPostHogEnabled = () =>
   envConfig.TELEMETRY_CAPTURING_ENABLED &&
   Boolean(envConfig.POSTHOG_API_KEY);
 
+// EU visitors must agree before anything is stored on their device, so PostHog keeps its IDs in memory unless the
+// visitor accepted analytics cookies in the consent banner. Signed-in users are identified again on every load.
+const getPersistence = (hasMeasurementConsent: boolean) =>
+  hasMeasurementConsent ? "localStorage+cookie" : "memory";
+
 export const initPostHog = (): PostHog | undefined => {
   if (initializationAttempted) return postHogClient;
 
@@ -172,7 +178,7 @@ export const initPostHog = (): PostHog | undefined => {
     // toggle in the PostHog UI would otherwise start collecting without a code change.
     posthog.init(envConfig.POSTHOG_API_KEY!, {
       api_host: envConfig.POSTHOG_HOST,
-      persistence: "localStorage+cookie",
+      persistence: getPersistence(readConsentCookie().measurement),
       autocapture: false,
       rageclick: false,
       capture_pageview: false,
@@ -199,3 +205,11 @@ export const initPostHog = (): PostHog | undefined => {
 };
 
 export const getPostHog = () => postHogClient ?? initPostHog();
+
+export const setPostHogPersistence = (hasMeasurementConsent: boolean) => {
+  try {
+    postHogClient?.set_config({ persistence: getPersistence(hasMeasurementConsent) });
+  } catch (error) {
+    console.error("PostHog persistence update failed", error);
+  }
+};

@@ -2,13 +2,15 @@
 // @vitest-environment-options {"url":"https://app.infisical.com/login"}
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import {
-  captureFirstTouch,
-  FIRST_TOUCH_COOKIE_NAME,
-  getFirstTouch,
-  getSignupPageUri,
-  preserveFirstTouch
-} from "./firstTouch";
+import { FIRST_TOUCH_COOKIE_NAME } from "./firstTouch";
+
+// The landing page is held in module state, so each test loads a fresh copy of the module.
+let firstTouchModule: typeof import("./firstTouch");
+const captureFirstTouch = () => firstTouchModule.captureFirstTouch();
+const applyMarketingConsent = (granted: boolean) => firstTouchModule.applyMarketingConsent(granted);
+const getFirstTouch = () => firstTouchModule.getFirstTouch();
+const getSignupPageUri = () => firstTouchModule.getSignupPageUri();
+const preserveFirstTouch = () => firstTouchModule.preserveFirstTouch();
 
 const envConfigMock = vi.hoisted(() => ({ TELEMETRY_CAPTURING_ENABLED: true }));
 vi.mock("@app/config/env", () => ({ envConfig: envConfigMock }));
@@ -50,9 +52,11 @@ const createMemoryStorage = (): Storage => {
 };
 
 describe("captureFirstTouch after an OAuth return", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal("localStorage", createMemoryStorage());
     envConfigMock.TELEMETRY_CAPTURING_ENABLED = true;
+    vi.resetModules();
+    firstTouchModule = await import("./firstTouch");
   });
 
   afterEach(() => {
@@ -139,5 +143,38 @@ describe("captureFirstTouch after an OAuth return", () => {
     expect(localStorage.length).toBe(0);
     expect(getFirstTouch()).toBeUndefined();
     expect(getSignupPageUri()).toBeUndefined();
+  });
+
+  test("records the landing page when the banner later reports consent, even after navigating", () => {
+    window.history.replaceState(null, "", "/signup?utm_source=linkedin&token=secret");
+    captureFirstTouch();
+    expect(getFirstTouch()).toBeUndefined();
+
+    window.history.replaceState(null, "", "/login");
+    applyMarketingConsent(true);
+
+    expect(getFirstTouch()).toEqual({
+      utmSource: "linkedin",
+      landingPage: "https://app.infisical.com/signup?utm_source=linkedin"
+    });
+  });
+
+  test("never overwrites an existing first touch when consent arrives", () => {
+    setCookie({ v: 1, utmSource: "google" });
+    window.history.replaceState(null, "", "/signup?utm_source=linkedin");
+    captureFirstTouch();
+
+    applyMarketingConsent(true);
+
+    expect(getFirstTouch()).toEqual({ utmSource: "google" });
+  });
+
+  test("deletes the first touch when the banner reports a rejection", () => {
+    setCookie({ v: 1, utmSource: "google" });
+    captureFirstTouch();
+
+    applyMarketingConsent(false);
+
+    expect(document.cookie).not.toContain(FIRST_TOUCH_COOKIE_NAME);
   });
 });

@@ -88,6 +88,10 @@ Use `@app/lib/analytics` for new frontend product analytics. Define the event an
 
 Read [`../ANALYTICS.md`](../ANALYTICS.md) before adding or changing an event. It defines naming, ownership between frontend and backend producers, property cardinality and privacy rules, and lifecycle semantics. Frontend events describe UI exposure and intent; decisive product outcomes belong to backend telemetry so web activity is not double-counted against CLI, machine identity, or other clients.
 
+#### Cookie consent
+
+EU visitors must agree before non-essential cookies or storage are set, so tracking goes through the consent banner in `src/components/analytics/consent/` (c15t, shared with infisical.com through the `c15t` cookie on `.infisical.com`). Render `CloudConsent` only in the auth layouts (`pages/middlewares/restrict-login-signup.tsx` and `pages/v4/auth/AuthLayout.tsx`), never inside the app. Load marketing tags through its GTM integration, which sends Google consent mode, not with a script tag of their own. Keep PostHog's persistence decided by `setPostHogPersistence` and `readConsentCookie` (in memory unless the visitor accepted analytics); don't set `persistence` anywhere else.
+
 #### PostHog feature flags and A/B tests
 
 - Put each experiment in `src/components/analytics/experiments/<experiment>/`, with its flag key, typed variants, assignment hook, and focused Vitest coverage kept together. Shared lifecycle code belongs in `src/lib/analytics/experiments/`.
