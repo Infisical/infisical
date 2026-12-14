@@ -12,8 +12,7 @@ import {
   TSecretVersions,
   TSecretVersionsV2Insert
 } from "@app/db/schemas";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { getConfig } from "@app/lib/config/env";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, ConflictError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
@@ -34,15 +33,17 @@ import {
   decryptLegacyIntegrationCredentials,
   decryptLegacySecretFields,
   decryptWithLegacyProjectKey,
+  findUpgradeProblems,
   getProjectKeyFromBot,
-  getProjectKeyFromMemberPassword,
   getProjectKeyFromServerHeldMemberKey,
   hasLegacyIntegrationCredentials,
   toLegacyRowStamps
 } from "./legacy-project-migration-fns";
 import {
   LegacyProjectKeySource,
+  LegacyProjectVerificationTable,
   TLegacyProjectMigrationResult,
+  TLegacyProjectVerificationResult,
   TMigrateLegacyProjectDTO
 } from "./legacy-project-migration-types";
 
@@ -83,11 +84,6 @@ export type TLegacyProjectMigrationServiceFactory = ReturnType<typeof legacyProj
 
 class DryRunRollback extends Error {}
 
-const passwordHint = () =>
-  getConfig().isCloud
-    ? "Enter the password you used for Infisical before July 30, 2025. If you haven't changed it since, it's your current one."
-    : "Enter the password you used for Infisical before this instance was upgraded to v0.146.0 or later. If you haven't changed it since, it's your current one.";
-
 const canDecrypt = (sample: TSecrets, projectKey: string) => {
   try {
     decryptWithLegacyProjectKey(
@@ -112,43 +108,6 @@ export const legacyProjectMigrationServiceFactory = ({
   integrationAuthDAL,
   kmsDataKeyService
 }: TLegacyProjectMigrationServiceFactoryDep) => {
-  const $getKeyFromMemberPassword = async (
-    project: TProjects,
-    { userId, password }: NonNullable<TMigrateLegacyProjectDTO["memberPassword"]>,
-    sample: TSecrets
-  ) => {
-    const memberKey = await legacyProjectMigrationDAL.findMemberPasswordKey(project.id, userId);
-    if (!memberKey) {
-      throw new BadRequestError({
-        message: `You don't hold a key to project '${project.name}', so your password can't unlock it. Ask one of the members listed on the project to recover it.`
-      });
-    }
-    if (!memberKey.senderPublicKey) {
-      throw new BadRequestError({
-        message: `Your key to project '${project.name}' was shared with you by a user who no longer exists, so it can't be unlocked. Ask another member listed on the project to recover it.`
-      });
-    }
-
-    let projectKey: string;
-    try {
-      projectKey = await getProjectKeyFromMemberPassword(
-        { ...memberKey, senderPublicKey: memberKey.senderPublicKey },
-        password
-      );
-    } catch {
-      throw new BadRequestError({
-        message: `That password doesn't unlock your key to project '${project.name}'. ${passwordHint()}`
-      });
-    }
-
-    if (!canDecrypt(sample, projectKey)) {
-      throw new BadRequestError({
-        message: `Your key to project '${project.name}' doesn't match the key its secrets are encrypted with. Ask another member listed on the project to recover it.`
-      });
-    }
-    return projectKey;
-  };
-
   // Tries every key the server can open by itself and keeps the first that decrypts the project's secrets: a bot or a
   // member key can unwrap cleanly and still be stale.
   const $getKeyHeldByServer = async (project: TProjects, sample: TSecrets) => {
@@ -264,8 +223,7 @@ export const legacyProjectMigrationServiceFactory = ({
 
   const migrateProject = async ({
     projectId,
-    dryRun,
-    memberPassword
+    dryRun
   }: TMigrateLegacyProjectDTO): Promise<TLegacyProjectMigrationResult> => {
     const project = await legacyProjectMigrationDAL.findProject(projectId);
     if (!project || project.deleteAfter) {
@@ -302,18 +260,13 @@ export const legacyProjectMigrationServiceFactory = ({
     let projectKey: string | undefined;
     let keySource = LegacyProjectKeySource.None;
     if (secrets.length) {
-      if (memberPassword) {
-        projectKey = await $getKeyFromMemberPassword(project, memberPassword, secrets[0]);
-        keySource = LegacyProjectKeySource.MemberPassword;
-      } else {
-        const serverKey = await $getKeyHeldByServer(project, secrets[0]);
-        if (!serverKey) {
-          throw new BadRequestError({
-            message: `Project '${project.name}' can't be unlocked by the server. A member who holds its key has to recover it with their password.`
-          });
-        }
-        ({ projectKey, keySource } = serverKey);
+      const serverKey = await $getKeyHeldByServer(project, secrets[0]);
+      if (!serverKey) {
+        throw new BadRequestError({
+          message: `Project '${project.name}' can't be unlocked by the server. A member who holds its key has to recover it with their password.`
+        });
       }
+      ({ projectKey, keySource } = serverKey);
     }
 
     const decrypted = projectKey
@@ -425,5 +378,102 @@ export const legacyProjectMigrationServiceFactory = ({
     return result;
   };
 
-  return { migrateProject };
+  // Decrypts every upgraded secret, secret version and integration credential through the project's KMS key, the way
+  // the API reads them, and compares each with its legacy row, which the upgrade leaves in place. Reports which rows
+  // are wrong, never their values.
+  const verifyMigratedProject = async (projectId: string): Promise<TLegacyProjectVerificationResult> => {
+    const project = await legacyProjectMigrationDAL.findProject(projectId);
+    if (!project) {
+      throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
+    }
+    if (project.version !== ProjectVersion.V3) {
+      throw new BadRequestError({
+        message: `Project '${project.name}' hasn't been upgraded, so there's nothing to verify`
+      });
+    }
+
+    const folderIds = (await legacyProjectMigrationDAL.findProjectFolders(projectId)).map(({ id }) => id);
+    const [secrets, versions, integrationAuths, upgradedSecrets, upgradedVersions] = await Promise.all([
+      legacyProjectMigrationDAL.findLegacySecrets(folderIds),
+      legacyProjectMigrationDAL.findLegacySecretVersions(folderIds),
+      legacyProjectMigrationDAL.findIntegrationAuths(projectId),
+      legacyProjectMigrationDAL.findUpgradedSecrets(folderIds),
+      legacyProjectMigrationDAL.findUpgradedSecretVersions(folderIds)
+    ]);
+
+    // A project without secrets moved without a key: its version history was dropped and its integration
+    // credentials stayed unreadable, so there is nothing legacy to compare against.
+    let expected: ReturnType<typeof $decryptProject> = { secrets: [], versions: [], integrationAuths: [] };
+    if (secrets.length) {
+      const serverKey = await $getKeyHeldByServer(project, secrets[0]);
+      if (!serverKey) {
+        throw new BadRequestError({
+          message: `Project '${project.name}' can't be unlocked by the server, so its upgraded secrets can't be compared with the legacy ones`
+        });
+      }
+      expected = $decryptProject(project, serverKey.projectKey, { secrets, versions, integrationAuths });
+    }
+
+    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.SecretManager,
+      projectId
+    });
+    const decrypt = (cipherTextBlob?: Buffer | null) =>
+      cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "";
+    const secretFields = ({ row, key, value, comment }: { row: { id: string } } & TDecryptedFields) => ({
+      id: row.id,
+      fields: { key, value, comment }
+    });
+    const readUpgradedSecret = (row: (typeof upgradedSecrets)[number]) => ({
+      key: row.key,
+      value: decrypt(row.encryptedValue),
+      comment: decrypt(row.encryptedComment)
+    });
+    const upgradedAuths = secrets.length ? integrationAuths.filter(hasLegacyIntegrationCredentials) : [];
+
+    const problems = [
+      ...findUpgradeProblems({
+        table: LegacyProjectVerificationTable.Secrets,
+        expected: expected.secrets.map(secretFields),
+        upgraded: upgradedSecrets,
+        read: readUpgradedSecret
+      }),
+      ...findUpgradeProblems({
+        table: LegacyProjectVerificationTable.SecretVersions,
+        expected: expected.versions.map(secretFields),
+        upgraded: upgradedVersions,
+        read: readUpgradedSecret
+      }),
+      ...findUpgradeProblems({
+        table: LegacyProjectVerificationTable.IntegrationAuths,
+        expected: expected.integrationAuths.map(({ row, access, accessId, refresh, awsAssumeIamRoleArn }) => ({
+          id: row.id,
+          fields: {
+            access: access ?? "",
+            accessId: accessId ?? "",
+            refresh: refresh ?? "",
+            awsAssumeIamRoleArn: awsAssumeIamRoleArn ?? ""
+          }
+        })),
+        upgraded: upgradedAuths,
+        read: (row) => ({
+          access: decrypt(row.encryptedAccess),
+          accessId: decrypt(row.encryptedAccessId),
+          refresh: decrypt(row.encryptedRefresh),
+          awsAssumeIamRoleArn: decrypt(row.encryptedAwsAssumeIamRoleArn)
+        })
+      })
+    ];
+
+    return {
+      projectId,
+      orgId: project.orgId,
+      secrets: upgradedSecrets.length,
+      secretVersions: upgradedVersions.length,
+      integrationAuths: upgradedAuths.length,
+      problems
+    };
+  };
+
+  return { migrateProject, verifyMigratedProject };
 };

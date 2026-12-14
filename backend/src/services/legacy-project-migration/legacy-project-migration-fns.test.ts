@@ -2,16 +2,16 @@ import nodeCrypto from "node:crypto";
 
 import { TIntegrationAuths } from "@app/db/schemas";
 import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
-import { generateUserSrpKeys } from "@app/lib/crypto/srp";
 
 import {
   areLegacyRowStampsEqual,
   decryptLegacySecretFields,
+  findUpgradeProblems,
   getProjectKeyFromBot,
-  getProjectKeyFromMemberPassword,
   hasLegacyIntegrationCredentials,
   unwrapLegacyProjectKey
 } from "./legacy-project-migration-fns";
+import { LegacyProjectVerificationReason, LegacyProjectVerificationTable } from "./legacy-project-migration-types";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -103,51 +103,6 @@ describe("legacy project migration fns", () => {
     });
   });
 
-  describe("getProjectKeyFromMemberPassword", () => {
-    const setupMember = async (password: string) => {
-      const projectKey = newProjectKey();
-      const sender = await crypto.encryption().asymmetric().generateKeyPair();
-      const keys = await generateUserSrpKeys("member@localhost.local", password);
-      const wrapped = crypto.encryption().asymmetric().encrypt(projectKey, keys.publicKey, sender.privateKey);
-      const memberKey = {
-        encryptionVersion: 2,
-        protectedKey: keys.protectedKey,
-        protectedKeyIV: keys.protectedKeyIV,
-        protectedKeyTag: keys.protectedKeyTag,
-        encryptedPrivateKey: keys.encryptedPrivateKey,
-        iv: keys.encryptedPrivateKeyIV,
-        tag: keys.encryptedPrivateKeyTag,
-        salt: keys.salt,
-        encryptedProjectKey: wrapped.ciphertext,
-        projectKeyNonce: wrapped.nonce,
-        senderPublicKey: sender.publicKey
-      };
-      return { projectKey, memberKey };
-    };
-
-    test("should open the project key with the member's password", async () => {
-      // Setup
-      const { projectKey, memberKey } = await setupMember("old-password");
-
-      // Action
-      const unwrapped = await getProjectKeyFromMemberPassword(memberKey, "old-password");
-
-      // Assert
-      expect(unwrapped).toBe(projectKey);
-    });
-
-    test("should reject a different password", async () => {
-      // Setup
-      const { memberKey } = await setupMember("old-password");
-
-      // Action
-      const unwrap = getProjectKeyFromMemberPassword(memberKey, "new-password");
-
-      // Assert
-      await expect(unwrap).rejects.toThrow();
-    });
-  });
-
   describe("getProjectKeyFromBot", () => {
     test("should return nothing for a bot that was never given the project key", () => {
       // Setup
@@ -223,6 +178,56 @@ describe("legacy project migration fns", () => {
 
       // Assert
       expect(equal).toBe(false);
+    });
+  });
+
+  describe("findUpgradeProblems", () => {
+    const upgraded = (id: string, value: string) => ({ id, value });
+    const check = (rows: { id: string; value: string }[]) =>
+      findUpgradeProblems({
+        table: LegacyProjectVerificationTable.Secrets,
+        expected: [
+          { id: "a", fields: { value: "one" } },
+          { id: "b", fields: { value: "two" } }
+        ],
+        upgraded: rows,
+        read: (row) => {
+          if (row.value === "corrupt") throw new Error("bad ciphertext");
+          return { value: row.value };
+        }
+      });
+
+    test("should report nothing when every row has a matching upgraded copy", () => {
+      // Action
+      const problems = check([upgraded("a", "one"), upgraded("b", "two")]);
+
+      // Assert
+      expect(problems).toEqual([]);
+    });
+
+    test("should name missing, undecryptable, mismatched and unexpected rows without their values", () => {
+      // Action
+      const problems = check([upgraded("a", "corrupt"), upgraded("c", "three")]);
+      const mismatch = check([upgraded("a", "one"), upgraded("b", "changed")]);
+
+      // Assert
+      expect(problems).toEqual([
+        {
+          table: LegacyProjectVerificationTable.Secrets,
+          id: "a",
+          reason: LegacyProjectVerificationReason.Undecryptable
+        },
+        { table: LegacyProjectVerificationTable.Secrets, id: "b", reason: LegacyProjectVerificationReason.Missing },
+        { table: LegacyProjectVerificationTable.Secrets, id: "c", reason: LegacyProjectVerificationReason.Unexpected }
+      ]);
+      expect(mismatch).toEqual([
+        {
+          table: LegacyProjectVerificationTable.Secrets,
+          id: "b",
+          reason: LegacyProjectVerificationReason.Mismatch,
+          fields: ["value"]
+        }
+      ]);
     });
   });
 });

@@ -141,12 +141,11 @@ export const createLegacyProject = async (dto: {
 
   const sender = await createKeySender();
   const createdUserIds = [sender.userId];
-  let keyHolder: { userId: string; password: string } | undefined;
 
   if (dto.keyHolder === "bot") {
     await giveBotTheKey({ projectId: project.id, projectKey, sender });
   } else if (dto.keyHolder === "server-held-member" || dto.keyHolder === "password-member") {
-    keyHolder = await giveMemberAKey({
+    const keyHolder = await giveMemberAKey({
       projectId: project.id,
       orgId: dto.orgId,
       projectKey,
@@ -236,7 +235,6 @@ export const createLegacyProject = async (dto: {
   return {
     projectId: project.id as string,
     folderId: folder.id as string,
-    keyHolder,
     createdUserIds,
     addSecret,
     addVersionOfDeletedSecret,

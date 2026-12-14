@@ -3,7 +3,11 @@ import { seedData1 } from "@app/db/seed-data";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { initEnvConfig } from "@app/lib/config/env";
 import { initLogger, logger } from "@app/lib/logger";
-import { LegacyProjectKeySource } from "@app/services/legacy-project-migration/legacy-project-migration-types";
+import {
+  LegacyProjectKeySource,
+  LegacyProjectVerificationReason,
+  LegacyProjectVerificationTable
+} from "@app/services/legacy-project-migration/legacy-project-migration-types";
 
 import { legacyProjectMigrationJob } from "./fakes/legacy-project-migration-queue";
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
@@ -85,6 +89,12 @@ describe("Legacy project migration", () => {
 
     const tagLinks = await testDb(TableName.SecretV2JnTag).where({ secret_tagsId: tagId });
     expect(tagLinks).toHaveLength(1);
+
+    expect(await migration().verifyMigratedProject(legacy.projectId)).toMatchObject({
+      secrets: 2,
+      secretVersions: 4,
+      problems: []
+    });
   });
 
   test("upgrades a V2 project through a member's key the server stored", async () => {
@@ -111,44 +121,14 @@ describe("Legacy project migration", () => {
     });
   });
 
-  test("a project only a member's password opens is refused without it and upgraded with it", async () => {
+  test("a project only a member's password opens is refused", async () => {
     const legacy = await newLegacyProject("password-member");
     await legacy.addSecret({ key: "API_KEY", values: ["abc"] });
-    const keyHolder = legacy.keyHolder!;
 
     await expect(migration().migrateProject({ projectId: legacy.projectId, dryRun: false })).rejects.toThrow(
       /can't be unlocked by the server/
     );
-    await expect(
-      migration().migrateProject({
-        projectId: legacy.projectId,
-        dryRun: false,
-        memberPassword: { userId: keyHolder.userId, password: "not-the-password" }
-      })
-    ).rejects.toThrow(/doesn't unlock your key/);
     expect((await readProject(legacy.projectId, legacy.folderId)).version).toBe(ProjectVersion.V1);
-
-    const result = await migration().migrateProject({
-      projectId: legacy.projectId,
-      dryRun: false,
-      memberPassword: keyHolder
-    });
-
-    expect(result.keySource).toBe(LegacyProjectKeySource.MemberPassword);
-    expect((await readSecrets(legacy.projectId)).API_KEY.secretValue).toBe("abc");
-  });
-
-  test("a member who holds no key can't recover the project with their password", async () => {
-    const legacy = await newLegacyProject("password-member");
-    await legacy.addSecret({ key: "API_KEY", values: ["abc"] });
-
-    await expect(
-      migration().migrateProject({
-        projectId: legacy.projectId,
-        dryRun: false,
-        memberPassword: { userId: seedData1.id, password: seedData1.password }
-      })
-    ).rejects.toThrow(/You don't hold a key/);
   });
 
   test("a project with no secrets moves without a key and drops the history of deleted secrets", async () => {
@@ -163,6 +143,36 @@ describe("Legacy project migration", () => {
       secrets: 0,
       versions: 0
     });
+  });
+
+  test("the check names upgraded rows that don't decrypt or are gone", async () => {
+    const legacy = await newLegacyProject("bot");
+    const corruptedId = await legacy.addSecret({ key: "A", values: ["a"] });
+    await legacy.addSecret({ key: "B", values: ["b1", "b2"] });
+    await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    await testDb(TableName.SecretV2)
+      .where({ id: corruptedId })
+      .update({ encryptedValue: Buffer.from("not a ciphertext") });
+    const [removedVersion] = await testDb(TableName.SecretVersionV2)
+      .where({ folderId: legacy.folderId, version: 2 })
+      .delete()
+      .returning("id");
+
+    const { problems } = await migration().verifyMigratedProject(legacy.projectId);
+
+    expect(problems).toEqual([
+      {
+        table: LegacyProjectVerificationTable.Secrets,
+        id: corruptedId,
+        reason: LegacyProjectVerificationReason.Undecryptable
+      },
+      {
+        table: LegacyProjectVerificationTable.SecretVersions,
+        id: (removedVersion as { id: string }).id,
+        reason: LegacyProjectVerificationReason.Missing
+      }
+    ]);
   });
 
   test("a project that was already upgraded is refused", async () => {

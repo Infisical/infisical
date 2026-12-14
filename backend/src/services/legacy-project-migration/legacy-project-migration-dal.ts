@@ -11,10 +11,11 @@ import {
   TProjects,
   TSecretFolders,
   TSecrets,
+  TSecretsV2,
   TSecretTagJunction,
   TSecretVersions,
-  TSecretVersionTagJunction,
-  TUserEncryptionKeys
+  TSecretVersionsV2,
+  TSecretVersionTagJunction
 } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
@@ -36,21 +37,7 @@ export type TServerHeldMemberKey = {
   serverEncryptedPrivateKeyEncoding: string;
 };
 
-export type TMemberPasswordKey = Pick<
-  TUserEncryptionKeys,
-  | "protectedKey"
-  | "protectedKeyIV"
-  | "protectedKeyTag"
-  | "encryptedPrivateKey"
-  | "iv"
-  | "tag"
-  | "salt"
-  | "encryptionVersion"
-> & {
-  encryptedProjectKey: string;
-  projectKeyNonce: string;
-  senderPublicKey: string | null;
-};
+type TUpgradedSecretFields = "id" | "key" | "encryptedValue" | "encryptedComment";
 
 // Reads go to the primary: the migration compares what it decrypted against the rows it locks, and a lagging replica
 // would only turn into a retry.
@@ -170,6 +157,30 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findUpgradedSecrets = async (folderIds: string[]): Promise<Pick<TSecretsV2, TUpgradedSecretFields>[]> => {
+    if (!folderIds.length) return [];
+    try {
+      return await db(TableName.SecretV2)
+        .whereIn("folderId", folderIds)
+        .select("id", "key", "encryptedValue", "encryptedComment");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindUpgradedSecrets" });
+    }
+  };
+
+  const findUpgradedSecretVersions = async (
+    folderIds: string[]
+  ): Promise<Pick<TSecretVersionsV2, TUpgradedSecretFields>[]> => {
+    if (!folderIds.length) return [];
+    try {
+      return await db(TableName.SecretVersionV2)
+        .whereIn("folderId", folderIds)
+        .select("id", "key", "encryptedValue", "encryptedComment");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindUpgradedSecretVersions" });
+    }
+  };
+
   const countV3Rows = async (folderIds: string[], tx: Knex) => {
     if (!folderIds.length) return { secrets: 0, versions: 0 };
     try {
@@ -221,48 +232,6 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
       return rows as TServerHeldMemberKey[];
     } catch (error) {
       throw new DatabaseError({ error, name: "FindServerHeldMemberKeys" });
-    }
-  };
-
-  // The member's newest copy of the project key and the password-wrapped private key that opens it. Returns nothing
-  // for a user who is not a current member or holds no copy.
-  const findMemberPasswordKey = async (projectId: string, userId: string): Promise<TMemberPasswordKey | undefined> => {
-    try {
-      const row: unknown = await db(TableName.Membership)
-        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-        .join(TableName.ProjectKeys, (qb) => {
-          void qb
-            .on(`${TableName.ProjectKeys}.receiverId`, `${TableName.Users}.id`)
-            .andOn(`${TableName.ProjectKeys}.projectId`, `${TableName.Membership}.scopeProjectId`);
-        })
-        .join(TableName.UserEncryptionKey, `${TableName.UserEncryptionKey}.userId`, `${TableName.Users}.id`)
-        .leftJoin(
-          db(TableName.UserEncryptionKey).as("senderKeys"),
-          `${TableName.ProjectKeys}.senderId`,
-          "senderKeys.userId"
-        )
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .where(`${TableName.Membership}.scopeProjectId`, projectId)
-        .where(`${TableName.Users}.id`, userId)
-        .where(`${TableName.Users}.isGhost`, false)
-        .select(
-          db.ref("encryptedKey").withSchema(TableName.ProjectKeys).as("encryptedProjectKey"),
-          db.ref("nonce").withSchema(TableName.ProjectKeys).as("projectKeyNonce"),
-          db.ref("publicKey").withSchema("senderKeys").as("senderPublicKey"),
-          db.ref("protectedKey").withSchema(TableName.UserEncryptionKey),
-          db.ref("protectedKeyIV").withSchema(TableName.UserEncryptionKey),
-          db.ref("protectedKeyTag").withSchema(TableName.UserEncryptionKey),
-          db.ref("encryptedPrivateKey").withSchema(TableName.UserEncryptionKey),
-          db.ref("iv").withSchema(TableName.UserEncryptionKey),
-          db.ref("tag").withSchema(TableName.UserEncryptionKey),
-          db.ref("salt").withSchema(TableName.UserEncryptionKey),
-          db.ref("encryptionVersion").withSchema(TableName.UserEncryptionKey)
-        )
-        .orderBy(`${TableName.ProjectKeys}.createdAt`, "desc")
-        .first();
-      return row as TMemberPasswordKey | undefined;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindMemberPasswordKey" });
     }
   };
 
@@ -354,7 +323,8 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     findLegacyRowStamps,
     countV3Rows,
     findServerHeldMemberKeys,
-    findMemberPasswordKey,
+    findUpgradedSecrets,
+    findUpgradedSecretVersions,
     findAutoMigrationCandidates
   };
 };

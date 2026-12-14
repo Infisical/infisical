@@ -9,7 +9,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TLegacyProjectMigrationDALFactory } from "./legacy-project-migration-dal";
 import { TLegacyProjectMigrationServiceFactory } from "./legacy-project-migration-service";
 import {
-  LegacyProjectMigrationMode,
   LegacyProjectMigrationSweepPhase,
   TLegacyProjectMigrationSweepPayload
 } from "./legacy-project-migration-types";
@@ -47,7 +46,7 @@ export const legacyProjectMigrationQueueFactory = ({
     });
   };
 
-  const startSweep = async (mode: LegacyProjectMigrationMode.DryRun | LegacyProjectMigrationMode.Migrate) => {
+  const startSweep = async () => {
     const runId = randomUUID();
     const started = await keyStore.setItemWithExpiryNX(
       KeyStorePrefixes.LegacyProjectMigrationSweepRun,
@@ -59,16 +58,15 @@ export const legacyProjectMigrationQueueFactory = ({
       return;
     }
 
-    logger.info(`LegacyProjectMigration: sweep started [runId=${runId}] [mode=${mode}]`);
+    logger.info(`LegacyProjectMigration: sweep started [runId=${runId}]`);
     await $queueStep({
       runId,
-      mode,
       phase: LegacyProjectMigrationSweepPhase.NoSecrets,
       stats: { succeeded: 0, failed: 0 }
     });
   };
 
-  const $runStep = async ({ runId, mode, phase, afterId, stats }: TLegacyProjectMigrationSweepPayload) => {
+  const $runStep = async ({ runId, phase, afterId, stats }: TLegacyProjectMigrationSweepPayload) => {
     const activeRunId = await keyStore.getItem(KeyStorePrefixes.LegacyProjectMigrationSweepRun);
     if (activeRunId !== runId) {
       logger.info(`LegacyProjectMigration: sweep superseded, stopping [runId=${runId}]`);
@@ -76,7 +74,6 @@ export const legacyProjectMigrationQueueFactory = ({
     }
     await keyStore.setItemWithExpiry(KeyStorePrefixes.LegacyProjectMigrationSweepRun, SWEEP_RUN_TTL_SECONDS, runId);
 
-    const dryRun = mode === LegacyProjectMigrationMode.DryRun;
     const candidates = await legacyProjectMigrationDAL.findAutoMigrationCandidates({
       hasSecrets: phase === LegacyProjectMigrationSweepPhase.WithSecrets,
       afterId,
@@ -87,51 +84,48 @@ export const legacyProjectMigrationQueueFactory = ({
     for (const candidate of candidates) {
       try {
         // eslint-disable-next-line no-await-in-loop
-        const result = await legacyProjectMigrationService.migrateProject({ projectId: candidate.id, dryRun });
+        const result = await legacyProjectMigrationService.migrateProject({ projectId: candidate.id, dryRun: false });
         nextStats.succeeded += 1;
         logger.info(
           result,
-          `LegacyProjectMigration: ${dryRun ? "dry run passed" : "project upgraded"} [runId=${runId}] [projectId=${result.projectId}] [orgId=${result.orgId}] [fromVersion=${result.fromVersion}] [keySource=${result.keySource}] [secrets=${result.secrets}] [secretVersions=${result.secretVersions}] [droppedSecretVersions=${result.droppedSecretVersions}]`
+          `LegacyProjectMigration: project upgraded [runId=${runId}] [projectId=${result.projectId}] [orgId=${result.orgId}] [fromVersion=${result.fromVersion}] [keySource=${result.keySource}] [secrets=${result.secrets}] [secretVersions=${result.secretVersions}] [droppedSecretVersions=${result.droppedSecretVersions}]`
         );
       } catch (error) {
         nextStats.failed += 1;
         logger.error(
           error,
-          `LegacyProjectMigration: ${dryRun ? "dry run failed" : "upgrade failed"} [runId=${runId}] [projectId=${candidate.id}] [orgId=${candidate.orgId}] [fromVersion=${candidate.version}]`
+          `LegacyProjectMigration: upgrade failed [runId=${runId}] [projectId=${candidate.id}] [orgId=${candidate.orgId}] [fromVersion=${candidate.version}]`
         );
       }
     }
 
     if (candidates.length === SWEEP_BATCH_SIZE) {
-      await $queueStep({ runId, mode, phase, afterId: candidates[candidates.length - 1].id, stats: nextStats });
+      await $queueStep({ runId, phase, afterId: candidates[candidates.length - 1].id, stats: nextStats });
       return;
     }
     if (phase === LegacyProjectMigrationSweepPhase.NoSecrets) {
-      await $queueStep({ runId, mode, phase: LegacyProjectMigrationSweepPhase.WithSecrets, stats: nextStats });
+      await $queueStep({ runId, phase: LegacyProjectMigrationSweepPhase.WithSecrets, stats: nextStats });
       return;
     }
 
     await keyStore.deleteItem(KeyStorePrefixes.LegacyProjectMigrationSweepRun);
     logger.info(
       nextStats,
-      `LegacyProjectMigration: sweep finished [runId=${runId}] [mode=${mode}] [succeeded=${nextStats.succeeded}] [failed=${nextStats.failed}]`
+      `LegacyProjectMigration: sweep finished [runId=${runId}] [succeeded=${nextStats.succeeded}] [failed=${nextStats.failed}]`
     );
   };
 
+  // Only real upgrades run on a schedule. A dry run decrypts every legacy project and changes nothing, so repeating it
+  // would only load the database; run one by hand with `npm run migrate:legacy-projects -- --dry-run`.
   const init = () => {
-    const mode = getConfig().LEGACY_PROJECT_MIGRATION_MODE as LegacyProjectMigrationMode;
-
     queueService.start(QueueName.LegacyProjectMigration, async (job) => $runStep(job.data), { concurrency: 1 });
 
     cronJob.register({
       name: CronJobName.LegacyProjectMigration,
       pattern: "0 */6 * * *",
       runHashTtlS: 6 * 60 * 60,
-      enabled: mode !== LegacyProjectMigrationMode.Off,
-      handler: async () => {
-        if (mode === LegacyProjectMigrationMode.Off) return;
-        await startSweep(mode);
-      }
+      enabled: getConfig().LEGACY_PROJECT_MIGRATION_ENABLED,
+      handler: startSweep
     });
   };
 

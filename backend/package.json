@@ -51,6 +51,7 @@
     "migration:rollback-dev": "tsx ./node_modules/knex/bin/cli.js --knexfile ./src/db/knexfile.ts migrate:rollback",
     "migration:unlock-dev": "tsx ./node_modules/knex/bin/cli.js --knexfile ./src/db/knexfile.ts migrate:unlock",
     "migrate:org": "tsx ./scripts/migrate-organization.ts",
+    "migrate:legacy-projects": "tsx ./scripts/migrate-legacy-projects.ts",
     "seed:new": "tsx ./scripts/create-seed-file.ts",
     "seed": "knex --knexfile ./dist/db/knexfile.mjs --client pg seed:run",
     "seed-dev": "tsx ./node_modules/knex/bin/cli.js --knexfile ./src/db/knexfile.ts --client pg seed:run",

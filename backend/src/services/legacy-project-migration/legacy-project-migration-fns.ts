@@ -1,12 +1,16 @@
 import { SecretKeyEncoding, TIntegrationAuths, TProjectBots, TSecrets } from "@app/db/schemas";
 import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
-import { getUserPrivateKey } from "@app/lib/crypto/srp";
 import { logger } from "@app/lib/logger";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 
 import { getBotPrivateKey } from "../project-bot/project-bot-fns";
-import { TMemberPasswordKey, TServerHeldMemberKey } from "./legacy-project-migration-dal";
-import { TLegacyRowStamps } from "./legacy-project-migration-types";
+import { TServerHeldMemberKey } from "./legacy-project-migration-dal";
+import {
+  LegacyProjectVerificationReason,
+  LegacyProjectVerificationTable,
+  TLegacyProjectVerificationProblem,
+  TLegacyRowStamps
+} from "./legacy-project-migration-types";
 
 type TLegacyCiphertext = { ciphertext: string; iv: string; tag: string };
 
@@ -104,20 +108,6 @@ export const getProjectKeyFromServerHeldMemberKey = (projectId: string, memberKe
   });
 };
 
-// Handles both formats a password-wrapped private key was stored in (encryption versions 1 and 2).
-export const getProjectKeyFromMemberPassword = async (
-  memberKey: TMemberPasswordKey & { senderPublicKey: string },
-  password: string
-) => {
-  const privateKey = await getUserPrivateKey(password, memberKey);
-  return unwrapLegacyProjectKey({
-    encryptedProjectKey: memberKey.encryptedProjectKey,
-    nonce: memberKey.projectKeyNonce,
-    senderPublicKey: memberKey.senderPublicKey,
-    receiverPrivateKey: privateKey
-  });
-};
-
 export const hasLegacyIntegrationCredentials = (auth: TIntegrationAuths) =>
   Boolean(
     auth.accessCiphertext || auth.accessIdCiphertext || auth.refreshCiphertext || auth.awsAssumeIamRoleArnCipherText
@@ -186,4 +176,50 @@ export const areLegacyRowStampsEqual = (a: TLegacyRowStamps, b: TLegacyRowStamps
   });
 
   return sameSecrets && sameVersions && sameAuths;
+};
+
+// Matches each legacy row to its upgraded copy by id, which the upgrade keeps. `read` decrypts an upgraded row and
+// throws when the project's KMS key can't. Run it right after an upgrade: a secret written since shows up as
+// unexpected.
+export const findUpgradeProblems = <TUpgraded extends { id: string }>({
+  table,
+  expected,
+  upgraded,
+  read
+}: {
+  table: LegacyProjectVerificationTable;
+  expected: { id: string; fields: Record<string, string> }[];
+  upgraded: TUpgraded[];
+  read: (row: TUpgraded) => Record<string, string>;
+}): TLegacyProjectVerificationProblem[] => {
+  const upgradedById = new Map(upgraded.map((row) => [row.id, row]));
+  const expectedIds = new Set(expected.map(({ id }) => id));
+  const problems: TLegacyProjectVerificationProblem[] = [];
+
+  expected.forEach(({ id, fields }) => {
+    const row = upgradedById.get(id);
+    if (!row) {
+      problems.push({ table, id, reason: LegacyProjectVerificationReason.Missing });
+      return;
+    }
+
+    let actual: Record<string, string>;
+    try {
+      actual = read(row);
+    } catch {
+      problems.push({ table, id, reason: LegacyProjectVerificationReason.Undecryptable });
+      return;
+    }
+
+    const differing = Object.keys(fields).filter((field) => fields[field] !== actual[field]);
+    if (differing.length) {
+      problems.push({ table, id, reason: LegacyProjectVerificationReason.Mismatch, fields: differing });
+    }
+  });
+
+  upgraded.forEach(({ id }) => {
+    if (!expectedIds.has(id)) problems.push({ table, id, reason: LegacyProjectVerificationReason.Unexpected });
+  });
+
+  return problems;
 };

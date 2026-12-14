@@ -1,15 +1,8 @@
-export enum LegacyProjectMigrationMode {
-  Off = "off",
-  DryRun = "dry-run",
-  Migrate = "migrate"
-}
-
 // Where the server got the project key from. None is only possible for a project with no secrets, which moves without
 // decrypting anything.
 export enum LegacyProjectKeySource {
   ProjectBot = "project-bot",
   ServerHeldMemberKey = "server-held-member-key",
-  MemberPassword = "member-password",
   None = "none"
 }
 
@@ -17,8 +10,6 @@ export type TMigrateLegacyProjectDTO = {
   projectId: string;
   // Runs every step, then rolls the transaction back.
   dryRun: boolean;
-  // For a project the server can't unlock by itself: a member's password from before their keys left the browser.
-  memberPassword?: { userId: string; password: string };
 };
 
 export type TLegacyProjectMigrationResult = {
@@ -34,6 +25,40 @@ export type TLegacyProjectMigrationResult = {
   integrationAuths: number;
   // Integration credentials a project with no key still held, left unreadable rather than blocking the move.
   skippedIntegrationAuths: number;
+};
+
+export enum LegacyProjectVerificationTable {
+  Secrets = "secrets",
+  SecretVersions = "secret-versions",
+  IntegrationAuths = "integration-auths"
+}
+
+export enum LegacyProjectVerificationReason {
+  // The legacy row has no upgraded copy.
+  Missing = "missing",
+  // The upgraded copy exists but the project's KMS key can't decrypt it.
+  Undecryptable = "undecryptable",
+  // The upgraded copy decrypts to something other than the legacy row.
+  Mismatch = "mismatch",
+  // An upgraded row with no legacy row behind it.
+  Unexpected = "unexpected"
+}
+
+// Names the row and the fields that differ, never their values.
+export type TLegacyProjectVerificationProblem = {
+  table: LegacyProjectVerificationTable;
+  id: string;
+  reason: LegacyProjectVerificationReason;
+  fields?: string[];
+};
+
+export type TLegacyProjectVerificationResult = {
+  projectId: string;
+  orgId: string;
+  secrets: number;
+  secretVersions: number;
+  integrationAuths: number;
+  problems: TLegacyProjectVerificationProblem[];
 };
 
 export type TLegacyProjectMigrationCandidate = {
@@ -61,7 +86,6 @@ export type TLegacyProjectMigrationSweepStats = {
 
 export type TLegacyProjectMigrationSweepPayload = {
   runId: string;
-  mode: LegacyProjectMigrationMode.DryRun | LegacyProjectMigrationMode.Migrate;
   phase: LegacyProjectMigrationSweepPhase;
   afterId?: string;
   stats: TLegacyProjectMigrationSweepStats;

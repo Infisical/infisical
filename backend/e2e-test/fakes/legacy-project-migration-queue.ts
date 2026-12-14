@@ -1,3 +1,5 @@
+import { TLegacyProjectMigrationServiceFactory } from "@app/services/legacy-project-migration/legacy-project-migration-service";
+
 // Reached through a path the alias does not match, so this resolves to the real module.
 import * as RealLegacyProjectMigrationQueue from "../../src/services/legacy-project-migration/legacy-project-migration-queue";
 
@@ -12,14 +14,18 @@ type TDeps = Parameters<typeof RealLegacyProjectMigrationQueue.legacyProjectMigr
 // The handle hangs off globalThis for the reason given in aws-iam-user-secret-rotation-fns.ts: the server and a
 // spec reach this module by different specifiers and get separate copies of it.
 const globalScope = globalThis as typeof globalThis & {
-  infisicalLegacyProjectMigration?: Pick<TDeps, "legacyProjectMigrationService" | "legacyProjectMigrationDAL">;
+  infisicalLegacyProjectMigration?: {
+    legacyProjectMigrationService: TLegacyProjectMigrationServiceFactory;
+    legacyProjectMigrationDAL: TDeps["legacyProjectMigrationDAL"];
+  };
 };
 
 export const legacyProjectMigrationQueueFactory: typeof RealLegacyProjectMigrationQueue.legacyProjectMigrationQueueFactory =
   (deps) => {
     // A spec that boots and closes a second server of its own must not take the handle from the shared one.
     globalScope.infisicalLegacyProjectMigration ??= {
-      legacyProjectMigrationService: deps.legacyProjectMigrationService,
+      // The server hands the job the whole service; the job's type only names the call the sweep makes.
+      legacyProjectMigrationService: deps.legacyProjectMigrationService as TLegacyProjectMigrationServiceFactory,
       legacyProjectMigrationDAL: deps.legacyProjectMigrationDAL
     };
     return RealLegacyProjectMigrationQueue.legacyProjectMigrationQueueFactory(deps);
@@ -32,8 +38,10 @@ const handle = () => {
 };
 
 export const legacyProjectMigrationJob = {
-  migrateProject: (...args: Parameters<TDeps["legacyProjectMigrationService"]["migrateProject"]>) =>
+  migrateProject: (...args: Parameters<TLegacyProjectMigrationServiceFactory["migrateProject"]>) =>
     handle().legacyProjectMigrationService.migrateProject(...args),
+  verifyMigratedProject: (...args: Parameters<TLegacyProjectMigrationServiceFactory["verifyMigratedProject"]>) =>
+    handle().legacyProjectMigrationService.verifyMigratedProject(...args),
   findAutoMigrationCandidates: (
     ...args: Parameters<TDeps["legacyProjectMigrationDAL"]["findAutoMigrationCandidates"]>
   ) => handle().legacyProjectMigrationDAL.findAutoMigrationCandidates(...args)
