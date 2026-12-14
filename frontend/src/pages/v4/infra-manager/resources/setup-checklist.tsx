@@ -65,7 +65,6 @@ export const SetupChecklist = ({
     <Card
       title="Get started"
       description={`${done} of ${steps.length} steps done. Finish them to plan and apply this project's infrastructure.`}
-      flush
     >
       <List label="Setup steps" variant="flush">
         {steps.map(({ step, title, description, isComplete }) => (
