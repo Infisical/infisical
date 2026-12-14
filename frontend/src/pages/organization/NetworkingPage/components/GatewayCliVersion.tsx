@@ -70,7 +70,7 @@ export const GatewayCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
           </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">
-          {`Update recommended. Upgrade the Infisical CLI on this gateway's host to ${formatGatewayCliVersion(gateway.recommendedCliVersion)} and restart the gateway.`}
+          {`Update recommended. Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
         </TooltipContent>
       </Tooltip>
     </span>

@@ -51,7 +51,7 @@ export const GatewayCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
     <StatusText
       tone="warn"
       icon="alert"
-      reason={`Update recommended. Upgrade the Infisical CLI on this gateway's host to ${formatGatewayCliVersion(gateway.recommendedCliVersion)} and restart the gateway.`}
+      reason={`Update recommended. Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
     >
       {gatewayCliVersionText(gateway)}
     </StatusText>
