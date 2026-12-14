@@ -1,4 +1,3 @@
-import { TUserActions, TUsers } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
@@ -11,11 +10,40 @@ import { SecretsActivation } from "../models/secrets-activation";
 import { Session } from "../models/session";
 import { TotpFactor } from "../models/totp-factor";
 import { User } from "../models/user";
+import { UserAction } from "../models/user-action";
 import { UserAlias } from "../models/user-alias";
 import { WebAuthnCredential } from "../models/webauthn-credential";
 
-// The account as the user sees it: the row without the password hash, with the user's key material.
-export type TUserProfile = Omit<TUsers, "hashedPassword"> & {
+// An account's fields as API responses show them.
+type TUserAccountFields = {
+  id: string;
+  username: string;
+  email?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  authMethods?: string[] | null;
+  superAdmin?: boolean | null;
+  isAccepted?: boolean | null;
+  isGhost: boolean;
+  isEmailVerified?: boolean | null;
+  isGoogleVerified?: boolean | null;
+  isGitHubVerified?: boolean | null;
+  isGitLabVerified?: boolean | null;
+  isMfaEnabled?: boolean | null;
+  selectedMfaMethod?: string | null;
+  consecutiveFailedMfaAttempts?: number | null;
+  consecutiveFailedPasswordAttempts?: number | null;
+  isLocked?: boolean | null;
+  temporaryLockDateEnd?: Date | null;
+  hashedPassword?: string | null;
+  devices?: unknown;
+  lastSeenAnnouncementId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// The account as the user sees it: without the password hash, with the user's key material.
+export type TUserProfile = Omit<TUserAccountFields, "hashedPassword"> & {
   hashedPassword: null;
   encryptionVersion: 2;
   publicKey?: string | null;
@@ -28,8 +56,8 @@ export type TUserProfile = Omit<TUsers, "hashedPassword"> & {
   protectedKeyTag?: string | null;
 };
 
-// One user row sharing an email, with the root and sub-orgs it is a member of.
-export type TUserAccount = TUsers & { organizations: { name: string; slug: string }[] };
+// One account sharing an email, with the root and sub-orgs it is a member of.
+export type TUserAccount = TUserAccountFields & { organizations: { name: string; slug: string }[] };
 
 // What the legacy SRP handshake reads from `user_encryption_keys`.
 export type TPasswordHandshakeKeys = {
@@ -51,9 +79,7 @@ export type TUserStore = {
   saveAuthMethods(user: User): Promise<User>;
   // Writes isMfaEnabled and selectedMfaMethod.
   saveMfaActivation(user: User): Promise<User>;
-  // Writes isMfaEnabled only.
   saveMfaEnabled(user: User): Promise<User>;
-  // Writes selectedMfaMethod only.
   saveSelectedMfaMethod(user: User): Promise<User>;
   // Adds one to the failed MFA attempt counter in SQL, so concurrent failures all count. Null when the user is gone.
   incrementFailedMfaAttempts(userId: string): Promise<User | null>;
@@ -63,7 +89,6 @@ export type TUserStore = {
   resetMfaFailures(userId: string): Promise<void>;
   // Clears the counter and both kinds of lock.
   unlock(userId: string): Promise<void>;
-  // Only the password hash.
   savePassword(user: User): Promise<User>;
   // The password hash and the auth methods in one statement, since setting a password turns email sign-in on.
   savePasswordSetup(user: User): Promise<User>;
@@ -77,14 +102,12 @@ export type TUserStore = {
   saveSignupCompletion(user: User): Promise<User>;
   // isAccepted, isEmailVerified and the provider verification flags, written when a provider's signup completes.
   saveProviderVerification(user: User): Promise<User>;
-  // Only superAdmin.
   saveServerAdmin(user: User): Promise<User>;
   countServerAdmins(options?: TReadOptions): Promise<number>;
   listServerAdminIds(options?: TReadOptions): Promise<string[]>;
   listServerAdminEmails(options?: TReadOptions): Promise<string[]>;
   // Every account with exactly this email, ghosts included.
   listByEmail(email: string, options?: TReadOptions): Promise<User[]>;
-  // Only the username.
   saveUsername(user: User): Promise<User>;
   // The rows as they were, for the ids that existed. Memberships, aliases and the user's other rows cascade.
   deleteByIds(userIds: string[]): Promise<User[]>;
@@ -93,18 +116,11 @@ export type TUserStore = {
   listForServerAdmin(
     input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
     options?: TReadOptions
-  ): Promise<{ users: TUsers[]; total: number }>;
-  // Inserts the invited placeholder, or returns the account that already holds its username with updatedAt touched,
-  // so the orphan sweep leaves an account an invitation is reusing alone.
+  ): Promise<{ users: User[]; total: number }>;
+  // Inserts the invited placeholder, or returns the account that already holds its username.
   findOrInsertInvited(user: User): Promise<User>;
   // An unaccepted account gets an empty key row, which completing signup fills in. Nothing when it has one.
   ensureKeyPlaceholder(userId: string): Promise<void>;
-  // Up to `limit` ids, after `afterId` in id order, of accounts nobody finished setting up: never accepted, no password,
-  // not a ghost or a server admin, untouched since `updatedBefore`. Locks them FOR UPDATE and skips rows another
-  // transaction holds, such as an account whose membership is being inserted. Call it in a transaction.
-  lockOrphanCandidates(input: { updatedBefore: Date; afterId?: string; limit: number }): Promise<string[]>;
-  // Deletes the given accounts that still meet lockOrphanCandidates' conditions. Returns how many.
-  deleteOrphans(input: { userIds: string[]; updatedBefore: Date }): Promise<number>;
   // A username another account holds is a StateConflictError.
   insert(user: User): Promise<User>;
   // isAccepted and isEmailVerified.
@@ -112,8 +128,6 @@ export type TUserStore = {
   // Only isEmailVerified: an invitation or signup code proves the mailbox, and must not undo an acceptance that
   // committed since the account was read.
   saveEmailVerified(user: User): Promise<User>;
-  // Stamps updatedAt, which keeps the orphan sweep off an account about to get a membership; false when it is gone.
-  touch(userId: string): Promise<boolean>;
   saveDevices(user: User): Promise<User>;
   // The auth methods, the name and the provider verification flags, written when a sign-in links a provider.
   saveProviderLink(user: User): Promise<User>;
@@ -204,8 +218,8 @@ export type TEmailChangeStores = {
 };
 
 export type TUserActionStore = {
-  find(input: { userId: string; action: string }, options?: TReadOptions): Promise<TUserActions | null>;
-  insert(input: { userId: string; action: string }): Promise<TUserActions>;
+  find(input: { userId: string; action: string }, options?: TReadOptions): Promise<UserAction | null>;
+  insert(userAction: UserAction): Promise<UserAction>;
 };
 
 export type TSecretsActivationStore = {
@@ -249,6 +263,12 @@ export type TSessionStore = {
   ): Promise<Session[]>;
   // Most recently used first.
   listByUser(userId: string, options?: TReadOptions): Promise<Session[]>;
+  // One page of listByUser's order, with the user's total session count.
+  pageByUser(
+    userId: string,
+    page: { offset: number; limit: number },
+    options?: TReadOptions
+  ): Promise<{ sessions: Session[]; totalCount: number }>;
   insert(device: TSessionDevice): Promise<Session>;
   // Signs the session out: both versions move on. Null when it doesn't exist.
   bumpVersions(key: TSessionKey): Promise<Session | null>;
@@ -295,7 +315,6 @@ export type TNewOneTimeToken = TOneTimeTokenKey & {
 export type TOneTimeTokenStore = {
   find(key: TOneTimeTokenKey, options?: TReadOptions): Promise<OneTimeToken | null>;
   insertMany(tokens: TNewOneTimeToken[]): Promise<void>;
-  // Returns what it deleted.
   delete(key: TOneTimeTokenKey): Promise<OneTimeToken[]>;
   // Keys with a null org are not matched: a composite IN skips NULLs.
   deleteMany(keys: (TOneTimeTokenKey & { orgId: string })[]): Promise<void>;
@@ -334,7 +353,6 @@ export type TTotpFactorStore = {
   findByUser(userId: string, options?: TReadOptions): Promise<TotpFactor | null>;
   hasVerifiedFactor(userId: string, options?: TReadOptions): Promise<boolean>;
   insert(factor: TNewTotpFactor): Promise<TotpFactor>;
-  // Writes isVerified only.
   saveVerified(factor: TotpFactor): Promise<TotpFactor>;
   delete(factor: TotpFactor): Promise<void>;
 };
@@ -471,4 +489,12 @@ export type TEmailDispatchMetrics = {
 export type TManagedEmailPolicy = {
   // Why the address is managed elsewhere (SCIM, an org enforcing SSO on its verified domain), null when the user owns it.
   findManagedEmailReason(input: { userId: string; username: string }): Promise<string | null>;
+};
+
+// What an identity provider said about MFA on a login, as User Federation read it from the assertion or claims:
+// whether it counts, the values that made it count, and everything that was sent.
+export type TIdpMfaSignal = {
+  verified: boolean;
+  evidence: string[];
+  received: string[];
 };

@@ -452,7 +452,11 @@ const FindingSheet = ({
                     size="icon-sm"
                     icon="arrow-up"
                     iconOnly
-                    disabled={!position || position.index === 0}
+                    disabledReason={
+                      (!position && "This finding isn't in the current list") ||
+                      (position?.index === 0 && "Already at the first finding") ||
+                      undefined
+                    }
                     onClick={() => onMove(-1)}
                   >
                     Previous finding
@@ -462,7 +466,13 @@ const FindingSheet = ({
                     size="icon-sm"
                     icon="arrow-down"
                     iconOnly
-                    disabled={!position || position.index >= position.total - 1}
+                    disabledReason={
+                      (!position && "This finding isn't in the current list") ||
+                      (position &&
+                        position.index >= position.total - 1 &&
+                        "Already at the last finding") ||
+                      undefined
+                    }
                     onClick={() => onMove(1)}
                   >
                     Next finding

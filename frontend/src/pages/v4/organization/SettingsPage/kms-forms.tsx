@@ -115,14 +115,23 @@ const FormSheet = ({
       <SheetFooter>
         <Inline gap={8} justify="between" style={{ flex: 1 }}>
           {onBack ? (
-            <Button variant="ghost" icon="chev-left" disabled={pending} onClick={onBack}>
+            <Button
+              variant="ghost"
+              icon="chev-left"
+              disabledReason={pending ? "Wait for the KMS to save" : undefined}
+              onClick={onBack}
+            >
               Back
             </Button>
           ) : (
             <span />
           )}
           <Inline gap={8}>
-            <Button variant="outline" disabled={pending} onClick={onCancel}>
+            <Button
+              variant="outline"
+              disabledReason={pending ? "Wait for the KMS to save" : undefined}
+              onClick={onCancel}
+            >
               Cancel
             </Button>
             <Button

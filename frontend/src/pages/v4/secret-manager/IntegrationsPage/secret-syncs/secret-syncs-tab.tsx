@@ -27,7 +27,7 @@ import { ProviderLabel, providerMedia } from "@app/pages/v4/components/provider-
 
 import { useProjectPermission } from "../../../access/permissions";
 import { failed, toast } from "../../../access/toast";
-import { AccessRestricted, RESTRICTED, type Sort } from "../../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED, type Sort } from "../../../access/ui";
 import { usePageSize } from "../../../components/use-page-size";
 import { useV4Adapter } from "../../../data/adapters";
 import { useGo, v4Path } from "../../../links";
@@ -189,7 +189,16 @@ export const SecretSyncsTab = ({
     !permissionPending &&
     !permission.can(ProjectPermissionSecretSyncActions.Read, ProjectPermissionSub.SecretSyncs)
   )
-    return <AccessRestricted requirement="read secret syncs" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionSecretSyncActions.Read,
+            ProjectPermissionSub.SecretSyncs
+          )
+        ]}
+      />
+    );
 
   const canCreate =
     permissionPending ||

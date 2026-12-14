@@ -441,7 +441,11 @@ export const Mfa = ({
           <Button
             type="button"
             variant="link"
-            disabled={isLoadingResend || remainingResendSeconds > 0}
+            disabledReason={
+              (isLoadingResend && "Wait for the code to send") ||
+              (remainingResendSeconds > 0 && "Wait before requesting another code") ||
+              undefined
+            }
             onClick={handleResendMfaCode}
           >
             {resendLabel}

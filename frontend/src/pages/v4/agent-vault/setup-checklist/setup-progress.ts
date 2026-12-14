@@ -1,6 +1,7 @@
 import { useMatchRoute, useNavigate } from "@tanstack/react-router";
 
 import { canSetUpAgentVault } from "@app/helpers/agentVaultPermissions";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { useLocalStorageState } from "@app/hooks";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 
@@ -96,7 +97,8 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
 
 export type TAgentVaultSetupProgress = ReturnType<typeof useAgentVaultSetupProgress>;
 
-// Every target here takes the `create` search flag (agentVaultCreateIntentSearchParams).
+// Every target here takes the `create` search flag (agentVaultCreateIntentSearchParams). Setting a project up is
+// admin work, so a bundle step opens the Administration view of the bundles.
 export const agentVaultSetupStepLink = (
   step: AgentVaultSetupStep,
   orgId: string,
@@ -113,7 +115,8 @@ export const agentVaultSetupStepLink = (
       to: v4Path(
         "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
       ),
-      params: { orgId, projectId, accessBundleId: newestBundleId }
+      params: { orgId, projectId, accessBundleId: newestBundleId },
+      search: allResourcesSearch
     } as const;
   if (step === AgentVaultSetupStep.Session)
     return {
@@ -122,7 +125,8 @@ export const agentVaultSetupStepLink = (
     } as const;
   return {
     to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/access-bundles"),
-    params: { orgId, projectId }
+    params: { orgId, projectId },
+    search: allResourcesSearch
   } as const;
 };
 
@@ -142,12 +146,22 @@ export const useOpenAgentVaultSetupStep = (
   return (step: AgentVaultSetupStep) => {
     const link = agentVaultSetupStepLink(step, orgId, projectId, progress.newestBundle?.id);
     const opensCreate = doesStepOpenCreate(step, progress);
-    const isHere = Boolean(matchRoute({ to: link.to, params: link.params as never }));
+    // My and All access bundles share a path, so only the search tells them apart.
+    const isHere = Boolean(
+      matchRoute({
+        to: link.to,
+        params: link.params as never,
+        search: ("search" in link ? link.search : undefined) as never
+      })
+    );
     if (isHere && !opensCreate) return;
     navigate({
       to: link.to,
       params: link.params as never,
-      search: (opensCreate ? { create: true } : {}) as never,
+      search: {
+        ...("search" in link ? link.search : {}),
+        ...(opensCreate ? { create: true } : {})
+      } as never,
       // The same URL again would push a duplicate history entry.
       replace: isHere
     });

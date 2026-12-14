@@ -43,7 +43,7 @@ import { useProjectPermission } from "../../permissions";
 import { useProjectScope } from "../../project/scope";
 import { builtInProjectRoleName, formatDate } from "../../roles";
 import { failed, saved, toast } from "../../toast";
-import { Gate, Muted, RESTRICTED, usePagedList } from "../../ui";
+import { Muted, RESTRICTED, usePagedList } from "../../ui";
 import { ProductRemoveDialog, ProductRoleDialog, ProductRoleField } from "./product-dialogs";
 
 type AddMode = "create" | "assign";
@@ -214,7 +214,15 @@ const AddIdentityForm = ({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="ghost" disabled={pending} onClick={onClose}>
+        <Button
+          variant="ghost"
+          disabledReason={
+            pending
+              ? `Wait for the machine identity to be ${currentMode === "assign" ? "added" : "created"}`
+              : undefined
+          }
+          onClick={onClose}
+        >
           Cancel
         </Button>
         <Button variant="accent" type="submit" form="add-pam-identity" loading={pending}>
@@ -344,8 +352,7 @@ export const PamIdentitiesTab = () => {
     renderMenu: (member) => (
       <>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
           onSelect={() => setEditing(member)}
         >
           <Icon name="pencil" />
@@ -354,8 +361,7 @@ export const PamIdentitiesTab = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
           onSelect={() => setRemoving(member)}
         >
           <Icon name="trash" />
@@ -406,16 +412,14 @@ export const PamIdentitiesTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate} reason="You don't have permission to add machine identities">
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => setAdding(true)}
-            >
-              Add machine identity
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setAdding(true)}
+          >
+            Add machine identity
+          </Button>
         }
       />
       <DataTable

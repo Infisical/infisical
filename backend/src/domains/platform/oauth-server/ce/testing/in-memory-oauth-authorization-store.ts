@@ -4,7 +4,7 @@ import {
   OauthAuthorizationResource,
   TOauthAuthorizationRecord
 } from "../models/oauth-authorization";
-import { TOauthAuthorizationRow, TOauthAuthorizationStore } from "../services/dependencies";
+import { TOauthConnectionView, TOauthAuthorizationStore } from "../services/dependencies";
 
 // The other domains' rows Postgres joins, which a test hands in from its own in-memory stores.
 export type TOauthAuthorizationJoins = {
@@ -59,7 +59,7 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
     search?: string;
     offset: number;
     limit: number;
-  }): Promise<{ authorizations: TOauthAuthorizationRow[]; totalCount: number }> {
+  }): Promise<{ authorizations: TOauthConnectionView[]; totalCount: number }> {
     const joined = await this.joinAll(this.rows.filter((row) => row.orgId === orgId && row.resource === resource));
     const found = search
       ? joined.filter(
@@ -90,7 +90,7 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
       (candidate) => candidate.orgId === orgId && candidate.sessionId === sessionId && candidate.resource === resource
     );
     // A row whose session is gone has cascaded away in Postgres.
-    return row && (await this.joins.findSession(row.sessionId)) ? OauthAuthorization.create(row) : null;
+    return row && (await this.joins.findSession(row.sessionId)) ? OauthAuthorization.restore(row) : null;
   }
 
   async listRecordedSessionIds(sessionIds: string[]): Promise<string[]> {
@@ -111,9 +111,9 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
   }
 
   // A row whose session is gone has cascaded away in Postgres, so it is left out here.
-  private async joinAll(rows: TOauthAuthorizationRecord[]): Promise<TOauthAuthorizationRow[]> {
+  private async joinAll(rows: TOauthAuthorizationRecord[]): Promise<TOauthConnectionView[]> {
     const joined = await Promise.all(
-      rows.map(async (row): Promise<TOauthAuthorizationRow | null> => {
+      rows.map(async (row): Promise<TOauthConnectionView | null> => {
         const session = await this.joins.findSession(row.sessionId);
         const user = session ? await this.joins.findUser(session.userId) : null;
         if (!session || !user) return null;
@@ -132,6 +132,6 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
         };
       })
     );
-    return joined.filter((row): row is TOauthAuthorizationRow => row !== null);
+    return joined.filter((row): row is TOauthConnectionView => row !== null);
   }
 }

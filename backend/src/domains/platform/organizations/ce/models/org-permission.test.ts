@@ -15,6 +15,8 @@ import {
   orgAdminPermissions,
   orgMemberPermissions,
   OrgPermissionActions,
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionIdentityActions,
   OrgPermissionMemberActions,
   OrgPermissionProjectActions,
@@ -118,6 +120,34 @@ describe("OrgPermission.fromGrants", () => {
       true
     );
     expect(permission.can(createMember)).toBe(false);
+  });
+
+  test("should keep the user's own gateway attach permissions for secrets:write and nothing else on gateways", async () => {
+    // Setup
+    const principal = userPrincipal({ oauth: { clientId: "client", scopes: ["secrets:write"] } });
+    const adminGrants = await grantsWith({ roles: [{ role: OrgMembershipRole.Admin }] });
+    const ruleless = await grantsWith({ customRules: [] });
+
+    // Action
+    const admin = OrgPermission.fromGrants({ grants: adminGrants, principal, usesNewPrivilegeSystem: false });
+    const withoutRules = OrgPermission.fromGrants({ grants: ruleless, principal, usesNewPrivilegeSystem: false });
+
+    // Assert
+    expect(
+      admin.can({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(true);
+    expect(
+      admin.can({
+        action: OrgPermissionGatewayPoolActions.AttachGatewayPools,
+        subject: OrgPermissionSubjects.GatewayPool
+      })
+    ).toBe(true);
+    expect(
+      admin.can({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(false);
+    expect(
+      withoutRules.can({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(false);
   });
 
   test.each([["secrets:read"], ["secrets:describe"]])("should grant nothing in the org for %s", async (scope) => {

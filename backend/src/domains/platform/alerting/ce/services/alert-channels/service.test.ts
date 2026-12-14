@@ -24,6 +24,7 @@ import { ChannelRecipients } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPrincipalType, WebhookAuthType } from "../../models/enums";
 import { buildUserDirectory, projectsAwaitingDeletion } from "../../testing/alert-services-fixture";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
+import { FakeMicrosoftTeamsWebhookClient } from "../../testing/fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
 import { FakeWebhookClient } from "../../testing/fake-webhook-client";
@@ -63,6 +64,7 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
   const senders = buildAlertChannelSenders({
     mailer: new FakeMailer(),
     slackWebhookClient: new FakeSlackWebhookClient(),
+    microsoftTeamsWebhookClient: new FakeMicrosoftTeamsWebhookClient(),
     webhookClient: new FakeWebhookClient(),
     pagerDutyClient: new FakePagerDutyClient(),
     chatDeliveryService: new FakeChatDeliveryService(),

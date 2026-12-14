@@ -1,10 +1,12 @@
-import { AccessScope, TGroups } from "@app/db/schemas";
+import { AccessScope } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
+import { Group } from "../../../ce/models/group";
 import {
+  TCreateGroupInput,
   TGroupManagementService,
   TGroupManagementTransaction,
   TGroupRoleInput,
@@ -12,7 +14,13 @@ import {
   TOwnGroupsQuery
 } from "../../../ce/services/dependencies";
 import { TGroupStore, TGroupStores } from "../dependencies";
-import { asRoles, createGroup, customRoleIdsOf, GroupManagementTransaction } from "./group-management-transaction";
+import {
+  asRoles,
+  createGroup,
+  customRoleIdsOf,
+  GroupManagementTransaction,
+  renameGroup
+} from "./group-management-transaction";
 
 export class GroupManagementService implements TGroupManagementService {
   constructor(
@@ -20,18 +28,8 @@ export class GroupManagementService implements TGroupManagementService {
     private readonly transactionRunner: TTransactionRunner<TGroupStores>
   ) {}
 
-  createGroup({
-    orgId,
-    name,
-    slug,
-    role
-  }: {
-    orgId: string;
-    name: string;
-    slug: string;
-    role: TGroupRoleInput;
-  }): Promise<TGroups> {
-    return this.transactionRunner.run(({ stores }) => createGroup(stores, { orgId, name, slug, role }));
+  createGroup(input: TCreateGroupInput): Promise<Group> {
+    return this.transactionRunner.run(({ stores }) => createGroup(stores, input));
   }
 
   updateGroup({
@@ -44,9 +42,9 @@ export class GroupManagementService implements TGroupManagementService {
     groupId: string;
     rename?: { name?: string; slug?: string };
     role?: TGroupRoleInput;
-  }): Promise<TGroups> {
+  }): Promise<Group> {
     return this.transactionRunner.run(async ({ stores }) => {
-      const renamed = rename ? await stores.groupStore.rename(groupId, rename) : null;
+      const renamed = rename ? await renameGroup(stores, groupId, rename) : null;
       if (role) {
         const [membership] = await stores.membershipStore.findByActors({ scope: AccessScope.Organization, orgId }, [
           Actor.group(groupId)
@@ -72,7 +70,7 @@ export class GroupManagementService implements TGroupManagementService {
 
   async listOwnGroups(
     query: TOwnGroupsQuery & { offset: number; limit: number }
-  ): Promise<{ groups: TGroups[]; totalCount: number }> {
+  ): Promise<{ groups: Group[]; totalCount: number }> {
     const { offset, limit, ...filter } = query;
     const [groups, totalCount] = await Promise.all([
       this.groupStore.listOwnedByOrg({ ...filter, offset, limit }),
@@ -81,7 +79,7 @@ export class GroupManagementService implements TGroupManagementService {
     return { groups, totalCount };
   }
 
-  findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null> {
+  findOwnGroup(input: { orgId: string; groupId: string }): Promise<Group | null> {
     return this.groupStore.findOwnedByOrg(input);
   }
 

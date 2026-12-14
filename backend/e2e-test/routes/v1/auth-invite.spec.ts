@@ -57,7 +57,6 @@ describe("Auth Org Invite V1", () => {
   });
 
   test("Verify invite with valid token for existing accepted user returns user without token", async () => {
-    // Create a membership invite for the seed user in the seed org
     // The seed user is already an accepted member, so verifyInvitation refuses the code
     const res = await testServer.inject({
       method: "POST",

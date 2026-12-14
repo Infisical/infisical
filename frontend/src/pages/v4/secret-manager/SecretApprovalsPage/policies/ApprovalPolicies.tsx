@@ -439,8 +439,8 @@ export const ApprovalPolicies = ({
           renderMenu: (policy) => (
             <DropdownMenuItem
               variant="destructive"
-              disabled={!canDelete}
-              description={canDelete ? undefined : RESTRICTED}
+              disabledReason={canDelete ? undefined : RESTRICTED}
+
               onSelect={() => setRemoving(policy)}
             >
               <Icon name="trash" />

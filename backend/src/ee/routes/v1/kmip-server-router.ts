@@ -10,10 +10,11 @@ import {
   validatePrincipalArns
 } from "@app/domains/platform/resource-auth/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
-import { kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
+import { kmipKeyAlgorithmField, kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
 import { MIN_SERVER_CERT_TTL } from "@app/ee/services/kmip/kmip-service";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { awsSignedRequestFields } from "@app/lib/credential-checks/aws";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -101,7 +102,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         name: slugSchema({ min: 1, max: 32, field: "name" }),
         hostnamesOrIps: kmipServerHostnamesOrIpsField,
         ttl: ttlField.optional().default("1y"),
-        keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).optional().default(CertKeyAlgorithm.RSA_2048),
+        keyAlgorithm: kmipKeyAlgorithmField.optional().default(CertKeyAlgorithm.RSA_2048),
         authMethod: SettableAuthMethodInputSchema
       }),
       response: {
@@ -229,7 +230,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
           .nullable()
           .optional()
           .describe("Validity period of the server certificate. Pass null to clear a custom TTL and use the default."),
-        keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).optional(),
+        keyAlgorithm: kmipKeyAlgorithmField.optional(),
         authMethod: SettableAuthMethodInputSchema.optional()
       }),
       response: {
@@ -428,9 +429,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         z.object({
           method: z.literal(ResourceAuthMethodType.Aws),
           kmipServerId: z.string().uuid(),
-          iamHttpRequestMethod: z.string().default("POST"),
-          iamRequestBody: z.string(),
-          iamRequestHeaders: z.string()
+          ...awsSignedRequestFields
         }),
         z.object({
           method: z.literal(ResourceAuthMethodType.Token),

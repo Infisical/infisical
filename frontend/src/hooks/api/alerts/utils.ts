@@ -90,6 +90,7 @@ export const toChannelInput = (channel: TChannelForm): TAlertChannelInput => {
         }
       };
     case AlertChannelType.Slack:
+    case AlertChannelType.MicrosoftTeams:
       return { ...base, config: channel.webhookUrl ? { webhookUrl: channel.webhookUrl } : {} };
     case AlertChannelType.Webhook:
       return {

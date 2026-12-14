@@ -141,8 +141,11 @@ export const OrganizationMembersSheet = ({
     renderMenu: (member) => (
       <>
         <DropdownMenuItem
-          disabled={!canResend(member) || resendInvite.isPending}
-          description={canResend(member) ? undefined : "Only pending admin invites can be resent"}
+          disabledReason={
+            (!canResend(member) && "Only pending admin invites can be resent") ||
+            (resendInvite.isPending && "Wait for the invite to send") ||
+            undefined
+          }
           onSelect={() => resend(member)}
         >
           <Icon icon={MailIcon} />

@@ -178,3 +178,38 @@ describe("GatewayReadService.findRelayForToken", () => {
     expect(found).toBeNull();
   });
 });
+
+describe("GatewayReadService.getUsageByRootOrg", () => {
+  test("should roll sub-orgs up and report the oldest and newest CLI release", async () => {
+    // Setup
+    const { gatewayReadService, gatewayStore } = setup();
+    const rootOrgId = randomUUID();
+    const subOrgId = randomUUID();
+    gatewayStore.seedOrganization(rootOrgId, "root");
+    gatewayStore.seedOrganization(subOrgId, "sub", rootOrgId);
+    const reportedAt = new Date();
+    const addReporting = async (orgId: string, cliVersion: string | null) => {
+      const gateway = Gateway.create({ orgId, name: `gw-${randomUUID()}` });
+      await gatewayStore.insert(Gateway.restore({ ...gateway.toJSON(), cliVersion, cliVersionReportedAt: reportedAt }));
+    };
+    await addReporting(rootOrgId, "0.43.131");
+    await addReporting(subOrgId, "0.43.9");
+    await addReporting(subOrgId, "devel");
+    await addReporting(rootOrgId, null);
+
+    // Action
+    const usage = await gatewayReadService.getUsageByRootOrg();
+
+    // Assert
+    expect(usage).toEqual([
+      expect.objectContaining({
+        rootOrgId,
+        gateways: 4,
+        gatewaysWithUnreportedCliVersion: 1,
+        gatewaysWithUnknownCliVersion: 0,
+        oldestCliVersion: "0.43.9",
+        newestCliVersion: "0.43.131"
+      })
+    ]);
+  });
+});

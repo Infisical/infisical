@@ -1,15 +1,15 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { SsoProvider } from "@app/lib/types";
 
-import { TIncidentContact } from "../models/incident-contact";
+import { IncidentContact } from "../models/incident-contact";
 import { InviteQuota } from "../models/invite-quota";
 
 export type TIncidentContactStore = {
-  listByOrg(orgId: string, options?: TReadOptions): Promise<TIncidentContact[]>;
-  findByEmail(orgId: string, email: string, options?: TReadOptions): Promise<TIncidentContact | null>;
-  insert(contact: { orgId: string; email: string }): Promise<TIncidentContact>;
+  listByOrg(orgId: string, options?: TReadOptions): Promise<IncidentContact[]>;
+  findByEmail(orgId: string, email: string, options?: TReadOptions): Promise<IncidentContact | null>;
+  insert(contact: IncidentContact): Promise<IncidentContact>;
   // Null when the org has no contact with that id.
-  deleteById(orgId: string, id: string): Promise<TIncidentContact | null>;
+  deleteById(orgId: string, id: string): Promise<IncidentContact | null>;
 };
 
 // User Federation's external group mappings (externalGroupRoleMappingsService), passed in by domains.ts: a role a
@@ -24,6 +24,14 @@ export type TOrgSsoMethods = {
   // Each given org's active method, SAML first, then OIDC, then LDAP when more than one is active. Orgs with none are
   // left out.
   findOrgAuthMethods(orgIds: string[]): Promise<Map<string, SsoProvider>>;
+};
+
+// How an org's members must sign in. User Federation owns these settings.
+export type TOrgSsoEnforcement = { readonly isSsoEnforced: boolean; readonly allowsAdminBypass: boolean };
+
+export type TOrgSsoSettings = {
+  // Null when the org doesn't exist.
+  findSettings(orgId: string): Promise<TOrgSsoEnforcement | null>;
 };
 
 // Counts a free org's invitations per UTC day. Increments are all or nothing.

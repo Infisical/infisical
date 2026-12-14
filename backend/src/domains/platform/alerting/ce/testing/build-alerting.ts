@@ -10,6 +10,7 @@ import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-i
 
 import { AlertingModule, TAlertingConfig } from "../module";
 import { buildUserDirectory, projectsAwaitingDeletion } from "./alert-services-fixture";
+import { FakeMicrosoftTeamsWebhookClient } from "./fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "./fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "./fake-slack-webhook-client";
 import { FakeWebhookClient } from "./fake-webhook-client";
@@ -32,6 +33,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
   const mailer = new FakeMailer();
   const webhookClient = new FakeWebhookClient();
   const slackWebhookClient = new FakeSlackWebhookClient();
+  const microsoftTeamsWebhookClient = new FakeMicrosoftTeamsWebhookClient();
   const pagerDutyClient = new FakePagerDutyClient();
   const chatDeliveryService = new FakeChatDeliveryService();
 
@@ -68,6 +70,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     emailDomainService: { listVerifiedDomains: async () => [] },
     webhookClient,
     slackWebhookClient,
+    microsoftTeamsWebhookClient,
     pagerDutyClient,
     now
   });
@@ -85,6 +88,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     mailer,
     webhookClient,
     slackWebhookClient,
+    microsoftTeamsWebhookClient,
     pagerDutyClient,
     chatDeliveryService
   };

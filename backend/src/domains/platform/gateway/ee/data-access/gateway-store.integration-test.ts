@@ -19,6 +19,10 @@ describe("GatewayStore", () => {
       const org = await h.factories.organization();
       return { id: org.id, name: org.name };
     },
+    newSubOrg: async (rootOrgId) => {
+      const org = await h.factories.organization({ rootOrgId, parentOrgId: rootOrgId });
+      return { id: org.id, name: org.name };
+    },
     newIdentity: async (orgId) => {
       const [identity] = await h
         .db(TableName.Identity)

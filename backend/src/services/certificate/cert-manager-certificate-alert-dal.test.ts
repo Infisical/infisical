@@ -68,7 +68,7 @@ describe("cert manager certificate alert DAL", () => {
 
     expect(asked).toEqual([["cert-fresh", "cert-stale", "cert-new"]]);
     expect(queries).toHaveLength(2);
-    expect(queries[1].sql).toContain('"certificates".id = ANY(?::uuid[])');
+    expect(queries[1].sql).toContain('"certificates"."id" = ANY(?::uuid[])');
     expect(queries[1].bindings).toEqual(expect.arrayContaining([["cert-new", "cert-stale"]]));
   });
 
@@ -86,8 +86,8 @@ describe("cert manager certificate alert DAL", () => {
     });
 
     expect(queries).toHaveLength(3);
-    expect(queries[0].sql).not.toContain('("certificates"."notAfter", "certificates".id) >');
-    expect(queries[1].sql).toContain('("certificates"."notAfter", "certificates".id) > (?::timestamptz, ?::uuid)');
+    expect(queries[0].sql).not.toContain('("certificates"."notAfter", "certificates"."id") >');
+    expect(queries[1].sql).toContain('("certificates"."notAfter", "certificates"."id") > (?::timestamptz, ?::uuid)');
     expect(queries[1].bindings).toEqual(expect.arrayContaining([new Date("2026-01-05T00:00:00Z"), "cert-1"]));
   });
 

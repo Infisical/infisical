@@ -26,6 +26,7 @@ import { MfaChallengeCache } from "../data-access/mfa-challenge-cache";
 import { MfaLockoutCache } from "../data-access/mfa-lockout-cache";
 import { MfaSessionCache } from "../data-access/mfa-session-cache";
 import { RefreshGraceCache } from "../data-access/refresh-grace-cache";
+import { AccountDeletionService } from "../services/account-deletion/service";
 import { CaptchaService, TCaptchaConfig } from "../services/captcha/service";
 import { CredentialService } from "../services/credentials/service";
 import {
@@ -48,12 +49,17 @@ import { MfaFactorService } from "../services/mfa-factors/service";
 import { MfaLockoutService } from "../services/mfa-lockout/service";
 import { MfaSessionService } from "../services/mfa-session/service";
 import { OneTimeTokenService } from "../services/one-time-tokens/service";
+import { OrgSelectionService } from "../services/org-selection/service";
 import { PasskeyService } from "../services/passkeys/service";
+import { PasswordSignInService } from "../services/password-sign-in/service";
 import { SecretsActivationService, TSecretsActivationConfig } from "../services/secrets-activation/service";
 import { ServerAdminService } from "../services/server-admins/service";
+import { SessionIssuanceService } from "../services/session-issuance/service";
 import { SessionService } from "../services/sessions/service";
-import { SignInService, TSignInConfig } from "../services/sign-in/service";
+import { SignInMfaService } from "../services/sign-in-mfa/service";
+import { SignInNoticeService } from "../services/sign-in-notices/service";
 import { SignupService, TSignupConfig } from "../services/signup/service";
+import { UserActionService } from "../services/user-actions/service";
 import { UserEngagementService } from "../services/user-engagement/service";
 import { UserService } from "../services/users/service";
 import { FakeBreachedPasswordClient } from "./fake-breached-password-client";
@@ -94,15 +100,6 @@ const TEST_SIGNUP_CONFIG: TSignupConfig = {
   isCloud: false,
   authSecret: TEST_AUTH_SECRET,
   signupTokenLifetime: "15m"
-};
-
-const TEST_SIGN_IN_CONFIG: TSignInConfig = {
-  authSecret: TEST_AUTH_SECRET,
-  mfaTokenLifetime: "5m",
-  signupTokenLifetime: "15m",
-  siteUrl: "https://app.infisical.test",
-  isCloud: false,
-  isTelemetryEnabled: false
 };
 
 // Real services over in-memory stores and the given Access Control and Organizations (usually buildAccessControl()
@@ -232,24 +229,23 @@ export const buildUserAccounts = ({
     emailDispatchMetrics,
     { authSecret: TEST_AUTH_SECRET }
   );
-  const signInService = new SignInService(
+  const sessionIssuanceService = new SessionIssuanceService(sessionService, mfaLockoutService, membershipService, {
+    authSecret: TEST_AUTH_SECRET,
+    signupTokenLifetime: "15m"
+  });
+  const signInMfaService = new SignInMfaService(
     userStore,
-    sessionService,
     oneTimeTokenService,
-    captchaService,
     mfaFactorService,
     mfaLockoutService,
-    membershipService,
+    sessionIssuanceService,
     organizationsService,
-    actorContextService,
-    ssoSessionService,
-    orgPermissionService,
-    instanceConfigService,
-    inAppNotificationService,
-    () => googleSsoLogins,
     mailer,
-    TEST_SIGN_IN_CONFIG
+    { authSecret: TEST_AUTH_SECRET, mfaTokenLifetime: "5m", isCloud: false }
   );
+  const signInNoticeService = new SignInNoticeService(userStore, membershipService, inAppNotificationService, mailer, {
+    siteUrl: "https://app.infisical.test"
+  });
   const federatedAccountService = new FederatedAccountService(
     userStore,
     userAliasStore,
@@ -268,7 +264,7 @@ export const buildUserAccounts = ({
     organizationsService,
     emailDomainOwnership,
     oneTimeTokenService,
-    signInService,
+    sessionIssuanceService,
     mailer,
     { isCloud: false }
   );
@@ -299,7 +295,28 @@ export const buildUserAccounts = ({
     TEST_SIGNUP_CONFIG
   );
   return {
-    signInService,
+    sessionIssuanceService,
+    passwordSignInService: new PasswordSignInService(
+      userStore,
+      captchaService,
+      sessionIssuanceService,
+      organizationsService,
+      instanceConfigService,
+      { isTelemetryEnabled: false }
+    ),
+    signInMfaService,
+    signInNoticeService,
+    orgSelectionService: new OrgSelectionService(
+      userStore,
+      membershipService,
+      actorContextService,
+      ssoSessionService,
+      orgPermissionService,
+      signInMfaService,
+      sessionIssuanceService,
+      signInNoticeService,
+      () => googleSsoLogins
+    ),
     signupService,
     serverAdminService: new ServerAdminService(userStore, licenseService),
     ssoEnforcedDomains,
@@ -390,15 +407,23 @@ export const buildUserAccounts = ({
     eventEmitterService,
     userService: new UserService(
       userStore,
-      userActionStore,
-      new InMemoryTransactionRunner<TUserActionStores>(userActionStore, (locks) => ({ userActionStore, locks })),
       membershipService,
       groupService,
       orgPermissionService,
+      organizationsService
+    ),
+    userActionService: new UserActionService(
+      userActionStore,
+      new InMemoryTransactionRunner<TUserActionStores>(userActionStore, (locks) => ({ userActionStore, locks }))
+    ),
+    accountDeletionService: new AccountDeletionService(
+      userStore,
+      new InMemoryTransactionRunner<TUserStores>(userStore, (locks) => ({ userStore, locks })),
+      membershipService,
       organizationsService,
       actorContextService,
+      orgPermissionService,
       ssoSessionService,
-      new InMemoryTransactionRunner<TUserStores>(userStore, (locks) => ({ userStore, locks })),
       eventEmitterService
     ),
     secretsActivationService: new SecretsActivationService(

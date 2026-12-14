@@ -143,6 +143,7 @@ type TPkiSyncServiceFactoryDep = {
     | "findWithDetails"
     | "updateSyncMetadata"
     | "clearSyncMetadataFlag"
+    | "setSyncMetadataFlag"
     | "transaction"
     | "primaryNode"
   >;
@@ -767,8 +768,9 @@ export const pkiSyncServiceFactory = ({
         ? await encryptPkiSyncCredentials({ orgId: actor.org.id, projectId, credentials, kmsDataKeyService })
         : undefined;
 
+    let pkiSync;
     try {
-      const pkiSync = await pkiSyncDAL.create({
+      pkiSync = await pkiSyncDAL.create({
         name,
         description,
         destination,
@@ -783,20 +785,6 @@ export const pkiSyncServiceFactory = ({
         filters: resolvedFilters ?? null,
         ...(isAutoSyncEnabled && { syncStatus: PkiSyncStatus.Pending })
       });
-
-      const { linked: linkedCertificates } = await $reconcileFilters(
-        pkiSync as TPkiSyncReconcileTarget,
-        resolvedFilters,
-        {
-          auditLogInfo
-        }
-      );
-
-      if (pkiSync.isAutoSyncEnabled && linkedCertificates.length === 0) {
-        await pkiSyncQueue.queuePkiSyncSyncCertificatesById({ syncId: pkiSync.id });
-      }
-
-      return pkiSync as TPkiSync;
     } catch (err) {
       if (err instanceof DatabaseError && (err.error as { code: string })?.code === "23505") {
         throw new BadRequestError({
@@ -805,6 +793,17 @@ export const pkiSyncServiceFactory = ({
       }
       throw err;
     }
+
+    const createdPkiSync = pkiSync;
+    const { linked: linkedCertificates } = await $withFilterLock(createdPkiSync.id, () =>
+      $reconcileFilters(createdPkiSync as TPkiSyncReconcileTarget, resolvedFilters, { auditLogInfo })
+    );
+
+    if (createdPkiSync.isAutoSyncEnabled && linkedCertificates.length === 0) {
+      await pkiSyncQueue.queuePkiSyncSyncCertificatesById({ syncId: createdPkiSync.id });
+    }
+
+    return createdPkiSync as TPkiSync;
   };
 
   const updatePkiSync = async (
@@ -1931,11 +1930,7 @@ export const pkiSyncServiceFactory = ({
     await certificateSyncDAL.clearSyncMetadataFlag(pkiSyncId, "isDefault");
 
     // Set isDefault on the specified certificate
-    const existingMetadata = (certificateSync.syncMetadata as Record<string, unknown>) || {};
-    await certificateSyncDAL.updateSyncMetadata(pkiSyncId, certificateId, {
-      ...existingMetadata,
-      isDefault: true
-    });
+    await certificateSyncDAL.setSyncMetadataFlag(pkiSyncId, "isDefault", [certificateId]);
 
     if (pkiSync.isAutoSyncEnabled) {
       await pkiSyncQueue.queuePkiSyncSyncCertificatesById({ syncId: pkiSyncId });

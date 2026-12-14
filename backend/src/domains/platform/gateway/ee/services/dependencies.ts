@@ -10,6 +10,7 @@ import {
   TGatewayConnectionService,
   TGatewayPoolConnectedResources,
   TGatewayRecord,
+  TGatewayRootOrgUsage,
   TGatewayUsageItems,
   TGatewayV2ConnectionDetails,
   TGatewayWithOrgName
@@ -35,6 +36,10 @@ export type TGatewayTransportWrite = {
 };
 
 export type TGatewayOfflineClaim = { id: string; orgId: string; name: string; lastSeenAt: Date };
+
+export type TGatewayRootOrgUsageCounts = Omit<TGatewayRootOrgUsage, "oldestCliVersion" | "newestCliVersion"> & {
+  cliVersions: string[];
+};
 
 export type TGatewayListItem = TGatewayRecord & { identity: { id: string; name: string } | null };
 
@@ -82,6 +87,8 @@ export type TGatewayStore = {
   // healthAlertedAt, under a 30s statement timeout. Only the claim's rows may be alerted.
   listOfflineDue(options?: TReadOptions): Promise<{ id: string; orgId: string; name: string }[]>;
   claimOfflineAlerts(ids: string[]): Promise<TGatewayOfflineClaim[]>;
+  // Every distinct reported CLI version, unordered: the read service picks the oldest and newest.
+  listUsageByRootOrg(options?: TReadOptions): Promise<TGatewayRootOrgUsageCounts[]>;
 };
 
 export type TOrgGatewayCaStore = {

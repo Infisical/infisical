@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { SELECT_OPTION_LIMIT, selectsOverLimit } from "./check-v4-select-options";
+
 export type V4Check = {
   id: string;
   /** The Cipher rule this check enforces. */
@@ -150,6 +152,15 @@ export const disabledButtonsInTooltips = (text: string) => {
   });
   return [...found].map(([index, match]) => ({ index, text: match }));
 };
+
+/** Buttons and dropdown menu items that set disabled. Beside a disabledReason, disabled either repeats it or blocks the control for a cause the reason never names. */
+export const disabledWithoutReason = (text: string) =>
+  [...text.matchAll(/<(?:Button|DropdownMenuItem)(?=[\s>])/g)].flatMap((open) => {
+    const at = open.index ?? 0;
+    const tag = text.slice(at, jsxTagEnd(text, at));
+    if (!/\sdisabled(?=[\s=/>]|$)/.test(tag)) return [];
+    return [{ index: at, text: tag.split("\n")[0].trim() }];
+  });
 
 const chevronGlyph =
   /\b(?:iconRight|icon|name)=(?:"chev-(?:down|ud)"|\{\s*["'`]chev-(?:down|ud)["'`]\s*\})|<(?:ChevronDown|ChevronsUpDown)\b|\{(?:ChevronDown|ChevronsUpDown)(?:Icon)?\}/;
@@ -1060,6 +1071,14 @@ export const v4Checks: readonly V4Check[] = [
     source: disabledButtonsInTooltips
   },
   {
+    id: "disabled-without-reason",
+    rule: "disabled-reason-tooltip",
+    message:
+      "A disabled Button or DropdownMenuItem always says why. Replace disabled with disabledReason and a short reason (the cause or what unblocks it), which keeps the control focusable and shows the reason in a tooltip. Fold every cause into that one reason rather than keeping disabled beside it. A loading Button needs no reason.",
+    appliesTo: (file) => isAuthored(file) && isMarkup(file),
+    source: disabledWithoutReason
+  },
+  {
     id: "tab-width",
     rule: "tab-width",
     message:
@@ -1238,10 +1257,18 @@ export const v4Checks: readonly V4Check[] = [
     rule: "provider-icons",
     message:
       "A provider or integration name shown as a value carries its logo. Render ProviderLabel (pages/v4/components/provider-label.tsx), or pass providerMedia(kind, key) to the slot's media. A name inside a sentence takes v4-check-ignore bare-provider-name with that reason.",
-    appliesTo: (file) => isAuthored(file) && isMarkup(file) && !file.endsWith("/provider-label.tsx"),
+    appliesTo: (file) =>
+      isAuthored(file) && isMarkup(file) && !file.endsWith("/provider-label.tsx"),
     markup: [
       /(?<![=$\w])\{\s*(?:[A-Z][A-Z_]*_MAP\[[^\]]+\]\??\.name|identityAuthToNameMap\[[^\]]+\]|(?:destinationNameOf|appName|appConnectionName|authMethodName)\([^()]*\))\s*\}/g
     ]
+  },
+  {
+    id: "select-option-count",
+    rule: "select-or-combobox",
+    message: `A Select holds at most ${SELECT_OPTION_LIMIT} options written out in source. Past that, or when the options come from data (an API response, props, a spec), use Combobox so people can search. A shared field renderer that receives options picks with OptionSelect (pages/v4/components/option-select.tsx). A list built from data that can never pass the limit takes v4-check-ignore select-option-count with the reason.`,
+    appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
+    source: selectsOverLimit
   }
 ];
 

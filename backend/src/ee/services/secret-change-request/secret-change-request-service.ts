@@ -34,7 +34,10 @@ import {
   TAutoApprovalOutcome,
   TStoredAutoApproval
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
+import { assertSecretValuesWithinSizeLimit } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
+import { SecretOperations } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
+import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
 import { BypasserType } from "../access-approval-policy/access-approval-policy-types";
@@ -300,6 +303,13 @@ export const secretChangeRequestServiceFactory = ({
     },
     tx: Knex
   ) => {
+    // Replicated changes copy secrets already checked in their own folders, see replicatedValues.
+    if (!isReplicated) {
+      assertSecretValuesWithinSizeLimit(
+        commits.filter(({ op }) => op !== SecretOperations.Delete),
+        { scope: { projectId } }
+      );
+    }
     const lockedPolicy = await approvalPolicyDAL.findByIdForShare(policyId, tx);
     const policy = lockedPolicy ? await secretChangePolicyService.findSecretChangePolicyById(policyId, tx) : null;
     if (!policy) {
@@ -541,6 +551,7 @@ export const secretChangeRequestServiceFactory = ({
       orgId: actor.org.id
     });
 
+    const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
     const merged = await approvalRequestDAL.transaction(async (tx) => {
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
@@ -564,7 +575,9 @@ export const secretChangeRequestServiceFactory = ({
         creates,
         updates,
         deletes,
-        tx
+        tx,
+        deferredReferenceSyncs: referenceSyncs,
+        isReplicated: Boolean(secretChangeRequest.isReplicated)
       });
 
       const mergedChangeRequest = await secretChangeRequestDAL.updateById(
@@ -593,7 +606,8 @@ export const secretChangeRequestServiceFactory = ({
       actor: actor.principal.type,
       actorId: actor.principal.id,
       folder,
-      secrets: merged.secrets
+      secrets: merged.secrets,
+      referenceSyncs
     });
 
     try {

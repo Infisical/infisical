@@ -2,13 +2,21 @@ import type { FilterBarField, FilterBarFilter } from "@infisical/cipher/patterns
 
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import { EnrollmentType } from "@app/hooks/api/certificateProfiles/types";
-import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  certKeyAlgorithmToNameMap,
+  SLH_DSA_KEY_ALGORITHMS
+} from "@app/hooks/api/certificates/constants";
 import { CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
 
 import type { TListCertificatesDTO } from "../../data/certificates/contract";
 
 const options = (entries: Record<string, string>) =>
   Object.entries(entries).map(([value, label]) => ({ value, label }));
+
+const algorithmOptions = [
+  ...options(certKeyAlgorithmToNameMap),
+  ...SLH_DSA_KEY_ALGORITHMS.map((algorithm) => ({ value: algorithm, label: algorithm }))
+];
 
 export const enrollmentLabel: Record<EnrollmentType, string> = {
   [EnrollmentType.API]: "API",
@@ -99,7 +107,13 @@ export const inventoryFields = (
     key: "keyAlgorithm",
     label: "Algorithm",
     type: "multi-select",
-    options: options(certKeyAlgorithmToNameMap)
+    options: algorithmOptions
+  },
+  {
+    key: "excludeKeyAlgorithm",
+    label: "Excluded algorithm",
+    type: "multi-select",
+    options: algorithmOptions
   },
   {
     key: "keySize",
@@ -157,6 +171,7 @@ export const filterParams = (filters: FilterBarFilter[]): Partial<TListCertifica
     if (field === "status") params.status = values.join(",");
     if (field === "enrollmentType") params.enrollmentTypes = values;
     if (field === "keyAlgorithm") params.keyAlgorithm = values;
+    if (field === "excludeKeyAlgorithm") params.excludeKeyAlgorithm = values;
     if (field === "keySize") params.keySizes = values.map(Number);
     if (field === "source") params.source = values;
     if (field === "caId") params.caIds = values;

@@ -49,9 +49,8 @@ export const groupJoinProjectKeyShareConsumerFactory = ({
   projectKeyDAL,
   projectBotDAL
 }: TGroupJoinProjectKeyShareConsumerDep): TEventConsumer<TData> => {
-  // A project with no ghost user, owner key or bot is already unusable for E2EE, so retrying would never succeed. Legacy
-  // refused the add for it; the add has committed by now, so the event is failed instead, which records why. Returns
-  // that reason, or null once the key is shared.
+  // A project with no ghost user, owner key or bot is already unusable for E2EE, so retrying would never succeed: the
+  // event is failed, which records why. Returns that reason, or null once the key is shared.
   const $shareProjectKey = async (
     {
       projectId,

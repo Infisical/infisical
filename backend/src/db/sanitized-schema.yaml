@@ -254,6 +254,16 @@ tables:
       - scopeType
       - scopeId
 
+  - name: approval_policy_secret_environments
+    source: public.approval_policy_secret_environments
+    columns:
+      - id
+      - policyId
+      - envId
+      - secretPath
+      - createdAt
+      - updatedAt
+
   - name: approval_requests
     source: public.approval_requests
     columns:

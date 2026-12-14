@@ -22,7 +22,7 @@ import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificate
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -188,16 +188,14 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
                   Copy profile ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={Boolean(editBlocked)}
-                  description={editBlocked}
+                  disabledReason={editBlocked}
                   onSelect={() => setEditing({ profile, mode: "edit" })}
                 >
                   <Icon name="pencil" />
                   Edit profile
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canCreate}
-                  description={canCreate ? undefined : RESTRICTED}
+                  disabledReason={canCreate ? undefined : RESTRICTED}
                   onSelect={() => setEditing({ profile, mode: "clone" })}
                 >
                   <Icon name="plus" />
@@ -206,8 +204,7 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(profile)}
                 >
                   <Icon name="trash" />
@@ -267,7 +264,16 @@ const Page = () => {
       ProjectPermissionSub.CertificateProfiles
     )
   )
-    return <AccessRestricted requirement="Read certificate profiles" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificateProfileActions.Read,
+            ProjectPermissionSub.CertificateProfiles
+          )
+        ]}
+      />
+    );
   return <ProfileList orgId={orgId} projectId={projectId} />;
 };
 

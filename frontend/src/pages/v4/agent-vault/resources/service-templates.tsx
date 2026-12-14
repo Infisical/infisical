@@ -85,7 +85,7 @@ const ITEMS: TTemplateItem[] = [
     title: template.name,
     description: template.description,
     category: template.serviceType === AgentVaultServiceType.Mcp ? MCP_CATEGORY : template.category,
-    media: <ProviderIcon icon={template.image} alt="" />,
+    media: <ProviderIcon icon={template.image} alt="" size="fill" />,
     popular:
       template.serviceType !== AgentVaultServiceType.Mcp &&
       POPULAR_AGENT_VAULT_TEMPLATES.includes(template.key),
@@ -98,7 +98,7 @@ const ITEMS: TTemplateItem[] = [
     title: NATIVE_SERVICE_META[serviceType].label,
     description: NATIVE_SERVICE_META[serviceType].description,
     category: NATIVE_CATEGORY,
-    media: <ProviderIcon icon={NATIVE_SERVICE_META[serviceType].image} alt="" />,
+    media: <ProviderIcon icon={NATIVE_SERVICE_META[serviceType].image} alt="" size="fill" />,
     keywords: [serviceType, ...NATIVE_SERVICE_META[serviceType].aliases],
     template: null,
     serviceType
@@ -135,6 +135,7 @@ export const ServiceTemplatePicker = ({
       </ToggleGroup>
       <TilePicker
         items={items}
+        mediaStyle="logo"
         onSelect={(value) => {
           const item = ITEMS.find((entry) => entry.value === value);
           if (item) onSelect(item.template, item.serviceType);

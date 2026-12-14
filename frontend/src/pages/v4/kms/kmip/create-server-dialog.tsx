@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Dialog,
   DialogContent,
@@ -11,7 +12,6 @@ import {
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 
@@ -96,7 +96,7 @@ export const CreateKmipServerDialog = ({
               />
             </Field>
             <Field label="Key algorithm" description="Signs the server certificate.">
-              <Select
+              <Combobox
                 label="Key algorithm"
                 value={keyAlgorithm}
                 options={keyAlgorithmOptions}

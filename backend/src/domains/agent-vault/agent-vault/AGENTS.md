@@ -15,10 +15,13 @@ Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/service
   reaches too, `getGrantedAccessBundlePermission` (legacy `getAgentVaultGrantedReachability`) for the granted ones
   as well. Reaching a bundle is a filter the services apply, not a CASL rule: a role slugged `admin` (a custom one
   included, as legacy `hasRole` matched it) reaches every bundle (`accessBundleIds: null`); anyone else reaches the
-  bundles granted to it directly or through a group that holds a live role in the project. Bundle memberships come
-  from Access Control's `listResourceMemberships`, so this domain reads no tables.
-- **Access bundle roles** (`AccessBundleRoles`): `consumer` carries no rules; any other slug is
-  `AgentVaultRoleInvalid`. A project admin gets nothing on a bundle through them.
+  bundles granted to it directly or through a group that holds a live role in the project. The same read returns the
+  services and skills granted on their own (`grantedServiceIds`, `grantedSkillIds`, null with `accessBundleIds` for an
+  admin; the granted read's `heldServiceIds` and `heldSkillIds` are what the actor holds whatever its role). All three
+  come from one Access Control `listResourceMemberships` call, so this domain reads no tables and resolve pays for one
+  query per poll. `intersectReach` intersects two actors' reach kind by kind, for sessions on a user's behalf.
+- **Access bundle roles** (`AccessBundleRoles`): `consumer` carries no rules, on a bundle, service or skill grant alike;
+  any other slug is `AgentVaultRoleInvalid`. A project admin gets nothing on a bundle through them.
 
 - **Access** (`AgentVaultAccess.decide`, cloud only): an org whose root org plan says `agentVault: false` brokers
   for free up to `AGENT_VAULT_FREE_MONTHLY_REQUESTS` a calendar month (UTC), then is refused with a

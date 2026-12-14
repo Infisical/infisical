@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: low
-title: Unused accounts without an organization are deleted daily
-description: A daily job (user-orphan-sweep) deletes user accounts that were never accepted, have no password, belong to no organization or group, and were not touched for 7 days, such as invitees whose invitation was revoked. Its first run also deletes such accounts that already exist.
-action: No action required. A deleted invitee can be invited again.

@@ -68,15 +68,28 @@ type AddMenuProps = {
   methods: EnrollmentMethod[];
   locked: Partial<Record<EnrollmentMethod, boolean>>;
   unsupported: Partial<Record<EnrollmentMethod, string>>;
-  disabled: boolean;
+  disabledReason?: string;
   onAdd: (method: EnrollmentMethod) => void;
 };
 
-const AddMethodMenu = ({ layout, methods, locked, unsupported, disabled, onAdd }: AddMenuProps) => {
+const AddMethodMenu = ({
+  layout,
+  methods,
+  locked,
+  unsupported,
+  disabledReason,
+  onAdd
+}: AddMenuProps) => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" icon="plus" layout={layout} disabled={disabled}>
+        <Button
+          variant="outline"
+          size="sm"
+          icon="plus"
+          layout={layout}
+          disabledReason={disabledReason}
+        >
           Add method
         </Button>
       </DropdownMenuTrigger>
@@ -252,6 +265,7 @@ const EnrollmentView = ({
     "microsoft-autoenrollment": plan?.microsoftAutoenrollment === false
   };
   const unsupported: Partial<Record<EnrollmentMethod, string>> = {
+    scep: state?.scepUnsupportedReason ?? undefined,
     "microsoft-autoenrollment": state?.microsoftAutoenrollmentUnsupportedReason ?? undefined
   };
   const openMethodUpgradeGate = (method: EnrollmentMethod) =>
@@ -299,7 +313,7 @@ const EnrollmentView = ({
     ),
     locked,
     unsupported,
-    disabled: busy,
+    disabledReason: busy ? "Wait for the save to finish" : undefined,
     onAdd: add
   };
   const header = (

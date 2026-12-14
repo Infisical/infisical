@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
+import { alertKeys } from "../alerts/queries";
 import { certificateProfileKeys } from "../certificateProfiles/queries";
 import { projectKeys } from "../projects";
 import { CaRenewalStatus, CaType } from "./enums";
@@ -112,6 +113,8 @@ export const useDeleteCa = () => {
       queryClient.invalidateQueries({
         queryKey: caKeys.getCaQuota()
       });
+      // Deleting a CA can delete CA alerts, so the alert list may be stale.
+      queryClient.invalidateQueries({ queryKey: alertKeys.all });
     }
   });
 };

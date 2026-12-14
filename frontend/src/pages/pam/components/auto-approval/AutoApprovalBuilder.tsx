@@ -25,6 +25,7 @@ import {
   AUTO_APPROVAL_LIMITS,
   findSubject,
   getDefaultRuleConditions,
+  inputRemovalBlocker,
   isRequesterSubject,
   newKey,
   TAutoApprovalDraft,
@@ -103,16 +104,10 @@ export const AutoApprovalBuilder = ({
 
   const removeInput = (connectionId: string, subject: string) =>
     onChange({
+      ...draft,
       inputs: draft.inputs.filter(
         (input) => !(input.connectionId === connectionId && input.subject === subject)
-      ),
-      // A condition cannot check information the request no longer asks for
-      rules: draft.rules.map((rule) => ({
-        ...rule,
-        conditions: rule.conditions.filter(
-          (condition) => !(condition.connectionId === connectionId && condition.subject === subject)
-        )
-      }))
+      )
     });
 
   const addRule = () =>
@@ -242,6 +237,11 @@ export const AutoApprovalBuilder = ({
                       input.connectionId,
                       input.subject
                     );
+                    const removeBlocker = inputRemovalBlocker(
+                      draft.rules,
+                      input.connectionId,
+                      input.subject
+                    );
                     return (
                       <div
                         key={`${input.connectionId}:${input.subject}`}
@@ -264,15 +264,18 @@ export const AutoApprovalBuilder = ({
                         <Badge variant="outline" className="ml-auto">
                           Optional
                         </Badge>
-                        <IconButton
-                          variant="ghost"
-                          size="xs"
-                          aria-label="Remove field"
-                          className="text-muted hover:text-danger"
-                          onClick={() => removeInput(input.connectionId, input.subject)}
-                        >
-                          <X className="size-4" />
-                        </IconButton>
+                        <DisabledReason reason={removeBlocker}>
+                          <IconButton
+                            variant="ghost"
+                            size="xs"
+                            aria-label="Remove field"
+                            className="text-muted hover:text-danger"
+                            isDisabled={Boolean(removeBlocker)}
+                            onClick={() => removeInput(input.connectionId, input.subject)}
+                          >
+                            <X className="size-4" />
+                          </IconButton>
+                        </DisabledReason>
                       </div>
                     );
                   })}

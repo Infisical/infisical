@@ -4,7 +4,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { AlertPrincipalType, TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { AccountDeletion, TUserService } from "@app/domains/platform/user-accounts/ce/module";
+import { AccountDeletion, TAccountDeletionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
@@ -18,7 +18,7 @@ import { TUserDALFactory } from "./user-dal";
 import { deleteUsersInTransaction, emitUserDeletionMeters } from "./user-deletion-fns";
 
 type TUserDeletionServiceFactoryDep = {
-  userService: Pick<TUserService, "authorizeSelfDeletion" | "within">;
+  accountDeletionService: Pick<TAccountDeletionService, "authorizeSelfDeletion" | "within">;
   userDAL: Pick<TUserDALFactory, "transaction">;
   orgDAL: Pick<TOrgDALFactory, "findOrgsWhereUserIsLastMember" | "lockOrgTreeAccessForDeletion">;
   orgDeletionService: Pick<TOrgDeletionServiceFactory, "deleteOrganization">;
@@ -34,7 +34,7 @@ type TUserDeletionServiceFactoryDep = {
 export type TUserDeletionServiceFactory = ReturnType<typeof userDeletionServiceFactory>;
 
 export const userDeletionServiceFactory = ({
-  userService,
+  accountDeletionService,
   userDAL,
   orgDAL,
   orgDeletionService,
@@ -48,7 +48,7 @@ export const userDeletionServiceFactory = ({
 }: TUserDeletionServiceFactoryDep) => {
   const removeMyDuplicateAccounts = async (email: string, userId: string) => {
     await userDAL.transaction(async (tx) => {
-      const duplicatedAccountIds = await userService
+      const duplicatedAccountIds = await accountDeletionService
         .within(sealKnexTransaction(tx))
         .removeDuplicateAccounts({ userId, email });
       if (!duplicatedAccountIds.length) return;
@@ -68,7 +68,7 @@ export const userDeletionServiceFactory = ({
     lastMemberOrganizationIds?: string[];
   }) => {
     const userId = actor.principal.id;
-    const lastMemberOrgs = await userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds });
+    const lastMemberOrgs = await accountDeletionService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds });
 
     // Orgs first, one tx each. If one fails the account sticks around so a retry can finish the job.
     for await (const org of lastMemberOrgs) {
@@ -97,7 +97,7 @@ export const userDeletionServiceFactory = ({
       if (lastAdminOrgsNow.length) throw AccountDeletion.becameLastAdmin(lastAdminOrgsNow);
 
       const deletion = await deleteUsersInTransaction(
-        { userService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
+        { accountDeletionService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds: [userId], orgIds: memberOrgIds, tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;

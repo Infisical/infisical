@@ -41,8 +41,7 @@ export type TRegisterOauthClientInput = {
   clientSecretPrefix: string;
 };
 
-// What an admin supplies to change a client. A field left out stays as it is; `description` and
-// `tokenExchangeAudience` take null to clear.
+// A field left out stays as it is; `description` and `tokenExchangeAudience` take null to clear.
 export type TOauthClientChange = {
   name?: string;
   description?: string | null;
@@ -74,8 +73,7 @@ type TTokenExchangeTrust = {
   idpSatisfiesMfa?: boolean | null;
 };
 
-// An application an org admin registered: an OAuth client with a secret, redirect URIs, and the grants it may use. Each
-// grant makes a different subset of its fields meaningful (RFC 7591), which `register` and `reconfigure` enforce.
+// Each grant makes a different subset of the fields meaningful (RFC 7591), which `register` and `reconfigure` enforce.
 export class OauthClient extends AuthorizationClient {
   static readonly DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 86400;
 
@@ -83,12 +81,27 @@ export class OauthClient extends AuthorizationClient {
 
   static readonly MAX_ACCESS_TOKEN_TTL_SECONDS = 90 * 24 * 60 * 60;
 
-  private constructor(private record: TOauthClientRecord) {
+  private constructor(
+    readonly id: string,
+    private readonly ownerOrgId: string,
+    private clientName: string,
+    private clientDescription: string | null,
+    private readonly generatedClientId: string,
+    private clientSecretHash: string,
+    private clientSecretPrefix: string,
+    private redirectUriList: string[],
+    private pkceRequired: boolean,
+    private enabledGrantTypes: OauthGrantType[],
+    private audience: string | null,
+    private idpSatisfiesMfa: boolean,
+    private accessTokenLifetime: number,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {
     super();
   }
 
-  // The caller hashes the secret (bcrypt is async) and passes the hash with its first characters, which the admin UI
-  // shows to tell secrets apart.
+  // The caller hashes the secret (bcrypt is async). The prefix is what the admin UI shows to tell secrets apart.
   static register(input: TRegisterOauthClientInput, now: Date = new Date()): OauthClient {
     OauthClient.assertValidGrantConfig({
       grantTypes: input.grantTypes,
@@ -102,7 +115,7 @@ export class OauthClient extends AuthorizationClient {
     });
 
     const isTokenExchange = input.grantTypes.includes(OauthGrantType.TokenExchange);
-    return new OauthClient({
+    return OauthClient.instantiate({
       id: randomUUID(),
       orgId: input.orgId,
       name: input.name,
@@ -122,7 +135,7 @@ export class OauthClient extends AuthorizationClient {
   }
 
   static restore(record: TOauthClientRecord): OauthClient {
-    return new OauthClient({
+    return OauthClient.instantiate({
       ...record,
       redirectUris: [...record.redirectUris],
       grantTypes: [...record.grantTypes],
@@ -134,7 +147,7 @@ export class OauthClient extends AuthorizationClient {
     });
   }
 
-  // Whether a token lifetime is within what the instance allows. A lifetime left out is the default, always within.
+  // A lifetime left out is the default, which is always within the limit.
   static assertAccessTokenTtlWithin(accessTokenTTL: number | undefined, instanceLimitSeconds: number): void {
     if (accessTokenTTL !== undefined && accessTokenTTL > instanceLimitSeconds) {
       throw new RuleViolationError({
@@ -143,53 +156,54 @@ export class OauthClient extends AuthorizationClient {
     }
   }
 
-  // Whether a new client of these grants establishes federation trust, which takes SSO permission to register.
+  // Federation trust, which takes SSO permission to register.
   static registersTokenExchange(grantTypes: OauthGrantType[]): boolean {
     return grantTypes.includes(OauthGrantType.TokenExchange);
   }
 
-  get id(): string {
-    return this.record.id;
-  }
-
   get orgId(): string {
-    return this.record.orgId;
+    return this.ownerOrgId;
   }
 
   get name(): string {
-    return this.record.name;
+    return this.clientName;
   }
 
   get description(): string | null {
-    return this.record.description;
+    return this.clientDescription;
   }
 
   get clientId(): string {
-    return this.record.clientId;
+    return this.generatedClientId;
   }
 
   get redirectUris(): string[] {
-    return [...this.record.redirectUris];
+    return [...this.redirectUriList];
   }
 
   get requirePkce(): boolean {
-    return this.record.requirePkce;
+    return this.pkceRequired;
   }
 
   get grantTypes(): OauthGrantType[] {
-    return [...this.record.grantTypes];
+    return [...this.enabledGrantTypes];
   }
 
   get accessTokenTTL(): number {
-    return this.record.accessTokenTTL;
+    return this.accessTokenLifetime;
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  get publicClientHost(): null {
+    return null;
   }
 
   get tokenExchangeAudience(): string | null {
-    return this.record.tokenExchangeAudience;
+    return this.audience;
   }
 
   get tokenExchangeIdpSatisfiesMfa(): boolean {
-    return this.record.tokenExchangeIdpSatisfiesMfa;
+    return this.idpSatisfiesMfa;
   }
 
   get usesTokenExchange(): boolean {
@@ -197,11 +211,11 @@ export class OauthClient extends AuthorizationClient {
   }
 
   protected get registeredRedirectUris(): string[] {
-    return this.record.redirectUris;
+    return this.redirectUriList;
   }
 
   async verifySecret(clientSecret: string): Promise<boolean> {
-    return crypto.hashing().compareHash(clientSecret, this.record.clientSecretHash);
+    return crypto.hashing().compareHash(clientSecret, this.clientSecretHash);
   }
 
   rotateSecret({
@@ -211,14 +225,14 @@ export class OauthClient extends AuthorizationClient {
     clientSecretHash: string;
     clientSecretPrefix: string;
   }): void {
-    this.record = { ...this.record, clientSecretHash, clientSecretPrefix };
+    this.clientSecretHash = clientSecretHash;
+    this.clientSecretPrefix = clientSecretPrefix;
   }
 
-  // Whether the change establishes federation trust: a token exchange client being set up or having its audience or MFA
-  // declaration touched. Changing it takes SSO permission on top of the permission to edit the client, so the caller
-  // asks before `reconfigure`, which refuses an invalid configuration.
+  // Changing federation trust takes SSO permission on top of edit permission, so the caller asks before `reconfigure`,
+  // which refuses an invalid configuration.
   touchesTokenExchangeTrust(change: TOauthClientChange): boolean {
-    const isTokenExchange = (change.grantTypes ?? this.record.grantTypes).includes(OauthGrantType.TokenExchange);
+    const isTokenExchange = (change.grantTypes ?? this.enabledGrantTypes).includes(OauthGrantType.TokenExchange);
     return (
       isTokenExchange &&
       (change.grantTypes !== undefined ||
@@ -227,24 +241,21 @@ export class OauthClient extends AuthorizationClient {
     );
   }
 
-  // Applies a change to the grant configuration, and what the grants make meaningless goes with it: redirect URIs and
-  // PKCE when the client is not redirect-based, the audience and MFA declaration when it does not exchange tokens.
-  // Returns whether the change took back federation trust the client held, in which case the tokens issued under the
-  // old configuration have to go with it.
+  // Clears what the new grants make meaningless: redirect URIs and PKCE without the redirect flow, the audience and MFA
+  // declaration without token exchange. When it took back federation trust, the caller has to revoke the old tokens.
   reconfigure(change: TOauthClientChange): { withdrewTokenExchangeTrust: boolean } {
-    const grantTypes = change.grantTypes ?? this.record.grantTypes;
+    const grantTypes = change.grantTypes ?? this.enabledGrantTypes;
     const wasTokenExchange = this.usesTokenExchange;
     const isTokenExchange = grantTypes.includes(OauthGrantType.TokenExchange);
     const isRedirectBased = grantTypes.includes(OauthGrantType.AuthorizationCode);
 
     const tokenExchangeAudience =
-      change.tokenExchangeAudience !== undefined ? change.tokenExchangeAudience : this.record.tokenExchangeAudience;
-    const tokenExchangeIdpSatisfiesMfa =
-      change.tokenExchangeIdpSatisfiesMfa ?? this.record.tokenExchangeIdpSatisfiesMfa;
+      change.tokenExchangeAudience !== undefined ? change.tokenExchangeAudience : this.audience;
+    const tokenExchangeIdpSatisfiesMfa = change.tokenExchangeIdpSatisfiesMfa ?? this.idpSatisfiesMfa;
 
     OauthClient.assertValidGrantConfig({
       grantTypes,
-      resolved: { redirectUris: change.redirectUris ?? this.record.redirectUris, tokenExchangeAudience },
+      resolved: { redirectUris: change.redirectUris ?? this.redirectUriList, tokenExchangeAudience },
       supplied: {
         redirectUris: change.redirectUris,
         requirePkce: change.requirePkce,
@@ -259,66 +270,88 @@ export class OauthClient extends AuthorizationClient {
     const withdrewTokenExchangeTrust = OauthClient.hasWithdrawnTokenExchangeTrust(
       {
         isEnabled: wasTokenExchange,
-        audience: this.record.tokenExchangeAudience,
-        idpSatisfiesMfa: this.record.tokenExchangeIdpSatisfiesMfa
+        audience: this.audience,
+        idpSatisfiesMfa: this.idpSatisfiesMfa
       },
       { isEnabled: isTokenExchange, audience: nextAudience, idpSatisfiesMfa: nextIdpSatisfiesMfa }
     );
 
-    this.record = {
-      ...this.record,
-      name: change.name ?? this.record.name,
-      description: change.description !== undefined ? change.description : this.record.description,
-      grantTypes: change.grantTypes ? [...change.grantTypes] : this.record.grantTypes,
-      redirectUris: isRedirectBased ? [...(change.redirectUris ?? this.record.redirectUris)] : [],
-      requirePkce: isRedirectBased ? (change.requirePkce ?? this.record.requirePkce) : false,
-      accessTokenTTL: change.accessTokenTTL ?? this.record.accessTokenTTL,
-      tokenExchangeAudience: nextAudience,
-      tokenExchangeIdpSatisfiesMfa: nextIdpSatisfiesMfa
-    };
+    this.clientName = change.name ?? this.clientName;
+    if (change.description !== undefined) this.clientDescription = change.description;
+    if (change.grantTypes) this.enabledGrantTypes = [...change.grantTypes];
+    this.redirectUriList = isRedirectBased ? [...(change.redirectUris ?? this.redirectUriList)] : [];
+    this.pkceRequired = isRedirectBased ? (change.requirePkce ?? this.pkceRequired) : false;
+    this.accessTokenLifetime = change.accessTokenTTL ?? this.accessTokenLifetime;
+    this.audience = nextAudience;
+    this.idpSatisfiesMfa = nextIdpSatisfiesMfa;
 
     return { withdrewTokenExchangeTrust };
   }
 
-  // Whether this client, as an exchange authenticated it, has lost the authority it was granted since: deleted (no
-  // `current`), secret rotated, or the grant withdrawn. Comparing the stored hashes is enough, since a rotation writes
-  // a fresh bcrypt hash.
-  //
-  // Token exchange also compares the two fields carrying its federation trust: the audience is all that stands between
-  // the caller and any token the issuer signs, and the IdP-MFA flag is what lets an exchange skip an MFA requirement.
-  // The exchange reads both off a replica, so without this they'd survive the change for the length of the replication
-  // lag.
+  // Deleted (no `current`), secret rotated or grant withdrawn since authentication. Comparing hashes is enough, since a
+  // rotation writes a fresh bcrypt hash. Token exchange also compares its trust fields (the audience is all that stops
+  // any token the issuer signs, the IdP-MFA flag skips an MFA requirement): it reads them off a replica, so otherwise
+  // they'd survive a change for the replication lag.
   hasLostAuthority(current: OauthClient | null, grantType: OauthGrantType): boolean {
     if (!current) return true;
-    if (current.record.clientSecretHash !== this.record.clientSecretHash) return true;
+    if (current.clientSecretHash !== this.clientSecretHash) return true;
     if (!current.isGrantEnabled(grantType)) return true;
 
     if (grantType === OauthGrantType.TokenExchange) {
-      return (
-        current.record.tokenExchangeAudience !== this.record.tokenExchangeAudience ||
-        current.record.tokenExchangeIdpSatisfiesMfa !== this.record.tokenExchangeIdpSatisfiesMfa
-      );
+      return current.audience !== this.audience || current.idpSatisfiesMfa !== this.idpSatisfiesMfa;
     }
 
     return false;
   }
 
   toJSON(): TOauthClientRecord {
-    return { ...this.record, redirectUris: [...this.record.redirectUris], grantTypes: [...this.record.grantTypes] };
+    return {
+      id: this.id,
+      orgId: this.ownerOrgId,
+      name: this.clientName,
+      description: this.clientDescription,
+      clientId: this.generatedClientId,
+      clientSecretHash: this.clientSecretHash,
+      clientSecretPrefix: this.clientSecretPrefix,
+      redirectUris: [...this.redirectUriList],
+      requirePkce: this.pkceRequired,
+      grantTypes: [...this.enabledGrantTypes],
+      tokenExchangeAudience: this.audience,
+      tokenExchangeIdpSatisfiesMfa: this.idpSatisfiesMfa,
+      accessTokenTTL: this.accessTokenLifetime,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 
-  // What leaves the domain: the record without the secret's hash.
   toSanitizedJSON(): TOauthClientView {
     const { clientSecretHash, ...view } = this.toJSON();
     return view;
   }
 
-  // Whether an update takes back federation trust the client already holds. An admin narrowing it is responding to a
-  // problem, so it has to reach the tokens already out there instead of waiting for them to expire.
-  //
-  // Any audience change counts, in either direction, since tokens issued under the old one were accepted on a basis that
-  // no longer holds. The MFA declaration only counts when switched off: turning it on widens what is exchangeable
-  // without invalidating anything already issued.
+  private static instantiate(record: TOauthClientRecord): OauthClient {
+    return new OauthClient(
+      record.id,
+      record.orgId,
+      record.name,
+      record.description,
+      record.clientId,
+      record.clientSecretHash,
+      record.clientSecretPrefix,
+      record.redirectUris,
+      record.requirePkce,
+      record.grantTypes,
+      record.tokenExchangeAudience,
+      record.tokenExchangeIdpSatisfiesMfa,
+      record.accessTokenTTL,
+      record.createdAt,
+      record.updatedAt
+    );
+  }
+
+  // An admin narrowing trust is responding to a problem, so it has to reach tokens already out there. Any audience
+  // change counts, since tokens issued under the old one no longer have a basis. The MFA declaration only counts when
+  // switched off: turning it on widens what's exchangeable without invalidating anything issued.
   private static hasWithdrawnTokenExchangeTrust(previous: TTokenExchangeTrust, next: TTokenExchangeTrust): boolean {
     if (!previous.isEnabled) return false;
     if (!next.isEnabled) return true;

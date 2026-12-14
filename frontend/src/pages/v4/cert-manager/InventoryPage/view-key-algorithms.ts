@@ -1,6 +1,8 @@
-import { NON_PQC_KEY_ALGORITHMS, PQC_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
+import type { FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 
-export const VIEW_KEY_ALGORITHMS: Partial<Record<string, readonly string[]>> = {
-  "system-pqc": PQC_KEY_ALGORITHMS,
-  "system-non-pqc": NON_PQC_KEY_ALGORITHMS
+import { PQC_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
+
+export const VIEW_ALGORITHM_FILTERS: Partial<Record<string, FilterBarFilter>> = {
+  "system-pqc": { field: "keyAlgorithm", values: [...PQC_KEY_ALGORITHMS] },
+  "system-non-pqc": { field: "excludeKeyAlgorithm", values: [...PQC_KEY_ALGORITHMS] }
 };

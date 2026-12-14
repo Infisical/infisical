@@ -6,7 +6,7 @@ Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.
 
 It holds the settings, the configuration, the sign-in, the GitHub team sync and most of the SCIM protocol: the
 services and routers below. The SCIM writes listed under "Deferred legacy writers" are still in the legacy
-`ee/services/scim` and move here next, with their callers. The SSO configs' enums and audit fields are
+`ee/services/scim`. The SSO configs' enums and audit fields are
 `ee/models/sso-config-fields.ts`, which has no imports because a migration, the e2e tests and the gamma seed script
 import it directly.
 
@@ -40,7 +40,12 @@ import it directly.
   - ee sign-in, each beside its config service and sharing its prefix: `SamlSignInService` (`/sso/saml2/...`,
     `/sso/redirect/saml2/...`), `OidcSignInService` (`/sso/oidc/login`, `/callback`, `/login/error`,
     `/manage-group-memberships`), `LdapSignInService` (`/sso/ldap/login` and deprecated `/ldap/login`).
-  - SAML, OIDC and LDAP save and delete configs through `SsoConfigWrites` (`ee/services/helpers/sso-config-writes.ts`),
+  - SAML, OIDC and LDAP create, update and delete configs through `SsoConfigLifecycle`
+    (`ee/services/helpers/sso-config-lifecycle.ts`): permission, plan, org, the guards below, the write and the
+    metric. Each service passes a `TSsoConfigProvider` (plan feature, messages, permissions, store, and the flags
+    `findsOrgFirst` and `checksGoogleSsoBeforeConfigLookup` that keep each method's legacy order of refusals) and
+    steps for its own validation, encryption and model change. Add a per-method check as a step, never a branch on the
+    method in the lifecycle. Writes go through `SsoConfigWrites` (`ee/services/helpers/sso-config-writes.ts`),
     which turns enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's transaction
     when the model's `reconfigure` says the active config's connection changed, and on deleting an active config. SAML and OIDC are guarded by Sso Edit already; LDAP's own permission is on the Ldap subject, so
     `LdapService.assertSsoEditAllowed` also asks for Sso Edit when the org enforces SSO.
@@ -61,18 +66,21 @@ import it directly.
   an existing user's stored one must be on a domain the org verified (`assertEmailDomainOwned`); the IdP is
   authoritative only when the org also enforces SSO. Group sync skips a stale alias and runs in transactions
   `userGroupMemberships` opens (SAML and LDAP all changes in one `applyUserGroupChanges`, OIDC one `addUsers` or
-  `removeUsers` per group), after any group is created. A failed sign-in's audits travel on the error (`withSignInAudits`); the router records
+  `removeUsers` per group), after any group is created. The pipeline every SSO sign-in shares is `SsoSignInFlow`
+  (`ee/services/helpers/sso-sign-in.ts`): `begin` (login method, verified domain, account lookup, org) and `complete`
+  (account domain, admission, the provider's `beforeSeatSync` / `afterSeatSync` steps, seat sync, session); each
+  provider service keeps its config reads, group sync and session inputs. A failed sign-in's audits travel on the error (`withSignInAudits`); the router records
   them with `recordSignInAudits(deps, signInAuditsOf(error))`. Sign-up telemetry is the router's
   `TSsoSignUpTelemetry`, sent from the service's `newUser` after a sign-in succeeds; services never send it.
   `SocialSignInService` applies the login method and sign-up policies, the GitHub default org, and the `orgSlug` the
   Google flow carries (named in the session only for an org the user actively belongs to). A concurrent sign-in that
   created the same social alias for the same account is carried on with, not refused.
 - **Org membership on provisioning** (`ce/services/helpers/account-admission.ts`, every SSO, social and SCIM create
-  path): User Accounts writes the user and alias in its transaction, then Org Core's `orgMembershipService.addUserMember`
+  path): User Accounts writes the user and alias in its transaction, then Org Core's `orgUserMembershipService.addUserMember`
   adds the membership in its own, with the caller's status, inactive refusal, seat check and attributes. A stale alias
   skipped by `skipWritesWhenStale` gets no membership. A failed add rethrows with the resolution's audits on it
-  (`withSignInAudits`), so the placeholder adoption audit is still recorded; the user and alias stay, the next sign-in
-  admits again, and `orphanSweepService` removes accounts that never got a membership. Social sign-in calls it inside
+  (`withSignInAudits`), so the placeholder adoption audit is still recorded; the user and alias stay, and the next sign-in
+  admits again. Social sign-in calls it inside
   its race fallback, so a concurrent sign-in it carries on with is not admitted twice.
 
 - **Owned tables:** `saml_configs`, `oidc_configs`, `ldap_configs`, `ldap_group_maps`, `scim_tokens`, `scim_events`,
@@ -176,7 +184,7 @@ import it directly.
     A refusal `@app/lib/validator` raises is passed through unchanged (it is the HTTP layer's 400 and a domain cannot
     name it, so `isRefusedRequest` in `ee/clients/ldap/errors.ts` recognises it), and a raw ldapjs or octokit error
     is not wrapped, because wrapping would change the 500 body.
-  - `isValidLdapFilter` is re-exported from `domains.ts` for the machine-identity LDAP router. The audit sanitizers the config routers use (`sanitizeLdapConfigAuditFields`,
+  - The audit sanitizers the config routers use (`sanitizeLdapConfigAuditFields`,
     `sanitizeOidcConfigAuditUrls`) live in `ee/services/helpers/`, because a router may not import a client.
   - Tests: the LDAP client runs against a real OpenLDAP (`setupLdap`, `client.integration-test.ts`); the address
     checks run against sockets in `client.ssrf.test.ts`; GitHub against a fake Octokit factory.

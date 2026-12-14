@@ -36,7 +36,11 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
-import { ProjectProductPolicy, TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
+import {
+  ProjectProductPolicy,
+  TProjectManagementService,
+  TProjectRoleService
+} from "@app/domains/platform/project-management/ce/module";
 import {
   Project,
   TProjectsService,
@@ -137,6 +141,7 @@ type TProjectServiceFactoryDep = {
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
   projectManagementService: TProjectManagementService;
+  projectRoleService: Pick<TProjectRoleService, "resolveDefaultRole">;
   projectQueue: TProjectQueueFactory;
   secretValueTrackingService: Pick<TSecretValueTrackingServiceFactory, "enableForProject" | "getProjectStatus">;
   userDAL: TUserDALFactory;
@@ -211,6 +216,7 @@ export const projectServiceFactory = ({
   projectDAL,
   projectsService,
   projectManagementService,
+  projectRoleService,
   projectQueue,
   secretValueTrackingService,
   orgPermissionService,
@@ -855,6 +861,17 @@ export const projectServiceFactory = ({
       }
     }
 
+    let defaultMembershipRole: string | undefined;
+    if (update.defaultMembershipRoleSlug !== undefined) {
+      if (!permission.hasBuiltInRole({ slug: ProjectMembershipRole.Admin })) {
+        throw new ForbiddenRequestError({ message: "Only project admins can change the default role" });
+      }
+      defaultMembershipRole = await projectRoleService.resolveDefaultRole({
+        projectId: project.id,
+        slug: update.defaultMembershipRoleSlug
+      });
+    }
+
     try {
       const updatedProject = await projectDAL.updateById(project.id, {
         name: update.name,
@@ -869,7 +886,8 @@ export const projectServiceFactory = ({
         secretDetectionIgnoreValues: update.secretDetectionIgnoreValues,
         pitVersionLimit: update.pitVersionLimit,
         enforceEncryptedSecretManagerSecretMetadata: update.enforceEncryptedSecretManagerSecretMetadata,
-        auditLogsRetentionDays: update.auditLogsRetentionDays
+        auditLogsRetentionDays: update.auditLogsRetentionDays,
+        defaultMembershipRole
       });
 
       return updatedProject;
@@ -1051,7 +1069,7 @@ export const projectServiceFactory = ({
     const memberships = await actorGrantsService.listResourceMemberships({
       actor: actorType === ActorType.USER ? Actor.user(actorId) : Actor.identity(actorId),
       projectId,
-      resourceType: ResourceType.CertificateApplication
+      resourceTypes: [ResourceType.CertificateApplication]
     });
     const memberOf = new Set(memberships.filter((m) => m.isActive).map((m) => m.resourceId));
     // Stored IDs are lowercase, and the route accepts any case of a UUID.
@@ -1088,6 +1106,7 @@ export const projectServiceFactory = ({
     metadataFilter,
     extendedKeyUsage,
     keyAlgorithm,
+    excludeKeyAlgorithm,
     signatureAlgorithm,
     keySizes,
     caIds,
@@ -1155,6 +1174,7 @@ export const projectServiceFactory = ({
       ...(metadataFilter && { metadataFilter }),
       ...(extendedKeyUsage && { extendedKeyUsage }),
       ...(keyAlgorithm && { keyAlgorithm }),
+      ...(excludeKeyAlgorithm && excludeKeyAlgorithm.length > 0 && { excludeKeyAlgorithm }),
       ...(signatureAlgorithm && { signatureAlgorithm }),
       ...(keySizes && keySizes.length > 0 && { keySizes }),
       ...(caIds && { caIds }),

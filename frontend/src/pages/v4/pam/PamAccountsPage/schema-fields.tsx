@@ -3,7 +3,6 @@ import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
@@ -13,6 +12,7 @@ import {
   type TPamFieldDescriptor
 } from "@app/hooks/api/pam";
 import { UNCHANGED_PASSWORD_SENTINEL } from "@app/hooks/api/pam/constants";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useOrgId } from "../../access/permissions";
 import {
@@ -138,7 +138,7 @@ export const SchemaFields = ({
       );
     if (field.widget === PamFieldWidget.Select)
       return (
-        <Select
+        <OptionSelect
           label={field.label}
           value={asText(value)}
           disabled={disabled}

@@ -223,8 +223,7 @@ const ConnectorsCard = ({ orgId, plan }: { orgId: string; plan: HsmPlan }) => {
           Copy connector ID
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={Boolean(testBlocked(connector))}
-          description={testBlocked(connector)}
+          disabledReason={testBlocked(connector)}
           onSelect={() => verify(connector)}
         >
           <Icon name="check-c" />
@@ -233,8 +232,7 @@ const ConnectorsCard = ({ orgId, plan }: { orgId: string; plan: HsmPlan }) => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(deleteBlocked)}
-          description={deleteBlocked}
+          disabledReason={deleteBlocked}
           onSelect={() => setDeleting(connector)}
         >
           <Icon name="trash" />

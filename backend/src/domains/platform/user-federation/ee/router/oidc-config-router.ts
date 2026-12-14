@@ -38,7 +38,7 @@ const SanitizedOidcConfigSchema = OidcConfigsSchema.pick({
 const OidcMfaAmrValuesSchema = z.array(z.string().trim().min(1).max(64)).max(20).nullable().optional();
 const OidcMfaClaimNameSchema = z.string().trim().min(1).max(128).optional();
 
-// Mounted at /api/v1/sso/oidc, beside the sign-in routes the legacy OIDC router keeps.
+// Mounted at /api/v1/sso/oidc, beside the OIDC sign-in routes.
 export const registerOidcConfigRouter = async (
   server: FastifyZodProvider,
   { oidcService, auditLogRecorderService, telemetry }: TOidcConfigRouterDeps

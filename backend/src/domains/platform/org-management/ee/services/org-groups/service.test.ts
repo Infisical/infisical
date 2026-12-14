@@ -114,7 +114,9 @@ describe("OrgGroupService.createGroup", () => {
       })
     );
     expect(grantStore.rows.memberships.size).toBe(membershipsBefore);
-    expect((await service.listGroups({ actor: inRoot() })).filter((g) => g.orgId === root.id)).toHaveLength(1);
+    expect(
+      (await service.listGroups({ actor: inRoot() })).filter(({ group }) => group.isOwnedBy(root.id))
+    ).toHaveLength(1);
   });
 
   test("should refuse without groups on the plan", async () => {
@@ -314,6 +316,8 @@ describe("OrgGroupService reads", () => {
 
     // Assert
     expect(fetched).toMatchObject({ role: "custom", customRoleSlug: "biller", customRole: { slug: "biller" } });
-    expect(listed).toEqual([expect.objectContaining({ id: group.id, role: "custom", roleId: custom.id })]);
+    expect(listed.map(({ group: { id }, role, roleId }) => ({ id, role, roleId }))).toEqual([
+      { id: group.id, role: "custom", roleId: custom.id }
+    ]);
   });
 });

@@ -4,13 +4,13 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { AlertPrincipalType, TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TUserService, User } from "@app/domains/platform/user-accounts/ce/module";
+import { TAccountDeletionService, User } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 
 type TDeleteUsersInTransactionDep = {
-  userService: Pick<TUserService, "within">;
+  accountDeletionService: Pick<TAccountDeletionService, "within">;
   alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
@@ -21,7 +21,7 @@ type TDeleteUsersInTransactionDep = {
 // caller's transaction. The caller runs `sendPamCancellations` after its commit: the signals can't roll back.
 export const deleteUsersInTransaction = async (
   {
-    userService,
+    accountDeletionService,
     alertRecipientService,
     pamSessionDAL,
     gatewayConnectionService,
@@ -38,7 +38,7 @@ export const deleteUsersInTransaction = async (
     tx
   });
 
-  const deletedUsers = await userService.within(sealKnexTransaction(tx)).deleteUsers(userIds);
+  const deletedUsers = await accountDeletionService.within(sealKnexTransaction(tx)).deleteUsers(userIds);
   // principalId carries no FK, so the user rows going away leave recipient rows behind.
   await alertRecipientService
     .within(sealKnexTransaction(tx))

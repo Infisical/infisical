@@ -5,9 +5,9 @@ import { Knex } from "knex";
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
-import type { AuthModeJwtTokenPayload } from "@app/services/auth/auth-type";
 
 import { buildUserAccountsModule } from "../../testing/user-accounts-module";
+import type { AuthModeJwtTokenPayload } from "../helpers/token-payloads";
 
 // Counts the statements a call sends. The integration harness resolves replicaNode() to the same client.
 const countQueries = async <T>(db: Knex, fn: () => Promise<T>): Promise<{ result: T; queries: number }> => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AccessScope, ProjectMembershipRole, ProjectMembershipsSchema } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipsSchema } from "@app/db/schemas";
 import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PROJECT_USERS } from "@app/lib/api-docs";
@@ -62,7 +62,7 @@ export const registerDeprecatedProjectMembershipRouter = async (
         skipUsersWithOrgAccess: true
       });
 
-      const { memberships } = await server.services.membershipUser.createMembership({
+      const { memberships, roles } = await server.services.membershipUser.createMembership({
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,
@@ -71,7 +71,7 @@ export const registerDeprecatedProjectMembershipRouter = async (
         },
         data: {
           usernames: usernamesAndEmails,
-          roles: (req.body.roleSlugs || [ProjectMembershipRole.Member]).map((role) => ({ isTemporary: false, role }))
+          roles: (req.body.roleSlugs ?? []).map((role) => ({ isTemporary: false, role }))
         }
       });
 
@@ -85,7 +85,8 @@ export const registerDeprecatedProjectMembershipRouter = async (
               userId: actorUserId || "",
               membershipId: id,
               email: ""
-            }))
+            })),
+            roles: roles.map(({ role }) => role)
           }
         }
       });

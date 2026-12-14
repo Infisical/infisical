@@ -135,9 +135,9 @@ const PersonalValuesForm = ({
     return variableReferenceError(value, missing, { isPersonal: true }) ?? undefined;
   };
 
-  let description = `Your sessions use your personal ${providerName} values in every access bundle with this service. Only you can read them.`;
+  let description = `Your sessions use your personal ${providerName} values whenever they use this service. Only you can read them.`;
   if (isOAuth)
-    description = `Your sessions use your own ${host} account in every access bundle with this service. Only your sessions can use this connection.`;
+    description = `Your sessions use your own ${host} account whenever they use this service. Only your sessions can use this connection.`;
   else if (personalValues?.isConfigured && lastSetAt)
     description = `You set these up on ${format(new Date(lastSetAt), "MMM d, yyyy")}. A field you leave blank keeps its saved value.`;
 
@@ -160,6 +160,10 @@ const PersonalValuesForm = ({
     }
   };
   const nothingTyped = fields.every((field) => savedFields.has(field) && !valueOf(field));
+  let busyReason: string | undefined;
+  if (pending) busyReason = "Wait for the save to finish";
+  else if (connecting) busyReason = "Wait for the connection to finish";
+  else if (signingIn) busyReason = "Finish or cancel signing in first";
 
   return (
     <>
@@ -255,7 +259,7 @@ const PersonalValuesForm = ({
             {hasSavedValues ? (
               <Button
                 variant="destructive"
-                disabled={pending || connecting || signingIn}
+                disabledReason={busyReason}
                 onClick={() => setRemoving(true)}
               >
                 Remove
@@ -266,7 +270,7 @@ const PersonalValuesForm = ({
             <Inline gap={8}>
               <Button
                 variant="ghost"
-                disabled={pending || connecting || signingIn}
+                disabledReason={busyReason}
                 onClick={() => onOpenChange(false)}
               >
                 {isOAuth ? "Close" : "Cancel"}
@@ -277,7 +281,7 @@ const PersonalValuesForm = ({
                   type="submit"
                   form="agent-vault-personal-values"
                   loading={pending}
-                  disabled={nothingTyped}
+                  disabledReason={nothingTyped ? "Enter a value first" : undefined}
                 >
                   Save
                 </Button>

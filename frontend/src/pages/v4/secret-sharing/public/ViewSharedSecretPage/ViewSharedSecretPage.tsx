@@ -63,7 +63,7 @@ const PasswordPrompt = ({
           size="lg"
           className="w-full"
           loading={pending}
-          disabled={!password}
+          disabledReason={password ? undefined : "Enter the password first"}
         >
           View secret
         </Button>

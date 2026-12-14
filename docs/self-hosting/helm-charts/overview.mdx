@@ -1,7 +1,7 @@
 ---
 title: "Helm charts"
 sidebarTitle: "Overview"
-description: "Overview of all official Infisical Helm charts for Kubernetes deployments."
+description: "Find the Infisical Helm chart for each component you run on Kubernetes."
 ---
 
 Infisical provides official Helm charts for deploying the platform and its components on Kubernetes. All charts are published to the Infisical Helm repository hosted on Cloudsmith.
@@ -13,12 +13,11 @@ helm repo update
 
 ## Available charts
 
-| Chart | Description | Chart Name |
+| Chart | Description | Chart name |
 |-------|-------------|------------|
-| [Infisical](/self-hosting/deployment-options/kubernetes-helm) | The core Infisical platform with bundled PostgreSQL and Redis. | `infisical-standalone` |
-| [Secrets Operator](/self-hosting/helm-charts/secrets-operator) | Kubernetes Operator that syncs, pushes, and manages secrets between Infisical and your cluster. | `secrets-operator` |
-| [Gateway](/self-hosting/helm-charts/gateway) | Enables secure outbound-only communication between private resources and Infisical. | `infisical-gateway` |
-| [PKI Issuer](/self-hosting/helm-charts/pki-issuer) | cert-manager external issuer for automated X.509 certificate issuance via Infisical Certificate Management. | `infisical-pki-issuer` |
-| [CSI Provider](/self-hosting/helm-charts/csi-provider) | Mounts Infisical secrets directly into pods as files via the Secrets Store CSI Driver. | `infisical-csi-provider` |
-| [Agent Injector](/self-hosting/helm-charts/agent-injector) | Mutating webhook that automatically injects an Infisical Agent sidecar into pods. | `infisical-agent-injector` |
-
+| [Infisical](/self-hosting/deployment-options/kubernetes-helm) | The Infisical platform, with bundled PostgreSQL and Redis | `infisical-standalone` |
+| [Kubernetes Operator](/self-hosting/helm-charts/secrets-operator) | Syncs secrets from Infisical into your cluster, pushes secrets to Infisical, and manages dynamic secrets | `secrets-operator` |
+| [Gateway](/self-hosting/helm-charts/gateway) | Lets Infisical reach resources in your private network through outbound-only connections | `infisical-gateway` |
+| [PKI Issuer](/self-hosting/helm-charts/pki-issuer) | A cert-manager issuer that issues X.509 certificates from Infisical Certificate Management | `infisical-pki-issuer` |
+| [CSI Provider](/self-hosting/helm-charts/csi-provider) | Mounts Infisical secrets into pods as files through the Secrets Store CSI Driver | `infisical-csi-provider` |
+| [Agent Injector](/self-hosting/helm-charts/agent-injector) | A mutating webhook that adds an Infisical Agent container to annotated pods | `infisical-agent-injector` |

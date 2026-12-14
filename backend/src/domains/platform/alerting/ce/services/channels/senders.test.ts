@@ -12,11 +12,14 @@ import { AlertNotificationTemplate } from "@app/services/smtp/emails/AlertNotifi
 
 import { AlertChannelType, DIRECTED_ALERT_CHANNEL_TYPES, WebhookAuthType } from "../../models/enums";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
+import { FakeMicrosoftTeamsWebhookClient } from "../../testing/fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
 import { FakeWebhookClient } from "../../testing/fake-webhook-client";
 import { InMemoryAlertSlackMessageStore } from "../../testing/in-memory-alert-slack-message-store";
 import { TAlertPayload, TChannelSendInput } from "../dependencies";
+import { buildMicrosoftTeamsPayload } from "./microsoft-teams/microsoft-teams-payload";
+import { MicrosoftTeamsChannelConfigSchema } from "./microsoft-teams/sender";
 import { buildPagerDutyEvent } from "./pagerduty/sender";
 import { buildAlertChannelSenders } from "./senders";
 import { SlackChannelConfigSchema } from "./slack/sender";
@@ -66,10 +69,12 @@ const buildSenders = ({ allowHttpWebhooks = false, isCloud = false } = {}) => {
   const mailer = new FakeMailer();
   const webhookClient = new FakeWebhookClient();
   const slackWebhookClient = new FakeSlackWebhookClient();
+  const microsoftTeamsWebhookClient = new FakeMicrosoftTeamsWebhookClient();
   const pagerDutyClient = new FakePagerDutyClient();
   const senders = buildAlertChannelSenders({
     mailer,
     slackWebhookClient,
+    microsoftTeamsWebhookClient,
     webhookClient,
     pagerDutyClient,
     chatDeliveryService: new FakeChatDeliveryService(),
@@ -79,7 +84,7 @@ const buildSenders = ({ allowHttpWebhooks = false, isCloud = false } = {}) => {
     allowHttpWebhooks,
     isCloud
   });
-  return { senders, mailer, webhookClient, slackWebhookClient, pagerDutyClient };
+  return { senders, mailer, webhookClient, slackWebhookClient, microsoftTeamsWebhookClient, pagerDutyClient };
 };
 
 const sendInput = (overrides: Partial<TChannelSendInput> = {}): TChannelSendInput => ({
@@ -127,7 +132,7 @@ describe("buildAlertChannelSenders", () => {
 
     // Assert
     types.forEach(([key, channelType]) => expect(channelType).toBe(key));
-    expect(types).toHaveLength(5);
+    expect(types).toHaveLength(6);
   });
 
   test("should mark only email as directed", () => {
@@ -171,7 +176,8 @@ describe("buildAlertChannelSenders", () => {
       [AlertChannelType.Slack]: ["webhookUrl"],
       [AlertChannelType.SlackApp]: [],
       [AlertChannelType.Webhook]: ["signingSecret", "authCredentials", "basicPassword", "authHeaderValue"],
-      [AlertChannelType.PagerDuty]: ["integrationKey"]
+      [AlertChannelType.PagerDuty]: ["integrationKey"],
+      [AlertChannelType.MicrosoftTeams]: ["webhookUrl"]
     });
   });
 });
@@ -822,6 +828,16 @@ describe("webhook self-hosting flags", () => {
     // Assert
     expect(result.success).toBe(false);
   });
+
+  test("should leave Microsoft Teams strict with HTTP allowed", () => {
+    // Action
+    const result = buildSenders({ allowHttpWebhooks: true }).senders[
+      AlertChannelType.MicrosoftTeams
+    ].configSchema.safeParse({ webhookUrl: "http://contoso.webhook.office.com/webhookb2/x" });
+
+    // Assert
+    expect(result.success).toBe(false);
+  });
 });
 
 describe("SlackChannelConfigSchema", () => {
@@ -962,5 +978,156 @@ describe("EmailChannelSender.send", () => {
     // Assert
     expect(attempts).toBe(1);
     expect(result).toEqual({ success: false, error: "connection timeout" });
+  });
+});
+
+describe("buildMicrosoftTeamsPayload", () => {
+  const card = (payload: TAlertPayload) => buildMicrosoftTeamsPayload(payload).attachments[0].content;
+  const itemNames = (payload: TAlertPayload) =>
+    card(payload)
+      .body.filter((block) => block.type === "FactSet")
+      .map((block) => block.facts[0].value);
+
+  test("should build an Adaptive Card envelope with a view button", () => {
+    // Setup
+    const payload = samplePayload();
+
+    // Action
+    const teams = buildMicrosoftTeamsPayload(payload);
+
+    // Assert
+    const { content } = teams.attachments[0];
+    expect(teams.type).toBe("message");
+    expect(teams.attachments[0].contentType).toBe("application/vnd.microsoft.card.adaptive");
+    expect(content.type).toBe("AdaptiveCard");
+    expect(content.$schema).toBe("http://adaptivecards.io/schemas/adaptive-card.json");
+    expect(content.version).toBe("1.2");
+    expect(content.body[0]).toMatchObject({
+      type: "TextBlock",
+      weight: "Bolder",
+      text: "Certificate Expiration Alert: prod-cert-expiry"
+    });
+    expect(content.actions).toEqual([
+      { type: "Action.OpenUrl", title: "View in Infisical", url: "https://app.infisical.com/inventory" }
+    ]);
+  });
+
+  test("should cap displayed items at 2 and add a +more indicator", () => {
+    // Setup
+    const payload = samplePayload();
+    payload.items.push({ id: "cert-c", title: "extra.example.com" });
+
+    // Action
+    const { body } = card(payload);
+
+    // Assert
+    expect(body.filter((block) => block.type === "FactSet")).toHaveLength(2);
+    expect(body.some((block) => block.type === "TextBlock" && block.text === "+1 more...")).toBe(true);
+  });
+
+  test("should escape Adaptive Card markdown in resource-controlled values", () => {
+    // Setup
+    const payload = samplePayload();
+    payload.alert.name = "*urgent* [ping]";
+    payload.summary = "a_b";
+    payload.items[0].title = "`code`";
+    payload.items[0].fields = [{ label: "Note~", value: "a\\b" }];
+
+    // Action
+    const content = card(payload);
+
+    // Assert
+    expect(content.body[0]).toMatchObject({ text: "Certificate Expiration Alert: \\*urgent\\* \\[ping\\]" });
+    expect(content.body[1]).toMatchObject({ text: "a\\_b" });
+    const facts = content.body.find((block) => block.type === "FactSet")?.facts ?? [];
+    expect(facts).toEqual(
+      expect.arrayContaining([
+        { title: "Name", value: "\\`code\\`" },
+        { title: "Note\\~", value: "a\\\\b" }
+      ])
+    );
+  });
+
+  test("should link an item's name only when the item has a url, and keep the overview button", () => {
+    // Action
+    const names = itemNames(payloadWithFirstItemUrl());
+
+    // Assert
+    expect(names).toEqual([`[api.prod.example.com](${CERT_A_URL})`, "web.example.com"]);
+  });
+
+  test("should still escape a linked name", () => {
+    // Setup
+    const payload = payloadWithFirstItemUrl();
+    payload.items[0].title = "*click* [me]";
+
+    // Action
+    const names = itemNames(payload);
+
+    // Assert
+    expect(names[0]).toBe(`[\\*click\\* \\[me\\]](${CERT_A_URL})`);
+  });
+
+  test("should show the description, escaped, right after the summary", () => {
+    // Action
+    const { body } = card(withDescription("*bold* [x]"));
+
+    // Assert
+    expect(body[1]).toMatchObject({ type: "TextBlock", text: "2 certificates expiring within 30d" });
+    expect(body[2]).toEqual({ type: "TextBlock", text: "\\*bold\\* \\[x\\]", wrap: true });
+  });
+
+  test("should add no description block when the alert has none", () => {
+    // Action
+    const withBlock = card(withDescription("Page the on-call.")).body;
+    const without = card(samplePayload()).body;
+
+    // Assert
+    expect(without).toEqual([withBlock[0], withBlock[1], ...withBlock.slice(3)]);
+  });
+});
+
+describe("MicrosoftTeamsChannelSender.send", () => {
+  test("should post the Adaptive Card to the webhook URL", async () => {
+    // Setup
+    const { senders, microsoftTeamsWebhookClient } = buildSenders();
+    const webhookUrl = "https://contoso.webhook.office.com/webhookb2/x";
+
+    // Action
+    await senders[AlertChannelType.MicrosoftTeams].send(sendInput({ config: { webhookUrl } }));
+
+    // Assert
+    expect(microsoftTeamsWebhookClient.posts).toEqual([
+      { webhookUrl, payload: buildMicrosoftTeamsPayload(samplePayload()) }
+    ]);
+  });
+
+  test("should throw the client's error when the delivery fails", async () => {
+    // Setup
+    const { senders, microsoftTeamsWebhookClient } = buildSenders();
+    microsoftTeamsWebhookClient.result = { success: false, error: "Request failed with status code 400" };
+
+    // Action
+    const send = senders[AlertChannelType.MicrosoftTeams].send(
+      sendInput({ config: { webhookUrl: "https://contoso.webhook.office.com/webhookb2/x" } })
+    );
+
+    // Assert
+    await expect(send).rejects.toThrow("Request failed with status code 400");
+  });
+});
+
+describe("MicrosoftTeamsChannelConfigSchema", () => {
+  test.each([
+    ["an http URL", "http://contoso.webhook.office.com/webhookb2/x", false],
+    ["an uppercase HTTPS scheme", "HTTPS://contoso.webhook.office.com/webhookb2/x", true],
+    ["a Power Automate workflow URL", "https://prod-00.westus.logic.azure.com/workflows/abc", true],
+    ["a Teams incoming webhook URL", "https://contoso.webhook.office.com/webhookb2/x", true]
+  ])("should read %s as valid: %s", (_, webhookUrl, expected) => {
+    // Action
+    const result = MicrosoftTeamsChannelConfigSchema.safeParse({ webhookUrl });
+
+    // Assert
+    expect(result.success).toBe(expected);
   });
 });

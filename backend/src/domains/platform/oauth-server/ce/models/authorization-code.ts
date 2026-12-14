@@ -19,91 +19,63 @@ export type TAuthorizationCodeRecord = {
   redirectUri: string;
   codeChallenge?: string;
   codeChallengeMethod?: "S256";
-  // Granted, validated delegation scopes (recognized OauthScope values only). Resolved at consent time so the token
-  // exchange does not have to re-parse the original space-delimited request.
+  // Recognized OauthScope values only, resolved at consent so redemption doesn't re-parse the raw request.
   scopes?: string[];
   resource?: string;
 };
 
 export type TAuthorizationCodeIssue = Omit<TAuthorizationCodeRecord, "scopes"> & { scopes: string[] };
 
-// RFC 7636 section 4.1: the code_verifier is 43-128 unreserved characters (letters, digits, "-", ".", "_" and "~").
-// Enforcing this guarantees the verifier carries enough entropy that the challenge cannot be
-// brute-forced against the token endpoint.
+// RFC 7636 section 4.1: 43-128 unreserved characters, enough entropy that the challenge can't be brute-forced at the
+// token endpoint.
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
 
-// What the user consented to, held until the client exchanges it for tokens: who, for which client, where the code was
-// sent, and the PKCE challenge only that client can answer. A code is single use: the cache hands it out once.
+// Held until the client exchanges it for tokens. Single use: the cache hands it out once.
 export class AuthorizationCode {
   private constructor(
     private readonly secret: string,
-    private readonly record: TAuthorizationCodeRecord
+    private readonly issuedToClientId: string,
+    readonly orgId: string,
+    readonly userId: string,
+    readonly authMethod: AuthMethod,
+    readonly issuingRootOrgId: string | undefined,
+    readonly isMfaVerified: boolean | undefined,
+    readonly mfaMethod: MfaMethod | undefined,
+    readonly tokenVersionId: string,
+    private readonly redirectUri: string,
+    private readonly codeChallenge: string | undefined,
+    private readonly codeChallengeMethod: "S256" | undefined,
+    private readonly grantedScopes: string[] | undefined,
+    readonly resource: string | undefined
   ) {}
 
   static issue(grant: TAuthorizationCodeIssue): AuthorizationCode {
-    return new AuthorizationCode(crypto.randomBytes(32).toString("hex"), { ...grant, scopes: [...grant.scopes] });
+    return AuthorizationCode.instantiate(crypto.randomBytes(32).toString("hex"), {
+      ...grant,
+      scopes: [...grant.scopes]
+    });
   }
 
   static restore(code: string, record: TAuthorizationCodeRecord): AuthorizationCode {
-    return new AuthorizationCode(code, { ...record });
+    return AuthorizationCode.instantiate(code, { ...record, scopes: record.scopes ? [...record.scopes] : undefined });
   }
 
-  // The S256 challenge of a verifier (RFC 7636 section 4.2).
-  static challengeFor(codeVerifier: string): string {
-    return computePkceChallenge(codeVerifier);
-  }
-
-  // The value the client presents at the token endpoint, and the key the code is stored under.
+  // Also the key the code is stored under.
   get code(): string {
     return this.secret;
   }
 
   get clientId(): string {
-    return this.record.clientId;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
-  }
-
-  get userId(): string {
-    return this.record.userId;
-  }
-
-  get authMethod(): AuthMethod {
-    return this.record.authMethod;
-  }
-
-  get issuingRootOrgId(): string | undefined {
-    return this.record.issuingRootOrgId;
-  }
-
-  get isMfaVerified(): boolean | undefined {
-    return this.record.isMfaVerified;
-  }
-
-  get mfaMethod(): MfaMethod | undefined {
-    return this.record.mfaMethod;
-  }
-
-  get tokenVersionId(): string {
-    return this.record.tokenVersionId;
+    return this.issuedToClientId;
   }
 
   get scopes(): string[] {
-    return [...(this.record.scopes ?? [])];
+    return [...(this.grantedScopes ?? [])];
   }
 
-  get resource(): string | undefined {
-    return this.record.resource;
-  }
-
-  // Checks what the client presented at the token endpoint against what the consent recorded, in the order the grant
-  // has always answered: whose code it is, where it was sent, then the PKCE proof. The redirect URI must match exactly,
-  // unlike the registered-URI check at authorize, which lets a loopback URI vary its port.
-  //
-  // A client that registered without PKCE and sent no challenge needs no proof; one that requires it (`clientRequiresPkce`)
-  // is refused a code that carries none.
+  // Checks in the order the grant has always answered: client, redirect URI, then PKCE. The redirect URI must match
+  // exactly, unlike at authorize, where a loopback URI may vary its port. A code without a challenge needs no proof
+  // unless the client requires PKCE (`clientRequiresPkce`), in which case it's refused.
   assertRedeemableBy({
     clientId,
     redirectUri,
@@ -115,23 +87,22 @@ export class AuthorizationCode {
     codeVerifier?: string;
     clientRequiresPkce: boolean;
   }): void {
-    if (this.record.clientId !== clientId) {
-      // Legacy answers this one with a plain 401, not an RFC 6749 body; clients may match on it.
+    if (this.issuedToClientId !== clientId) {
       throw new AuthenticationRefusedError({ message: "Authorization code was not issued to this client" });
     }
 
-    if (!redirectUri || redirectUri !== this.record.redirectUri) {
+    if (!redirectUri || redirectUri !== this.redirectUri) {
       throw new OauthGrantRefusedError(OauthGrantRefusalCode.InvalidGrant, "Redirect URI mismatch.");
     }
 
-    if (this.record.codeChallenge) {
+    if (this.codeChallenge) {
       if (!codeVerifier) throw new RuleViolationError({ message: "Missing PKCE code_verifier" });
       if (!CODE_VERIFIER_PATTERN.test(codeVerifier)) {
         throw new RuleViolationError({
           message: "Invalid PKCE code_verifier: must be 43-128 characters using only [A-Za-z0-9-._~]"
         });
       }
-      if (AuthorizationCode.challengeFor(codeVerifier) !== this.record.codeChallenge) {
+      if (computePkceChallenge(codeVerifier) !== this.codeChallenge) {
         throw new OauthGrantRefusedError(OauthGrantRefusalCode.InvalidGrant, "PKCE challenge mismatch.");
       }
     } else if (clientRequiresPkce) {
@@ -140,6 +111,39 @@ export class AuthorizationCode {
   }
 
   toJSON(): TAuthorizationCodeRecord {
-    return { ...this.record, scopes: this.record.scopes ? [...this.record.scopes] : undefined };
+    return {
+      clientId: this.issuedToClientId,
+      orgId: this.orgId,
+      userId: this.userId,
+      authMethod: this.authMethod,
+      issuingRootOrgId: this.issuingRootOrgId,
+      isMfaVerified: this.isMfaVerified,
+      mfaMethod: this.mfaMethod,
+      tokenVersionId: this.tokenVersionId,
+      redirectUri: this.redirectUri,
+      codeChallenge: this.codeChallenge,
+      codeChallengeMethod: this.codeChallengeMethod,
+      scopes: this.grantedScopes ? [...this.grantedScopes] : undefined,
+      resource: this.resource
+    };
+  }
+
+  private static instantiate(code: string, record: TAuthorizationCodeRecord): AuthorizationCode {
+    return new AuthorizationCode(
+      code,
+      record.clientId,
+      record.orgId,
+      record.userId,
+      record.authMethod,
+      record.issuingRootOrgId,
+      record.isMfaVerified,
+      record.mfaMethod,
+      record.tokenVersionId,
+      record.redirectUri,
+      record.codeChallenge,
+      record.codeChallengeMethod,
+      record.scopes,
+      record.resource
+    );
   }
 }

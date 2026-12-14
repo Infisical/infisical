@@ -14,10 +14,11 @@ import {
   TGatewayReadService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
+import { AdcsNoAnswerError } from "./adcs-connection-errors";
 import { ValidateADCSConnectionCredentialsSchema } from "./adcs-connection-schemas";
 import {
   TADCSConnectionAuth,
@@ -200,22 +201,35 @@ export const executeAdcsGatewayOperation = async <T>(
     throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
-  const response = await gatewayConnectionService.withProxy(
-    async (port) =>
-      gatewayConnectionService.agent.adcs<T>({
-        port,
-        endpoint: args.endpoint,
-        body: {
-          ...buildAdcsRequestAuth(args),
-          caName: args.caName,
-          params: args.params
-        }
-      }),
-    {
-      protocol: GatewayProxyProtocol.Adcs,
-      ...connectionDetails
-    }
-  );
+  let isRequestUnanswered = false;
+  const response = await gatewayConnectionService
+    .withProxy(
+      async (port) =>
+        gatewayConnectionService.agent
+          .adcs<T>({
+            port,
+            endpoint: args.endpoint,
+            body: {
+              ...buildAdcsRequestAuth(args),
+              caName: args.caName,
+              params: args.params
+            }
+          })
+          .catch((error: unknown) => {
+            isRequestUnanswered = true;
+            throw error;
+          }),
+      {
+        protocol: GatewayProxyProtocol.Adcs,
+        ...connectionDetails
+      }
+    )
+    .catch((error: unknown) => {
+      if (isRequestUnanswered && !(error instanceof GatewayTransportError) && error instanceof Error) {
+        throw new AdcsNoAnswerError({ message: error.message });
+      }
+      throw error;
+    });
 
   if (!response.ok) {
     if (args.method === ADCSConnectionMethod.Kerberos && response.errorCode) {

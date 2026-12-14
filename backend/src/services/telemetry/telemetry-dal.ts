@@ -261,6 +261,16 @@ export const telemetryDALFactory = (db: TDbClient) => {
         pkiSyncBreakdown[row.destination] = parseInt(String(row.count), 10);
       }
 
+      const pamAccountTypeRows = (await db(TableName.PamAccount)
+        .join(TableName.PamAccountTemplate, `${TableName.PamAccount}.templateId`, `${TableName.PamAccountTemplate}.id`)
+        .select({ type: `${TableName.PamAccountTemplate}.type` })
+        .count("* as count")
+        .groupBy(`${TableName.PamAccountTemplate}.type`)) as unknown as { type: string; count: string }[];
+      const pamAccountTypeBreakdown: Record<string, number> = {};
+      for (const row of pamAccountTypeRows) {
+        pamAccountTypeBreakdown[row.type] = parseInt(String(row.count), 10);
+      }
+
       // Per-org breakdown: orgId, name, user count, project count
       const organizationRows = await db(TableName.Organization).select("id", "name");
       const organizations = organizationRows.length;
@@ -327,6 +337,7 @@ export const telemetryDALFactory = (db: TDbClient) => {
         kmipClients,
         pamResources,
         pamAccounts,
+        pamAccountTypeBreakdown,
         accessApprovalPolicies,
         honeyTokens,
         proxiedServices,

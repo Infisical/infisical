@@ -3,17 +3,19 @@ import { Issuer } from "openid-client";
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { Group } from "@app/domains/platform/access-control/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
-import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
+import { FakeOrgUserMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-user-membership-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
+import { InMemoryOrgSsoSettingsStore } from "../../../ce/testing/in-memory-org-sso-settings-store";
 import { OidcConfig } from "../../models/oidc-config";
 import { OIDCConfigurationType } from "../../models/sso-config-fields";
 import {
@@ -23,6 +25,7 @@ import {
 } from "../../testing/fake-sign-in-collaborators";
 import { InMemoryOidcConfigStore } from "../../testing/in-memory-oidc-config-store";
 import { oidcSettings } from "../../testing/oidc-config-store-contract";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
 import { OidcSignInService, TOidcSignInInput } from "./service";
 
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
@@ -39,11 +42,12 @@ const arrange = ({
   const kms = new FakeKmsCore();
   const oidcConfigStore = new InMemoryOidcConfigStore();
   const organizations = new FakeOrganizationsService();
-  organizations.orgRows.set(ORG_ID, { authEnforced });
+  const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
-  const orgMemberships = new FakeOrgMembershipService();
+  const orgMemberships = new FakeOrgUserMembershipService();
   const memberships = new FakeUserGroupMemberships();
   const groupManagementService = { listOrgGroups: vi.fn().mockResolvedValue([]) };
   const groupService = { findUserGroupsInOrg: vi.fn().mockResolvedValue([]) };
@@ -59,13 +63,18 @@ const arrange = ({
 
   const service = new OidcSignInService(
     oidcConfigStore,
-    accounts,
-    orgMemberships,
-    new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
+    new SsoSignInFlow(
+      new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
+      verifiedEmailDomains,
+      accounts,
+      organizations,
+      orgSsoSettingsStore,
+      orgMemberships,
+      usageMetering
+    ),
     organizations,
     orgPermissionService as never,
     verifiedEmailDomains,
-    usageMetering,
     kms.kmsDataKeyService,
     groupManagementService as never,
     groupService as never,
@@ -134,7 +143,10 @@ describe("OidcSignInService.buildLoginClient", () => {
     const login = await service.buildLoginClient({ identifier: "example.com", identifierType: "domain" });
 
     // Assert
-    expect(oidcClient.discoverIssuer).toHaveBeenCalledWith("https://idp.example.com/.well-known/openid-configuration");
+    expect(oidcClient.discoverIssuer).toHaveBeenCalledWith(
+      "https://idp.example.com/.well-known/openid-configuration",
+      expect.any(String)
+    );
     expect(oidcClient.secureIssuer).toHaveBeenCalledTimes(1);
     expect(oidcClient.createClient).toHaveBeenCalledWith(expect.any(Issuer), {
       client_id: "client-id",
@@ -473,7 +485,16 @@ describe("OidcSignInService.signIn", () => {
   });
 
   describe("group memberships", () => {
-    const orgGroup = (id: string, name: string) => ({ id, name, slug: name.toLowerCase(), orgId: ORG_ID });
+    const group = (id: string, name: string) =>
+      Group.restore({
+        id,
+        name,
+        slug: name.toLowerCase(),
+        orgId: ORG_ID,
+        createdAt: new Date(0),
+        updatedAt: new Date(0)
+      });
+    const orgGroup = (id: string, name: string) => ({ group: group(id, name), role: "member", roleId: null });
 
     test("should compute the changes from the IdP groups, reading from the primary and changing strictly", async () => {
       // Setup
@@ -483,7 +504,7 @@ describe("OidcSignInService.signIn", () => {
         orgGroup("g-ops", "ops"),
         orgGroup("g-sales", "sales")
       ]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([orgGroup("g-ops", "ops")]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops", "ops")]);
       accounts.resolution = { user: { id: "user-7", username: "alice@example.com", email: "alice@example.com" } };
 
       // Action
@@ -554,7 +575,7 @@ describe("OidcSignInService.signIn", () => {
       // Setup
       const { service, memberships, groupManagementService, groupService } = arrange();
       groupManagementService.listOrgGroups.mockResolvedValue([orgGroup("g-ops", "ops")]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([orgGroup("g-ops", "ops")]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops", "ops")]);
 
       // Action
       const session = await service.signIn(signInInput({ manageGroupMemberships: true, groups: ["OPS"] }));

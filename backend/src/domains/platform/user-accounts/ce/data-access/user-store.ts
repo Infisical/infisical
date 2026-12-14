@@ -1,7 +1,5 @@
-import { Knex } from "knex";
-
 import { TableName, TUsers } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -56,7 +54,7 @@ export class UserStore implements TUserStore {
           knex.ref("protectedKeyTag").withSchema(TableName.UserEncryptionKey),
           knex.ref("encryptedPrivateKey").withSchema(TableName.UserEncryptionKey)
         )
-        .first()) as (TUsers & Omit<TUserProfile, keyof TUsers>) | undefined;
+        .first()) as Omit<TUserProfile, "encryptionVersion" | "hashedPassword"> | undefined;
       return row ? { ...row, hashedPassword: null } : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find user profile" });
@@ -164,8 +162,7 @@ export class UserStore implements TUserStore {
       const [row] = (await knex(TableName.Users)
         .insert(record)
         .onConflict("username")
-        // Rewrites the username it already holds: the table's update trigger stamps updatedAt, which keeps the orphan
-        // sweep off an account an invitation is reusing.
+        // Rewrites the username it already holds, so the existing row comes back from RETURNING.
         .merge(["username"])
         .returning("*")) as TUsers[];
       return User.restore(row);
@@ -186,51 +183,6 @@ export class UserStore implements TUserStore {
     }
   }
 
-  private static orphanCandidates(query: Knex.QueryBuilder, updatedBefore: Date): Knex.QueryBuilder {
-    return query
-      .whereRaw(`"${TableName.Users}"."isAccepted" IS NOT TRUE`)
-      .whereNull(`${TableName.Users}.hashedPassword`)
-      .where(`${TableName.Users}.isGhost`, false)
-      .whereRaw(`"${TableName.Users}"."superAdmin" IS NOT TRUE`)
-      .where(`${TableName.Users}.updatedAt`, "<", updatedBefore);
-  }
-
-  async lockOrphanCandidates({
-    updatedBefore,
-    afterId,
-    limit
-  }: {
-    updatedBefore: Date;
-    afterId?: string;
-    limit: number;
-  }): Promise<string[]> {
-    try {
-      const query = UserStore.orphanCandidates(this.connection.writer()(TableName.Users), updatedBefore)
-        .orderBy("id")
-        .limit(limit)
-        .forUpdate()
-        .skipLocked()
-        .select("id");
-      if (afterId) void query.where("id", ">", afterId);
-      const rows = (await query) as { id: string }[];
-      return rows.map((row) => row.id);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Lock orphaned user candidates" });
-    }
-  }
-
-  async deleteOrphans({ userIds, updatedBefore }: { userIds: string[]; updatedBefore: Date }): Promise<number> {
-    if (!userIds.length) return 0;
-    try {
-      const knex = this.connection.writer();
-      return await UserStore.orphanCandidates(knex(TableName.Users), updatedBefore)
-        .where(inList(knex, "id", userIds, "uuid"))
-        .del();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete orphaned users" });
-    }
-  }
-
   async insert(user: User): Promise<User> {
     try {
       const { devices, ...record } = user.toJSON();
@@ -248,20 +200,6 @@ export class UserStore implements TUserStore {
   async saveVerification(user: User): Promise<User> {
     const { id, isAccepted, isEmailVerified } = user.toJSON();
     return this.update(id, { isAccepted, isEmailVerified }, "Save user verification");
-  }
-
-  async touch(userId: string): Promise<boolean> {
-    try {
-      const knex = this.connection.writer();
-      // Rewrites the username it already holds, as findOrInsertInvited does: the update trigger stamps updatedAt.
-      const rows = await knex(TableName.Users)
-        .where("id", userId)
-        .update("username", knex.raw("??", ["username"]))
-        .returning("id");
-      return rows.length > 0;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Touch user" });
-    }
   }
 
   async saveEmailVerified(user: User): Promise<User> {
@@ -295,7 +233,7 @@ export class UserStore implements TUserStore {
         .where("superAdmin", true)
         .count({ count: "*" })
         .first()) as { count?: string | number } | undefined;
-      return Number(result?.count ?? 0);
+      return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count server admins" });
     }
@@ -361,7 +299,7 @@ export class UserStore implements TUserStore {
       adminsOnly
     }: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
     options?: TReadOptions
-  ): Promise<{ users: TUsers[]; total: number }> {
+  ): Promise<{ users: User[]; total: number }> {
     try {
       let query = this.connection.reader(options)(TableName.Users).where("isGhost", "=", false);
       if (searchTerm) {
@@ -381,7 +319,7 @@ export class UserStore implements TUserStore {
         >,
         countQuery.count("*", { as: "count" }).first() as Promise<{ count?: string | number } | undefined>
       ]);
-      return { users, total: Number(totalResult?.count || 0) };
+      return { users: users.map((row) => User.restore(row)), total: toCount(totalResult?.count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "List users for server admin" });
     }

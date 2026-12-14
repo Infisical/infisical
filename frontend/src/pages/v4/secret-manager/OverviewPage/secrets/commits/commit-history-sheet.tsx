@@ -57,7 +57,7 @@ import { ShowMoreFooter } from "../../../../components/show-more-footer";
 import { useV4Adapter } from "../../../../data/adapters";
 import { kindTone } from "../../../resource-kind";
 import type { Scope } from "../../secrets-model";
-import { environmentLabel, Gate } from "../flows/shared";
+import { environmentLabel } from "../flows/shared";
 import { ActionButton } from "../overview-cells";
 import type { OverlayHostProps } from "../row-actions/types";
 import { toCommitChange } from "./commit-changes";
@@ -199,30 +199,22 @@ function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
 
 function RestoreMenu({
   latest,
-  block,
   onRollBack,
   onRevert,
   children
 }: {
   latest: boolean;
-  block?: string;
   onRollBack: () => void;
   onRevert: () => void;
   children: ReactNode;
 }) {
   return (
     <DropdownMenu>
-      <Gate reason={block}>
-        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      </Gate>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem
-          disabled={latest}
-          description={
-            latest
-              ? "This is already the latest commit for this folder."
-              : "Discards every change made after this commit."
-          }
+          disabledReason={latest ? "Already the latest commit" : undefined}
+          description={latest ? undefined : "Discards every change made after this commit."}
           onSelect={onRollBack}
         >
           Roll back to this commit
@@ -553,20 +545,20 @@ function DetailHeading({
   onRollBack: () => void;
   onRevert: () => void;
 }) {
-  const menu = { latest, block, onRollBack, onRevert };
+  const menu = { latest, onRollBack, onRevert };
   return (
     <div className={styles.detailHead}>
       <SheetTitle className={styles.detailTitle}>{title}</SheetTitle>
       <span className={styles.restoreWide}>
         <RestoreMenu {...menu}>
-          <Button layout="trigger" variant="outline" size="xs" disabled={Boolean(block)}>
+          <Button layout="trigger" variant="outline" size="xs" disabledReason={block}>
             Restore options
           </Button>
         </RestoreMenu>
       </span>
       <span className={styles.restoreNarrow}>
         <RestoreMenu {...menu}>
-          <Button variant="ghost" size="icon-sm" iconOnly icon="more" disabled={Boolean(block)}>
+          <Button variant="ghost" size="icon-sm" iconOnly icon="more" disabledReason={block}>
             Restore options
           </Button>
         </RestoreMenu>
@@ -611,11 +603,9 @@ function RestoreMessage({
           onChange={(event) => onMessage(event.target.value)}
         />
       </Field>
-      <Gate reason={block}>
-        <Button disabled={Boolean(block)} onClick={onRestore}>
-          Restore
-        </Button>
-      </Gate>
+      <Button disabledReason={block} onClick={onRestore}>
+        Restore
+      </Button>
     </>
   );
 }

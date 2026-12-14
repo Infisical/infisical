@@ -16,16 +16,18 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { ActorOrgCache } from "../data-access/actor-org-cache";
 import { ActorContextService } from "../services/actor-context/service";
 import { TOrganizationsStores } from "../services/dependencies";
-import { OrgMembershipService } from "../services/org-membership/service";
+import { OrgGroupMembershipService } from "../services/org-group-memberships/service";
+import { OrgIdentityMembershipService } from "../services/org-identity-memberships/service";
 import { OrgPermissionService } from "../services/org-permission/service";
+import { OrgUserMembershipService } from "../services/org-user-memberships/service";
 import { OrganizationsService } from "../services/organizations/service";
 import { SsoSessionService } from "../services/sso-session/service";
 import { InMemoryOrganizationLocks } from "./in-memory-organization-locks";
 import { InMemoryOrganizationStore } from "./in-memory-organization-store";
 import { InMemorySubOrgStore } from "./in-memory-sub-org-store";
 
-// Real services over the given Access Control, orgs in memory (`organizationStore.add`). `orgMembershipService` needs
-// membershipService and groupService, `organizationsService` needs membershipService. No billable actor counts: seat
+// Real services over the given Access Control, orgs in memory (`organizationStore.add`). The org membership services
+// and `organizationsService` need membershipService, `orgGroupMembershipService` groupService too. No billable actor counts: seat
 // holders are the org's user members plus what a test adds to `machineIdentitySeats`.
 export const buildOrganizations = ({
   actorGrantsService,
@@ -70,17 +72,27 @@ export const buildOrganizations = ({
     organizationLocks,
     locks
   }));
-  const orgMembershipService =
+  const orgUserMembershipService = membershipService
+    ? new OrgUserMembershipService(
+        orgPermissionService,
+        licenseService,
+        membershipService,
+        roleService,
+        organizationStore,
+        transactionRunner
+      )
+    : undefined;
+  const orgIdentityMembershipService = membershipService
+    ? new OrgIdentityMembershipService(orgPermissionService, licenseService, membershipService)
+    : undefined;
+  const orgGroupMembershipService =
     membershipService && groupService
-      ? new OrgMembershipService(
+      ? new OrgGroupMembershipService(
           orgPermissionService,
           actorContextService,
           licenseService,
           membershipService,
-          groupService,
-          roleService,
-          organizationStore,
-          transactionRunner
+          groupService
         )
       : undefined;
   const organizationsService = membershipService
@@ -102,7 +114,9 @@ export const buildOrganizations = ({
     orgPermissionService,
     ssoSessionService,
     actorContextService,
-    orgMembershipService,
+    orgUserMembershipService,
+    orgIdentityMembershipService,
+    orgGroupMembershipService,
     organizationsService
   };
 };

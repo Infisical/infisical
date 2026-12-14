@@ -39,7 +39,7 @@ import { useOrgId, useProjectPermission } from "../../permissions";
 import { useProjectScope } from "../../project/scope";
 import { formatDate } from "../../roles";
 import { failed, saved } from "../../toast";
-import { Gate, Muted, RESTRICTED, RoleBadges, usePagedList } from "../../ui";
+import { Muted, RESTRICTED, RoleBadges, usePagedList } from "../../ui";
 import { ProductRemoveDialog, ProductRoleDialog, ProductRoleField } from "./product-dialogs";
 
 const GROUP_PAGE_SIZE = 100;
@@ -120,7 +120,7 @@ const AddGroupDialog = ({
         type="submit"
         form="add-pam-group"
         loading={pending}
-        disabled={!groupId}
+        disabledReason={groupId ? undefined : "Select a group first"}
       >
         Add group
       </Button>
@@ -217,8 +217,7 @@ export const PamGroupsTab = () => {
     renderMenu: (row) => (
       <>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
           onSelect={() => setEditing(row)}
         >
           <Icon name="pencil" />
@@ -227,8 +226,7 @@ export const PamGroupsTab = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
           onSelect={() => setRemoving(row)}
         >
           <Icon icon={UserRoundXIcon} />
@@ -269,16 +267,14 @@ export const PamGroupsTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate} reason="You don't have permission to add groups">
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => setAdding(true)}
-            >
-              Add group
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setAdding(true)}
+          >
+            Add group
+          </Button>
         }
       />
       <DataTable

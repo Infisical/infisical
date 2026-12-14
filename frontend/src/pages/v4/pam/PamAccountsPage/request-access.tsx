@@ -48,6 +48,7 @@ import {
   type TPamFieldDescriptor
 } from "@app/hooks/api/pam";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { failed, readableFailure, saved, toast } from "../../access/toast";
 import { copyText } from "../../clipboard";
@@ -496,7 +497,7 @@ const PendingRequestSheet = ({
       <SheetContent size="xl" pending={pending}>
         <SheetAside
           mainLabel="Request"
-          media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+          media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
           title={account?.name ?? "Account"}
           description={account?.folderName || undefined}
           badges={

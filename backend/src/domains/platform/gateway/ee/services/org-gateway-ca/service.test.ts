@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
@@ -49,6 +50,20 @@ describe("OrgGatewayCaService.getOrgCas", () => {
     expect(second).toEqual(first);
   });
 
+  test("should look for a stored set on the primary", async () => {
+    // Setup
+    const { orgGatewayCaService, orgGatewayCaStore } = setup();
+    const orgId = randomUUID();
+    await orgGatewayCaService.getOrgCas(orgId);
+    const findByOrg = vi.spyOn(orgGatewayCaStore, "findByOrg");
+
+    // Action
+    await orgGatewayCaService.getOrgCas(orgId);
+
+    // Assert
+    expect(findByOrg).toHaveBeenCalledExactlyOnceWith(orgId, { readFrom: ReadFrom.Primary });
+  });
+
   test("should store one set when two first uses race", async () => {
     // Setup
     const { orgGatewayCaService, orgGatewayCaStore } = setup();
@@ -78,7 +93,7 @@ describe("OrgGatewayCaService.findOrgCas", () => {
     expect(await orgGatewayCaStore.findByOrg(orgId)).toBeNull();
   });
 
-  test("should decrypt the set getOrgCas stored", async () => {
+  test("should decrypt only what client certificate issuance needs from the set getOrgCas stored", async () => {
     // Setup
     const { orgGatewayCaService } = setup();
     const orgId = randomUUID();
@@ -88,6 +103,11 @@ describe("OrgGatewayCaService.findOrgCas", () => {
     const found = await orgGatewayCaService.findOrgCas(orgId);
 
     // Assert
-    expect(await found?.decrypt()).toEqual(created);
+    expect(await found?.decryptForClientIssuance()).toEqual({
+      rootGatewayCaCertificate: created.rootGatewayCaCertificate,
+      gatewayServerCaCertificate: created.gatewayServerCaCertificate,
+      gatewayClientCaCertificate: created.gatewayClientCaCertificate,
+      gatewayClientCaPrivateKey: created.gatewayClientCaPrivateKey
+    });
   });
 });

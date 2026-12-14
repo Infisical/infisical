@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import {
@@ -117,9 +118,12 @@ describe("CertificatePolicyService", () => {
     name: "web-server-template",
     description: "Template for web server certificates",
     ...samplePolicy,
+    allowWildcardCertificates: true,
     createdAt: new Date(),
     updatedAt: new Date()
   };
+
+  const dns = (value: string) => ({ type: CertSubjectAlternativeNameType.DNS_NAME, value });
 
   const mockPermission = {
     can: vi.fn().mockReturnValue(true),
@@ -172,6 +176,85 @@ describe("CertificatePolicyService", () => {
 
   afterEach(() => {
     vi.resetAllMocks();
+  });
+
+  describe("composite algorithms in FIPS mode", () => {
+    const compositePolicy = { algorithms: { keyAlgorithm: ["MLDSA65-Ed25519-SHA512"] } };
+
+    it("refuses to create a policy that allows an Ed25519 composite algorithm", async () => {
+      const fipsSpy = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+      try {
+        await expect(
+          service.createPolicy({
+            ...mockActor,
+            projectId: "project-123",
+            data: { name: "composite-policy", ...compositePolicy }
+          })
+        ).rejects.toThrow(/MLDSA65-Ed25519-SHA512 is not available because this instance runs in FIPS mode/);
+        expect(mockCertificatePolicyDAL.create).not.toHaveBeenCalled();
+      } finally {
+        fipsSpy.mockRestore();
+      }
+    });
+
+    it("refuses to update a policy to allow an Ed25519 composite algorithm", async () => {
+      const fipsSpy = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+      mockCertificatePolicyDAL.findById.mockResolvedValue(sampleTemplate);
+      try {
+        await expect(
+          service.updatePolicy({ ...mockActor, policyId: "policy-123", data: compositePolicy })
+        ).rejects.toThrow(/MLDSA65-Ed25519-SHA512 is not available because this instance runs in FIPS mode/);
+        expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+      } finally {
+        fipsSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("signature-only key allowlists", () => {
+    const signatureOnlyAlgorithms = { keyAlgorithm: ["MLDSA44-ECDSA-P256-SHA256", "ML-DSA-65"] };
+
+    it("refuses to create a policy that allows only signature-only keys but requires key encipherment", async () => {
+      await expect(
+        service.createPolicy({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            name: "signature-only-policy",
+            algorithms: signatureOnlyAlgorithms,
+            keyUsages: { required: [CertKeyUsageType.KEY_ENCIPHERMENT] }
+          }
+        })
+      ).rejects.toThrow(
+        "key_encipherment can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Make this usage optional, or allow an RSA or ECDSA key algorithm."
+      );
+      expect(mockCertificatePolicyDAL.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses to narrow a policy that requires key agreement to signature-only keys", async () => {
+      mockCertificatePolicyDAL.findById.mockResolvedValue({
+        ...sampleTemplate,
+        keyUsages: { required: [CertKeyUsageType.KEY_AGREEMENT] }
+      });
+      await expect(
+        service.updatePolicy({ ...mockActor, policyId: "policy-123", data: { algorithms: signatureOnlyAlgorithms } })
+      ).rejects.toThrow(/^key_agreement can't be required here\./);
+      expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+    });
+
+    it("allows signature-only keys with signing usages, and mixed allowlists with encipherment", async () => {
+      await expect(
+        service.createPolicy({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            name: "mixed-policy",
+            algorithms: { keyAlgorithm: [...signatureOnlyAlgorithms.keyAlgorithm, "RSA_2048"] },
+            keyUsages: { required: [CertKeyUsageType.KEY_ENCIPHERMENT] }
+          }
+        })
+      ).resolves.not.toThrow();
+    });
   });
 
   describe("createPolicy", () => {
@@ -319,7 +402,6 @@ describe("CertificatePolicyService", () => {
   });
 
   describe("SAN rules that reference the request common name", () => {
-    const dns = (value: string) => ({ type: CertSubjectAlternativeNameType.DNS_NAME, value });
     const sanRulePolicy = (rule: { allowed?: string[]; required?: string[]; denied?: string[] }) =>
       ({
         id: "p",
@@ -380,6 +462,162 @@ describe("CertificatePolicyService", () => {
       expect(() =>
         buildSubjectAlternativeNamesFromTemplate(request, sans({ denied: [RequestReference.CommonName] }))
       ).toThrow(BadRequestError);
+    });
+  });
+
+  describe("wildcard certificates", () => {
+    const policyWith = (overrides: Partial<TCertificatePolicy>): TCertificatePolicy => ({
+      ...sampleTemplate,
+      subject: undefined,
+      sans: undefined,
+      keyUsages: undefined,
+      extendedKeyUsages: undefined,
+      algorithms: undefined,
+      validity: undefined,
+      ...overrides
+    });
+    const blockingPolicy = policyWith({
+      allowWildcardCertificates: false,
+      subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["*"] }],
+      sans: [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*.example.com"] },
+        { type: CertSubjectAlternativeNameType.EMAIL, allowed: ["*"] },
+        { type: CertSubjectAlternativeNameType.URI, allowed: ["*"] }
+      ]
+    });
+
+    it("refuses a wildcard common name, naming it", () => {
+      const result = service.validateRequestAgainstPolicy(blockingPolicy, {
+        commonName: "*.example.com",
+        subjectAlternativeNames: [dns("api.example.com")]
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the request's common name '*.example.com' cannot contain *."
+      ]);
+    });
+
+    it("refuses a DNS SAN with * anywhere in it, naming it", () => {
+      for (const value of ["*.example.com", "web*.example.com"]) {
+        const result = service.validateRequestAgainstPolicy(blockingPolicy, {
+          commonName: "api.example.com",
+          subjectAlternativeNames: [dns("api.example.com"), dns(value)]
+        });
+
+        expect(result.isValid).toBe(false);
+        expect(result.errors.join(" ")).toContain(`DNS SAN '${value}'`);
+      }
+    });
+
+    it("still issues names a wildcard pattern allows", () => {
+      expect(
+        service.validateRequestAgainstPolicy(blockingPolicy, {
+          commonName: "api.example.com",
+          subjectAlternativeNames: [dns("api.example.com")]
+        }).isValid
+      ).toBe(true);
+    });
+
+    it("ignores * in SAN types other than DNS", () => {
+      expect(
+        service.validateRequestAgainstPolicy(blockingPolicy, {
+          commonName: "api.example.com",
+          subjectAlternativeNames: [
+            { type: CertSubjectAlternativeNameType.EMAIL, value: "a*b@example.com" },
+            { type: CertSubjectAlternativeNameType.URI, value: "spiffe://example.com/*" }
+          ]
+        }).isValid
+      ).toBe(true);
+    });
+
+    it("allows wildcard names when the setting is on", () => {
+      expect(
+        service.validateRequestAgainstPolicy(
+          { ...blockingPolicy, allowWildcardCertificates: true },
+          { commonName: "*.example.com", subjectAlternativeNames: [dns("*.example.com")] }
+        ).isValid
+      ).toBe(true);
+    });
+
+    it("refuses wildcard names on a policy with no subject or SAN rules", () => {
+      const result = service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: false }), {
+        commonName: "*.example.com",
+        subjectAlternativeNames: [dns("*.other.com")]
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the request's common name '*.example.com' and DNS SAN '*.other.com' cannot contain *."
+      ]);
+    });
+
+    it("lists several wildcard DNS SANs under one label", () => {
+      const result = service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: false }), {
+        subjectAlternativeNames: [dns("*.a.com"), dns("*.b.com")]
+      });
+
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the request's DNS SANs '*.a.com', '*.b.com' cannot contain *."
+      ]);
+    });
+
+    it("refuses non-ASCII names, which can encode to * when signed", () => {
+      const result = service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: false }), {
+        commonName: "bücher.example.com",
+        subjectAlternativeNames: [
+          dns("Ī.example.com"),
+          { type: CertSubjectAlternativeNameType.EMAIL, value: "ü@a.com" }
+        ]
+      });
+
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the common name and DNS SANs must use ASCII characters only. Write internationalized names in punycode (xn--): 'bücher.example.com', 'Ī.example.com'."
+      ]);
+    });
+
+    it("accepts non-ASCII names when wildcards are allowed", () => {
+      expect(
+        service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: true }), {
+          subjectAlternativeNames: [dns("bücher.example.com")]
+        }).isValid
+      ).toBe(true);
+    });
+  });
+
+  describe("partial requests without a common name", () => {
+    const sameAsCommonNamePolicy: TCertificatePolicy = {
+      ...sampleTemplate,
+      subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["*"] }],
+      sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: [RequestReference.CommonName] }]
+    };
+
+    it("leaves a 'Same as common name' allowed rule to issuance when skipping required values", () => {
+      expect(
+        service.validateRequestAgainstPolicy(
+          sameAsCommonNamePolicy,
+          { subjectAlternativeNames: [dns("api.example.com")] },
+          { skipRequired: true }
+        ).isValid
+      ).toBe(true);
+    });
+
+    it("still refuses the SAN for a full request without a common name", () => {
+      expect(
+        service.validateRequestAgainstPolicy(sameAsCommonNamePolicy, {
+          subjectAlternativeNames: [dns("api.example.com")]
+        }).isValid
+      ).toBe(false);
+    });
+
+    it("still refuses a wildcard default SAN when wildcards are blocked", () => {
+      expect(
+        service.validateRequestAgainstPolicy(
+          { ...sameAsCommonNamePolicy, allowWildcardCertificates: false },
+          { subjectAlternativeNames: [dns("*.example.com")] },
+          { skipRequired: true }
+        ).isValid
+      ).toBe(false);
     });
   });
 

@@ -1,8 +1,12 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import type { TSignInService, TSignupService } from "@app/domains/platform/user-accounts/ce/module";
-import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import type { TSessionIssuanceService, TSignupService } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  TOneTimeTokenService,
+  TokenType,
+  AuthModeSignUpTokenPayload
+} from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -16,7 +20,6 @@ import { TUserDALFactory } from "../user/user-dal";
 import { TAuthDALFactory } from "./auth-dal";
 import { extractBearerToken, resolveInvitingOrgId } from "./auth-fns";
 import { CompleteAccountType, TCompleteAccountDTO } from "./auth-signup-type";
-import { AuthModeSignUpTokenPayload } from "./auth-type";
 
 // Completing an account stays here because creating the user's org and its product bootstraps share the transaction;
 // the user and alias writes in it go through User Accounts' signupService.within. The steps before it live in User
@@ -28,7 +31,7 @@ type TAuthSignupDep = {
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
   orgDAL: Pick<TOrgDALFactory, "findMembership" | "updateMembership">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "consume">;
-  signInService: Pick<TSignInService, "issueUserTokens">;
+  sessionIssuanceService: Pick<TSessionIssuanceService, "issueUserTokens">;
   signupService: Pick<TSignupService, "within">;
   usageMeteringService: TUsageMeteringService;
 };
@@ -44,7 +47,7 @@ export const authSignupServiceFactory = ({
   oneTimeTokenService,
   orgService,
   orgDAL,
-  signInService,
+  sessionIssuanceService,
   signupService
 }: TAuthSignupDep) => {
   /*
@@ -211,7 +214,7 @@ export const authSignupServiceFactory = ({
     }
 
     // Step 5: Issue session tokens
-    const tokens = await signInService.issueUserTokens({
+    const tokens = await sessionIssuanceService.issueUserTokens({
       userId: user.id,
       ip: dto.ip,
       userAgent: dto.userAgent,

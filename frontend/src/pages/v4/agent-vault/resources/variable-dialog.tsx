@@ -187,7 +187,13 @@ export const VariableDialog = ({
             </Stack>
           </form>
           <DialogFooter>
-            <Button variant="ghost" disabled={pending} onClick={requestDiscard}>
+            <Button
+              variant="ghost"
+              disabledReason={
+                pending ? `Wait for the variable to ${variable ? "save" : "be added"}` : undefined
+              }
+              onClick={requestDiscard}
+            >
               Cancel
             </Button>
             <Button
@@ -195,7 +201,7 @@ export const VariableDialog = ({
               type="submit"
               form="agent-vault-variable"
               loading={pending}
-              disabled={Boolean(variable) && !isDirty}
+              disabledReason={variable && !isDirty ? "No changes to save" : undefined}
             >
               {variable ? "Save" : "Add variable"}
             </Button>

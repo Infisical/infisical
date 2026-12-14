@@ -10,9 +10,15 @@ import { TApprovalRequest } from "@app/hooks/api/approvalRequests/types";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaType } from "@app/hooks/api/ca/enums";
 import { getEnrollmentTypeName } from "@app/hooks/api/certificates/constants";
-import { CertificateIssuerKind, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
+import {
+  CertificateChangeVia,
+  CertificateIssuerKind,
+  CertSource,
+  CertStatus
+} from "@app/hooks/api/certificates/enums";
 import {
   CertificateDeletionStatus,
+  TCertificateExternalMetadata,
   TCertificateSource,
   TDeleteCertResponse
 } from "@app/hooks/api/certificates/types";
@@ -298,17 +304,84 @@ export const getCertificateDisplayStatus = (certificate: TCertificateStatusSourc
   return { status: CertStatus.ACTIVE, label: "Active", variant: "success" as const };
 };
 
-type TCertificateDeletedBySource = {
-  deletedByActorType?: ActorType | null;
-  deletedByActorName?: string | null;
+type TCertificateChange = {
+  actorType?: ActorType | null;
+  actorId?: string | null;
+  actorName?: string | null;
+  via?: CertificateChangeVia | null;
 };
 
-export const getCertificateDeletedBySummary = (certificate: TCertificateDeletedBySource) => {
-  if (certificate.deletedByActorName) return certificate.deletedByActorName;
+const CERTIFICATE_CHANGE_CLIENT_LABELS: Partial<Record<CertificateChangeVia, string>> = {
+  [CertificateChangeVia.Ui]: "UI",
+  [CertificateChangeVia.Api]: "API",
+  [CertificateChangeVia.Terraform]: "Terraform",
+  [CertificateChangeVia.Cli]: "CLI",
+  [CertificateChangeVia.Sdk]: "SDK",
+  [CertificateChangeVia.KubernetesOperator]: "Kubernetes Operator",
+  [CertificateChangeVia.ApprovalRequest]: "approval request"
+};
 
-  if (certificate.deletedByActorType === ActorType.PLATFORM) return "Certificate cleanup";
+// Changes Infisical or an enrollment client made, which no user or machine identity asked for in Infisical.
+const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
+  Record<CertificateChangeVia, { actor: string; detail?: string }>
+> = {
+  [CertificateChangeVia.AutoRenewal]: { actor: "Auto-renewal" },
+  [CertificateChangeVia.ExpiredCertificateCleanup]: { actor: "Expired certificate cleanup" },
+  [CertificateChangeVia.MicrosoftIntune]: { actor: "Microsoft Intune" },
+  [CertificateChangeVia.CertificateAuthority]: {
+    actor: "Certificate authority",
+    detail: "Revoked outside Infisical"
+  },
+  [CertificateChangeVia.CodeSigningCleanup]: {
+    actor: "Code signing cleanup",
+    detail: "Unused signer certificate"
+  },
+  [CertificateChangeVia.Est]: { actor: "EST client" },
+  [CertificateChangeVia.Scep]: { actor: "SCEP client" },
+  [CertificateChangeVia.MicrosoftAutoenrollment]: { actor: "Microsoft Autoenrollment" },
+  [CertificateChangeVia.ApprovalRequest]: { actor: "Approval request" }
+};
 
-  return certificate.deletedByActorType === ActorType.IDENTITY ? "A machine identity" : "A user";
+// A revocation the certificate authority made outside Infisical is dated when Infisical found it unless OCSP gave the
+// real time, so its time may be late.
+export const getRevokedAtNote = (revokedVia?: CertificateChangeVia | null) =>
+  revokedVia === CertificateChangeVia.CertificateAuthority
+    ? "May be later than the actual revocation. This certificate was revoked at the certificate authority, outside Infisical. Unless the certificate authority reported the exact time, this is when Infisical found the revocation."
+    : null;
+
+// Who revoked, renewed or deleted a certificate and how. Null when the change wasn't recorded, which is the case for
+// changes made before Infisical recorded them.
+export const getCertificateChangeSummary = ({
+  actorType,
+  actorId,
+  actorName,
+  via
+}: TCertificateChange): {
+  actor: string;
+  // Set for a user or machine identity, which the page marks with an icon rather than words. The ID tells apart two
+  // accounts that share a display name.
+  actorKind?: "user" | "machine-identity";
+  actorId?: string;
+  detail?: string;
+} | null => {
+  if (actorType === ActorType.USER || actorType === ActorType.IDENTITY) {
+    const isIdentity = actorType === ActorType.IDENTITY;
+    const client = via ? CERTIFICATE_CHANGE_CLIENT_LABELS[via] : undefined;
+    return {
+      actor: actorName || (isIdentity ? "A machine identity" : "A user"),
+      actorKind: isIdentity ? "machine-identity" : "user",
+      ...(actorId && { actorId }),
+      ...(client && { detail: `via ${client}` })
+    };
+  }
+
+  const system = via ? CERTIFICATE_CHANGE_SYSTEM_LABELS[via] : undefined;
+  if (system) return system;
+
+  // Expired certificate cleanup deleted rows before deletions recorded how they happened.
+  if (actorType === ActorType.PLATFORM) return { actor: "Certificate cleanup" };
+
+  return null;
 };
 
 // An ACME server identifies the certificate to revoke by the certificate itself, which deletion removes. caType is
@@ -434,4 +507,42 @@ export const getCertValidUntilBadgeDetails = (notAfter: string) => {
   }
 
   return { variant, label };
+};
+
+export const getProviderReference = (metadata?: TCertificateExternalMetadata | null) => {
+  if (!metadata) return null;
+
+  switch (metadata.type) {
+    case CaType.DIGICERT:
+      return {
+        caType: metadata.type,
+        provider: "DigiCert CertCentral",
+        references: [
+          { label: "DigiCert Order ID", value: String(metadata.orderId) },
+          ...(metadata.certificateId !== undefined
+            ? [{ label: "DigiCert Certificate ID", value: String(metadata.certificateId) }]
+            : [])
+        ]
+      };
+    case CaType.GODADDY:
+      return {
+        caType: metadata.type,
+        provider: "GoDaddy",
+        references: [{ label: "Certificate ID", value: metadata.certificateId }]
+      };
+    case CaType.ZEROSSL:
+      return {
+        caType: metadata.type,
+        provider: "ZeroSSL",
+        references: [{ label: "Certificate ID", value: metadata.certificateId }]
+      };
+    case CaType.AWS_ACM_PUBLIC_CA:
+      return {
+        caType: metadata.type,
+        provider: "AWS ACM Public CA",
+        references: [{ label: "Certificate ARN", value: metadata.arn }]
+      };
+    default:
+      return null;
+  }
 };

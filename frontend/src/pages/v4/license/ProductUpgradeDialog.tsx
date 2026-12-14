@@ -6,6 +6,7 @@ import { Infinity as InfinityIcon } from "lucide-react";
 
 import type { BillingCatalogPlan, BillingCatalogProduct } from "@app/hooks/api/billing/types";
 
+import { productHue } from "./product-hue";
 import { ProductIcon } from "./product-icon";
 import { UpgradeDialogLayout } from "./UpgradeDialogLayout";
 
@@ -83,11 +84,17 @@ export const ProductUpgradeDialog = ({
 }: Props) => (
   <UpgradeDialogLayout
     scopeName={product.name}
-    icon={<ProductIcon product={product} size={32} />}
+    icon={<ProductIcon product={product} size={24} />}
     title={upgradeLabel}
     description={
       requiredPlanName ? `Available with the ${requiredPlanName} plan and higher.` : undefined
     }
+    hue={productHue(product.id)}
+    seed={product.id}
+    tier={{
+      index: plans.findIndex((candidate) => candidate.tier === selectedTier),
+      count: plans.length
+    }}
     onOpenChange={onOpenChange}
     footer={footer}
   >

@@ -115,7 +115,11 @@ const CreateBackupDialog = ({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            disabledReason={pending ? "Wait for the backup to generate" : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
           <Button variant="accent" loading={pending} onClick={download}>
@@ -196,13 +200,17 @@ const LoadBackupDialog = ({
           </Inline>
         </Field>
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => handleOpenChange(false)}>
+          <Button
+            variant="outline"
+            disabledReason={pending ? "Wait for the backup to load" : undefined}
+            onClick={() => handleOpenChange(false)}
+          >
             Cancel
           </Button>
           <Button
             variant="accent"
             loading={pending}
-            disabled={!content}
+            disabledReason={content ? undefined : "Choose a backup file first"}
             onClick={async () => {
               setPending(true);
               try {

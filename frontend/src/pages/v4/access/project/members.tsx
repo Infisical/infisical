@@ -31,7 +31,7 @@ import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
 import { failed, saved } from "../toast";
-import { Gate, Muted, RESTRICTED, RoleBadges, usePagedList } from "../ui";
+import { Muted, RESTRICTED, RoleBadges, usePagedList } from "../ui";
 import { personName, useMemberRoleAccess } from "./member-access";
 import { AddMemberDialog } from "./member-add-dialog";
 import { type AssumeTarget, AssumePrivilegesDialog, RemoveMemberDialog } from "./member-dialogs";
@@ -154,8 +154,7 @@ export const ProjectMembersTab = () => {
         {assumable && (
           <>
             <DropdownMenuItem
-              disabled={!canAssume(member)}
-              description={canAssume(member) ? undefined : RESTRICTED}
+              disabledReason={canAssume(member) ? undefined : RESTRICTED}
               onSelect={() => setAssuming({ id: member.user.id, type: ActorType.USER })}
             >
               <Icon name="user" />
@@ -166,8 +165,7 @@ export const ProjectMembersTab = () => {
         )}
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
           onSelect={() => setRemoving(member)}
         >
           <Icon icon={UserXIcon} />
@@ -225,19 +223,18 @@ export const ProjectMembersTab = () => {
           />
         }
         actions={
-          <Gate
-            allowed={canCreate}
-            reason={`You don't have permission to add users to ${accessThis(scope.projectType)}`}
+          <Button
+            variant="accent"
+            icon="user-plus"
+            disabledReason={
+              canCreate
+                ? undefined
+                : `You don't have permission to add users to ${accessThis(scope.projectType)}`
+            }
+            onClick={() => setAdding(true)}
           >
-            <Button
-              variant="accent"
-              icon="user-plus"
-              disabled={!canCreate}
-              onClick={() => setAdding(true)}
-            >
-              {`Add users to ${accessNoun(scope.projectType)}`}
-            </Button>
-          </Gate>
+            {`Add users to ${accessNoun(scope.projectType)}`}
+          </Button>
         }
       />
       <DataTable

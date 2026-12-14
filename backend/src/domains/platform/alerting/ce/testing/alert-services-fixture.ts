@@ -17,6 +17,7 @@ import { buildAlertChannelSenders } from "../services/channels/senders";
 import { TAlertPayload, TAlertPermissionInput, TResourceAlertProvider } from "../services/dependencies";
 import { AlertProviderRegistry } from "../services/provider-registry/registry";
 import { FakeAlertChannelCiphers } from "./fake-alert-channel-ciphers";
+import { FakeMicrosoftTeamsWebhookClient } from "./fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "./fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "./fake-slack-webhook-client";
 import { FakeWebhookClient } from "./fake-webhook-client";
@@ -141,6 +142,7 @@ export const buildAlertChannelServiceFixture = () => {
   const senders = buildAlertChannelSenders({
     mailer: new FakeMailer(),
     slackWebhookClient: new FakeSlackWebhookClient(),
+    microsoftTeamsWebhookClient: new FakeMicrosoftTeamsWebhookClient(),
     webhookClient: new FakeWebhookClient(),
     pagerDutyClient: new FakePagerDutyClient(),
     chatDeliveryService: new FakeChatDeliveryService(),

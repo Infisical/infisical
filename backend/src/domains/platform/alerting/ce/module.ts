@@ -16,6 +16,7 @@ import type {
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
+import { MicrosoftTeamsWebhookClient } from "./clients/microsoft-teams-webhook/client";
 import { OtelMetricsClient } from "./clients/otel-metrics/client";
 import { PagerDutyClient } from "./clients/pagerduty/client";
 import { SlackWebhookClient } from "./clients/slack-webhook/client";
@@ -49,6 +50,7 @@ import {
   TAlertStore,
   TPagerDutyClient,
   TResourceAlertProvider,
+  TMicrosoftTeamsWebhookClient,
   TSlackWebhookClient,
   TWebhookClient
 } from "./services/dependencies";
@@ -163,6 +165,7 @@ export type TAlertingDeps = (
   // Tests pass fakes; the server uses the real clients.
   webhookClient?: TWebhookClient;
   slackWebhookClient?: TSlackWebhookClient;
+  microsoftTeamsWebhookClient?: TMicrosoftTeamsWebhookClient;
   pagerDutyClient?: TPagerDutyClient;
   now?: () => Date;
 };
@@ -237,6 +240,7 @@ export class AlertingModule {
     const senders = buildAlertChannelSenders({
       mailer: deps.mailer,
       slackWebhookClient: deps.slackWebhookClient ?? new SlackWebhookClient(),
+      microsoftTeamsWebhookClient: deps.microsoftTeamsWebhookClient ?? new MicrosoftTeamsWebhookClient(),
       webhookClient:
         deps.webhookClient ??
         new WebhookClient(config.allowHttpWebhooks, config.allowInternalIpWebhooks, config.isCloud),

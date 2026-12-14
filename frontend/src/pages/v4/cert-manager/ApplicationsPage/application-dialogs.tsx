@@ -211,7 +211,15 @@ const ApplicationForm = ({
             </Stack>
           </form>
           <DialogFooter>
-            <Button variant="ghost" onClick={requestDiscard} disabled={pending}>
+            <Button
+              variant="ghost"
+              onClick={requestDiscard}
+              disabledReason={
+                pending
+                  ? `Wait for the application to be ${application ? "saved" : "created"}`
+                  : undefined
+              }
+            >
               Cancel
             </Button>
             <Button variant="accent" type="submit" form={formId} loading={pending}>
@@ -335,7 +343,11 @@ const ProfilesForm = ({
             </Field>
           </form>
           <DialogFooter>
-            <Button variant="ghost" onClick={requestDiscard} disabled={pending}>
+            <Button
+              variant="ghost"
+              onClick={requestDiscard}
+              disabledReason={pending ? "Wait for the save to finish" : undefined}
+            >
               Cancel
             </Button>
             <Button

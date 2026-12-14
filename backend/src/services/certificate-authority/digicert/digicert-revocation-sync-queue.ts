@@ -11,6 +11,7 @@ import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "@app/services/certificate-common/external-metadata-schemas";
 import {
   CertificateApplicationAlertEvent,
@@ -86,12 +87,27 @@ export const digicertRevocationSyncQueueFactory = ({
     },
     revokedAt = new Date()
   ) => {
-    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx) => {
+    // A revocation found outside Infisical has no known reason; one a signer asked for keeps the reason picked then.
+    let revocationReason = CrlReason.UNSPECIFIED;
+    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx, { pendingRevocation }) => {
       const lockedCertificate = await certificateDAL.findByIdForUpdate(cert.id, tx);
       if (!lockedCertificate || lockedCertificate.status === CertStatus.REVOKED) return false;
+      revocationReason = pendingRevocation?.revocationReason ?? CrlReason.UNSPECIFIED;
       await certificateDAL.updateById(
         cert.id,
-        { status: CertStatus.REVOKED, revokedAt, revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED) },
+        {
+          status: CertStatus.REVOKED,
+          revokedAt,
+          revocationReason: revocationReasonToCrlCode(revocationReason),
+          ...(pendingRevocation
+            ? {
+                revokedByActorType: pendingRevocation.requester.actorType,
+                revokedByActorId: pendingRevocation.requester.actorId,
+                revokedByActorName: pendingRevocation.requester.actorName,
+                revokedVia: pendingRevocation.requester.via
+              }
+            : { revokedByActorType: ActorType.PLATFORM, revokedVia: CertificateChangeVia.CertificateAuthority })
+        },
         tx
       );
       return true;
@@ -123,7 +139,7 @@ export const digicertRevocationSyncQueueFactory = ({
             certId: cert.id,
             cn: cert.commonName,
             serialNumber: cert.serialNumber,
-            revocationReason: CrlReason.UNSPECIFIED
+            revocationReason
           }
         }
       });

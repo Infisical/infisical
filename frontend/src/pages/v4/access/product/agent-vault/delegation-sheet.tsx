@@ -43,7 +43,8 @@ import { failed, saved } from "../../toast";
 import { Muted } from "../../ui";
 import {
   DELEGATION_DOCS_URL,
-  MissingAccessBundlesHint,
+  hasMissingAccess,
+  MissingAccessHint,
   delegationSubjects,
   subjectOnBehalfOf,
   type DelegationSubject
@@ -111,7 +112,6 @@ const Content = ({ identity }: { identity: Identity }) => {
   const candidateCount = available.data?.totalCount ?? 0;
   const isAvailableLoading =
     available.isPending || (available.isPlaceholderData && !candidates.length);
-  const isAddLocked = changing || available.isFetching;
   const searching = Boolean(debouncedSearch || typeFilter);
 
   const add = async (member: (typeof candidates)[number]) => {
@@ -197,11 +197,11 @@ const Content = ({ identity }: { identity: Identity }) => {
     },
     {
       id: "excluded",
-      header: "Excluded bundles",
+      header: "Excluded access",
       render: (subject) =>
-        subject.missingAccessBundles.length > 0 && (
-          <MissingAccessBundlesHint
-            bundles={subject.missingAccessBundles}
+        hasMissingAccess(subject) && (
+          <MissingAccessHint
+            access={subject}
             machineIdentityName={identity.name}
             onBehalfOf={subjectOnBehalfOf(subject)}
           />
@@ -226,7 +226,10 @@ const Content = ({ identity }: { identity: Identity }) => {
         <Button
           variant="outline"
           size="sm"
-          disabled={isAddLocked}
+          disabledReason={
+            (changing && "Wait for the delegation to update") ||
+            (available.isFetching ? "Loading members" : undefined)
+          }
           aria-label={`Add ${memberDisplayName(member)} to the delegation`}
           onClick={() => add(member)}
         >
@@ -276,8 +279,8 @@ const Content = ({ identity }: { identity: Identity }) => {
               <Inline gap={8}>
                 <Icon icon={UsersRoundIcon} size="var(--cipher-size-icon-small)" />
                 Every project member is covered. Turn this off to pick users and groups instead.
-                <MissingAccessBundlesHint
-                  bundles={delegation.missingAccessBundles}
+                <MissingAccessHint
+                  access={delegation}
                   machineIdentityName={identity.name}
                   onBehalfOf="project members"
                 />

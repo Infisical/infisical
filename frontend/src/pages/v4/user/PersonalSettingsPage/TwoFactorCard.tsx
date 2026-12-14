@@ -442,7 +442,9 @@ export const TwoFactorCard = ({ user }: { user: PersonalUser }) => {
                     variant="outline"
                     size="xs"
                     icon="eye"
-                    disabled={recoveryCodes.isBusy}
+                    disabledReason={
+                      recoveryCodes.isBusy ? "Wait for the recovery codes to load" : undefined
+                    }
                     onClick={() =>
                       recoveryCodes.run("view", (recovery) =>
                         setCodes({ recoveryCodes: recovery, acknowledge: false })
@@ -455,7 +457,9 @@ export const TwoFactorCard = ({ user }: { user: PersonalUser }) => {
                     variant="outline"
                     size="xs"
                     icon="sync"
-                    disabled={recoveryCodes.isBusy}
+                    disabledReason={
+                      recoveryCodes.isBusy ? "Wait for the recovery codes to load" : undefined
+                    }
                     onClick={() => setConfirm("regenerate")}
                   >
                     Regenerate

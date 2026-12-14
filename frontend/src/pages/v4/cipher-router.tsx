@@ -44,10 +44,14 @@ const cipherRouter: CipherRouter = {
       const exact = Boolean(matchRoute({ ...target, fuzzy: false }));
       if (!exact && (link.activeOptions?.exact || !matchRoute({ ...target, fuzzy: true })))
         return undefined;
-      const { pathname } = (
-        router as unknown as { buildLocation: (options: unknown) => { pathname: string } }
+      const { pathname, search } = (
+        router as unknown as {
+          buildLocation: (options: unknown) => { pathname: string; search?: object };
+        }
       ).buildLocation(target);
-      return { exact, length: pathname.length };
+      // A link matches when its search is a subset of the URL's, so two rows on one page, one
+      // pinning a tab and one not, both match; the one that pins more is the closer match.
+      return { exact, length: pathname.length + Object.keys(search ?? {}).length / 100 };
     };
   }
 };

@@ -9,11 +9,13 @@ import {
   TAlertChannelCiphers,
   TAlertChannelSenders,
   TAlertSlackMessageStore,
+  TMicrosoftTeamsWebhookClient,
   TPagerDutyClient,
   TSlackWebhookClient,
   TWebhookClient
 } from "../dependencies";
 import { EmailChannelSender } from "./email/sender";
+import { MicrosoftTeamsChannelSender } from "./microsoft-teams/sender";
 import { PagerDutyChannelSender } from "./pagerduty/sender";
 import { SlackAppChannelSender } from "./slack-app/sender";
 import { SlackChannelSender } from "./slack/sender";
@@ -22,6 +24,7 @@ import { WebhookChannelSender } from "./webhook/sender";
 export type TAlertChannelSenderDeps = {
   mailer: Pick<TDomainMailer, "sendMail">;
   slackWebhookClient: TSlackWebhookClient;
+  microsoftTeamsWebhookClient: TMicrosoftTeamsWebhookClient;
   webhookClient: TWebhookClient;
   pagerDutyClient: TPagerDutyClient;
   chatDeliveryService: TChatDeliveryService;
@@ -44,5 +47,6 @@ export const buildAlertChannelSenders = (deps: TAlertChannelSenderDeps): TAlertC
     deps.alertSlackMessageStore
   ),
   [AlertChannelType.Webhook]: new WebhookChannelSender(deps.webhookClient, deps.allowHttpWebhooks, deps.isCloud),
-  [AlertChannelType.PagerDuty]: new PagerDutyChannelSender(deps.pagerDutyClient)
+  [AlertChannelType.PagerDuty]: new PagerDutyChannelSender(deps.pagerDutyClient),
+  [AlertChannelType.MicrosoftTeams]: new MicrosoftTeamsChannelSender(deps.microsoftTeamsWebhookClient)
 });

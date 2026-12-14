@@ -17,6 +17,8 @@ import {
   SshExecResponse,
   SshExecResult,
   TCertificateScanRequest,
+  TKubernetesCertificateScanRequest,
+  TKubernetesCertificateScanRpcFailure,
   TCertificateScanRpcFailure,
   TestConnectionResponse,
   TGatewayAgent,
@@ -44,6 +46,10 @@ const PKCS11_RPC_TIMEOUT_MS = 30_000;
 const SQL_RPC_TIMEOUT_MS = 60_000;
 const CERTIFICATE_SCAN_RPC_TIMEOUT_MS = 12 * 60 * 1000;
 const MAX_CERTIFICATE_SCAN_RESPONSE_BYTES = 16 * 1024 * 1024;
+const KUBERNETES_SCAN_GATEWAY_BUDGET_MS = 5 * 60 * 1000;
+// Longer than the gateway's own budget, so a slow scan comes back as its partial result instead of a client timeout.
+const KUBERNETES_SCAN_RPC_TIMEOUT_MS = KUBERNETES_SCAN_GATEWAY_BUDGET_MS + 60 * 1000;
+const MAX_KUBERNETES_SCAN_RESPONSE_BYTES = 24 * 1024 * 1024;
 
 // The shared transport for calls to the gateway agent's own HTTP endpoints, sent over the local tunnel port.
 export class GatewayAgentClient implements TGatewayAgent {
@@ -402,6 +408,51 @@ export class GatewayAgentClient implements TGatewayAgent {
       status,
       kind: error?.kind ?? null,
       detail: error?.message ?? `HTTP ${status}`
+    };
+  }
+
+  async kubernetesCertificateScan(args: {
+    port: number;
+    request: TKubernetesCertificateScanRequest;
+  }): Promise<{ ok: true; result: unknown } | TKubernetesCertificateScanRpcFailure> {
+    let raw: { status: number; text: string };
+    try {
+      raw = await this.post({
+        port: args.port,
+        path: "/v1/scan-kubernetes-certificates",
+        payload: JSON.stringify({ ...args.request, timeoutMs: KUBERNETES_SCAN_GATEWAY_BUDGET_MS }),
+        timeoutMs: KUBERNETES_SCAN_RPC_TIMEOUT_MS,
+        deadlineMs: KUBERNETES_SCAN_RPC_TIMEOUT_MS,
+        maxResponseBytes: MAX_KUBERNETES_SCAN_RESPONSE_BYTES,
+        label: "Kubernetes certificate scan"
+      });
+    } catch (error) {
+      if (error instanceof GatewayRpcResponseTooLargeError) {
+        return { ok: false, status: HttpStatusCode.PayloadTooLarge, kind: null, detail: error.message };
+      }
+      throw error;
+    }
+
+    const body = (() => {
+      try {
+        return JSON.parse(raw.text) as { result?: unknown; error?: { message?: string; kind?: string } };
+      } catch {
+        return undefined;
+      }
+    })();
+
+    if (raw.status >= 200 && raw.status < 300) {
+      if (!body) {
+        return { ok: false, status: HttpStatusCode.BadGateway, kind: null, detail: "Malformed response body" };
+      }
+      return { ok: true, result: body.result };
+    }
+
+    return {
+      ok: false,
+      status: raw.status,
+      kind: body?.error?.kind ?? null,
+      detail: body?.error?.message ?? `HTTP ${raw.status}`
     };
   }
 

@@ -53,7 +53,7 @@ import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
 import { useV4Session } from "../../data/session/contract";
 import { filterValueToMetadata, metadataToFilterValue } from "./inventory-filters";
-import { VIEW_KEY_ALGORITHMS } from "./view-key-algorithms";
+import { VIEW_ALGORITHM_FILTERS } from "./view-key-algorithms";
 
 export type InventoryView = {
   filters: FilterBarFilter[];
@@ -90,7 +90,12 @@ const viewToFilters = (viewId: string, view: ViewFilters): InventoryView => {
   addDate("notBefore", "before", view.notBeforeTo);
   addDate("notBefore", "after", view.notBeforeFrom);
   add("enrollmentType", view.enrollmentTypes ?? []);
-  add("keyAlgorithm", [...(VIEW_KEY_ALGORITHMS[viewId] ?? listOf(view.keyAlgorithm))]);
+  const algorithmFilter = VIEW_ALGORITHM_FILTERS[viewId];
+  if (algorithmFilter) filters.push(algorithmFilter);
+  else {
+    add("keyAlgorithm", listOf(view.keyAlgorithm));
+    add("excludeKeyAlgorithm", view.excludeKeyAlgorithm ?? []);
+  }
   add("keySize", (view.keySizes ?? []).map(String));
   add("caId", view.caIds ?? []);
   add("profileId", view.profileIds ?? []);
@@ -112,6 +117,7 @@ const filtersToView = ({ filters, includeDeleted }: InventoryView): TInventoryVi
     if (field === "status") view.status = values.join(",");
     if (field === "enrollmentType") view.enrollmentTypes = values;
     if (field === "keyAlgorithm") view.keyAlgorithm = values;
+    if (field === "excludeKeyAlgorithm") view.excludeKeyAlgorithm = values;
     if (field === "keySize") view.keySizes = values.map(Number);
     if (field === "source") view.source = values;
     if (field === "caId") view.caIds = values;

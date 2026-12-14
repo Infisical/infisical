@@ -1,11 +1,11 @@
-import slugify from "@sindresorhus/slugify";
-
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TGroups } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
+  Group,
+  Membership,
   TGroupManagementService,
   TGroupMemberService,
   TMembershipService
@@ -14,9 +14,9 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
+import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { ScimEventType } from "../../models/scim-event";
 import { TScimDirectoryStore, TScimGroupMember, TUserFederationEeStores, TUserGroupMemberships } from "../dependencies";
 import { scimDetails, scimDisabled, scimOrgNotFound } from "../helpers/scim-errors";
@@ -79,7 +79,7 @@ const toMemberRefs = (members: TScimGroupMember[]) =>
     display: `${member.firstName ?? ""} ${member.lastName ?? ""}`
   }));
 
-const toScimGroup = (group: TGroups, members: TScimGroupMemberRef[]) =>
+const toScimGroup = (group: Group, members: TScimGroupMemberRef[]) =>
   buildScimGroup({
     groupId: group.id,
     name: group.name,
@@ -97,6 +97,7 @@ export class ScimGroupService implements TScimGroupService {
     private readonly scimService: TScimService,
     private readonly licenseService: TLicenseService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly groupManagementService: TGroupManagementService,
     private readonly userGroupMemberships: Pick<TUserGroupMemberships, "within">,
     private readonly membershipService: TMembershipService,
@@ -212,7 +213,6 @@ export class ScimGroupService implements TScimGroupService {
         .createGroup({
           orgId,
           name: displayName,
-          slug: slugify(`${displayName}-${alphaNumericNanoId(4)}`),
           role: { slug: OrgMembershipRole.NoAccess, customRoleId: null }
         })
         .catch((error: unknown) => {
@@ -224,11 +224,11 @@ export class ScimGroupService implements TScimGroupService {
       const membershipIds = members.map((member) => member.value);
       const orgMemberships = await this.findUserMemberships(tx, { orgId, membershipIds });
       const added = await this.userGroupMemberships.within(tx).addUsers({
-        group: toUserGroupRef({ ...created, orgId }, rootOrgId),
+        group: toUserGroupRef(created, rootOrgId),
         userIds: orgMemberships.map((membership) => membership.actor.id),
         strict: false
       });
-      await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: created.name, membershipIds });
+      await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: created.name, orgMemberships });
       return { group: created, addedUserIds: added.map((user) => user.id) };
     });
 
@@ -326,10 +326,13 @@ export class ScimGroupService implements TScimGroupService {
 
   // Groups may belong to a sub-org. Returns the org's root, which group membership changes lock on.
   private async findScimOrg(orgId: string): Promise<string> {
-    const org = await this.organizationsService.findOrganizationRow(orgId);
-    if (!org) throw scimOrgNotFound("Organization Not Found");
-    if (!org.scimEnabled) throw scimDisabled();
-    return org.rootOrgId ?? org.id;
+    const [org, ssoSettings] = await Promise.all([
+      this.organizationsService.findAnyOrganization(orgId),
+      this.orgSsoSettingsStore.findByOrgId(orgId)
+    ]);
+    if (!org || !ssoSettings) throw scimOrgNotFound("Organization Not Found");
+    if (!ssoSettings.isScimEnabled) throw scimDisabled();
+    return org.rootId;
   }
 
   // The lock comes first, so the group and its members are read after any concurrent change to them committed.
@@ -357,15 +360,15 @@ export class ScimGroupService implements TScimGroupService {
       rootOrgId,
       displayName,
       members
-    }: { group: TGroups; orgId: string; rootOrgId: string; displayName: string; members: TScimGroupMemberRef[] }
-  ): Promise<TGroups> {
+    }: { group: Group; orgId: string; rootOrgId: string; displayName: string; members: TScimGroupMemberRef[] }
+  ): Promise<Group> {
     const membershipIds = members.map((member) => member.value);
     const orgMemberships = membershipIds.length ? await this.findUserMemberships(tx, { orgId, membershipIds }) : [];
     const wantedUserIds = new Set(orgMemberships.map((membership) => membership.actor.id));
     const currentUserIds = await this.groupMemberService.within(tx).listUserIds(group.id);
     const currentUserIdSet = new Set(currentUserIds);
 
-    const ref = toUserGroupRef({ ...group, orgId }, rootOrgId);
+    const ref = toUserGroupRef(group, rootOrgId);
     const groupMemberships = this.userGroupMemberships.within(tx);
     const toAdd = orgMemberships
       .filter((membership) => !currentUserIdSet.has(membership.actor.id))
@@ -385,7 +388,7 @@ export class ScimGroupService implements TScimGroupService {
         });
       await stores.externalGroupRoleMappingStore.renameGroup({ orgId, from: group.name, to: displayName });
     }
-    await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: stored.name, membershipIds });
+    await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: stored.name, orgMemberships });
     return stored;
   }
 
@@ -393,16 +396,18 @@ export class ScimGroupService implements TScimGroupService {
   private async syncInvitedMemberRoles(
     stores: TUserFederationEeStores,
     tx: TTransaction,
-    { orgId, groupName, membershipIds }: { orgId: string; groupName: string; membershipIds: string[] }
+    {
+      orgId,
+      groupName,
+      orgMemberships
+    }: { orgId: string; groupName: string; orgMemberships: Pick<Membership, "id" | "isPendingInvitation">[] }
   ) {
-    if (!membershipIds.length) return;
+    const invited = orgMemberships.filter((membership) => membership.isPendingInvitation);
+    if (!invited.length) return;
     const mappings = await stores.externalGroupRoleMappingStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     const mapping = mappings.roleFor(groupName);
     if (!mapping) return;
 
-    const invited = (await this.findUserMemberships(tx, { orgId, membershipIds })).filter(
-      (membership) => membership.status === OrgMembershipStatus.Invited
-    );
     const memberships = this.membershipService.within(tx);
     const customRoleIds = new Map(mapping.roleId ? [[mapping.role, mapping.roleId]] : []);
     for (const { id: membershipId } of invited) {

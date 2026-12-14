@@ -40,14 +40,14 @@ const DisableMethodButton = ({
   profileId,
   clear,
   consequence,
-  disabled
+  disabledReason
 }: {
   method: EnrollmentMethod;
   applicationId: string;
   profileId: string;
   clear: MethodMutation;
   consequence?: string;
-  disabled: boolean;
+  disabledReason?: string;
 }) => {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -67,7 +67,7 @@ const DisableMethodButton = ({
   };
   return (
     <>
-      <Button variant="danger-ghost" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button variant="danger-ghost" disabledReason={disabledReason} onClick={() => setOpen(true)}>
         Disable {label}
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
@@ -131,7 +131,11 @@ export const EnrollmentFooter = ({
             {configured ? "Save changes" : `Enable ${METHOD_LABELS[method]}`}
           </Button>
         )}
-        <Button variant="outline" disabled={busy} onClick={onCancel}>
+        <Button
+          variant="outline"
+          disabledReason={busy ? "Wait for the save to finish" : undefined}
+          onClick={onCancel}
+        >
           {formId ? "Cancel" : "Close"}
         </Button>
       </Inline>
@@ -142,7 +146,7 @@ export const EnrollmentFooter = ({
           profileId={profileId}
           clear={clear}
           consequence={consequence}
-          disabled={busy}
+          disabledReason={busy ? "Wait for the save to finish" : undefined}
         />
       )}
     </Inline>

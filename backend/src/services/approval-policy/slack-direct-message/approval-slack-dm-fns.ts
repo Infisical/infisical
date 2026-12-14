@@ -1,19 +1,19 @@
 import crypto from "node:crypto";
 
-import { OrgMembershipStatus, TApprovalRequests } from "@app/db/schemas";
+import { TApprovalRequests } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   ChatMessage,
   SlackDirectMessageReadiness,
   TChatDeliveryService
 } from "@app/domains/platform/workflow-integrations/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { TSlackBlock, TSlackPayload } from "@app/lib/slack/slack-webhook";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { ApprovalRequestStatus } from "../approval-policy-enums";
+import { isActiveOrgMember } from "../approval-request-fns";
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 
 export const SLACK_DECISION_BLOCK_ID = "approval_decision";
@@ -36,33 +36,6 @@ export type TApprovalSlackDmDeps = {
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   // Encrypts the stored copy of each DM, which the close rewrite edits later.
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
-};
-
-// The same bar as signing in: a deactivated or not-yet-accepted member must not act on requests from Slack either.
-export const isActiveOrgMember = async (
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">,
-  userId: string,
-  orgId: string
-) => {
-  const membership = await orgDAL.findEffectiveOrgMembership({
-    actorType: ActorType.USER,
-    actorId: userId,
-    orgId,
-    status: OrgMembershipStatus.Accepted
-  });
-  if (!membership?.isActive) return false;
-
-  const org = await orgDAL.findById(orgId);
-  if (!org) return false;
-  if (!org.rootOrgId || org.rootOrgId === org.id) return true;
-  // Signing in to a sub-org also needs an active membership in its root org.
-  const rootMembership = await orgDAL.findEffectiveOrgMembership({
-    actorType: ActorType.USER,
-    actorId: userId,
-    orgId: org.rootOrgId,
-    acceptAnyStatus: true
-  });
-  return Boolean(rootMembership?.isActive);
 };
 
 const decisionBlock = (messageId: string): TSlackBlock => ({

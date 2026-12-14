@@ -9,6 +9,7 @@ import { externalMigrationServiceFactory } from "./external-migration-service";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
 
 vi.mock("../app-connection/hc-vault", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../app-connection/hc-vault")>();

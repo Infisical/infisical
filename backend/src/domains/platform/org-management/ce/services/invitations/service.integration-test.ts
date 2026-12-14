@@ -15,11 +15,8 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-const DAY = 24 * 60 * 60 * 1000;
-
 describe("InvitationService on Postgres", () => {
-  // Its own database: the sweep deletes every orphan it finds, not only this file's.
-  const h = setupIntegration({ freshDatabase: true });
+  const h = setupIntegration();
 
   beforeAll(async () => {
     process.env.FIPS_ENABLED = "false";
@@ -33,7 +30,7 @@ describe("InvitationService on Postgres", () => {
   // A free cloud org with one seat, held by its admin, so Organizations refuses any new member.
   const arrange = async () => {
     const licenseService = new FakeLicenseService();
-    const { orgManagement, accounts } = buildOrgManagementModule(h.db, {
+    const { orgManagement } = buildOrgManagementModule(h.db, {
       licenseService,
       invitations: { isCloud: true }
     });
@@ -50,7 +47,6 @@ describe("InvitationService on Postgres", () => {
       h.db(TableName.Membership).where({ scope: AccessScope.Organization, scopeOrgId: org.id, actorUserId: userId });
     return {
       invitationService: orgManagement.invitationService,
-      orphanSweepService: accounts.orphanSweepService,
       licenseService,
       org,
       actor,
@@ -81,42 +77,6 @@ describe("InvitationService on Postgres", () => {
       expect.objectContaining({ status: OrgMembershipStatus.Invited, inviteEmail: email })
     ]);
     expect(await h.db(TableName.UserEncryptionKey).where({ userId: left.id })).toHaveLength(1);
-  });
-
-  test("should sweep the account a refused invitation left once the grace period passed", async () => {
-    // Setup
-    const { invitationService, orphanSweepService, actor, userRow } = await arrange();
-    const email = `orphan-${Date.now()}@corp.com`;
-    await expect(invitationService.inviteToOrg({ actor, usernames: [email] })).rejects.toThrow(RuleViolationError);
-    const orphan = (await userRow(email))!;
-    await orphanSweepService.sweep(new Date(Date.now() + 6 * DAY));
-    const keptInGrace = await userRow(email);
-
-    // Action
-    await orphanSweepService.sweep(new Date(Date.now() + 8 * DAY));
-
-    // Assert
-    expect(keptInGrace?.id).toBe(orphan.id);
-    expect(await userRow(email)).toBeUndefined();
-    expect(await h.db(TableName.UserEncryptionKey).where({ userId: orphan.id })).toHaveLength(0);
-  });
-
-  test("should not sweep an old account an invitation just reused", async () => {
-    // Setup
-    const { invitationService, orphanSweepService, actor, userRow } = await arrange();
-    const email = `reused-${Date.now()}@corp.com`;
-    const control = `control-${Date.now()}@corp.com`;
-    const createdLongAgo = { isAccepted: false, updatedAt: new Date(Date.now() - 30 * DAY) };
-    const old = await h.factories.user({ username: email, email, ...createdLongAgo });
-    await h.factories.user({ username: control, email: control, ...createdLongAgo });
-    await expect(invitationService.inviteToOrg({ actor, usernames: [email] })).rejects.toThrow(RuleViolationError);
-
-    // Action
-    await orphanSweepService.sweep();
-
-    // Assert
-    expect((await userRow(email))?.id).toBe(old.id);
-    expect(await userRow(control)).toBeUndefined();
   });
 
   test("should create one account and one membership for concurrent invitations of one address", async () => {

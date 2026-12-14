@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName, TCertificates, TCertificatesInsert } from "@app/db/schemas";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { PQC_KEY_ALGORITHMS } from "@app/lib/crypto/pqc/pqc-utils";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
@@ -33,24 +34,9 @@ import {
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import { applyMetadataFilter } from "@app/services/resource-metadata/resource-metadata-fns";
 
+import { originatingCertificateRequestQuery } from "../certificate-request/certificate-request-dal";
 import { keySizeToAlgorithms, toMinimalSerialNumber } from "./certificate-fns";
-import { CertKeyAlgorithm, CertStatus } from "./certificate-types";
-
-// Scoped to UI-surfaced algorithms; intentionally narrower than pqc-utils.PQC_ALGORITHMS.
-export const PQC_KEY_ALGORITHMS: string[] = [
-  CertKeyAlgorithm.ML_DSA_44,
-  CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
-];
-
-export const NON_PQC_KEY_ALGORITHMS: string[] = [
-  CertKeyAlgorithm.RSA_2048,
-  CertKeyAlgorithm.RSA_3072,
-  CertKeyAlgorithm.RSA_4096,
-  CertKeyAlgorithm.ECDSA_P256,
-  CertKeyAlgorithm.ECDSA_P384,
-  CertKeyAlgorithm.ECDSA_P521
-];
+import { CertStatus } from "./certificate-types";
 
 export type TCertificateDALFactory = ReturnType<typeof certificateDALFactory>;
 
@@ -128,11 +114,19 @@ const toLegacyExtendedKeyUsageForQuery = (usage: string): string => {
   }
 };
 
+// certificate_requests is partitioned by createdAt and this lookup is by certificateId, so without a createdAt bound
+// Postgres opens every partition, including the empty future ones, and each connection keeps their metadata until it
+// closes. The bound has to arrive as a value: a column or now() is resolved only after every partition was opened.
 const ORIGINATING_REQUEST_LATERAL_JOIN = `LEFT JOIN LATERAL (
   SELECT originating."csr", originating."enrollmentType" FROM certificate_requests originating
-  WHERE originating."certificateId" = certificates.id
+  WHERE originating."certificateId" = certificates.id AND originating."createdAt" <= ?
   ORDER BY originating."createdAt" ASC LIMIT 1
 ) originating_request ON true`;
+
+// A request's createdAt comes from the clock of the pod that wrote it, which can run ahead of this one.
+const ORIGINATING_REQUEST_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+const getOriginatingRequestLatestCreatedAt = () => new Date(Date.now() + ORIGINATING_REQUEST_CLOCK_SKEW_MS);
 
 const INVENTORY_RENEWAL_SELECTS = [
   `${buildCanRenewFromCsrCondition('originating_request."csr"', 'originating_request."enrollmentType"')} as "canRenewFromCsr"`,
@@ -306,6 +300,7 @@ export const certificateDALFactory = (db: TDbClient) => {
     metadataFilter?: Array<{ key: string; value?: string }>;
     extendedKeyUsage?: string;
     keyAlgorithm?: string | string[];
+    excludeKeyAlgorithm?: string[];
     signatureAlgorithm?: string;
     keySizes?: number[];
     caIds?: string[];
@@ -438,6 +433,15 @@ export const certificateDALFactory = (db: TDbClient) => {
       }
     }
 
+    if (filters.excludeKeyAlgorithm && filters.excludeKeyAlgorithm.length > 0) {
+      const excluded = filters.excludeKeyAlgorithm;
+      q = q.where((qb) => {
+        void qb
+          .whereNotIn(`${TableName.Certificate}.keyAlgorithm`, excluded)
+          .orWhereNull(`${TableName.Certificate}.keyAlgorithm`);
+      });
+    }
+
     if (filters.signatureAlgorithm) {
       q = q.andWhere(`${TableName.Certificate}.signatureAlgorithm`, filters.signatureAlgorithm);
     }
@@ -464,6 +468,7 @@ export const certificateDALFactory = (db: TDbClient) => {
             SELECT certificate_requests."enrollmentType"
             FROM certificate_requests
             WHERE certificate_requests."certificateId" = certificates.id
+              AND certificate_requests."createdAt" <= ?
             ORDER BY certificate_requests."createdAt" ASC
             LIMIT 1
           ),
@@ -473,7 +478,7 @@ export const certificateDALFactory = (db: TDbClient) => {
             ELSE 'api'
           END
         ) IN (${placeholders})`,
-        filters.enrollmentTypes
+        [getOriginatingRequestLatestCreatedAt(), ...filters.enrollmentTypes]
       );
     }
 
@@ -596,6 +601,68 @@ export const certificateDALFactory = (db: TDbClient) => {
       return certs;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find expired synced certificates" });
+    }
+  };
+
+  // Includes deleted certificates. Returns nothing when no identifier is given, never every certificate in the org.
+  const findByAnyIdentifierInOrg = async (
+    {
+      orgId,
+      projectId,
+      certificateId,
+      serialNumbers,
+      fingerprintSha1,
+      fingerprintSha256
+    }: {
+      orgId: string;
+      projectId?: string;
+      certificateId?: string;
+      serialNumbers: string[];
+      fingerprintSha1?: string;
+      fingerprintSha256?: string;
+    },
+    tx?: Knex
+  ): Promise<Pick<TCertificates, "id" | "serialNumber">[]> => {
+    if (!certificateId && !serialNumbers.length && !fingerprintSha1 && !fingerprintSha256) return [];
+
+    try {
+      const query = (tx || db.replicaNode())(TableName.Certificate)
+        .join(TableName.Project, `${TableName.Certificate}.projectId`, `${TableName.Project}.id`)
+        .where(`${TableName.Project}.orgId`, orgId)
+        .where((match) => {
+          if (certificateId) void match.orWhere(`${TableName.Certificate}.id`, certificateId);
+          if (serialNumbers.length) void match.orWhereIn(`${TableName.Certificate}.serialNumber`, serialNumbers);
+          if (fingerprintSha1) void match.orWhere(`${TableName.Certificate}.fingerprintSha1`, fingerprintSha1);
+          if (fingerprintSha256) void match.orWhere(`${TableName.Certificate}.fingerprintSha256`, fingerprintSha256);
+        })
+        .select(`${TableName.Certificate}.id`, `${TableName.Certificate}.serialNumber`);
+
+      if (projectId) void query.where(`${TableName.Certificate}.projectId`, projectId);
+
+      return (await query) as Pick<TCertificates, "id" | "serialNumber">[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificates by any identifier in org" });
+    }
+  };
+
+  // Includes deleted certificates. Matches case-insensitively, served by the `lower("commonName")` index.
+  const findByCommonNameInOrg = async (
+    { orgId, projectId, commonName, limit }: { orgId: string; projectId?: string; commonName: string; limit: number },
+    tx?: Knex
+  ): Promise<Pick<TCertificates, "id" | "serialNumber">[]> => {
+    try {
+      const query = (tx || db.replicaNode())(TableName.Certificate)
+        .join(TableName.Project, `${TableName.Certificate}.projectId`, `${TableName.Project}.id`)
+        .where(`${TableName.Project}.orgId`, orgId)
+        .whereRaw(`lower("${TableName.Certificate}"."commonName") = ?`, [commonName.toLowerCase()])
+        .select(`${TableName.Certificate}.id`, `${TableName.Certificate}.serialNumber`)
+        .limit(limit);
+
+      if (projectId) void query.where(`${TableName.Certificate}.projectId`, projectId);
+
+      return (await query) as Pick<TCertificates, "id" | "serialNumber">[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificates by common name in org" });
     }
   };
 
@@ -770,9 +837,10 @@ export const certificateDALFactory = (db: TDbClient) => {
   const $buildSyncFilterMatchQuery = (
     filters: TPkiSyncMatchFilters | null | undefined,
     scope: { projectId: string; applicationId: string; certificateId?: string },
-    permissionFilters?: ProcessedPermissionRules
+    permissionFilters?: ProcessedPermissionRules,
+    tx?: Knex
   ) => {
-    let query = db(TableName.Certificate)
+    let query = (tx || db)(TableName.Certificate)
       .leftJoin(
         TableName.PkiCertificateProfile,
         `${TableName.Certificate}.profileId`,
@@ -889,10 +957,10 @@ export const certificateDALFactory = (db: TDbClient) => {
   const findCertificatesMatchingSyncFilters = async (
     filters: TPkiSyncMatchFilters | null | undefined,
     scope: { projectId: string; applicationId: string; certificateId?: string },
-    options?: { offset?: number; limit?: number; permissionFilters?: ProcessedPermissionRules }
+    options?: { offset?: number; limit?: number; permissionFilters?: ProcessedPermissionRules; tx?: Knex }
   ): Promise<TMatchedSyncCertificate[]> => {
     try {
-      let query = $buildSyncFilterMatchQuery(filters, scope, options?.permissionFilters);
+      let query = $buildSyncFilterMatchQuery(filters, scope, options?.permissionFilters, options?.tx);
 
       if (options?.offset) {
         query = query.offset(options.offset);
@@ -1114,9 +1182,7 @@ export const certificateDALFactory = (db: TDbClient) => {
   const getOriginatingRequestByCertId = async (certId: string, tx?: Knex): Promise<TOriginatingCertificateRequest> => {
     try {
       // Primary, not replica: eligibility checks must not miss a recently-issued request row.
-      const row = (await (tx || db)(TableName.CertificateRequests)
-        .where(`${TableName.CertificateRequests}.certificateId`, certId)
-        .orderBy(`${TableName.CertificateRequests}.createdAt`, "asc")
+      const row = (await originatingCertificateRequestQuery(tx || db, certId)
         .select(
           `${TableName.CertificateRequests}.enrollmentType`,
           `${TableName.CertificateRequests}.csr`,
@@ -1212,7 +1278,7 @@ export const certificateDALFactory = (db: TDbClient) => {
           `${TableName.PkiCertificateProfile}.id`
         )
         .leftJoin(TableName.PkiApplication, `${TableName.Certificate}.applicationId`, `${TableName.PkiApplication}.id`)
-        .joinRaw(ORIGINATING_REQUEST_LATERAL_JOIN)
+        .joinRaw(ORIGINATING_REQUEST_LATERAL_JOIN, [getOriginatingRequestLatestCreatedAt()])
         .select(selectAllTableCols(TableName.Certificate))
         .select(db.ref(`${TableName.CertificateSecret}.certId`).as("privateKeyRef"))
         .select(db.ref("name").withSchema(TableName.CertificateAuthority).as("caName"))
@@ -1233,6 +1299,7 @@ export const certificateDALFactory = (db: TDbClient) => {
         metadataFilter,
         extendedKeyUsage,
         keyAlgorithm,
+        excludeKeyAlgorithm,
         signatureAlgorithm,
         keySizes,
         caIds,
@@ -1267,6 +1334,7 @@ export const certificateDALFactory = (db: TDbClient) => {
           metadataFilter,
           extendedKeyUsage,
           keyAlgorithm,
+          excludeKeyAlgorithm,
           signatureAlgorithm,
           keySizes,
           caIds,
@@ -1408,7 +1476,7 @@ export const certificateDALFactory = (db: TDbClient) => {
         )
         .leftJoin(TableName.PkiApplication, `${TableName.Certificate}.applicationId`, `${TableName.PkiApplication}.id`)
         .leftJoin(TableName.CertificateSecret, `${TableName.Certificate}.id`, `${TableName.CertificateSecret}.certId`)
-        .joinRaw(ORIGINATING_REQUEST_LATERAL_JOIN)
+        .joinRaw(ORIGINATING_REQUEST_LATERAL_JOIN, [getOriginatingRequestLatestCreatedAt()])
         .select(selectAllTableCols(TableName.Certificate))
         .select(db.ref("name").withSchema(TableName.CertificateAuthority).as("caName"))
         .select(db.ref("slug").withSchema(TableName.PkiCertificateProfile).as("profileName"))
@@ -1833,6 +1901,8 @@ export const certificateDALFactory = (db: TDbClient) => {
     findActiveDigiCertCertsByCaId,
     findScepCertsByValidationConnectionsAndSerials,
     findExpiredSyncedCertificates,
+    findByAnyIdentifierInOrg,
+    findByCommonNameInOrg,
     findByThumbprintInOrg,
     findBySerialNumberInOrg,
     findSameCertificateRecords,

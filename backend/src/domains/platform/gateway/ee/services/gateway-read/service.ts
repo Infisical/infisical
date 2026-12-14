@@ -5,9 +5,11 @@ import {
   TGatewayPoolRecord,
   TGatewayReadService,
   TGatewayRecord,
+  TGatewayRootOrgUsage,
   TGatewayWithOrgName
 } from "../../../ce/services/dependencies";
 import { TGatewayPoolStore, TGatewayStore, TRelayStore } from "../dependencies";
+import { oldestAndNewestRelease } from "../helpers/cli-release-version";
 
 export class GatewayReadService implements TGatewayReadService {
   constructor(
@@ -21,15 +23,6 @@ export class GatewayReadService implements TGatewayReadService {
       orgId === undefined
         ? await this.gatewayStore.findById(gatewayId)
         : await this.gatewayStore.findInOrg({ id: gatewayId, orgId });
-    return gateway ? gateway.toJSON() : null;
-  }
-
-  findGatewayWithOrgName(gatewayId: string): Promise<TGatewayWithOrgName | null> {
-    return this.gatewayStore.findWithOrgName(gatewayId);
-  }
-
-  async findGatewayByName({ orgId, name }: { orgId: string; name: string }): Promise<TGatewayRecord | null> {
-    const gateway = await this.gatewayStore.findByName({ orgId, name });
     return gateway ? gateway.toJSON() : null;
   }
 
@@ -76,5 +69,10 @@ export class GatewayReadService implements TGatewayReadService {
     const relay = await this.relayStore.findById(relayId);
     if (!relay) return null;
     return { id: relay.id, orgId: relay.orgId, tokenVersion: relay.tokenVersion };
+  }
+
+  async getUsageByRootOrg(): Promise<TGatewayRootOrgUsage[]> {
+    const usage = await this.gatewayStore.listUsageByRootOrg();
+    return usage.map(({ cliVersions, ...counts }) => ({ ...counts, ...oldestAndNewestRelease(cliVersions) }));
   }
 }

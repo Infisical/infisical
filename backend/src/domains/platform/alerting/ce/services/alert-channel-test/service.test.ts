@@ -21,6 +21,7 @@ import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPermissionAction, AlertPrincipalType, AlertTriggerType } from "../../models/enums";
 import { projectsAwaitingDeletion } from "../../testing/alert-services-fixture";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
+import { FakeMicrosoftTeamsWebhookClient } from "../../testing/fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
 import { FakeWebhookClient } from "../../testing/fake-webhook-client";
@@ -145,6 +146,7 @@ const setup = (providerOverrides: Partial<TResourceAlertProvider> = {}) => {
   const senders = buildAlertChannelSenders({
     mailer,
     slackWebhookClient,
+    microsoftTeamsWebhookClient: new FakeMicrosoftTeamsWebhookClient(),
     webhookClient,
     pagerDutyClient: new FakePagerDutyClient(),
     chatDeliveryService: new FakeChatDeliveryService(),

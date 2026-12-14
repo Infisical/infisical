@@ -41,7 +41,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, Gate, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED } from "../../access/ui";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -255,22 +255,24 @@ export const EncryptionTab = () => {
   return (
     <Stack gap={24}>
       <PageHeader scope={scope} title="Encryption" />
-      {!permissionPending && !canRead && <AccessRestricted requirement="Read KMS" />}
+      {!permissionPending && !canRead && (
+        <AccessRestricted
+          missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Kms)]}
+        />
+      )}
       {canRead && (
         <Card
           variant="framed"
           title="Key management systems"
           action={
-            <Gate allowed={canCreate}>
-              <Button
-                variant="accent"
-                icon="plus"
-                disabled={!canCreate}
-                onClick={() => entitled(() => setSheet({ mode: "create" }))}
-              >
-                Add KMS
-              </Button>
-            </Gate>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={canCreate ? undefined : RESTRICTED}
+              onClick={() => entitled(() => setSheet({ mode: "create" }))}
+            >
+              Add KMS
+            </Button>
           }
         >
           {hasRows ? (
@@ -285,16 +287,14 @@ export const EncryptionTab = () => {
                 renderMenu: (row) => (
                   <>
                     <DropdownMenuItem
-                      disabled={!canEdit}
-                      description={canEdit ? undefined : RESTRICTED}
+                      disabledReason={canEdit ? undefined : RESTRICTED}
                       onSelect={() => entitled(() => setSheet({ mode: "details", entry: row }))}
                     >
                       <Icon name="pencil" />
                       Edit details
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      disabled={!canEdit}
-                      description={canEdit ? undefined : RESTRICTED}
+                      disabledReason={canEdit ? undefined : RESTRICTED}
                       onSelect={() => entitled(() => setSheet({ mode: "credentials", entry: row }))}
                     >
                       <Icon name="key" />
@@ -302,8 +302,7 @@ export const EncryptionTab = () => {
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={!canDelete}
-                      description={canDelete ? undefined : RESTRICTED}
+                      disabledReason={canDelete ? undefined : RESTRICTED}
                       onSelect={() => setRemoving(row)}
                     >
                       <Icon name="trash" />

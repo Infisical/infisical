@@ -12,7 +12,10 @@ import { ms } from "@app/lib/ms";
 import { TCertRequestRequestData } from "@app/services/approval-policy/cert-request/cert-request-policy-types";
 import { TCertificateAuthorityWithAssociatedCa } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaCapability, CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import { createDistinguishedName } from "@app/services/certificate-authority/certificate-authority-fns";
+import {
+  createDistinguishedName,
+  importKeyPairFromPrivateKeyPem
+} from "@app/services/certificate-authority/certificate-authority-fns";
 import { caSupportsCapability } from "@app/services/certificate-authority/certificate-authority-maps";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import { detectSanType } from "@app/services/certificate-common/certificate-issuance-utils";
@@ -662,28 +665,7 @@ export const importKeyPairFromPem = async ({
       return { privateKey, publicKey };
     }
 
-    const privateKeyObject = crypto.nativeCrypto.createPrivateKey({
-      key: privateKeyPem,
-      format: "pem",
-      type: "pkcs8"
-    });
-    const publicKeyObject = crypto.nativeCrypto.createPublicKey(privateKeyObject);
-
-    const privateKey = await cryptoEngine.subtle.importKey(
-      "pkcs8",
-      privateKeyObject.export({ format: "der", type: "pkcs8" }),
-      algorithm,
-      true,
-      ["sign"]
-    );
-    const publicKey = await cryptoEngine.subtle.importKey(
-      "spki",
-      publicKeyObject.export({ format: "der", type: "spki" }),
-      algorithm,
-      true,
-      ["verify"]
-    );
-    return { privateKey, publicKey };
+    return await importKeyPairFromPrivateKeyPem(privateKeyPem, algorithm);
   } catch (err) {
     logger.error(err, `Failed to import a stored ${keyAlgorithm} private key for renewal`);
     throw new BadRequestError({

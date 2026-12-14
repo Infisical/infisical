@@ -9,6 +9,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { projectPermission } from "../../access/ui";
 import { orgHref } from "../../links";
 import { AuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectSettingsLayout, type ProjectSettingsTab } from "../../project/SettingsPage/layout";
@@ -21,7 +22,10 @@ import { PermissionGuard, useCertManagerSettingsScope } from "./shared";
 
 const AppConnectionsBody = () => (
   <PermissionGuard
-    requirement="read App Connections"
+    missing={projectPermission(
+      ProjectPermissionAppConnectionActions.Read,
+      ProjectPermissionSub.AppConnections
+    )}
     allowed={(permission) =>
       permission.can(
         ProjectPermissionAppConnectionActions.Read,
@@ -35,7 +39,10 @@ const AppConnectionsBody = () => (
 
 const HsmConnectorsBody = () => (
   <PermissionGuard
-    requirement="read HSM Connectors"
+    missing={projectPermission(
+      ProjectPermissionHsmConnectorActions.Read,
+      ProjectPermissionSub.HsmConnectors
+    )}
     allowed={(permission) =>
       permission.can(ProjectPermissionHsmConnectorActions.Read, ProjectPermissionSub.HsmConnectors)
     }
@@ -46,7 +53,7 @@ const HsmConnectorsBody = () => (
 
 const AlertsBody = () => (
   <PermissionGuard
-    requirement="read Alerts"
+    missing={projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.PkiAlerts)}
     allowed={(permission) =>
       permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.PkiAlerts)
     }

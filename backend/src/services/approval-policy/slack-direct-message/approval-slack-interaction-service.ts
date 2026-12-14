@@ -21,8 +21,9 @@ import { ApprovalAuditAction, ApprovalPolicyType, ApprovalRequestStatus } from "
 import { TApprovalPolicyServiceFactory, toApprovalActorContext } from "../approval-policy-service";
 import { TApprovalResourceRegistry } from "../approval-policy-types";
 import { TApprovalRequestDALFactory } from "../approval-request-dal";
+import { isActiveOrgMember } from "../approval-request-fns";
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
-import { isActiveOrgMember, SlackApprovalAction } from "./approval-slack-dm-fns";
+import { SlackApprovalAction } from "./approval-slack-dm-fns";
 
 const DENY_MODAL_CALLBACK_ID = "approval_deny";
 const DENY_REASON_BLOCK_ID = "reason";

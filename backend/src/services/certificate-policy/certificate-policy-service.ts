@@ -1,4 +1,5 @@
 import slugify from "@sindresorhus/slugify";
+import RE2 from "re2";
 
 import { ProjectType } from "@app/db/schemas";
 import {
@@ -36,6 +37,10 @@ import {
   TCustomExtensionRule,
   validateCustomExtensionValue
 } from "../certificate-common/certificate-extension-fns";
+import {
+  assertCompositeAlgorithmAvailable,
+  assertPolicyKeyUsagesIssuable
+} from "../certificate-common/certificate-utils";
 import { assertPkiResourceInActorOrg } from "../certificate-common/pki-org-scope-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TCertificatePolicyDALFactory } from "./certificate-policy-dal";
@@ -84,6 +89,8 @@ const findDuplicates = (values: string[]): string[] => {
   });
   return [...duplicates];
 };
+
+const NON_PRINTABLE_ASCII_REGEX = new RE2(/[^\x20-\x7E]/);
 
 export const certificatePolicyServiceFactory = ({
   certificatePolicyDAL,
@@ -512,8 +519,16 @@ export const certificatePolicyServiceFactory = ({
         // Check ALLOWED values - if present, all SANs must match at least one allowed pattern
         if (sanPolicy.allowed && sanPolicy.allowed.length > 0 && requestSans.length > 0) {
           const permittedValues = [...(sanPolicy.required ?? []), ...sanPolicy.allowed];
+          // A partial request (profile defaults) without a common name gets one at issuance, so a
+          // "Same as common name" rule may still permit the SAN then.
+          const isCommonNameDeferred = options?.skipRequired && !request.commonName;
           const disallowedSans = requestSans.filter(
-            (sanValue) => !permittedValues.some((ruleValue) => matchesRuleValue(sanValue, ruleValue))
+            (sanValue) =>
+              !permittedValues.some(
+                (ruleValue) =>
+                  (isCommonNameDeferred && ruleValue === RequestReference.CommonName) ||
+                  matchesRuleValue(sanValue, ruleValue)
+              )
           );
           if (disallowedSans.length > 0) {
             errors.push(describeDisallowedSans(sanPolicy.type, disallowedSans, permittedValues, request.commonName));
@@ -721,6 +736,41 @@ export const certificatePolicyServiceFactory = ({
       }
     }
 
+    if (template.allowWildcardCertificates === false) {
+      const wildcardDnsSans = (request.subjectAlternativeNames ?? [])
+        .filter((san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && isWildcardPattern(san.value))
+        .map((san) => san.value);
+      const wildcardNames = [
+        ...(request.commonName && isWildcardPattern(request.commonName)
+          ? [`common name ${quotePolicyValues([request.commonName])}`]
+          : []),
+        ...(wildcardDnsSans.length
+          ? [`DNS ${wildcardDnsSans.length > 1 ? "SANs" : "SAN"} ${quotePolicyValues(wildcardDnsSans)}`]
+          : [])
+      ];
+      if (wildcardNames.length > 0) {
+        errors.push(
+          `This policy does not allow wildcard certificates, so the request's ${wildcardNames.join(" and ")} cannot contain *.`
+        );
+      }
+
+      // DNS SANs are encoded keeping only the low byte of each character, so "Ī" (U+012A) is signed as "*".
+      // Refusing non-ASCII names stops them from turning into a wildcard after this check.
+      const nonAsciiNames = [
+        ...(request.commonName && NON_PRINTABLE_ASCII_REGEX.test(request.commonName) ? [request.commonName] : []),
+        ...(request.subjectAlternativeNames ?? [])
+          .filter(
+            (san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && NON_PRINTABLE_ASCII_REGEX.test(san.value)
+          )
+          .map((san) => san.value)
+      ];
+      if (nonAsciiNames.length > 0) {
+        errors.push(
+          `This policy does not allow wildcard certificates, so the common name and DNS SANs must use ASCII characters only. Write internationalized names in punycode (xn--): ${quotePolicyValues(nonAsciiNames)}.`
+        );
+      }
+    }
+
     const { extensions: resolvedCustomExtensions, errors: customExtensionErrors } = resolveCustomExtensions({
       declarations: options?.profileCustomExtensions,
       rules: template.customExtensions,
@@ -795,6 +845,11 @@ export const certificatePolicyServiceFactory = ({
     if (consolidatedData.extendedKeyUsages) {
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
     }
+
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
+    assertPolicyKeyUsagesIssuable(consolidatedData.algorithms?.keyAlgorithm, consolidatedData.keyUsages?.required);
 
     // Generate slug from name and ensure it's unique within project
     if (consolidatedData.customExtensions) {
@@ -871,6 +926,22 @@ export const certificatePolicyServiceFactory = ({
 
     if (consolidatedData.extendedKeyUsages) {
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
+    }
+
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
+
+    const effectiveAlgorithms =
+      consolidatedData.algorithms === undefined
+        ? (existingTemplate.algorithms as { keyAlgorithm?: string[] } | null)
+        : consolidatedData.algorithms;
+    const effectiveKeyUsages =
+      consolidatedData.keyUsages === undefined
+        ? (existingTemplate.keyUsages as { required?: string[] } | null)
+        : consolidatedData.keyUsages;
+    if (consolidatedData.algorithms !== undefined || consolidatedData.keyUsages !== undefined) {
+      assertPolicyKeyUsagesIssuable(effectiveAlgorithms?.keyAlgorithm, effectiveKeyUsages?.required);
     }
 
     const isChangingNames = consolidatedData.subject !== undefined || consolidatedData.sans !== undefined;

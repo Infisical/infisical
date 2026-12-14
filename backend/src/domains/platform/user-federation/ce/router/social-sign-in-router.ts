@@ -4,6 +4,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
+// All the any rules are disabled because passport typesense with fastify is really poor
+
 import { Authenticator } from "@fastify/passport";
 import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
@@ -15,8 +17,7 @@ import { z } from "zod";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import type { TOverridableEnvConfig } from "@app/domains/platform/instance-config-core/ce/module";
-// All the any rules are disabled because passport typesense with fastify is really poor
-import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
+import { recordSignInAudits, ProviderAuthResult } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN } from "@app/lib/config/const";
 import { getConfig } from "@app/lib/config/env";
@@ -27,7 +28,6 @@ import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt }
 import { SsoProvider } from "@app/lib/types";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { TSocialSignInRouterDeps } from "./types";
@@ -540,6 +540,7 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
   const handleOAuthCallbackRedirect = async (req: any, res: any) => {
     const isAdminLogin = req.session.get("isAdminLogin");
     await req.session.destroy();
+    if (res.sent) return res;
     const passportResult = req.passportUser;
     const cbPort = passportResult.callbackPort;
     const reqOrigin = getOAuthCallbackUrl(req, "") || appCfg.SITE_URL;
@@ -754,7 +755,7 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
       })
     ],
     handler: async (req: any, res: any) => {
-      if (req.passportUser.externalProviderAccessToken) {
+      if (req.passportUser?.externalProviderAccessToken) {
         void res.cookie(INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN, req.passportUser.externalProviderAccessToken, {
           httpOnly: true,
           path: "/api",

@@ -15,6 +15,7 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import type { TUnusedAccessActor } from "@app/hooks/api/secretInsights/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
+import { formatDate } from "../../access/roles";
 import { errorMessage } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -40,7 +41,6 @@ export const UnusedAccessCard = ({
   environmentName: (slug: string) => string;
 }) => {
   const [search, setSearch] = useState("");
-  const [searched, setSearched] = useState(false);
   const [debouncedSearch] = useDebounce(search, 500);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("insightsUnusedAccessTable", 10);
@@ -163,7 +163,7 @@ export const UnusedAccessCard = ({
         description={errorMessage(error) ?? "Try again in a moment."}
       />
     );
-  else
+  else if (debouncedSearch)
     empty = (
       <NoResultsState
         onClear={() => {
@@ -172,8 +172,26 @@ export const UnusedAccessCard = ({
         }}
       />
     );
-
-  if (!isPending && !error && !searched && totalCount === 0) return null;
+  // Nothing is judged until reads have been tracked for 30 days, so an empty list then doesn't mean
+  // every secret was read.
+  else if (!isJudging && data)
+    empty = (
+      <EmptyState
+        size="sm"
+        icon="clock"
+        title="Not enough read history yet"
+        description={`Results will show on ${formatDate(data.unusedAccessFrom)}, once secret reads have been tracked for 30 days.`}
+      />
+    );
+  else
+    empty = (
+      <EmptyState
+        size="sm"
+        icon="check-c"
+        title="No overprivileged access found"
+        description="No identity has left a secret it can access unread in the last 30 days."
+      />
+    );
 
   return (
     <Card
@@ -191,7 +209,6 @@ export const UnusedAccessCard = ({
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
-            setSearched(true);
             setPage(1);
           }}
         />

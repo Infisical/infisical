@@ -18,6 +18,28 @@ export type TExpiringCertificatesScan = {
   pageSize?: number;
 };
 
+type TColumn = { table: string; column: string };
+
+// What a scan reads: the target's id (also its alert history targetId), its expiry, which rows still count, and how to
+// find the target id on a selected row.
+export type TExpiringTargetColumns<T> = {
+  id: TColumn;
+  notAfter: TColumn;
+  whereLive: (query: Knex.QueryBuilder) => Knex.QueryBuilder;
+  targetIdOf: (row: T) => string;
+};
+
+const certificateColumns = <T extends { id: string }>(): TExpiringTargetColumns<T> => ({
+  id: { table: TableName.Certificate, column: "id" },
+  notAfter: { table: TableName.Certificate, column: "notAfter" },
+  whereLive: (query) =>
+    query
+      .whereNot(`${TableName.Certificate}.status`, CertStatus.REVOKED)
+      .whereNull(`${TableName.Certificate}.deletedAt`),
+  targetIdOf: (row) => row.id
+});
+
+// `id` is the target id, whichever column holds it.
 type TDueCertificate = { id: string; notAfter: Date };
 
 type TResendCandidate = { id: string; lastDeliveredAt: number; dueOrder: number };
@@ -27,7 +49,8 @@ const leastRecentlyDeliveredFirst = (candidates: TResendCandidate[]) =>
 
 // Certificates no channel has fully been told about come first, soonest expiry first. The rest of the cap goes to
 // certificates every channel delivered, but not all of them inside the dedup window, least recently delivered first.
-// Due certificates are read in pages so the delivery history is only ever asked about one page of them.
+// Due certificates are read in pages so the delivery history is only ever asked about one page of them. `columns`
+// defaults to certificates rows; another target (a CA's current certificate) names its own.
 export const scanExpiringCertificates = async <T extends { id: string }>(
   selectCertificates: () => Knex.QueryBuilder,
   {
@@ -36,14 +59,16 @@ export const scanExpiringCertificates = async <T extends { id: string }>(
     asOf,
     listDelivered,
     pageSize = EXPIRING_CERTIFICATES_SCAN_PAGE_SIZE
-  }: TExpiringCertificatesScan
+  }: TExpiringCertificatesScan,
+  columns: TExpiringTargetColumns<T> = certificateColumns<T>()
 ): Promise<T[]> => {
+  const idRef = `"${columns.id.table}"."${columns.id.column}"`;
+  const notAfterRaw = `"${columns.notAfter.table}"."${columns.notAfter.column}"`;
   const selectDue = () =>
-    selectCertificates()
-      .whereNot(`${TableName.Certificate}.status`, CertStatus.REVOKED)
-      .whereNull(`${TableName.Certificate}.deletedAt`)
-      .whereRaw(`"${TableName.Certificate}"."notAfter" > ?::timestamptz`, [asOf])
-      .whereRaw(`"${TableName.Certificate}"."notAfter" <= ?::timestamptz + ?::interval + ?::interval`, [
+    columns
+      .whereLive(selectCertificates())
+      .whereRaw(`${notAfterRaw} > ?::timestamptz`, [asOf])
+      .whereRaw(`${notAfterRaw} <= ?::timestamptz + ?::interval + ?::interval`, [
         asOf,
         alertBeforeInterval,
         leadInterval
@@ -57,17 +82,17 @@ export const scanExpiringCertificates = async <T extends { id: string }>(
   while (owed.length < MAX_EXPIRING_CERTIFICATES_PER_RUN) {
     const pageQuery = selectDue()
       .clearSelect()
-      .select(`${TableName.Certificate}.id`, `${TableName.Certificate}.notAfter`);
-    if (after) {
-      void pageQuery.whereRaw(
-        `("${TableName.Certificate}"."notAfter", "${TableName.Certificate}".id) > (?::timestamptz, ?::uuid)`,
-        [after.notAfter, after.id]
+      .select(
+        `${columns.id.table}.${columns.id.column} as id`,
+        `${columns.notAfter.table}.${columns.notAfter.column} as notAfter`
       );
+    if (after) {
+      void pageQuery.whereRaw(`(${notAfterRaw}, ${idRef}) > (?::timestamptz, ?::uuid)`, [after.notAfter, after.id]);
     }
     // eslint-disable-next-line no-await-in-loop -- pages follow a cursor
     const page = (await pageQuery
-      .orderBy(`${TableName.Certificate}.notAfter`, "asc")
-      .orderBy(`${TableName.Certificate}.id`, "asc")
+      .orderBy(`${columns.notAfter.table}.${columns.notAfter.column}`, "asc")
+      .orderBy(`${columns.id.table}.${columns.id.column}`, "asc")
       .limit(pageSize)) as TDueCertificate[];
     if (!page.length) break;
 
@@ -103,7 +128,7 @@ export const scanExpiringCertificates = async <T extends { id: string }>(
   ];
   if (!chosen.length) return [];
 
-  const rows = (await selectDue().whereRaw(`"${TableName.Certificate}".id = ANY(?::uuid[])`, [chosen])) as T[];
+  const rows = (await selectDue().whereRaw(`${idRef} = ANY(?::uuid[])`, [chosen])) as T[];
   const position = new Map(chosen.map((id, index) => [id, index]));
-  return rows.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+  return rows.sort((a, b) => (position.get(columns.targetIdOf(a)) ?? 0) - (position.get(columns.targetIdOf(b)) ?? 0));
 };

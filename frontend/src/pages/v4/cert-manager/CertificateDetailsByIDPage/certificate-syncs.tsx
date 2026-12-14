@@ -217,7 +217,11 @@ const SyncsDialog = ({
             />
           </Stack>
           <DialogFooter>
-            <Button variant="outline" disabled={isSubmitting} onClick={requestDiscard}>
+            <Button
+              variant="outline"
+              disabledReason={isSubmitting ? "Wait for the save to finish" : undefined}
+              onClick={requestDiscard}
+            >
               Cancel
             </Button>
             <Button variant="accent" loading={isSubmitting} onClick={save}>

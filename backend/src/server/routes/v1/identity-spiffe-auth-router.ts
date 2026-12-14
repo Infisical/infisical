@@ -157,7 +157,7 @@ export const registerIdentitySpiffeAuthRouter = async (server: FastifyZodProvide
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identitySpiffeAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identitySpiffeAuth.accessTokenMaxTTL
         };
       } catch (error) {

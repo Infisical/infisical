@@ -43,7 +43,7 @@ import type { TEmailDomain } from "@app/hooks/api/emailDomains/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { failed, saved, toast } from "../../../access/toast";
-import { AccessRestricted, ListToolbar, RESTRICTED } from "../../../access/ui";
+import { AccessRestricted, ListToolbar, orgPermission, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 
 const addDomainFormSchema = z.object({
@@ -335,8 +335,7 @@ const EmailDomainsTable = ({
               <>
                 {row.status === "pending" && (
                   <DropdownMenuItem
-                    disabled={!canVerify}
-                    description={canVerify ? undefined : RESTRICTED}
+                    disabledReason={canVerify ? undefined : RESTRICTED}
                     onSelect={() => onVerify(row)}
                   >
                     <Icon name="shield-check" />
@@ -345,8 +344,7 @@ const EmailDomainsTable = ({
                 )}
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setRemoving(row)}
                 >
                   <Icon name="trash" />
@@ -420,7 +418,14 @@ export const EmailDomainsSection = () => {
         />
       );
     }
-    if (!canRead) return <AccessRestricted />;
+    if (!canRead)
+      return (
+        <AccessRestricted
+          missing={[
+            orgPermission(OrgPermissionEmailDomainActions.Read, OrgPermissionSubjects.EmailDomains)
+          ]}
+        />
+      );
     return <EmailDomainsTable search={search} onVerify={setVerifying} />;
   };
 

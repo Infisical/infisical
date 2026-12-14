@@ -1,5 +1,7 @@
 import type { IconName } from "@infisical/cipher/ui/icon";
 
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
+import { AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 export type ShellLevel =
@@ -32,6 +34,7 @@ export type ShellProductNavItem = {
   id: string;
   label: string;
   icon: IconName;
+  hue: number;
   path: string;
   children?: readonly ShellNavItem[];
 };
@@ -45,6 +48,7 @@ export const products = [
     slug: "secret-management",
     keywords: ["sm", "secrets", "secret manager"],
     label: "Secrets Management",
+    sidebarLabel: "Secrets Management",
     icon: "key",
     folder: "folder-secrets",
     blurb: "Store, sync, and rotate secrets across environments.",
@@ -55,6 +59,7 @@ export const products = [
     slug: "cert-manager",
     keywords: ["cert", "certs", "certificates", "certificate manager", "pki", "tls"],
     label: "Certificate Management",
+    sidebarLabel: "Certificates (PKI)",
     icon: "cert",
     folder: "folder-cert",
     blurb: "Issue and renew certificates for TLS and code signing.",
@@ -65,6 +70,7 @@ export const products = [
     slug: "kms",
     keywords: ["kms", "keys", "encryption"],
     label: "Key Management (KMS)",
+    sidebarLabel: "Keys (KMS)",
     icon: "keyhole",
     folder: "folder-kms",
     blurb: "Manage keys to encrypt, decrypt, and sign data.",
@@ -75,6 +81,7 @@ export const products = [
     slug: "secret-scanning",
     keywords: ["scanning", "leaks", "findings"],
     label: "Secret Scanning",
+    sidebarLabel: "Secret Scanning",
     icon: "scan-key",
     folder: "folder-scanning",
     blurb: "Find leaked secrets in repositories and other sources.",
@@ -85,6 +92,7 @@ export const products = [
     slug: "pam",
     keywords: ["pam", "privileged access"],
     label: "Privileged Access Management",
+    sidebarLabel: "Privileged Access (PAM)",
     icon: "terminal-key",
     folder: "folder-pam",
     blurb: "Broker and record access to databases and servers.",
@@ -95,6 +103,7 @@ export const products = [
     slug: "agent-vault",
     keywords: ["ai", "agents"],
     label: "Agent Vault",
+    sidebarLabel: "Agent Vault",
     icon: "agent-lock",
     folder: "folder-agent",
     blurb: "Give AI agents scoped access to secrets and services.",
@@ -104,6 +113,7 @@ export const products = [
   type: ProjectType;
   slug: string;
   label: string;
+  sidebarLabel: string;
   icon: IconName;
   folder: IconName;
   blurb: string;
@@ -131,8 +141,11 @@ export const productHome = (product: ShellProduct) => {
 export const projectBase = (type: ProjectType, projectId: string) =>
   `/projects/${productOf(type).slug}/${projectId}`;
 
+// Agent Vault's index route picks the page, since members and admins start in different places.
 export const projectHome = (type: ProjectType, projectId: string) =>
-  `${projectBase(type, projectId)}/${type === ProjectType.AgentVault ? "sessions" : "overview"}`;
+  type === ProjectType.AgentVault
+    ? projectBase(type, projectId)
+    : `${projectBase(type, projectId)}/overview`;
 
 const access = (path: string): ShellNavItem => ({
   id: "access",
@@ -290,8 +303,9 @@ export const productNavItems = (blocked: ReadonlySet<ProjectType>): ShellProduct
       const pages = productSections(product)[0].items;
       return {
         id: product.slug,
-        label: product.label,
+        label: product.sidebarLabel,
         icon: product.icon,
+        hue: product.hue,
         path: productHome(product),
         children: pages.length > 1 ? pages : undefined
       };
@@ -546,6 +560,27 @@ export const pamSections: readonly ShellNavSection[] = [
 
 export const agentVaultSections = (base: string): readonly ShellNavSection[] => [
   {
+    label: "My resources",
+    items: [
+      { id: "services", label: "Services", icon: "proxy", path: `${base}/services` },
+      { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` },
+      {
+        id: "access-bundles",
+        label: "Access bundles",
+        icon: "package",
+        path: `${base}/access-bundles`
+      },
+      {
+        id: "personal-variables",
+        label: "Personal variables",
+        icon: "braces",
+        path: `${base}/variables`,
+        search: { selectedTab: AgentVaultVariableScope.Personal }
+      }
+    ]
+  },
+  {
+    label: "Administration",
     items: [
       {
         id: "sessions",
@@ -554,41 +589,49 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         path: `${base}/sessions`
       },
       {
-        id: "access-bundles",
-        label: "Access bundles",
-        icon: "package",
-        path: `${base}/access-bundles`
+        id: "all-resources",
+        label: "All resources",
+        icon: "layers",
+        path: `${base}/access-bundles`,
+        search: allResourcesSearch,
+        children: [
+          {
+            id: "all-access-bundles",
+            label: "Access bundles",
+            icon: "package",
+            path: `${base}/access-bundles`,
+            search: allResourcesSearch
+          },
+          {
+            id: "all-services",
+            label: "Services",
+            icon: "proxy",
+            path: `${base}/services`,
+            search: allResourcesSearch
+          },
+          {
+            id: "all-skills",
+            label: "Skills",
+            icon: "book",
+            path: `${base}/skills`,
+            search: allResourcesSearch
+          }
+        ]
       },
       {
-        id: "services",
-        label: "Services",
-        icon: "proxy",
-        path: `${base}/services`
-      },
-      {
-        id: "variables",
-        label: "Variables",
+        id: "global-variables",
+        label: "Global variables",
         icon: "braces",
-        path: `${base}/variables`
+        path: `${base}/variables`,
+        search: { selectedTab: AgentVaultVariableScope.Global }
       },
-      { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` },
-      { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` }
-    ]
-  },
-  {
-    label: "Infrastructure",
-    items: [
+      { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` },
       {
         id: "proxies",
         label: "Proxies",
         icon: "server",
         path: `${base}/proxies`
-      }
-    ]
-  },
-  {
-    label: "Administration",
-    items: [
+      },
       access(base),
       audit(base),
       settings(base, (tab) => [

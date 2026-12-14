@@ -5,7 +5,7 @@ import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TSsoMethodDirectory } from "@app/domains/platform/user-federation/ce/module";
 import {
@@ -81,7 +81,7 @@ type TScimUserChangeServiceFactoryDep = {
   usageMeteringService: TUsageMeteringService;
   additionalPrivilegeDAL: TAdditionalPrivilegeDALFactory;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
-  orgMembershipService: Pick<TOrgMembershipService, "within">;
+  orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
@@ -110,7 +110,7 @@ export const scimUserChangeServiceFactory = ({
   pamPermissionService,
   additionalPrivilegeDAL,
   projectAccessRevokeService,
-  orgMembershipService,
+  orgUserMembershipService,
   auditLogService,
   alertRecipientService,
   emailDomainDAL,
@@ -579,7 +579,7 @@ export const scimUserChangeServiceFactory = ({
       orgMembershipIds: [membership.id],
       orgId: membership.scopeOrgId,
       orgDAL,
-      orgMembershipService,
+      orgUserMembershipService,
       userAliasDAL,
       usageMeteringService,
       projectAccessRevokeService,

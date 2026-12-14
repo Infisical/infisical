@@ -5,7 +5,6 @@ import {
   TGatewayPoolMemberFilter,
   TGatewayRecord,
   TGatewayRoutingService,
-  TGatewayV2ConnectionDetails,
   TRunWithPoolFailoverInput,
   TSelectGatewayFromPoolInput
 } from "../services/dependencies";
@@ -19,10 +18,6 @@ export class FakeGatewayRoutingService implements TGatewayRoutingService {
 
   // Every gateway an operation ran on, in order.
   readonly attempts: string[] = [];
-
-  readonly connectionRequests: { poolId: string; gatewayId: string; targetHost: string; targetPort: number }[] = [];
-
-  connectionDetails: TGatewayV2ConnectionDetails | undefined = undefined;
 
   setPool(poolId: string, members: Partial<TGatewayRecord>[]) {
     this.pools.set(
@@ -111,19 +106,5 @@ export class FakeGatewayRoutingService implements TGatewayRoutingService {
       return (await this.selectGatewayFromPool({ poolId: gatewayPoolId, filter, unavailableMessage })).id;
     }
     return null;
-  }
-
-  async getPlatformConnectionDetailsByPoolId({
-    poolId,
-    targetHost,
-    targetPort
-  }: {
-    poolId: string;
-    targetHost: string;
-    targetPort: number;
-  }): Promise<TGatewayV2ConnectionDetails | undefined> {
-    const selected = await this.selectGatewayFromPool({ poolId });
-    this.connectionRequests.push({ poolId, gatewayId: selected.id, targetHost, targetPort });
-    return this.connectionDetails;
   }
 }

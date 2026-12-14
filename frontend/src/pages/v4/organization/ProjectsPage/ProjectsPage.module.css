@@ -25,6 +25,9 @@
   padding-bottom: calc(var(--cipher-card-inset) + var(--cipher-space-12));
 }
 .productTitle {
+  color: var(--cipher-hue-text);
+}
+.productTitle > svg {
   color: var(--cipher-hue-icon);
 }
 .productTitle a {

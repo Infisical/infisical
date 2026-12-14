@@ -21,9 +21,6 @@ export type TGatewayPoolMemberFilter = (gateway: TGatewayRecord) => boolean;
 export type TGatewayReadService = {
   // Null when missing, or when orgId is given and the gateway belongs to another org.
   findGatewayById(input: { gatewayId: string; orgId?: string }): Promise<TGatewayRecord | null>;
-  // With the org's name, for token checks and PKI sync messages. Null when missing.
-  findGatewayWithOrgName(gatewayId: string): Promise<TGatewayWithOrgName | null>;
-  findGatewayByName(input: { orgId: string; name: string }): Promise<TGatewayRecord | null>;
   // Only the org's gateways among ids; unknown ids are dropped.
   listGatewaysByIds(input: { orgId: string; gatewayIds: string[] }): Promise<TGatewayRecord[]>;
   // Legacy getGatewayById: throws EntityNotFoundError `Gateway ${gatewayId} not found`. No org scope.
@@ -35,6 +32,23 @@ export type TGatewayReadService = {
   // replica catches up.
   findGatewayForToken(gatewayId: string): Promise<Pick<TGatewayRecord, "id" | "orgId" | "tokenVersion"> | null>;
   findRelayForToken(relayId: string): Promise<Pick<TRelayRecord, "id" | "orgId" | "tokenVersion"> | null>;
+  // For telemetry, on a replica. A sub-org's gateways count toward its root org; only root orgs with a gateway.
+  getUsageByRootOrg(): Promise<TGatewayRootOrgUsage[]>;
+};
+
+export type TGatewayRootOrgUsage = {
+  rootOrgId: string;
+  gateways: number;
+  reachableGateways: number;
+  directOnlyGateways: number;
+  relayOnlyGateways: number;
+  directAndRelayGateways: number;
+  // Releases before 0.43.131 identify as the CLI without sending a version.
+  gatewaysWithUnreportedCliVersion: number;
+  gatewaysWithUnknownCliVersion: number;
+  // By release order; a version that isn't a release number ("devel") is never oldest or newest.
+  oldestCliVersion: string | null;
+  newestCliVersion: string | null;
 };
 
 export type TGetPlatformConnectionDetailsInput = {
@@ -127,6 +141,10 @@ export type TGatewayAgent = {
     credentials: SshExecCredentials;
     request: TCertificateScanRequest;
   }): Promise<{ ok: true; result: unknown } | TCertificateScanRpcFailure>;
+  kubernetesCertificateScan(args: {
+    port: number;
+    request: TKubernetesCertificateScanRequest;
+  }): Promise<{ ok: true; result: unknown } | TKubernetesCertificateScanRpcFailure>;
   testConnection(args: {
     port: number;
     body: Record<string, unknown>;
@@ -165,11 +183,6 @@ export type TGatewayRoutingService = {
     filter?: TGatewayPoolMemberFilter;
     unavailableMessage?: string;
   }): Promise<string | null>;
-  getPlatformConnectionDetailsByPoolId(input: {
-    poolId: string;
-    targetHost: string;
-    targetPort: number;
-  }): Promise<TGatewayV2ConnectionDetails | undefined>;
 };
 
 // Attach-time checks for consumers that store a gatewayId or gatewayPoolId.
@@ -410,6 +423,36 @@ export type TCertificateScanRpcFailure = {
   ok: false;
   status: number;
   kind: GatewayFailureKind | null;
+  detail: string;
+};
+
+export enum KubernetesScanAuthMethod {
+  Gateway = "gateway",
+  Token = "token"
+}
+
+export enum KubernetesScanFailureKind {
+  Auth = "auth",
+  Transport = "transport",
+  NotInCluster = "notInCluster",
+  ServiceAccount = "serviceAccount",
+  ClusterIdentity = "clusterIdentity",
+  Unknown = "unknown"
+}
+
+export type TKubernetesCertificateScanRequest = {
+  authMethod: KubernetesScanAuthMethod;
+  token?: string;
+  caCertificate?: string;
+  insecure?: boolean;
+  namespaces: string[];
+  maxSecrets: number;
+};
+
+export type TKubernetesCertificateScanRpcFailure = {
+  ok: false;
+  status: number;
+  kind: string | null;
   detail: string;
 };
 

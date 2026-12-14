@@ -3,6 +3,11 @@ import type {
   TCreateCertificatePolicyDTO,
   TCustomExtensionRule
 } from "@app/hooks/api/certificatePolicies/types";
+import {
+  COMPOSITE_KEY_ALGORITHMS,
+  isPqcAlgorithm,
+  NON_SIGNING_KEY_USAGES
+} from "@app/hooks/api/certificates/constants";
 
 export const POLICY_DOCS =
   "https://infisical.com/docs/documentation/platform/pki/settings/policies";
@@ -166,7 +171,8 @@ export const SIGNATURE_ALGORITHMS = [
   "SHA512-ECDSA",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 export const KEY_ALGORITHMS = [
@@ -178,7 +184,8 @@ export const KEY_ALGORITHMS = [
   "ECDSA-P521",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 const API_SIGNATURE: Record<string, string> = {
@@ -378,6 +385,7 @@ export type PolicyDraft = {
   customExtensions: ExtensionRule[];
   validity: { value: string; unit: DurationUnit };
   basicConstraints: { isCA: PolicyState; maxPathLength: string };
+  allowWildcardCertificates: boolean;
 };
 
 export const ruleKey = () => crypto.randomUUID();
@@ -481,7 +489,8 @@ export const emptyPolicyDraft = (name = ""): PolicyDraft => ({
   extendedKeyUsages: { required: [], allowed: [] },
   customExtensions: [],
   validity: { value: "365", unit: "days" },
-  basicConstraints: { isCA: "denied", maxPathLength: "" }
+  basicConstraints: { isCA: "denied", maxPathLength: "" },
+  allowWildcardCertificates: true
 });
 
 export const policyDraftOf = (policy: TCertificatePolicy): PolicyDraft => ({
@@ -531,7 +540,8 @@ export const policyDraftOf = (policy: TCertificatePolicy): PolicyDraft => ({
       policy.basicConstraints.maxPathLength === null
         ? ""
         : String(policy.basicConstraints.maxPathLength)
-  }
+  },
+  allowWildcardCertificates: policy.allowWildcardCertificates
 });
 
 const groupExtensions = (rows: ExtensionRule[]): TCustomExtensionRule[] => {
@@ -577,6 +587,7 @@ export type PolicyRules = Required<
     | "validity"
     | "basicConstraints"
     | "customExtensions"
+    | "allowWildcardCertificates"
   >
 >;
 
@@ -611,7 +622,8 @@ export const policyToApi = (draft: PolicyDraft): PolicyRules => {
           maxPathLength: isCA !== "denied" && pathLength ? Number(pathLength) : undefined
         } as NonNullable<PolicyRules["basicConstraints"]>)
       : null,
-    customExtensions: restrict.customExtensions ? groupExtensions(draft.customExtensions) : null
+    customExtensions: restrict.customExtensions ? groupExtensions(draft.customExtensions) : null,
+    allowWildcardCertificates: draft.allowWildcardCertificates
   };
 };
 
@@ -633,6 +645,8 @@ export const withUsageEffect = (
   return { required, allowed };
 };
 
+export const WILDCARD_BLOCKED_LABEL = "Wildcards blocked";
+
 export const hasEnforcement = (policy: TCertificatePolicy) =>
   Boolean(
     policy.subject ||
@@ -643,6 +657,7 @@ export const hasEnforcement = (policy: TCertificatePolicy) =>
     policy.algorithms?.keyAlgorithm?.length ||
     policy.validity?.max ||
     policy.basicConstraints?.isCA ||
+    policy.allowWildcardCertificates === false ||
     policy.customExtensions
   );
 
@@ -842,7 +857,7 @@ export const applyPreset = (draft: PolicyDraft, presetId: string): PolicyDraft =
 };
 
 export type PolicyErrors = Partial<
-  Record<"name" | "description" | "signature" | "keyAlgorithm" | "extensions", string>
+  Record<"name" | "description" | "signature" | "keyAlgorithm" | "keyUsages" | "extensions", string>
 > & { rules?: Record<string, string> };
 
 const ruleValueError = (value: string) =>
@@ -893,6 +908,23 @@ export const policyStepErrors = (draft: PolicyDraft, step: number): PolicyErrors
       errors.signature = "Select at least one signature algorithm, or turn off the restriction.";
     if (draft.restrict.keyAlgorithm && !draft.keyAlgorithms.length)
       errors.keyAlgorithm = "Select at least one key algorithm, or turn off the restriction.";
+  }
+  if (step === 3 && draft.restrict.keyUsages && draft.restrict.keyAlgorithm) {
+    const requiredNonSigning = draft.keyUsages.required.filter((usage) =>
+      NON_SIGNING_KEY_USAGES.includes(usage)
+    );
+    if (
+      requiredNonSigning.length &&
+      draft.keyAlgorithms.length &&
+      draft.keyAlgorithms.every((algorithm) => isPqcAlgorithm(algorithm))
+    ) {
+      const labels = requiredNonSigning.map(usageLabel);
+      const usages =
+        labels.length > 1
+          ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`
+          : labels[0];
+      errors.keyUsages = `${usages} can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Set ${labels.length > 1 ? "these usages" : "this usage"} to Allow or Deny, or allow an RSA or ECDSA key on the Algorithms step.`;
+    }
   }
   if (step === 4 && draft.restrict.customExtensions) {
     if (draft.customExtensions.some((rule) => !rule.oid.trim()))

@@ -32,11 +32,17 @@ export type TOrgGatewayCaService = {
   // Creates the org's CA set on first use.
   getOrgCas(orgId: string): Promise<TOrgGatewayCas>;
   // Never creates: null when the org has no CA set yet. Replica read, as connection details always did. KMS is only
-  // called by decrypt(), so a caller can refuse the request on cheaper checks first.
+  // called by decryptForClientIssuance(), so a caller can refuse the request on cheaper checks first.
   findOrgCas(orgId: string): Promise<TOrgGatewayCaHandle | null>;
 };
 
-export type TOrgGatewayCaHandle = { decrypt(): Promise<TOrgGatewayCas> };
+// What signing a tunnel client certificate needs: the root and server CA private keys stay encrypted.
+export type TOrgGatewayClientIssuanceCas = Pick<
+  TOrgGatewayCas,
+  "rootGatewayCaCertificate" | "gatewayServerCaCertificate" | "gatewayClientCaCertificate" | "gatewayClientCaPrivateKey"
+>;
+
+export type TOrgGatewayCaHandle = { decryptForClientIssuance(): Promise<TOrgGatewayClientIssuanceCas> };
 
 const CA_EXPIRY_YEAR = 2045;
 
@@ -143,7 +149,9 @@ export class OrgGatewayCaService implements TOrgGatewayCaService {
   async getOrgCas(orgId: string): Promise<TOrgGatewayCas> {
     const cipher = await this.kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
 
-    const existing = await this.orgGatewayCaStore.findByOrg(orgId);
+    // Primary, as legacy: a lagging replica would send concurrent first connects of a new org off to generate keys
+    // the lock then throws away.
+    const existing = await this.orgGatewayCaStore.findByOrg(orgId, { readFrom: ReadFrom.Primary });
     if (existing) return decryptCas(existing, cipher);
 
     const material = await generateCaMaterial(orgId, cipher);
@@ -164,11 +172,19 @@ export class OrgGatewayCaService implements TOrgGatewayCaService {
     const ca = await this.orgGatewayCaStore.findByOrg(orgId);
     if (!ca) return null;
     return {
-      decrypt: async () =>
-        decryptCas(
-          ca,
-          await this.kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId })
-        )
+      decryptForClientIssuance: async () => {
+        const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
+          type: KmsDataKey.Organization,
+          orgId
+        });
+        const decrypt = (cipherTextBlob: Buffer) => decryptor({ cipherTextBlob });
+        return {
+          rootGatewayCaCertificate: decrypt(ca.encryptedRootGatewayCaCertificate),
+          gatewayServerCaCertificate: decrypt(ca.encryptedGatewayServerCaCertificate),
+          gatewayClientCaCertificate: decrypt(ca.encryptedGatewayClientCaCertificate),
+          gatewayClientCaPrivateKey: decrypt(ca.encryptedGatewayClientCaPrivateKey)
+        };
+      }
     };
   }
 }

@@ -1,6 +1,12 @@
 import { SsoPolicy } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
+
+// Whether an org lets its identity provider's word that a SAML or OIDC login passed MFA stand in for Infisical's own
+// challenge.
+export enum SsoMfaTrust {
+  None = "none",
+  Signal = "signal"
+}
 
 export type TMfaPolicyOrg = {
   id?: string;
@@ -24,10 +30,15 @@ const unique = <T>(values: T[]): T[] => [...new Set(values)];
 
 // What a root org's MFA settings require of its members. An org without settings (none given) requires nothing.
 export class MfaPolicy {
-  private constructor(private readonly org: Readonly<TMfaPolicyOrg>) {}
+  private constructor(
+    private readonly orgId: string | undefined,
+    private readonly enforceMfa: boolean | null | undefined,
+    private readonly allowedMfaMethods: readonly string[] | null | undefined,
+    private readonly ssoMfaTrust: string | null | undefined
+  ) {}
 
   static forOrg(org?: TMfaPolicyOrg | null): MfaPolicy {
-    return new MfaPolicy(Object.freeze({ ...(org ?? {}) }));
+    return new MfaPolicy(org?.id, org?.enforceMfa, org?.allowedMfaMethods, org?.ssoMfaTrust);
   }
 
   // Strongest first.
@@ -36,12 +47,12 @@ export class MfaPolicy {
   }
 
   get isEnforced(): boolean {
-    return Boolean(this.org.enforceMfa);
+    return Boolean(this.enforceMfa);
   }
 
   // The methods the org accepts, strongest first; email when it lists none.
   get allowedMethods(): MfaMethod[] {
-    const allowed = METHOD_PRIORITY.filter((method) => this.org.allowedMfaMethods?.includes(method));
+    const allowed = METHOD_PRIORITY.filter((method) => this.allowedMfaMethods?.includes(method));
     return allowed.length ? allowed : [MfaMethod.EMAIL];
   }
 
@@ -49,7 +60,6 @@ export class MfaPolicy {
     return this.isEnforced || Boolean(user.isMfaEnabled);
   }
 
-  // Under enforcement the org's methods, else the user's own choice.
   allowedMethodsFor(user: TMfaPolicyUser): MfaMethod[] {
     return this.isEnforced ? this.allowedMethods : [(user.selectedMfaMethod as MfaMethod) ?? MfaMethod.EMAIL];
   }
@@ -59,7 +69,22 @@ export class MfaPolicy {
   trustsIdp({ authMethod, idpMfaOrgId }: { authMethod: AuthMethod; idpMfaOrgId?: string }): boolean {
     if (!this.isEnforced) return false;
     if (!SsoPolicy.isSamlMethod(authMethod) && authMethod !== AuthMethod.OIDC) return false;
-    return this.org.ssoMfaTrust === SsoMfaTrust.Signal && idpMfaOrgId === this.org.id;
+    return this.ssoMfaTrust === SsoMfaTrust.Signal && idpMfaOrgId === this.orgId;
+  }
+
+  // What stood in for MFA on a sign-in that raised no challenge, as the selection's audit records it.
+  satisfiedBy({
+    user,
+    authMethod,
+    idpMfaOrgId
+  }: {
+    user: TMfaPolicyUser;
+    authMethod: AuthMethod;
+    idpMfaOrgId?: string;
+  }): "infisical" | "not-required" | "idp" {
+    if (!this.isRequiredFor(user)) return "not-required";
+    if (this.trustsIdp({ authMethod, idpMfaOrgId })) return "idp";
+    return "infisical";
   }
 
   // Whether a session has to prove MFA for this org: it is required, the IdP's MFA doesn't stand in for it, and the
@@ -106,12 +131,10 @@ export class MfaPolicy {
     return proven === RECOVERY_CODE_MFA_ASSURANCE || acceptedMethods.includes(proven as MfaMethod);
   }
 
-  // Picks the step-up method by the sign-in rule for this (session) org.
-  //
-  // Removing a factor challenges a substitute instead, since the removed one is usually lost. Every enforcing org that
-  // accepts the removed factor must accept the substitute too, or a weaker org's session could strip it and enroll its
-  // own to get into the stricter org. With no such substitute, the factor itself is challenged. `accepted` lists every
-  // factor a prior proof may carry for this action; only removals accept a substitute.
+  // Removing a factor challenges a substitute, since the removed one is usually lost. Every enforcing org that accepts
+  // the removed factor must accept the substitute too, or a weaker org's session could strip it and enroll its own to
+  // get into the stricter org. With no such substitute, the factor itself is challenged. `accepted` lists every factor
+  // a prior proof may carry for this action; only removals accept a substitute.
   stepUpChallenge({
     user,
     enrolledMethods,

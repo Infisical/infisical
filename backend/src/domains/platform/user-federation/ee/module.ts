@@ -14,7 +14,7 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   TOrganizationsService,
-  TOrgMembershipService,
+  TOrgUserMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -47,7 +47,9 @@ import type {
 } from "./services/dependencies";
 import { GithubOrgSyncService, TGithubOrgSyncService } from "./services/github-org-sync/service";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
+import { SsoConfigLifecycle } from "./services/helpers/sso-config-lifecycle";
 import { SsoConfigWrites } from "./services/helpers/sso-config-writes";
+import { SsoSignInFlow } from "./services/helpers/sso-sign-in";
 import { LdapSignInService, TLdapSignInService } from "./services/ldap-sign-in/service";
 import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcSignInService, TOidcSignInService } from "./services/oidc-sign-in/service";
@@ -60,19 +62,11 @@ import { ScimService, TScimService } from "./services/scim/service";
 import { SsoMethodService, TSsoMethodService } from "./services/sso-methods/service";
 
 export { isValidLdapFilter } from "./clients/ldap/helpers";
-export * from "./models/github-org-sync-config";
-export * from "./models/ldap-config";
-export * from "./models/ldap-group-map";
-export * from "./models/oidc-config";
-export * from "./models/saml-assertion";
-export * from "./models/saml-config";
+export { IdpMfaSignal } from "./models/idp-mfa-signal";
 export * from "./models/scim-event";
-export * from "./models/scim-token";
 export * from "./models/sso-config-fields";
-export * from "./models/sso-method-selection";
 export { registerGithubOrgSyncConfigRouter } from "./router/github-org-sync-config-router";
 export { githubOrgSyncSignInHook } from "./router/github-org-sync-sign-in-hook";
-export type { TGithubOrgSyncSignInHookDeps } from "./router/github-org-sync-sign-in-hook";
 export { registerLdapConfigRouter } from "./router/ldap-config-router";
 export { registerLdapSignInRouter } from "./router/ldap-sign-in-router";
 export { registerOidcConfigRouter } from "./router/oidc-config-router";
@@ -81,63 +75,10 @@ export { registerSamlConfigRouter } from "./router/saml-config-router";
 export { registerSamlSignInRouter } from "./router/saml-sign-in-router";
 export { registerScimRouter } from "./router/scim-router";
 export { registerScimTokenRouter } from "./router/scim-token-router";
-export type {
-  TGithubOrgSyncConfigRouterDeps,
-  TLdapConfigRouterDeps,
-  TLdapSignInRouterDeps,
-  TOidcConfigRouterDeps,
-  TOidcSignInRouterDeps,
-  TSamlConfigRouterDeps,
-  TSamlSignInRouterDeps,
-  TScimRouterDeps,
-  TScimTokenRouterDeps,
-  TSsoSignUpTelemetry,
-  TUserFederationEeRouterDeps
-} from "./router/types";
-export type { TGithubOrgSyncService } from "./services/github-org-sync/service";
-export type { TLdapService } from "./services/ldap/service";
-export type {
-  TLdapLoginConfig,
-  TLdapLoginOptions,
-  TLdapSignIn,
-  TLdapSignInInput,
-  TLdapSignInService
-} from "./services/ldap-sign-in/service";
-export type { TOidcService } from "./services/oidc/service";
-export type {
-  TOidcLoginClient,
-  TOidcLoginSettings,
-  TOidcSignIn,
-  TOidcSignInInput,
-  TOidcSignInService
-} from "./services/oidc-sign-in/service";
-export type { TSamlConfigView, TSamlService } from "./services/saml/service";
-export type {
-  TSamlConfigLookup,
-  TSamlSignIn,
-  TSamlSignInInput,
-  TSamlSignInService
-} from "./services/saml-sign-in/service";
-export type { TScimEventInput, TScimEventTransaction, TScimService, TScimTokenCheck } from "./services/scim/service";
-export type { TScimGroupService } from "./services/scim-groups/service";
-export type { TScimUserService } from "./services/scim-users/service";
-export type { TSsoMethodService } from "./services/sso-methods/service";
-export type {
-  TGithubClient,
-  TGithubTeam,
-  TGithubTeamMember,
-  TGithubUserTeams,
-  TLdapClient,
-  TLdapGroup,
-  TLdapServer,
-  TLdapTlsOptions,
-  TOidcClient,
-  TSmtpHealth,
-  TSubjectTokenClient,
-  TSubjectTokenIssuer,
-  TUserGroupMemberships,
-  TVerifiedEmailDomains
-} from "./services/dependencies";
+export type { TSsoSignUpTelemetry } from "./router/types";
+export type { TLdapClient } from "./services/dependencies";
+export type { TLdapLoginConfig } from "./services/ldap-sign-in/service";
+export type { TScimService } from "./services/scim/service";
 
 export type TUserFederationEeDeps = {
   db: TDbClient;
@@ -162,7 +103,7 @@ export type TUserFederationEeDeps = {
   instanceConfigService: TInstanceConfigService;
   federatedAccountService: TFederatedAccountService;
   userService: TUserService;
-  orgMembershipService: TOrgMembershipService;
+  orgUserMembershipService: TOrgUserMembershipService;
   userGroupMemberships: TUserGroupMemberships;
 };
 
@@ -212,13 +153,14 @@ export class UserFederationEeModule {
     instanceConfigService,
     federatedAccountService,
     userService,
-    orgMembershipService,
+    orgUserMembershipService,
     userGroupMemberships
   }: TUserFederationEeDeps) {
     const connection = poolStoreConnection(db);
     const samlConfigStore = new SamlConfigStore(connection);
     const oidcConfigStore = new OidcConfigStore(connection);
     const ldapConfigStore = new LdapConfigStore(connection);
+    const ldapGroupMapStore = new LdapGroupMapStore(connection);
     const transactionRunner = new TransactionRunner<TUserFederationEeStores>(db, (trx, locks) => {
       const trxConnection = singleStoreConnection(trx);
       return {
@@ -239,33 +181,44 @@ export class UserFederationEeModule {
     const oidcClient = new OidcClient(envConfig);
     this.ssoMethodService = new SsoMethodService(samlConfigStore, oidcConfigStore, ldapConfigStore);
 
+    const orgSsoSettingsStore = new OrgSsoSettingsStore(connection);
     const guards = new SsoConfigGuards(
       organizationsService,
-      new OrgSsoSettingsStore(connection),
+      orgSsoSettingsStore,
       verifiedEmailDomains,
       this.ssoMethodService
     );
     const configWrites = new SsoConfigWrites(transactionRunner, orgSsoSettingsService);
-    const metrics = new OtelSsoConfigMetrics();
-    this.samlService = new SamlService(
-      samlConfigStore,
-      configWrites,
+    const lifecycle = new SsoConfigLifecycle(
+      { samlConfigStore, oidcConfigStore, ldapConfigStore },
       orgPermissionService,
       licenseService,
-      kmsDataKeyService,
       guards,
-      metrics,
+      configWrites,
+      new OtelSsoConfigMetrics()
+    );
+    this.samlService = new SamlService(
+      samlConfigStore,
+      lifecycle,
+      orgPermissionService,
+      kmsDataKeyService,
       envConfig.SITE_URL
+    );
+    const signInFlow = new SsoSignInFlow(
+      instanceConfigService,
+      verifiedEmailDomains,
+      federatedAccountService,
+      organizationsService,
+      orgSsoSettingsStore,
+      orgUserMembershipService,
+      usageMeteringService
     );
     this.samlSignInService = new SamlSignInService(
       samlConfigStore,
-      federatedAccountService,
-      orgMembershipService,
-      instanceConfigService,
+      signInFlow,
       organizationsService,
       verifiedEmailDomains,
       licenseService,
-      usageMeteringService,
       kmsDataKeyService,
       groupManagementService,
       groupService,
@@ -275,25 +228,19 @@ export class UserFederationEeModule {
     );
     this.oidcService = new OidcService(
       oidcConfigStore,
-      configWrites,
+      lifecycle,
       orgPermissionService,
-      licenseService,
       kmsDataKeyService,
-      guards,
-      metrics,
       oidcClient,
       smtpHealth,
       new SubjectTokenClient()
     );
     this.oidcSignInService = new OidcSignInService(
       oidcConfigStore,
-      federatedAccountService,
-      orgMembershipService,
-      instanceConfigService,
+      signInFlow,
       organizationsService,
       orgPermissionService,
       verifiedEmailDomains,
-      usageMeteringService,
       kmsDataKeyService,
       groupManagementService,
       groupService,
@@ -303,26 +250,21 @@ export class UserFederationEeModule {
     );
     this.ldapService = new LdapService(
       ldapConfigStore,
-      new LdapGroupMapStore(connection),
+      ldapGroupMapStore,
       orgPermissionService,
       licenseService,
       kmsDataKeyService,
       groupManagementService,
       guards,
-      metrics,
       this.ldapClient,
-      configWrites,
+      lifecycle,
       groupService
     );
     this.ldapSignInService = new LdapSignInService(
       ldapConfigStore,
-      new LdapGroupMapStore(connection),
-      federatedAccountService,
-      orgMembershipService,
-      instanceConfigService,
+      ldapGroupMapStore,
+      signInFlow,
       organizationsService,
-      verifiedEmailDomains,
-      usageMeteringService,
       kmsDataKeyService,
       groupManagementService,
       groupService,
@@ -346,9 +288,10 @@ export class UserFederationEeModule {
       scimDirectoryStore,
       this.scimService,
       organizationsService,
+      orgSsoSettingsStore,
       this.ssoMethodService,
       federatedAccountService,
-      orgMembershipService,
+      orgUserMembershipService,
       membershipService,
       verifiedEmailDomains,
       usageMeteringService,
@@ -361,6 +304,7 @@ export class UserFederationEeModule {
       this.scimService,
       licenseService,
       organizationsService,
+      orgSsoSettingsStore,
       groupManagementService,
       userGroupMemberships,
       membershipService,

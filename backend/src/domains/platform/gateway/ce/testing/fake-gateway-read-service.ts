@@ -6,6 +6,7 @@ import {
   TGatewayPoolRecord,
   TGatewayReadService,
   TGatewayRecord,
+  TGatewayRootOrgUsage,
   TGatewayWithOrgName,
   TRelayRecord
 } from "../services/dependencies";
@@ -22,6 +23,9 @@ export class FakeGatewayReadService implements TGatewayReadService {
 
   // orgId -> name, for the reads that return the org's name.
   readonly orgNames = new Map<string, string>();
+
+  // Returned as is by getUsageByRootOrg.
+  usageByRootOrg: TGatewayRootOrgUsage[] = [];
 
   addGateway(gateway: Partial<TGatewayRecord> & { orgId: string }): TGatewayRecord {
     const now = new Date();
@@ -60,17 +64,6 @@ export class FakeGatewayReadService implements TGatewayReadService {
     return { ...gateway };
   }
 
-  async findGatewayWithOrgName(gatewayId: string): Promise<TGatewayWithOrgName | null> {
-    const gateway = this.gateways.get(gatewayId);
-    if (!gateway) return null;
-    return { ...gateway, orgName: this.orgNames.get(gateway.orgId) ?? "" };
-  }
-
-  async findGatewayByName({ orgId, name }: { orgId: string; name: string }) {
-    const gateway = [...this.gateways.values()].find((row) => row.orgId === orgId && row.name === name);
-    return gateway ? { ...gateway } : null;
-  }
-
   async listGatewaysByIds({ orgId, gatewayIds }: { orgId: string; gatewayIds: string[] }) {
     return gatewayIds.flatMap((id) => {
       const gateway = this.gateways.get(id);
@@ -78,10 +71,10 @@ export class FakeGatewayReadService implements TGatewayReadService {
     });
   }
 
-  async getGatewayById(gatewayId: string) {
-    const gateway = await this.findGatewayWithOrgName(gatewayId);
+  async getGatewayById(gatewayId: string): Promise<TGatewayWithOrgName> {
+    const gateway = this.gateways.get(gatewayId);
     if (!gateway) throw new EntityNotFoundError({ message: `Gateway ${gatewayId} not found` });
-    return gateway;
+    return { ...gateway, orgName: this.orgNames.get(gateway.orgId) ?? "" };
   }
 
   async findPoolById({ poolId, orgId }: { poolId: string; orgId?: string }) {
@@ -103,5 +96,9 @@ export class FakeGatewayReadService implements TGatewayReadService {
   async findRelayForToken(relayId: string) {
     const relay = this.relays.get(relayId);
     return relay ? { ...relay } : null;
+  }
+
+  async getUsageByRootOrg() {
+    return this.usageByRootOrg.map((usage) => ({ ...usage }));
   }
 }

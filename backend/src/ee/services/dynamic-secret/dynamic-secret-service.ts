@@ -13,8 +13,9 @@ import {
 import { ProjectPermissionDynamicSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { extractObjectFieldPaths, takeDistinctKeyScanWindow } from "@app/lib/fn";
+import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 import { OrderByDirection } from "@app/lib/types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
@@ -896,6 +897,19 @@ export const dynamicSecretServiceFactory = ({
     return { caPublicKey: decryptedStoredInput.caPublicKey };
   };
 
+  // These lookups only fill in the dashboard's create and edit forms, and they call the provider with credentials the
+  // caller passes (IBM API Connect also at a URL the caller passes). They check Read Root Credentials, which secrets:read
+  // grants so OAuth apps can list dynamic secrets, so a token limited by its scopes is refused. A fully delegated token
+  // keeps its user's access.
+  const $assertNotScopeNarrowed = () => {
+    if (isScopeNarrowedRequest()) {
+      throw new ForbiddenRequestError({
+        message:
+          "An OAuth application with scoped access can't use this lookup. Sign in to Infisical to set up the dynamic secret."
+      });
+    }
+  };
+
   const fetchAzureEntraIdUsers: TDynamicSecretServiceFactory["fetchAzureEntraIdUsers"] = async ({
     tenantId,
     applicationId,
@@ -903,6 +917,8 @@ export const dynamicSecretServiceFactory = ({
     projectSlug,
     actor
   }) => {
+    $assertNotScopeNarrowed();
+
     const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
     if (!project) throw new NotFoundError({ message: `Project with slug '${projectSlug}' not found` });
 
@@ -929,6 +945,8 @@ export const dynamicSecretServiceFactory = ({
     projectSlug,
     actor
   }) => {
+    $assertNotScopeNarrowed();
+
     const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
     if (!project) throw new NotFoundError({ message: `Project with slug '${projectSlug}' not found` });
 
@@ -951,6 +969,8 @@ export const dynamicSecretServiceFactory = ({
     projectSlug,
     actor
   }) => {
+    $assertNotScopeNarrowed();
+
     const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
     if (!project) throw new NotFoundError({ message: `Project with slug '${projectSlug}' not found` });
 
@@ -974,6 +994,8 @@ export const dynamicSecretServiceFactory = ({
     projectSlug,
     actor
   }) => {
+    $assertNotScopeNarrowed();
+
     const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
     if (!project) throw new NotFoundError({ message: `Project with slug '${projectSlug}' not found` });
 

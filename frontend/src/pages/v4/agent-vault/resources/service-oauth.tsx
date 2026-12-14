@@ -202,7 +202,11 @@ export const OAuthAuthorizeCard = ({
       type="button"
       variant={hasAuthorization && !isProblem ? "outline" : "primary"}
       size="sm"
-      disabled={!trimmedUrl || (wantsOwnApp && !(form.oauthClientId ?? "").trim())}
+      disabledReason={
+        (!trimmedUrl && "Enter the server URL first") ||
+        (wantsOwnApp && !(form.oauthClientId ?? "").trim() && "Enter a client ID first") ||
+        undefined
+      }
       onClick={handleAuthorize}
     >
       {authorizeLabel}

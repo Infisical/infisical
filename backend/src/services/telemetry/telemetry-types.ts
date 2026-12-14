@@ -21,7 +21,8 @@ import {
   ScimClientActor,
   ServiceActor,
   UnknownUserActor,
-  UserActor
+  UserActor,
+  UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
@@ -2298,6 +2299,28 @@ export type TAgentVaultAccessBundleMemberRemovedEvent = {
   properties: TAgentVaultEventBase & { accessBundleId: string; memberType: AgentVaultMemberType };
 };
 
+// A grant of one service or skill, outside an access bundle. Weighed against the bundle member events to see which
+// way teams grant access.
+export type TAgentVaultServiceMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberAdded;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultServiceMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberRemoved;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberAdded;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberRemoved;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
+};
+
 export type TAgentVaultSessionCreatedEvent = {
   event: PostHogEventTypes.AgentVaultSessionCreated;
   properties: TAgentVaultEventBase & {
@@ -2444,6 +2467,10 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultAccessBundleServiceRemovedEvent
   | TAgentVaultSkillsDeliveredEvent
   | TAgentVaultAccessBundleMemberAddedEvent
+  | TAgentVaultServiceMemberAddedEvent
+  | TAgentVaultServiceMemberRemovedEvent
+  | TAgentVaultSkillMemberAddedEvent
+  | TAgentVaultSkillMemberRemovedEvent
   | TAgentVaultAccessBundleMemberRemovedEvent
   | TAgentVaultSessionCreatedEvent
   | TAgentVaultSessionRevokedEvent
@@ -2513,6 +2540,11 @@ export type TPostHogEvent = {
     key: string;
     ttlSeconds: number;
   };
+  /**
+   * Where the action came from, copied into the event's properties as `channel`. A sender whose events all come
+   * from one surface sets it once here, so each event's property type doesn't have to declare it.
+   */
+  channel?: UserAgentType;
 } & (
   | TSecretModifiedEvent
   | TAdminInitEvent

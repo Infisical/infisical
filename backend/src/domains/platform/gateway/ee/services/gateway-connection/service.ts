@@ -27,7 +27,7 @@ import {
 } from "../../../ce/services/dependencies";
 import { TGatewayStore, TGatewayTunnelClient, TRelayCredentialIssuer } from "../dependencies";
 import { constructPemChain } from "../helpers/pem-chain";
-import { TOrgGatewayCas, TOrgGatewayCaService } from "../org-gateway-ca/service";
+import { TOrgGatewayCaService, TOrgGatewayClientIssuanceCas } from "../org-gateway-ca/service";
 
 const PLATFORM_CERT_TTL_MS = 5 * 60 * 1000;
 
@@ -41,7 +41,7 @@ const issueClientCertificate = async ({
   ttlMs,
   extensions
 }: {
-  cas: TOrgGatewayCas;
+  cas: TOrgGatewayClientIssuanceCas;
   orgId: string;
   gatewayId: string;
   actorType: string;
@@ -152,7 +152,7 @@ export class GatewayConnectionService implements TGatewayConnectionService {
     };
 
     const gatewayCredentials = await issueClientCertificate({
-      cas: await cas.decrypt(),
+      cas: await cas.decryptForClientIssuance(),
       orgId: gateway.orgId,
       gatewayId,
       actorType: ActorType.PLATFORM,
@@ -212,7 +212,7 @@ export class GatewayConnectionService implements TGatewayConnectionService {
     }
 
     const gatewayCredentials = await issueClientCertificate({
-      cas: await cas.decrypt(),
+      cas: await cas.decryptForClientIssuance(),
       orgId: gateway.orgId,
       gatewayId,
       actorType: actorMetadata.type,

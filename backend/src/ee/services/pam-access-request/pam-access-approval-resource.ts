@@ -11,6 +11,7 @@ import {
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import {
   TWorkflowIntegrationService,
@@ -22,7 +23,9 @@ import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-grou
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { escapeMarkdown } from "@app/lib/fn";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
   ApprovalAuditAction,
@@ -90,7 +93,7 @@ import {
 import { checkAccountAccess, checkFolderPermission, verifyProductMembership } from "../pam/pam-permission";
 import { resolveAccessControls } from "../pam/pam-policies";
 import { buildPamAccessRequestEvent } from "./pam-access-request-events";
-import { buildPamAccessRequestSlackMessage, escapeMarkdown, getSlackSendTargets } from "./pam-access-request-fns";
+import { buildPamAccessRequestSlackMessage, getSlackSendTargets } from "./pam-access-request-fns";
 import { TPamAccessRequestData } from "./pam-access-request-types";
 import { buildPamSlackMessage, PamChatEvent } from "./pam-chat-messages";
 import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notification-config-dal";
@@ -103,7 +106,10 @@ type TPamAccessApprovalResourceDep = {
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find">;
   approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create" | "updateById">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find">;
+  pamAccountDAL: Pick<
+    TPamAccountDALFactory,
+    "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find" | "countPendingAccessRequestsInOrgTree"
+  >;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
@@ -116,6 +122,7 @@ type TPamAccessApprovalResourceDep = {
   eventBusService: Pick<TEventBusService, "publish">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderId">;
+  licenseService: Pick<TLicenseService, "getPlan">;
   pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "findById">;
   workflowIntegrationService: Pick<TWorkflowIntegrationService, "listInOrg">;
 };
@@ -191,6 +198,7 @@ export const pamAccessApprovalResourceFactory = ({
   eventBusService,
   kmsDataKeyService,
   pamFolderNotificationConfigDAL,
+  licenseService,
   pamDeviceVerificationDAL,
   workflowIntegrationService
 }: TPamAccessApprovalResourceDep): TPamAccessApprovalResource => {
@@ -560,6 +568,26 @@ export const pamAccessApprovalResourceFactory = ({
           : "You already have a pending request for this account"
       });
     }
+  };
+
+  const assertCanCreatePendingRequest: NonNullable<
+    TPamAccessApprovalResource["assertCanCreatePendingRequest"]
+  > = async ({ actor, skipsApproverNotification }) => {
+    // Break-glass requests are the only ones that skip approver notification, and they are bypassed right away.
+    if (skipsApproverNotification) return;
+    const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+    if (resourceLimits.max(ResourceLimit.PamPendingAccessRequestsPerUser) === null) return;
+
+    const used = await pamAccountDAL.countPendingAccessRequestsInOrgTree(
+      toActorContext(actor).org.rootOrgId,
+      actor.type === ActorType.IDENTITY ? { machineIdentityId: actor.id } : { requesterId: actor.id }
+    );
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PamPendingAccessRequestsPerUser,
+      used,
+      describe: (max) =>
+        `You already have ${max} pending access requests, the maximum allowed. Cancel requests you no longer need, or wait for them to be reviewed.`
+    });
   };
 
   // The account's template opts it in with Allow Auto-Approval
@@ -1322,6 +1350,7 @@ export const pamAccessApprovalResourceFactory = ({
     scopeType: ApprovalPolicyScope.PamFolder,
     verifyPolicyActors,
     assertCanCreateRequest,
+    assertCanCreatePendingRequest,
     assertCanReview,
     supportsAutoApproval: true,
     supportsDevicePosture: true,
