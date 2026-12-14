@@ -379,9 +379,9 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
               <AlertDialogHeader>
                 <AlertDialogTitle>Change Public URL?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This disconnects the apps connected through the old URL, and members connect them
-                  again with the new MCP URL. Point the new address at the MCP gateway, then members
-                  add the new MCP URL to their apps.
+                  This disconnects the apps connected through the old URL. Running MCP gateways stop
+                  serving them at their next poll. Point the new address at the MCP gateway, then
+                  members connect their apps again with the new MCP URL.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

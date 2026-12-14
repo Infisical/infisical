@@ -226,7 +226,9 @@ export const AgentVaultMcpGatewaysPage = () => {
               <EmptyHeader>
                 <EmptyTitle>No MCP gateways yet</EmptyTitle>
                 <EmptyDescription>
-                  Create an MCP gateway and start it where apps can reach it.
+                  {canCreate
+                    ? "Create an MCP gateway and start it where apps can reach it."
+                    : "Ask an admin to set one up."}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -466,7 +468,7 @@ export const AgentVaultMcpGatewaysPage = () => {
           if (!isOpen) setToDelete(null);
         }}
         title={`Delete "${toDelete?.name}"`}
-        description="This disconnects the apps connected through this MCP gateway, and members connect them again through another MCP gateway. This cannot be undone."
+        description="This disconnects the apps connected through this MCP gateway, and members connect them again through another MCP gateway. Running MCP gateways stop serving them at their next poll. This cannot be undone."
         confirmKey={toDelete?.name ?? ""}
         isPending={deleteMcpGateway.isPending}
         onConfirm={handleDelete}

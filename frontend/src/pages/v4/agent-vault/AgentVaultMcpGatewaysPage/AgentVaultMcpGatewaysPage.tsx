@@ -357,9 +357,9 @@ const McpGatewaySettingsDialog = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Change public URL?</AlertDialogTitle>
             <AlertDialogDescription>
-              This disconnects the apps connected through the old URL, and members connect them
-              again with the new MCP URL. Point the new address at the MCP gateway, then members add
-              the new MCP URL to their apps.
+              This disconnects the apps connected through the old URL. Running MCP gateways stop
+              serving them at their next poll. Point the new address at the MCP gateway, then
+              members connect their apps again with the new MCP URL.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -468,7 +468,7 @@ const CONFIRM_COPY = {
   delete: {
     title: (name: string) => `Delete ${name}?`,
     description:
-      "This disconnects the apps connected through this MCP gateway, and members connect them again through another MCP gateway. This cannot be undone.",
+      "This disconnects the apps connected through this MCP gateway, and members connect them again through another MCP gateway. Running MCP gateways stop serving them at their next poll. This cannot be undone.",
     action: "Delete"
   }
 };
@@ -678,7 +678,11 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
               media="bare"
               icon="globe"
               title="No MCP gateways yet"
-              description="Create an MCP gateway and start it where apps can reach it."
+              description={
+                canCreate
+                  ? "Create an MCP gateway and start it where apps can reach it."
+                  : "Ask an admin to set one up."
+              }
               actions={
                 canCreate ? (
                   <Button variant="outline" icon="plus" onClick={() => setDialog({})}>

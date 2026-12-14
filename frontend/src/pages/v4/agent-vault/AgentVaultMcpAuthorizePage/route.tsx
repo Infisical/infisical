@@ -35,11 +35,11 @@ export const Route = createFileRoute("/v4/agent-vault/mcp/authorize")({
     if (!isV4AppEnabled()) {
       const rawHref = mcpAuthorizeRawHref(location);
       // A redirect through the router re-encodes the query from its parsed values (a state of "1e5" becomes 100000),
-      // so one that would change it loads the page instead.
+      // and the location it starts from may already be re-encoded, so it always loads the page instead.
       throw redirect({
         href: rawHref.replace(/^\/v4/, ""),
         replace: true,
-        reloadDocument: rawHref !== location.href
+        reloadDocument: true
       });
     }
     const { toV3Location, withV4Redirects } = await import("../../auth/paths");

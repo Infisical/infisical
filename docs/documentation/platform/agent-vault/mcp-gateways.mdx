@@ -60,7 +60,7 @@ For the MCP gateway's other flags, such as the data directory and logging, check
 
 The certificate and key can each be PEM text, PEM encoded as base64, or the path to a PEM file.
 
-The MCP gateway starts only if you pass `--tls-cert` and `--tls-key`, or `--tls-enabled=false`. If the port listens on an address other than loopback without TLS, the MCP gateway logs a warning, because apps send members' sign-in tokens to it.
+The MCP gateway starts only if you pass `--tls-cert` and `--tls-key`, or `--tls-enabled=false`. If the port listens on an address other than loopback without TLS, the MCP gateway logs that apps must reach it through TLS in front of it, because apps send members' sign-in tokens to it.
 
 You can run an MCP gateway and a proxy on the same host. Each one needs its own token.
 
