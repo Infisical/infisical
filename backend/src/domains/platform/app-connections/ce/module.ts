@@ -652,6 +652,7 @@ export class AppConnectionsModule {
       deps.kmsDataKeyService,
       deps.licenseService,
       credentialRotationService,
+      CREDENTIAL_ROTATION_PROVIDERS,
       this.providerRegistry,
       deps.gateway,
       this.legacyPorts

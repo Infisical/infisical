@@ -37,9 +37,15 @@ catalog, and the code that talks to each provider.
 
 - `models/`: `AppConnection` (the entity: scope, gateway route, credential and rotation changes), `ConnectionScope`,
   `GatewayRoute`, `ProductConnectionCatalog`, and each provider's enums, schemas and types under `providers/<name>/`.
+  `models/credential-rotation/`: `CredentialRotation` (one method per change: `pause`, `resume`, `reschedule`,
+  `recordSuccess`, `recordFailure`) and `RotationSchedule` (when the next run is). The connection's
+  `isAutoRotationEnabled` lives on `app_connections`, so a service writes it beside `pause` and `resume` and passes
+  it to `recordSuccess` and `recordFailure`.
 - `services/app-connections/service.ts`: create, update, delete, list and usage, for the API.
-  `services/connection-access/service.ts`: what other code uses. `services/credential-rotation/` and
-  `credential-rotation-worker/`: schedules and the two queue workers.
+  `services/connection-access/service.ts`: what other code uses. `services/credential-rotation/` runs and queues
+  rotations, `credential-rotation-worker/` holds the two queue workers, and
+  `services/helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation with the stores of
+  the connection's transaction.
 - `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, and `ConnectionUsageStore`.
 - `clients/<provider>/`: the calls to each external service. `<provider>-connection-service.ts` is a class
   (`GithubConnectionService`) with the lookups that provider's routes offer; `clients/provider-connection-services.ts`
@@ -87,8 +93,8 @@ exception goes.
 - **`ConnectionUsageStore` reads other products' tables** (secret syncs, secret rotations, scanning data sources,
   certificate authorities, certificate requests, PAM account templates) to list what uses a connection and to guard
   its deletion. None of those owners is a domain that can answer inside this domain's transaction yet.
-- **`CredentialRotationService.createRotation` and `updateRotation` call the provider inside the caller's
-  transaction**, as they did before the move: the new credential and the schedule have to commit together.
+- **`createCredentialRotation` calls the provider inside the caller's transaction**, as rotation creation did
+  before the move: the new credential and the schedule have to commit together.
 - **Provider functions are functions, not client classes.** `clients/<provider>/*-connection-fns.ts` exports about
   300 functions that syncs, rotations and PKI import by name, so they do not follow the `clients/<system>/client.ts`
   class layout. Convert a provider to a `<System>Client` class together with its callers, one provider at a time.

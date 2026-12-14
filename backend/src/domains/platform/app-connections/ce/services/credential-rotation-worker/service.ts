@@ -10,9 +10,10 @@ import {
   TAppConnectionCredentialRotationRotateJobPayload,
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "../../models/credential-rotation/app-connection-credential-rotation-types";
+import { RotationSchedule } from "../../models/credential-rotation/rotation-schedule";
 import {
   getCredentialRotationJobOptions,
-  getNextUtcRotationInterval
+  rotationTiming
 } from "../credential-rotation/app-connection-credential-rotation-fns";
 import { CredentialRotationQueues, TCredentialRotationService } from "../credential-rotation/service";
 import { TCredentialRotationStore } from "../dependencies";
@@ -42,13 +43,14 @@ export class CredentialRotationWorkerService {
     const logDetails = `[rotationId=${rotationId}] [jobId=${job.id}] retryCount=[${retryCount}/${retryLimit}]`;
 
     try {
-      const rotation = await this.credentialRotationStore.findByIdWithConnection(rotationId);
-      if (!rotation) {
+      const found = await this.credentialRotationStore.findByIdWithConnection(rotationId);
+      if (!found) {
         logger.warn(`credentialRotationQueue: Rotation ${rotationId} not found, skipping`);
         return;
       }
+      const { rotation } = found;
 
-      if (!rotation.isAutoRotationEnabled && !isManualRotation) {
+      if (!found.connection.isAutoRotationEnabled && !isManualRotation) {
         logger.info(`credentialRotationQueue: Skipping - Auto-Rotation Disabled ${logDetails}`);
         return;
       }
@@ -75,7 +77,7 @@ export class CredentialRotationWorkerService {
   async queueDueRotations() {
     const appCfg = getConfig();
     try {
-      const rotateBy = getNextUtcRotationInterval();
+      const rotateBy = RotationSchedule.nextSlot(new Date(), rotationTiming());
       const currentTime = new Date();
       const rotations = await this.credentialRotationStore.listDue(rotateBy);
 

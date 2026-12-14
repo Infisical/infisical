@@ -4,100 +4,12 @@ import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 
 import { TCipherPairSource } from "../../models/app-connection-credential-cipher";
-import { AppConnectionCredentialRotationStatus } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
-import {
-  TAppConnectionCredentialRotation,
-  TAppConnectionCredentialRotationGeneratedCredentials,
-  TAppConnectionCredentialRotationRaw
-} from "../../models/credential-rotation/app-connection-credential-rotation-types";
+import { TAppConnectionCredentialRotationGeneratedCredentials } from "../../models/credential-rotation/app-connection-credential-rotation-types";
+import { TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
 
-const getNextUTCDayInterval = ({ hours, minutes }: { hours: number; minutes: number } = { hours: 0, minutes: 0 }) => {
-  const now = new Date();
-
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, hours, minutes, 0, 0));
-};
-
-const getNextUTCMinuteInterval = ({ minutes }: { hours: number; minutes: number } = { hours: 0, minutes: 0 }) => {
-  const now = new Date();
-  return new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      now.getUTCHours(),
-      now.getUTCMinutes() + 1,
-      minutes,
-      0
-    )
-  );
-};
-
-export const getNextUtcRotationInterval = (rotateAtUtc?: { hours: number; minutes: number }) => {
-  const appCfg = getConfig();
-
-  if (appCfg.isRotationDevelopmentMode) {
-    if (appCfg.isTestMode) {
-      return new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
-    }
-    return getNextUTCMinuteInterval(rotateAtUtc);
-  }
-
-  return getNextUTCDayInterval(rotateAtUtc);
-};
-
-export const calculateNextRotationAt = ({
-  rotateAtUtc,
-  isAutoRotationEnabled,
-  rotationInterval,
-  rotationStatus,
-  isManualRotation,
-  ...params
-}: {
-  isAutoRotationEnabled: boolean;
-  lastRotatedAt: Date;
-  rotateAtUtc: { hours: number; minutes: number };
-  rotationInterval: number;
-  rotationStatus: string;
-  isManualRotation: boolean;
-}) => {
-  if (!isAutoRotationEnabled) return null;
-
-  if (rotationStatus === AppConnectionCredentialRotationStatus.Failed) {
-    return getNextUtcRotationInterval(rotateAtUtc);
-  }
-
-  const lastRotatedAt = new Date(params.lastRotatedAt);
-  const appCfg = getConfig();
-
-  if (appCfg.isRotationDevelopmentMode) {
-    const nextRotation = new Date(lastRotatedAt.getTime() + rotationInterval * 60 * 1000);
-    nextRotation.setUTCSeconds(rotateAtUtc.minutes);
-    nextRotation.setUTCMilliseconds(0);
-
-    if (isManualRotation && lastRotatedAt.getUTCSeconds() >= rotateAtUtc.minutes) {
-      nextRotation.setUTCMinutes(nextRotation.getUTCMinutes() + 1);
-    }
-
-    return nextRotation;
-  }
-
-  const nextRotation = new Date(lastRotatedAt);
-  nextRotation.setUTCHours(rotateAtUtc.hours);
-  nextRotation.setUTCMinutes(rotateAtUtc.minutes);
-  nextRotation.setUTCSeconds(0);
-  nextRotation.setUTCMilliseconds(0);
-
-  if (
-    isManualRotation &&
-    (lastRotatedAt.getUTCHours() > rotateAtUtc.hours ||
-      (lastRotatedAt.getUTCHours() === rotateAtUtc.hours && lastRotatedAt.getUTCMinutes() >= rotateAtUtc.minutes))
-  ) {
-    nextRotation.setUTCDate(nextRotation.getUTCDate() + rotationInterval + 1);
-  } else {
-    nextRotation.setUTCDate(nextRotation.getUTCDate() + rotationInterval);
-  }
-
-  return nextRotation;
+export const rotationTiming = (): TRotationTiming => {
+  const { isRotationDevelopmentMode, isTestMode } = getConfig();
+  return { isDevelopmentMode: Boolean(isRotationDevelopmentMode), isTestMode: Boolean(isTestMode) };
 };
 
 export const encryptCredentialRotationGeneratedCredentials = async ({
@@ -280,38 +192,6 @@ export const decryptRotationMessage = async ({
   return decryptedPlainTextBlob.toString();
 };
 
-export const expandCredentialRotation = async (
-  { encryptedLastRotationMessage, ...rotation }: TAppConnectionCredentialRotationRaw,
-  orgId: string,
-  projectId: string | null | undefined,
-  kmsDataKeyService: TCipherPairSource
-): Promise<TAppConnectionCredentialRotation> => {
-  let lastRotationMessage: string | null = null;
-
-  if (encryptedLastRotationMessage) {
-    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-      projectId
-        ? {
-            type: KmsDataKey.SecretManager,
-            projectId
-          }
-        : {
-            type: KmsDataKey.Organization,
-            orgId
-          }
-    );
-
-    lastRotationMessage = decryptor({
-      cipherTextBlob: encryptedLastRotationMessage
-    }).toString();
-  }
-
-  return {
-    ...rotation,
-    lastRotationMessage
-  };
-};
-
 const MAX_MESSAGE_LENGTH = 1024;
 
 export const parseRotationErrorMessage = (err: unknown): string => {
@@ -333,7 +213,10 @@ export const parseRotationErrorMessage = (err: unknown): string => {
 export const getCredentialRotationJobOptions = ({
   id,
   nextRotationAt
-}: Pick<TAppConnectionCredentialRotationRaw, "id" | "nextRotationAt">) => {
+}: {
+  id: string;
+  nextRotationAt: Date | null;
+}) => {
   const appCfg = getConfig();
 
   return {

@@ -1,9 +1,4 @@
-import {
-  ProjectType,
-  TAppConnectionCredentialRotations,
-  TAppConnectionCredentialRotationsInsert,
-  TAppConnectionCredentialRotationsUpdate
-} from "@app/db/schemas";
+import { ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
@@ -28,6 +23,7 @@ import {
   AppConnectionCredentialRotationStrategy
 } from "../models/credential-rotation/app-connection-credential-rotation-enums";
 import type { TCredentialRotationProviderFactory } from "../models/credential-rotation/app-connection-credential-rotation-types";
+import { CredentialRotation } from "../models/credential-rotation/credential-rotation";
 import type { ProductConnectionCatalog } from "../models/product-connection-catalog";
 
 export type TConnectionListingFilter = ({ projectId: string } | { orgId: string }) & {
@@ -98,24 +94,19 @@ export type TConnectionUsageStore = {
   findPendingCertificateRequestIdsValidatingThrough(connectionId: string, limit: number): Promise<string[]>;
 };
 
-export type TCredentialRotationRecord = TAppConnectionCredentialRotations;
-
-export type TCredentialRotationWithConnection = TCredentialRotationRecord & {
-  orgId: string;
-  connectionName: string;
-  connectionApp: string;
-  connectionMethod: string;
-  connectionEncryptedCredentials: Buffer;
-  isAutoRotationEnabled: boolean;
-};
+// What a rotation run reads from its connection besides the credentials, which it reveals under its lock.
+export type TRotationConnectionSummary = { orgId: string; name: string; isAutoRotationEnabled: boolean };
 
 export type TCredentialRotationStore = {
-  findByConnectionId(connectionId: string, options?: TReadOptions): Promise<TCredentialRotationRecord | null>;
-  findByIdWithConnection(id: string, options?: TReadOptions): Promise<TCredentialRotationWithConnection | null>;
+  findByConnectionId(connectionId: string, options?: TReadOptions): Promise<CredentialRotation | null>;
+  findByIdWithConnection(
+    id: string,
+    options?: TReadOptions
+  ): Promise<{ rotation: CredentialRotation; connection: TRotationConnectionSummary } | null>;
   // Only connections that still auto rotate.
-  listDue(rotateBy: Date, options?: TReadOptions): Promise<(TCredentialRotationRecord & { orgId: string })[]>;
-  insert(rotation: TAppConnectionCredentialRotationsInsert): Promise<TCredentialRotationRecord>;
-  update(id: string, changes: TAppConnectionCredentialRotationsUpdate): Promise<void>;
+  listDue(rotateBy: Date, options?: TReadOptions): Promise<CredentialRotation[]>;
+  insert(rotation: CredentialRotation): Promise<CredentialRotation>;
+  save(rotation: CredentialRotation): Promise<void>;
 };
 
 export type TAppConnectionsStores = {

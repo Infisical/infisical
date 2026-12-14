@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { TTransaction } from "@app/domains/lib/transactions";
+
+import { CREDENTIAL_ROTATION_PROVIDERS } from "../../clients/credential-rotation/credential-rotation-providers";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import {
   AppConnectionCredentialRotationStatus,
   AppConnectionCredentialRotationStrategy
 } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
+import { TUpdateAppConnectionCredentialRotationDTO } from "../../models/credential-rotation/app-connection-credential-rotation-types";
 import { LdapConnectionMethod, LdapProvider } from "../../models/providers/ldap/ldap-connection-enums";
 import { buildAppConnections } from "../../testing/build-app-connections";
+import { TAppConnectionsStores } from "../dependencies";
+import { createCredentialRotation, updateCredentialRotation } from "../helpers/credential-rotation-changes";
 
 const provider = {
   validateConnectionMethod: vi.fn(),
@@ -35,7 +41,8 @@ const STRATEGY_CONFIG = { dn: "CN=svc,DC=example,DC=com" };
 
 // The fake KMS stores plaintext, so a test reads and writes encrypted columns as JSON.
 const encrypted = (value: unknown) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value));
-const decrypted = (value: Buffer | null | undefined) => (value ? JSON.parse(value.toString()) : value);
+const decrypted = (value: Buffer | null | undefined) =>
+  value ? (JSON.parse(value.toString()) as Record<string, unknown>) : value;
 
 const build = ({ credentials = STORED_CREDENTIALS }: { credentials?: object } = {}) => {
   const lock = { release: vi.fn().mockResolvedValue(undefined) };
@@ -81,26 +88,26 @@ const build = ({ credentials = STORED_CREDENTIALS }: { credentials?: object } = 
     return rotation;
   };
 
-  // Reads a rotation the way the database hands it back: the schedule is JSON whatever the store wrote.
-  const storedRotation = () => {
-    const [rotation] = [...built.state.rotations.values()];
-    if (!rotation) return undefined;
-    const { rotateAtUtc } = rotation;
-    return { ...rotation, rotateAtUtc: typeof rotateAtUtc === "string" ? JSON.parse(rotateAtUtc) : rotateAtUtc };
-  };
+  const storedRotation = () => [...built.state.rotations.values()][0];
   const storedConnection = () => built.state.connections.get(connection.id)!;
 
+  const changeDeps = (stores: TAppConnectionsStores, tx: TTransaction) => ({
+    stores,
+    dataKeyService: built.kmsDataKeyService.within(tx),
+    rotationProviders: CREDENTIAL_ROTATION_PROVIDERS,
+    providerServices: { gatewayConnectionService: {} as never, gatewayRoutingService: {} as never }
+  });
   const createRotation = (rotationInterval = 30, rotateAtUtc = { hours: 0, minutes: 0 }) =>
-    built.transactionRunner.run(({ tx }) =>
-      built.credentialRotationService.createRotation({ connectionId: connection.id, rotationInterval, rotateAtUtc }, tx)
+    built.transactionRunner.run(({ stores, tx }) =>
+      createCredentialRotation(changeDeps(stores, tx), { connectionId: connection.id, rotationInterval, rotateAtUtc })
     );
-  const updateRotation = (
-    change: Omit<Parameters<typeof built.credentialRotationService.updateRotation>[0], "connectionId">
+  const updateRotation = (change: Omit<TUpdateAppConnectionCredentialRotationDTO, "connectionId">) =>
+    built.transactionRunner.run(({ stores }) =>
+      updateCredentialRotation(stores, { connectionId: connection.id, ...change })
+    );
+  const rotate = (
+    options: { shouldSendNotification?: boolean; isFinalAttempt?: boolean; isManualRotation?: boolean } = {}
   ) =>
-    built.transactionRunner.run(({ tx }) =>
-      built.credentialRotationService.updateRotation({ connectionId: connection.id, ...change }, tx)
-    );
-  const rotate = (options: { shouldSendNotification?: boolean; isFinalAttempt?: boolean; isManualRotation?: boolean } = {}) =>
     built.credentialRotationService.rotateCredentials("rotation-1", {
       jobId: "job-1",
       shouldSendNotification: true,
@@ -188,7 +195,10 @@ describe("createRotation", () => {
 
   test("refuses a connection no strategy rotates", async () => {
     const { state, connection, createRotation } = build();
-    state.connections.set(connection.id, { ...state.connections.get(connection.id)!, app: AppConnectionProvider.GitHub });
+    state.connections.set(connection.id, {
+      ...state.connections.get(connection.id)!,
+      app: AppConnectionProvider.GitHub
+    });
 
     await expect(createRotation()).rejects.toThrow(
       `Credential rotation is not supported for ${AppConnectionProvider.GitHub} connections with ${LdapConnectionMethod.SimpleBind} method`
@@ -312,7 +322,7 @@ describe("rotateCredentials", () => {
       password: next.password
     }));
     provider.revokeCredential.mockImplementation(async () => {
-      expect(decrypted(storedConnection().encryptedCredentials).password).toBe("next");
+      expect(decrypted(storedConnection().encryptedCredentials)?.password).toBe("next");
     });
 
     await rotate();
@@ -331,7 +341,11 @@ describe("rotateCredentials", () => {
       nextRotationAt: new Date("2026-12-21T03:00:00.000Z")
     });
     expect(decrypted(rotation.encryptedGeneratedCredentials)).toEqual([{ password: "current" }, { password: "next" }]);
-    expect(provider.revokeCredential).toHaveBeenCalledWith({ password: "previous" }, STRATEGY_CONFIG, STORED_CREDENTIALS);
+    expect(provider.revokeCredential).toHaveBeenCalledWith(
+      { password: "previous" },
+      STRATEGY_CONFIG,
+      STORED_CREDENTIALS
+    );
     expect(lock.release).toHaveBeenCalled();
   });
 
@@ -404,6 +418,30 @@ describe("rotateCredentials", () => {
       strategy: AppConnectionCredentialRotationStrategy.LdapPassword,
       lastRotationAttemptedAt: NOW
     });
+  });
+
+  test("a commit that fails records only the failure, and revokes nothing", async () => {
+    const { seedRotation, storedRotation, storedConnection, stores, rotate } = build();
+    const seeded = seedRotation();
+    provider.createCredential.mockResolvedValue({ password: "next" });
+    provider.mergeCredentials.mockImplementation((current: object, next: { password: string }) => ({
+      ...current,
+      password: next.password
+    }));
+    vi.spyOn(stores.credentialRotationStore, "save").mockRejectedValueOnce(new Error("connection reset"));
+
+    await expect(rotate()).rejects.toThrow("connection reset");
+
+    expect(decrypted(storedConnection().encryptedCredentials)).toEqual(STORED_CREDENTIALS);
+    const rotation = storedRotation()!;
+    expect(rotation).toMatchObject({
+      activeIndex: 0,
+      lastRotatedAt: seeded.lastRotatedAt,
+      rotationStatus: AppConnectionCredentialRotationStatus.Failed,
+      lastRotationAttemptedAt: NOW
+    });
+    expect(rotation.encryptedGeneratedCredentials).toEqual(seeded.encryptedGeneratedCredentials);
+    expect(provider.revokeCredential).not.toHaveBeenCalled();
   });
 
   test("does not notify before the last attempt", async () => {

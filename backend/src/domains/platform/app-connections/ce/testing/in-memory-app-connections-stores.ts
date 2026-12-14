@@ -5,14 +5,13 @@ import { TSnapshotState } from "@app/domains/lib/transactions/testing/in-memory-
 
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
 import { TConnectionUsageRows } from "../models/connection-usage";
+import { CredentialRotation, TCredentialRotationRecord } from "../models/credential-rotation/credential-rotation";
 import {
   TAppConnectionListing,
   TAppConnectionStore,
   TConnectionListingFilter,
   TConnectionUsageStore,
-  TCredentialRotationRecord,
-  TCredentialRotationStore,
-  TCredentialRotationWithConnection
+  TCredentialRotationStore
 } from "../services/dependencies";
 
 type TGatewayTarget = { gatewayId: string } | { gatewayPoolId: string };
@@ -226,42 +225,42 @@ export class InMemoryCredentialRotationStore implements TCredentialRotationStore
   constructor(private readonly state: InMemoryAppConnectionsState) {}
 
   async findByConnectionId(connectionId: string) {
-    return [...this.state.rotations.values()].find((rotation) => rotation.connectionId === connectionId) ?? null;
+    const row = [...this.state.rotations.values()].find((rotation) => rotation.connectionId === connectionId);
+    return row ? CredentialRotation.restore(row) : null;
   }
 
-  async findByIdWithConnection(id: string): Promise<TCredentialRotationWithConnection | null> {
-    const rotation = this.state.rotations.get(id);
-    const connection = rotation && this.state.connections.get(rotation.connectionId);
-    if (!rotation || !connection) return null;
+  async findByIdWithConnection(id: string) {
+    const row = this.state.rotations.get(id);
+    const connection = row && this.state.connections.get(row.connectionId);
+    if (!row || !connection) return null;
     return {
-      ...rotation,
-      orgId: connection.orgId,
-      connectionName: connection.name,
-      connectionApp: connection.app,
-      connectionMethod: connection.method,
-      connectionEncryptedCredentials: connection.encryptedCredentials,
-      isAutoRotationEnabled: connection.isAutoRotationEnabled
+      rotation: CredentialRotation.restore(row),
+      connection: {
+        orgId: connection.orgId,
+        name: connection.name,
+        isAutoRotationEnabled: connection.isAutoRotationEnabled
+      }
     };
   }
 
   async listDue(rotateBy: Date) {
-    return [...this.state.rotations.values()].flatMap((rotation) => {
-      const connection = this.state.connections.get(rotation.connectionId);
-      const isDue = rotation.nextRotationAt && rotation.nextRotationAt <= rotateBy;
-      return connection?.isAutoRotationEnabled && isDue ? [{ ...rotation, orgId: connection.orgId }] : [];
+    return [...this.state.rotations.values()].flatMap((row) => {
+      const connection = this.state.connections.get(row.connectionId);
+      const isDue = row.nextRotationAt && row.nextRotationAt <= rotateBy;
+      return connection?.isAutoRotationEnabled && isDue ? [CredentialRotation.restore(row)] : [];
     });
   }
 
-  async insert(rotation: Parameters<TCredentialRotationStore["insert"]>[0]) {
+  async insert(rotation: CredentialRotation) {
     const now = new Date();
-    const record = { id: randomUUID(), createdAt: now, updatedAt: now, ...rotation } as TCredentialRotationRecord;
-    this.state.rotations.set(record.id, record);
-    return record;
+    const row = { ...rotation.toJSON(), createdAt: now, updatedAt: now };
+    this.state.rotations.set(row.id, row);
+    return CredentialRotation.restore(row);
   }
 
-  async update(id: string, changes: Parameters<TCredentialRotationStore["update"]>[1]) {
-    const stored = this.state.rotations.get(id);
+  async save(rotation: CredentialRotation) {
+    const stored = this.state.rotations.get(rotation.id);
     if (stored)
-      this.state.rotations.set(id, { ...stored, ...changes, updatedAt: new Date() } as TCredentialRotationRecord);
+      this.state.rotations.set(rotation.id, { ...stored, ...rotation.pendingChanges(), updatedAt: new Date() });
   }
 }

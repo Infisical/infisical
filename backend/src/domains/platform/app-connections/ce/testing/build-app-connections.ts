@@ -151,6 +151,7 @@ export const buildAppConnections = ({
     kmsDataKeyService,
     licenseService,
     credentialRotationService,
+    CREDENTIAL_ROTATION_PROVIDERS,
     providerRegistry,
     gatewayServices,
     legacyPorts
@@ -163,6 +164,7 @@ export const buildAppConnections = ({
     state,
     stores,
     transactionRunner,
-    licenseService
+    licenseService,
+    kmsDataKeyService
   };
 };
