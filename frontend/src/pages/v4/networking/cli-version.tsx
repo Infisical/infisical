@@ -24,12 +24,13 @@ export const gatewayCliVersionText = (gateway: TGatewayV2) => {
     : OLDEST_REPORTING_VERSION;
 };
 
+const reportedAtText = (reportedAt: string) =>
+  `Reported by the gateway on ${format(new Date(reportedAt), "PPpp")}.`;
+
 const ReportedCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
   if (gateway.cliVersionReportedAt && gateway.cliVersion)
     return (
-      <Tooltip
-        content={`Reported by the gateway on ${format(new Date(gateway.cliVersionReportedAt), "PPpp")}.`}
-      >
+      <Tooltip content={reportedAtText(gateway.cliVersionReportedAt)}>
         <span>{formatGatewayCliVersion(gateway.cliVersion)}</span>
       </Tooltip>
     );
@@ -72,6 +73,9 @@ export const GatewayCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
         <SmallText muted>
           {`Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
         </SmallText>
+        {gateway.cliVersion && gateway.cliVersionReportedAt && (
+          <SmallText muted>{reportedAtText(gateway.cliVersionReportedAt)}</SmallText>
+        )}
       </Stack>
     </HintCard>
   );
