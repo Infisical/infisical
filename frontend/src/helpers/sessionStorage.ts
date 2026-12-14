@@ -33,12 +33,13 @@ const isNonContinuationPath = (pathname: string) =>
 
 const normalizeSameOriginContinuationUrl = (rawUrl: string): string | undefined => {
   const trimmed = rawUrl.trim();
-  if (!trimmed) return undefined;
+  if (!trimmed || trimmed.includes("\\")) return undefined;
 
   try {
     const parsed = new URL(trimmed, window.location.origin);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
     if (parsed.origin !== window.location.origin) return undefined;
+    if (!parsed.pathname.startsWith("/") || parsed.pathname.startsWith("//")) return undefined;
     if (isNonContinuationPath(parsed.pathname)) return undefined;
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
@@ -80,9 +81,9 @@ export const saveLoginRedirectUrl = (
  * Retrieves and consumes the stored login redirect URL (e.g., from deep links like /pam/access).
  * Validates expiry, same-origin safety, and (when provided) organization scope.
  */
-export const consumeLoginRedirectUrl = ({
-  organizationId
-}: { organizationId?: string } = {}): string | undefined => {
+export const consumeLoginRedirectUrl = ({ organizationId }: { organizationId?: string } = {}):
+  | string
+  | undefined => {
   const loginRedirectInfo = sessionStorage.getItem(
     SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL
   );

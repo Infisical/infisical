@@ -114,11 +114,13 @@ export const restrictLoginSignup = async ({
         href: `/organizations/${data.organizationId ?? orgId}/billing?${billingSearch.toString()}`
       });
     }
-    const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: orgId });
-    if (loginRedirectUrl) {
-      localStorage.setItem("orgData.id", orgId);
-      window.location.assign(loginRedirectUrl);
-      return;
+    if (!isOnSelectOrg) {
+      const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: orgId });
+      if (loginRedirectUrl) {
+        localStorage.setItem("orgData.id", orgId);
+        window.location.assign(loginRedirectUrl);
+        return;
+      }
     }
     throw redirect({
       to: "/organizations/$orgId/projects",

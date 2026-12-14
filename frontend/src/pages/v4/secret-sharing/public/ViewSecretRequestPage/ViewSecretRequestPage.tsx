@@ -64,7 +64,7 @@ const ValueForm = ({
           size="lg"
           className="w-full"
           loading={setValue.isPending}
-          disabled={!value}
+          disabledReason={value ? undefined : "Enter a secret value first"}
         >
           Share secret
         </Button>

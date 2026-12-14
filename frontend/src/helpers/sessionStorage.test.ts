@@ -39,9 +39,7 @@ describe("login redirect continuation storage", () => {
     vi.advanceTimersByTime(LOGIN_REDIRECT_TTL_SECONDS * 1000 + 1);
 
     expect(consumeLoginRedirectUrl({ organizationId: "org-1" })).toBeUndefined();
-    expect(
-      sessionStorage.getItem(SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL)
-    ).toBeNull();
+    expect(sessionStorage.getItem(SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL)).toBeNull();
   });
 
   it("discards org-scoped continuations when a different organization is manually selected", () => {
@@ -64,6 +62,8 @@ describe("login redirect continuation storage", () => {
     const unsafeTargets = [
       "https://evil.example/organizations/org-1/projects",
       "//evil.example/organizations/org-1/projects",
+      `${window.location.origin}//evil.example/phish`,
+      `${window.location.origin}/\\evil.example/phish`,
       ["javascript", "alert(1)"].join(":"),
       `${window.location.origin}/login`,
       `${window.location.origin}/v4/login/select-organization`,

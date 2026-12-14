@@ -12,7 +12,6 @@ import {
 
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
-import { saveLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   Accordion,
   AccordionContent,
@@ -38,11 +37,13 @@ import {
   OrgIcon,
   RadioGroup,
   RadioGroupItem,
+  ScrollableContent,
   Skeleton
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import { useUser } from "@app/context";
 import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
+import { saveLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { useGetOauthAuthorizeInfo, useOauthConsent } from "@app/hooks/api";
 import {
   TOrgWithSubOrgs,
@@ -67,6 +68,7 @@ const PRODUCT_ACCESS = [
       { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See insights, such as stale secrets", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See audit logs", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "List dynamic secrets", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
       { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
       { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },
@@ -76,6 +78,16 @@ const PRODUCT_ACCESS = [
         isSensitive: true
       },
       { label: "Create, change and delete secret imports", anyOf: ["secrets:write"] },
+      {
+        label: "Create, change and delete dynamic secrets, and attach gateways to them",
+        anyOf: ["secrets:write"],
+        isSensitive: true
+      },
+      {
+        label: "Create, renew and revoke dynamic secret leases",
+        anyOf: ["secrets:write"],
+        isSensitive: true
+      },
       { label: "Create folders and projects", anyOf: ["secrets:write"] }
     ]
   } as const
@@ -430,26 +442,33 @@ export const OauthConsentPage = () => {
                 </span>
               </AccordionTrigger>
               <AccordionContent className="px-3.5 group-data-[variant=ghost]/accordion:pb-2">
-                <ul>
-                  {capabilities.map(({ label, isGranted, isSensitive }) => (
-                    <li
-                      key={label}
-                      className={cn(
-                        "flex min-h-7.5 items-center gap-2.5 text-sm",
-                        isGranted ? "text-foreground" : "text-muted"
-                      )}
-                    >
-                      {isGranted ? (
-                        <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
-                      ) : (
-                        <XIcon aria-hidden className="size-3.5 shrink-0 text-muted" />
-                      )}
-                      <span className="sr-only">{isGranted ? "Allowed:" : "Not allowed:"}</span>
-                      <span className="min-w-0 flex-1">{label}</span>
-                      {isGranted && isSensitive && <Badge variant="warning">Sensitive</Badge>}
-                    </li>
-                  ))}
-                </ul>
+                <ScrollableContent
+                  aria-label={`What ${clientName} can do`}
+                  size="sm"
+                  edgeBehavior="fade"
+                  outline={false}
+                >
+                  <ul>
+                    {capabilities.map(({ label, isGranted, isSensitive }) => (
+                      <li
+                        key={label}
+                        className={cn(
+                          "flex min-h-7.5 items-center gap-2.5 text-sm",
+                          isGranted ? "text-foreground" : "text-muted"
+                        )}
+                      >
+                        {isGranted ? (
+                          <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
+                        ) : (
+                          <XIcon aria-hidden className="size-3.5 shrink-0 text-muted" />
+                        )}
+                        <span className="sr-only">{isGranted ? "Allowed:" : "Not allowed:"}</span>
+                        <span className="min-w-0 flex-1">{label}</span>
+                        {isGranted && isSensitive && <Badge variant="warning">Sensitive</Badge>}
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollableContent>
               </AccordionContent>
             </AccordionItem>
           </Accordion>

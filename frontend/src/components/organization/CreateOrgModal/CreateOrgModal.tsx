@@ -17,6 +17,7 @@ import {
   FieldLabel,
   Input
 } from "@app/components/v3";
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { useCreateOrg, useLogoutUser, useSelectOrganization } from "@app/hooks/api";
 import { GenericResourceNameSchema } from "@app/lib/schemas";
 
@@ -65,12 +66,20 @@ export const CreateOrgModal: FC<CreateOrgModalProps> = ({ isOpen, onClose, logou
       type: "success"
     });
 
+    localStorage.setItem("orgData.id", organization.id);
+
+    const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: organization.id });
+    if (loginRedirectUrl) {
+      reset();
+      onClose?.();
+      window.location.assign(loginRedirectUrl);
+      return;
+    }
+
     navigate({
       to: "/organizations/$orgId/projects",
       params: { orgId: organization.id }
     });
-
-    localStorage.setItem("orgData.id", organization.id);
 
     reset();
     onClose?.();
