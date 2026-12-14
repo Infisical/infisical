@@ -294,7 +294,9 @@ const envSchema = z
     REDIS_SENTINEL_MASTER_NAME: zpStr(
       z.string().optional().default("mymaster").describe("The name of the Redis master set monitored by Sentinel")
     ),
-    REDIS_SENTINEL_ENABLE_TLS: zodStrBool.optional().describe("Whether to use TLS/SSL for Redis Sentinel connection"),
+    REDIS_SENTINEL_ENABLE_TLS: zodStrBool
+      .optional()
+      .describe("Whether to use TLS/SSL for the connections to Redis Sentinel and to the Redis nodes it reports"),
     REDIS_SENTINEL_USERNAME: zpStr(z.string().optional().describe("Authentication username for Redis Sentinel")),
     REDIS_SENTINEL_PASSWORD: zpStr(z.string().optional().describe("Authentication password for Redis Sentinel")),
     REDIS_CLUSTER_HOSTS: zpStr(
