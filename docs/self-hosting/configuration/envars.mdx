@@ -529,7 +529,7 @@ NODE_EXTRA_CA_CERTS=/path/to/ca.crt
 
 For Redis Sentinel, set `REDIS_SENTINEL_ENABLE_TLS`, and for Redis Cluster, set `REDIS_CLUSTER_ENABLE_TLS`.
 
-With Redis Sentinel, Infisical checks each Redis node's certificate against the address that Sentinel returns for the node. Sentinel returns IP addresses by default, so either include each node's IP address in its certificate, or set `sentinel resolve-hostnames yes` and `sentinel announce-hostnames yes` in your Sentinel configuration.
+If you use Redis Sentinel, Infisical gets the addresses of the Redis nodes and of the other Sentinels from Sentinel, and checks each server's certificate against that address. Sentinel returns IP addresses by default, so either include each server's IP address in its certificate, or set `sentinel resolve-hostnames yes` and `sentinel announce-hostnames yes` in your Sentinel configuration.
 
 ### Object storage (optional)
 
