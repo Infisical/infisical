@@ -370,6 +370,7 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
   if (event.type === WebhookEvents.HoneyTokenTriggered) {
     const {
       honeyTokenName,
+      honeyTokenType,
       projectName,
       projectId,
       environment,
@@ -380,6 +381,7 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
       sourceIp,
       awsRegion
     } = event.payload;
+    const isAwsHoneyToken = honeyTokenType === "aws";
 
     switch (type) {
       case WebhookType.SLACK:
@@ -414,21 +416,31 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
                   value: secretPath,
                   short: false
                 },
-                {
-                  title: "AWS Event",
-                  value: eventName,
-                  short: false
-                },
-                {
-                  title: "Source IP",
-                  value: sourceIp || "Unknown",
-                  short: false
-                },
-                {
-                  title: "AWS Region",
-                  value: awsRegion,
-                  short: false
-                }
+                ...(isAwsHoneyToken
+                  ? [
+                      {
+                        title: "AWS Event",
+                        value: eventName,
+                        short: false
+                      },
+                      {
+                        title: "Source IP",
+                        value: sourceIp || "Unknown",
+                        short: false
+                      },
+                      {
+                        title: "AWS Region",
+                        value: awsRegion,
+                        short: false
+                      }
+                    ]
+                  : [
+                      {
+                        title: "Action",
+                        value: eventName,
+                        short: false
+                      }
+                    ])
               ]
             }
           ]
@@ -457,9 +469,13 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
                       { title: "Environment", value: environment },
                       { title: "Environment Name", value: environmentName || "" },
                       { title: "Secret Path", value: secretPath || "" },
-                      { title: "AWS Event", value: eventName || "" },
-                      { title: "Source IP", value: sourceIp || "Unknown" },
-                      { title: "AWS Region", value: awsRegion || "" }
+                      ...(isAwsHoneyToken
+                        ? [
+                            { title: "AWS Event", value: eventName || "" },
+                            { title: "Source IP", value: sourceIp || "Unknown" },
+                            { title: "AWS Region", value: awsRegion || "" }
+                          ]
+                        : [{ title: "Action", value: eventName || "" }])
                     ]
                   }
                 ]
@@ -480,6 +496,7 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
           },
           honeyToken: {
             name: honeyTokenName,
+            type: honeyTokenType,
             eventName,
             sourceIp: sourceIp || "Unknown",
             awsRegion

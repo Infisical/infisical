@@ -5,7 +5,7 @@ import { apiRequest } from "@app/config/request";
 import { appConnectionKeys } from "../queries";
 import { TOpenAIProject } from "./types";
 
-const openaiConnectionKeys = {
+export const openaiConnectionKeys = {
   all: [...appConnectionKeys.all, "openai"] as const,
   listProjects: (connectionId: string) =>
     [...openaiConnectionKeys.all, "projects", connectionId] as const

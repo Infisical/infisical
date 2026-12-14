@@ -121,6 +121,7 @@ type TWebhookHoneyTokenTriggeredEventPayload = {
   type: WebhookEvents.HoneyTokenTriggered;
   payload: {
     honeyTokenName: string;
+    honeyTokenType: string;
     projectName?: string;
     projectId: string;
     environment: string;

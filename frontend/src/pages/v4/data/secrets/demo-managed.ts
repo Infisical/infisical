@@ -299,6 +299,9 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     error: null,
     refetch: () => undefined
   }),
+  useCreateOpenAIHoneyTokenProject: demoMutation((_store, dto) => ({
+    project: { id: `proj_demo_${crypto.randomUUID().slice(0, 8)}`, name: dto.name }
+  })),
   useCreateHoneyToken: demoMutation((store, dto) => {
     const timestamp = now();
     const honeyToken = {

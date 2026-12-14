@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
+import { openaiConnectionKeys } from "@app/hooks/api/appConnections/openai/queries";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 
 import {
   TCreateHoneyTokenDTO,
   TCreateHoneyTokenResponse,
+  TCreateOpenAIHoneyTokenProjectDTO,
+  TCreateOpenAIHoneyTokenProjectResponse,
   THoneyToken,
   TRevokeHoneyTokenDTO,
   TUpdateHoneyTokenDTO
@@ -25,6 +28,27 @@ export const useCreateHoneyToken = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["honeyTokens"] });
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
+    }
+  });
+};
+
+export const useCreateOpenAIHoneyTokenProject = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    TCreateOpenAIHoneyTokenProjectResponse,
+    object,
+    TCreateOpenAIHoneyTokenProjectDTO
+  >({
+    mutationFn: async (dto) => {
+      const { data } = await apiRequest.post<TCreateOpenAIHoneyTokenProjectResponse>(
+        "/api/v1/honey-tokens/openai/projects",
+        dto
+      );
+      return data;
+    },
+    onSuccess: (_, { connectionId }) => {
+      queryClient.invalidateQueries({ queryKey: openaiConnectionKeys.listProjects(connectionId) });
     }
   });
 };

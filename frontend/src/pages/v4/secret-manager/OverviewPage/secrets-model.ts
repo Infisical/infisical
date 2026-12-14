@@ -109,7 +109,10 @@ export type Resource =
       provider: string;
       type?: HoneyTokenType;
       managedBy?: HoneyTokenManagedBy;
-      status: "active" | "triggered" | "revoked";
+      connectionId?: string;
+      openaiProjectId?: string;
+      status: "active" | "triggered" | "revoked" | "unavailable";
+      lastCheckError?: string;
       description: string;
       mappedKeys: string[];
       triggerAlertChannels?: TChannelForm[];

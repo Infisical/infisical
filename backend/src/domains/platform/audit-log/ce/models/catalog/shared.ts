@@ -356,7 +356,7 @@ export type TAuditLogApprovalStatus = "pending" | "approved" | "rejected";
 
 export type TAuditLogSettableAuthMethod = "aws" | "gcp" | "kubernetes" | "token";
 
-export type TAuditLogHoneyTokenType = "aws";
+export type TAuditLogHoneyTokenType = "aws" | "openai";
 
 export type TAuditLogHoneyTokenManagedBy = "instance" | "organization";
 

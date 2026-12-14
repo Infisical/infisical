@@ -7,7 +7,8 @@ import {
   HONEY_TOKEN_CREDENTIALS_RESPONSE_SCHEMA_MAP,
   HONEY_TOKEN_REGISTER_ROUTER_MAP
 } from "@app/ee/services/honey-token/honey-token-provider-fns";
-import { AwsHoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
+import { HoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
+import { OpenAIProjectIdSchema } from "@app/ee/services/honey-token/openai/honey-token-openai-types";
 import { HONEY_TOKENS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -27,7 +28,9 @@ const HoneyTokenResponseSchema = HoneyTokensSchema.pick({
   createdAt: true,
   updatedAt: true
 }).extend({
-  config: AwsHoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config)
+  config: HoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config),
+  lastCheckError: z.string().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckError),
+  lastCheckedAt: z.date().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckedAt)
 });
 
 const HoneyTokenDetailsResponseSchema = HoneyTokensSchema.pick({
@@ -42,7 +45,9 @@ const HoneyTokenDetailsResponseSchema = HoneyTokensSchema.pick({
   createdAt: true,
   updatedAt: true
 }).extend({
-  config: AwsHoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config),
+  config: HoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config),
+  lastCheckError: z.string().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckError),
+  lastCheckedAt: z.date().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckedAt),
   folderId: z.string().uuid(),
   environment: z
     .object({
@@ -118,7 +123,9 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
             managedBy: z
               .nativeEnum(HoneyTokenManagedBy)
               .default(HoneyTokenManagedBy.Organization)
-              .describe(HONEY_TOKENS.CONFIG.managedBy)
+              .describe(HONEY_TOKENS.CONFIG.managedBy),
+            connectionId: z.string().uuid().optional().describe(HONEY_TOKENS.CONFIG.connectionId),
+            openaiProjectId: OpenAIProjectIdSchema.optional().describe(HONEY_TOKENS.CONFIG.openaiProjectId)
           })
           .default({})
           .describe(HONEY_TOKENS.CONFIG.config),

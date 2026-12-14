@@ -35,7 +35,7 @@ import { V4_DEMO_ORG_ID } from "../../mode";
 import { type DemoFolderAccess, seedFolderAccess } from "./demo-access-seed";
 import { seedChangeRequests } from "./demo-change-requests-seed";
 import { type DemoCommit, seedDemoCommits } from "./demo-commits-seed";
-import { demoConnectionId } from "./demo-ids";
+import { DEMO_ORG_OPENAI_CONNECTION, demoConnectionId } from "./demo-ids";
 import { seedSecretSyncs } from "./demo-syncs";
 
 type Scope = { projectId: string; environment: string; path: string };
@@ -345,6 +345,33 @@ const honeyToken = (
   folder: { path }
 });
 
+const openaiHoneyToken = (
+  path: string,
+  environment: string,
+  name: string,
+  apiKey: string
+): TDashboardHoneyToken => ({
+  id: `honey-${name}`,
+  name,
+  description: null,
+  status: HoneyTokenStatus.Active,
+  projectId: "payments-api",
+  folderId: id("payments-api", environment, path),
+  createdAt: created,
+  updatedAt: created,
+  type: HoneyTokenType.OpenAI,
+  config: {
+    managedBy: HoneyTokenManagedBy.Organization,
+    connectionId: demoConnectionId(DEMO_ORG_OPENAI_CONNECTION),
+    openaiProjectId: "proj_demo_decoys"
+  },
+  lastCheckError: null,
+  lastCheckedAt: created,
+  secretsMapping: { apiKey },
+  environment: envOf(environment),
+  folder: { path }
+});
+
 const proxiedService = (
   path: string,
   environment: string,
@@ -433,6 +460,7 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
       { name: "FEATURE_FLAGS", envs: all, tags: ["config"] },
       { name: "JWT_SIGNING_KEY", envs: all, override: "fake-personal-jwt-key" },
       { name: "LOG_LEVEL", envs: all, comment: "Raise to debug only while investigating." },
+      { name: "OPENAI_API_KEY_LEGACY", envs: ["staging"], honeyToken: true },
       { name: "REDIS_URL", envs: ["dev", "staging"] },
       { name: "SENTRY_DSN", envs: ["prod"], values: { prod: sentryDsn } },
       { name: "STRIPE_AUTH_HEADER", envs: ["dev"], values: { dev: stripeAuthHeader } },
@@ -792,7 +820,8 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
       honeyToken("/api", "dev", "decoy-billing-keys", [
         "BILLING_AWS_ACCESS_KEY_ID",
         "BILLING_AWS_SECRET_ACCESS_KEY"
-      ])
+      ]),
+      openaiHoneyToken("/", "staging", "decoy-openai-key", "OPENAI_API_KEY_LEGACY")
     ],
     proxiedServices: [
       proxiedService("/", "prod", "sentry-ingest", "*.ingest.sentry.io", "SENTRY_DSN", {

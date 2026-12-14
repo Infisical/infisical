@@ -149,6 +149,12 @@ export const honeyTokenAwsProviderHooksFactory = ({
       };
     },
     prepareCreate: async ({ config, orgId, getAppConnection }) => {
+      if (config.connectionId || config.openaiProjectId) {
+        throw new BadRequestError({
+          message:
+            "AWS honey tokens use the AWS account chosen with `managedBy`, so `connectionId` and `openaiProjectId` cannot be set."
+        });
+      }
       if (config.managedBy === HoneyTokenManagedBy.Instance) {
         const managedUnavailableReason = getManagedHoneyTokenUnavailableReason();
         if (managedUnavailableReason) {
@@ -156,7 +162,11 @@ export const honeyTokenAwsProviderHooksFactory = ({
             message: `Infisical-managed honey tokens are not available on this instance: ${MANAGED_UNAVAILABLE_MESSAGES[managedUnavailableReason]} Create the honey token in your own AWS account instead.`
           });
         }
-        return { target: { managedBy: HoneyTokenManagedBy.Instance }, orgConnection: null };
+        return {
+          target: { managedBy: HoneyTokenManagedBy.Instance },
+          orgConnection: null,
+          rowConfig: { managedBy: HoneyTokenManagedBy.Instance }
+        };
       }
 
       const orgConfig = await $getCompleteOrganizationConfig(orgId);
@@ -168,7 +178,8 @@ export const honeyTokenAwsProviderHooksFactory = ({
           appConnection,
           connectionId: orgConfig.connectionId,
           encryptedConfig: orgConfig.encryptedConfig
-        }
+        },
+        rowConfig: { managedBy: HoneyTokenManagedBy.Organization }
       };
     },
     getRevokeTarget: async ({ honeyToken, orgId, getAppConnection }) => {
@@ -206,8 +217,10 @@ export const honeyTokenAwsProviderHooksFactory = ({
       // AWS from retrying, so it reads the primary: a replica behind a new token would drop the alert. Customer
       // account triggers are looked up before they are authenticated, so they stay on the replica.
       const honeyToken = isManagedTrigger
-        ? await honeyTokenDAL.transaction((tx) => honeyTokenDAL.findOneByTokenIdentifier(tokenIdentifier, tx))
-        : await honeyTokenDAL.findOneByTokenIdentifier(tokenIdentifier);
+        ? await honeyTokenDAL.transaction((tx) =>
+            honeyTokenDAL.findOneByTokenIdentifier(HoneyTokenType.AWS, tokenIdentifier, tx)
+          )
+        : await honeyTokenDAL.findOneByTokenIdentifier(HoneyTokenType.AWS, tokenIdentifier);
 
       if (isManagedTrigger) {
         if (!honeyToken || getHoneyTokenManagedBy(honeyToken) !== HoneyTokenManagedBy.Instance) {

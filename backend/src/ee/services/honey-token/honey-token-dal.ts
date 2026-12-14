@@ -4,7 +4,7 @@ import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
-import { HoneyTokenStatus } from "./honey-token-enums";
+import { HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
 import { getHoneyTokenConfig } from "./honey-token-types";
 
 export type THoneyTokenDALFactory = ReturnType<typeof honeyTokenDALFactory>;
@@ -86,9 +86,10 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     return row?.folderId ? { ...row, folderId: row.folderId } : null;
   };
 
-  const findOneByTokenIdentifier = async (tokenIdentifier: string, tx?: Knex) => {
+  const findOneByTokenIdentifier = async (type: HoneyTokenType, tokenIdentifier: string, tx?: Knex) => {
     const row = await (tx || db.replicaNode())(TableName.HoneyToken)
       .join(TableName.Project, `${TableName.HoneyToken}.projectId`, `${TableName.Project}.id`)
+      .where(`${TableName.HoneyToken}.type`, type)
       .where(`${TableName.HoneyToken}.tokenIdentifier`, tokenIdentifier)
       .whereNotNull(`${TableName.HoneyToken}.folderId`)
       .select(selectAllTableCols(TableName.HoneyToken), db.ref("orgId").withSchema(TableName.Project).as("orgId"))
@@ -111,13 +112,13 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     return Number(result?.count ?? 0);
   };
 
-  const tryMarkTriggered = async (tokenIdentifier: string, cooldownMs: number, tx?: Knex) => {
+  const tryMarkTriggered = async (honeyTokenId: string, cooldownMs: number, tx?: Knex) => {
     const now = new Date();
     const cooldownThreshold = new Date(now.getTime() - cooldownMs);
 
     const [row] = await (tx || db)(TableName.HoneyToken)
-      .where({ tokenIdentifier })
-      .andWhere("status", "!=", "revoked")
+      .where({ id: honeyTokenId })
+      .whereNotIn("status", [HoneyTokenStatus.Revoked, HoneyTokenStatus.Unavailable])
       .andWhere((qb) => {
         void qb.whereNull("lastTriggeredAt").orWhere("lastTriggeredAt", "<=", cooldownThreshold);
       })
@@ -217,6 +218,48 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
       .orderBy(`${TableName.HoneyToken}.updatedAt`, "asc")
       .limit(limit);
 
+  // The tokens a polling provider checks: still tracked, in a live project, and not already known to be gone.
+  const findPollableByOrgAndType = async (orgId: string, type: HoneyTokenType, tx?: Knex) =>
+    (tx || db.replicaNode())(TableName.HoneyToken)
+      .join(TableName.Project, `${TableName.HoneyToken}.projectId`, `${TableName.Project}.id`)
+      .where(`${TableName.Project}.orgId`, orgId)
+      .whereNull(`${TableName.Project}.deleteAfter`)
+      .where(`${TableName.HoneyToken}.type`, type)
+      .whereNotNull(`${TableName.HoneyToken}.folderId`)
+      .whereNotNull(`${TableName.HoneyToken}.tokenIdentifier`)
+      .whereIn(`${TableName.HoneyToken}.status`, [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
+      .select(selectAllTableCols(TableName.HoneyToken), db.ref("orgId").withSchema(TableName.Project).as("orgId"));
+
+  // OpenAI tokens are polled per connection and project, which each token records in its config.
+  const findPollableOpenAIProjects = async (tx?: Knex) =>
+    (tx || db.replicaNode())(TableName.HoneyToken)
+      .join(TableName.Project, `${TableName.HoneyToken}.projectId`, `${TableName.Project}.id`)
+      .whereNull(`${TableName.Project}.deleteAfter`)
+      .where(`${TableName.HoneyToken}.type`, HoneyTokenType.OpenAI)
+      .whereNotNull(`${TableName.HoneyToken}.folderId`)
+      .whereIn(`${TableName.HoneyToken}.status`, [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
+      .distinct<{ orgId: string; connectionId: string | null; openaiProjectId: string | null }[]>(
+        db.ref("orgId").withSchema(TableName.Project),
+        db.raw(`"${TableName.HoneyToken}"."config"->>'connectionId' as "connectionId"`),
+        db.raw(`"${TableName.HoneyToken}"."config"->>'openaiProjectId' as "openaiProjectId"`)
+      );
+
+  const recordCheck = async (honeyTokenIds: string[], lastCheckError: string | null, tx?: Knex) => {
+    if (!honeyTokenIds.length) return;
+    await (tx || db)(TableName.HoneyToken)
+      .whereIn("id", honeyTokenIds)
+      .update({ lastCheckError: lastCheckError?.slice(0, 512) ?? null, lastCheckedAt: new Date() });
+  };
+
+  const markUnavailable = async (honeyTokenIds: string[], reason: string, tx?: Knex) => {
+    if (!honeyTokenIds.length) return [];
+    return (tx || db)(TableName.HoneyToken)
+      .whereIn("id", honeyTokenIds)
+      .whereIn("status", [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
+      .update({ status: HoneyTokenStatus.Unavailable, lastCheckError: reason.slice(0, 512), lastCheckedAt: new Date() })
+      .returning("id");
+  };
+
   // Unlike countByProjectId, includes tokens in deleted environments, matching countByOrgId.
   const countByProjectIdIncludingDeletedEnvironments = async (projectId: string, tx?: Knex) => {
     const [result] = await (tx || db.replicaNode())(TableName.HoneyToken)
@@ -242,6 +285,10 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     findUnrevokedByProjectIdForCleanup,
     findUnrevokedByOrgTreeForCleanup,
     findFolderlessForCleanup,
-    findByIdForCleanup
+    findByIdForCleanup,
+    findPollableByOrgAndType,
+    findPollableOpenAIProjects,
+    recordCheck,
+    markUnavailable
   };
 };

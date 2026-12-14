@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { TQueueServiceFactory } from "@app/queue";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { THoneyTokenTriggeredEvent } from "@app/services/telemetry/telemetry-types";
@@ -16,6 +17,7 @@ import {
   THoneyTokenDisplayCredentialsByType
 } from "./honey-token-provider-types";
 import type { THoneyTokenServiceFactoryDep } from "./honey-token-service";
+import type { THoneyTokenRowConfig } from "./honey-token-types";
 
 export type THoneyTokenProviderHooksDep = Pick<
   THoneyTokenServiceFactoryDep,
@@ -23,9 +25,18 @@ export type THoneyTokenProviderHooksDep = Pick<
 > & {
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction">;
   honeyTokenConfigDAL: Pick<THoneyTokenServiceFactoryDep["honeyTokenConfigDAL"], "findOne">;
+  queueService: Pick<TQueueServiceFactory, "queue">;
 };
 
 export type THoneyTokenDeploymentStatus = { deployed: boolean; status: string | null };
+
+export type THoneyTokenTriggerSignal = {
+  eventName: string;
+  eventTime: string;
+  sourceIp: string | null;
+  region: string | null;
+  metadata: unknown;
+};
 
 export type THoneyTokenCredentialTarget =
   | { managedBy: HoneyTokenManagedBy.Instance }
@@ -47,7 +58,8 @@ export type THoneyTokenTriggerAuthentication =
 
 export type THoneyTokenProviderHooks = {
   // Throws when the requested configuration cannot be used. orgConnection is set when the credentials live
-  // behind the organization's own connection, whose deployment the service verifies.
+  // behind the organization's own connection, whose deployment the service verifies. rowConfig is what the
+  // token stores in its config column.
   prepareCreate: (input: {
     config: THoneyTokenCreateInput["config"];
     orgId: string;
@@ -55,25 +67,31 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<{
     target: THoneyTokenCredentialTarget;
     orgConnection: { appConnection: TAppConnection; connectionId: string; encryptedConfig?: Buffer | null } | null;
+    rowConfig: THoneyTokenRowConfig;
   }>;
   getRevokeTarget: (input: {
     honeyToken: { config?: unknown };
     orgId: string;
     getAppConnection: THoneyTokenGetAppConnection;
   }) => Promise<THoneyTokenCredentialTarget>;
-  authenticateTrigger: (input: {
+  // Only providers that push their events to Infisical authenticate them.
+  authenticateTrigger?: (input: {
     tokenIdentifier: string;
     timestamp: string;
     signatureHash: string;
     rawBody: string;
   }) => Promise<THoneyTokenTriggerAuthentication>;
-  createCredentials: (target: THoneyTokenCredentialTarget) => Promise<{
+  createCredentials: (
+    target: THoneyTokenCredentialTarget,
+    rowConfig: THoneyTokenRowConfig
+  ) => Promise<{
     credentials: Record<string, string>;
     tokenIdentifier: string;
   }>;
   revokeCredentials: (input: {
     target: THoneyTokenCredentialTarget;
     credentials: Record<string, string>;
+    config: THoneyTokenRowConfig;
   }) => Promise<void>;
   verifyDeployment?: (input: {
     appConnection: TAppConnection;
@@ -87,16 +105,33 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<Record<string, string>>;
 };
 
+export type THoneyTokenProviderCapabilities = {
+  // "first-use" providers report only the first time a token is used, so a reset token could never trip again.
+  signal: "per-use" | "first-use";
+  supportsReset: boolean;
+};
+
+export type THoneyTokenTriggerDescription = {
+  honeyTokenName: string;
+  eventName: string;
+  sourceIp?: string | null;
+};
+
 export type THoneyTokenProviderDefinition<T extends HoneyTokenType = HoneyTokenType> = {
   type: T;
   name: string;
   connectionApp: AppConnection;
-  configSchema: z.ZodType<THoneyTokenConfigByType[T], z.ZodTypeDef, unknown>;
+  capabilities: THoneyTokenProviderCapabilities;
+  // When set, secretsMapping may only name these credential fields, so internal ones never become secrets.
+  mappableCredentialFields?: string[];
+  describeTrigger: (input: THoneyTokenTriggerDescription) => string;
+  configSchema?: z.ZodType<THoneyTokenConfigByType[T], z.ZodTypeDef, unknown>;
   credentialsResponseSchema: z.ZodType<{
     type: T;
     credentials: THoneyTokenDisplayCredentialsByType[T];
   }>;
   serviceHooksFactory: (deps: THoneyTokenProviderHooksDep) => THoneyTokenProviderHooks;
-  configProviderFactory: (deps: THoneyTokenConfigServiceFactoryDep) => THoneyTokenConfigProvider<T>;
+  // Only providers with organization-level settings have one.
+  configProviderFactory?: (deps: THoneyTokenConfigServiceFactoryDep) => THoneyTokenConfigProvider<T>;
   registerRouter?: (server: FastifyZodProvider) => Promise<void>;
 };

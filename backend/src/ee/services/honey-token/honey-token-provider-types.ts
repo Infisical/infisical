@@ -1,13 +1,14 @@
 import { OrderByDirection } from "@app/lib/types";
 
 import { TAwsHoneyTokenCredentials } from "./aws/honey-token-aws-types";
-import { HoneyTokenType } from "./honey-token-enums";
-import { TAwsHoneyTokenConfig, TAwsHoneyTokenRowConfig } from "./honey-token-types";
+import { HoneyTokenManagedBy, HoneyTokenType } from "./honey-token-enums";
+import { TAwsHoneyTokenConfig } from "./honey-token-types";
+import { TOpenAIHoneyTokenCredentials } from "./openai/honey-token-openai-types";
 
 export type THoneyTokenCreateInput = {
   projectId: string;
   type: HoneyTokenType;
-  config: TAwsHoneyTokenRowConfig;
+  config: { managedBy: HoneyTokenManagedBy; connectionId?: string; openaiProjectId?: string };
   name: string;
   description?: string | null;
   secretsMapping: Record<string, string>;
@@ -35,12 +36,15 @@ export type THoneyTokenListInput = {
   offset?: number;
 };
 
+// Organization-level settings. OpenAI has none: each token names its connection and project.
 export type THoneyTokenConfigByType = {
   [HoneyTokenType.AWS]: TAwsHoneyTokenConfig;
+  [HoneyTokenType.OpenAI]: never;
 };
 
 export type THoneyTokenDisplayCredentialsByType = {
   [HoneyTokenType.AWS]: TAwsHoneyTokenCredentials;
+  [HoneyTokenType.OpenAI]: TOpenAIHoneyTokenCredentials;
 };
 
 export type THoneyTokenTestConnectionResponseByType = {
@@ -49,4 +53,5 @@ export type THoneyTokenTestConnectionResponseByType = {
     status: string | null;
     stackName: string;
   };
+  [HoneyTokenType.OpenAI]: never;
 };

@@ -850,6 +850,7 @@ export enum EventType {
   REVOKE_HONEY_TOKEN = "revoke-honey-token",
   DELETE_HONEY_TOKEN = "delete-honey-token",
   TRIGGER_HONEY_TOKEN = "trigger-honey-token",
+  CREATE_HONEY_TOKEN_OPENAI_PROJECT = "create-honey-token-openai-project",
 
   // Project Grants
   CREATE_PROJECT_FOLDER_GRANT = "create-project-folder-grant",

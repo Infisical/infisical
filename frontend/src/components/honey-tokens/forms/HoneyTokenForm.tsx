@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { DefaultValues, FieldPath, FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "@tanstack/react-router";
 
@@ -63,11 +63,11 @@ type FormTab = {
   shortDescription: string;
   title: string;
   subtitle: string;
-  fields: (keyof THoneyTokenForm)[];
+  fields: FieldPath<THoneyTokenForm>[];
 };
 
-const FORM_TABS: FormTab[] = [
-  {
+const CONFIGURATION_TABS: Record<HoneyTokenType, FormTab> = {
+  [HoneyTokenType.AWS]: {
     name: "Configuration",
     key: "configuration",
     shortDescription: "AWS account and environment",
@@ -76,6 +76,18 @@ const FORM_TABS: FormTab[] = [
       "Choose the AWS account that holds the decoy credentials and the environment where Infisical stores them.",
     fields: ["managedBy", "environment"]
   },
+  [HoneyTokenType.OpenAI]: {
+    name: "Configuration",
+    key: "configuration",
+    shortDescription: "OpenAI project and environment",
+    title: "Choose where to plant it",
+    subtitle:
+      "Choose the OpenAI project that holds the decoy API key and the environment where Infisical stores it.",
+    fields: ["environment", "connectionId", "openaiProjectId"]
+  }
+};
+
+const FORM_TABS: FormTab[] = [
   {
     name: "Mapping",
     key: "mapping",
@@ -129,13 +141,14 @@ const HoneyTokenFormContent = ({
   const { name: tokenTypeName } = HONEY_TOKEN_MAP[type];
 
   const isUpdate = Boolean(honeyToken);
+  const isAws = type === HoneyTokenType.AWS;
   const {
     data: deploymentOptions,
     isError: isDeploymentOptionsError,
     isFetching: isFetchingDeploymentOptions,
     refetch: refetchDeploymentOptions
   } = useListAwsHoneyTokenDeploymentOptions({
-    enabled: !isUpdate,
+    enabled: !isUpdate && isAws,
     // The setup page opens in a new tab, so returning here has to pick up the new setup status.
     refetchOnWindowFocus: "always"
   });
@@ -145,7 +158,7 @@ const HoneyTokenFormContent = ({
         (option) => option.managedBy === managedBy && !option.unavailableReason
       )
     );
-  const formTabs = isUpdate ? FORM_TABS.filter((tab) => tab.key !== "configuration") : FORM_TABS;
+  const formTabs = isUpdate ? FORM_TABS : [CONFIGURATION_TABS[type], ...FORM_TABS];
 
   const [selectedTabIndex, setSelectedTabIndex] = useState(0);
   // Fixed at open: a later refetch must not change what a save compares against, or saving an
@@ -162,18 +175,23 @@ const HoneyTokenFormContent = ({
   const formMethods = useForm<THoneyTokenForm>({
     resolver: zodResolver(HoneyTokenFormSchema(savedTriggerAlert)),
     defaultValues: honeyToken
-      ? {
+      ? ({
           ...honeyToken,
           managedBy: honeyToken.config.managedBy,
+          ...(honeyToken.type === HoneyTokenType.OpenAI && {
+            connectionId: honeyToken.config.connectionId,
+            openaiProjectId: honeyToken.config.openaiProjectId
+          }),
           environment: currentProject?.environments.find(
             (env) => env.slug === honeyToken.environment.slug
           ),
           secretPath,
           isTriggerAlertEnabled: savedTriggerAlert?.enabled ?? false,
           channels: savedTriggerAlert?.channels ?? [buildProjectAdminsChannel(currentProject.id)]
-        }
+        } as DefaultValues<THoneyTokenForm>)
       : {
           type,
+          ...(isAws ? {} : { managedBy: HoneyTokenManagedBy.Organization }),
           environment: currentProject?.environments.find((env) => env.slug === envSlug),
           secretPath,
           secretsMapping: HONEY_TOKEN_DEFAULT_SECRET_NAMES[type],
@@ -235,13 +253,8 @@ const HoneyTokenFormContent = ({
     });
   };
 
-  const onSubmit = async ({
-    environment,
-    managedBy,
-    isTriggerAlertEnabled,
-    channels,
-    ...formData
-  }: THoneyTokenForm) => {
+  const onSubmit = async (form: THoneyTokenForm) => {
+    const { environment, managedBy, isTriggerAlertEnabled, channels, ...formData } = form;
     const canManageAlert = canManageTriggerAlert(permission, {
       environment: environment?.slug,
       secretPath: formData.secretPath
@@ -267,8 +280,19 @@ const HoneyTokenFormContent = ({
     } else {
       const { honeyToken: createdHoneyToken, stackDeployment } = await createHoneyToken.mutateAsync(
         {
-          ...formData,
-          config: { managedBy },
+          type: form.type,
+          name: formData.name,
+          description: formData.description,
+          secretsMapping: formData.secretsMapping,
+          secretPath: formData.secretPath,
+          config:
+            form.type === HoneyTokenType.OpenAI
+              ? {
+                  managedBy,
+                  connectionId: form.connectionId,
+                  openaiProjectId: form.openaiProjectId
+                }
+              : { managedBy },
           environment: environment.slug,
           projectId: currentProject.id
         }
@@ -319,7 +343,7 @@ const HoneyTokenFormContent = ({
 
   const isStepValid = async (index: number) => {
     const isValid = await trigger(formTabs[index].fields);
-    if (!isValid || formTabs[index].key !== "configuration") return isValid;
+    if (!isValid || formTabs[index].key !== "configuration" || !isAws) return isValid;
 
     // Without the options the form cannot tell whether the selected AWS account is usable.
     if (!deploymentOptions) {

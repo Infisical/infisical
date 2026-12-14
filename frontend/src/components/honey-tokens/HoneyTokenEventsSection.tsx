@@ -24,10 +24,12 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
 import { useGetHoneyTokenEvents } from "@app/hooks/api/honeyTokens/queries";
 
 type Props = {
   honeyTokenId: string;
+  type: HoneyTokenType;
   projectId: string;
 };
 
@@ -51,7 +53,9 @@ const UserAgentCell = ({ userAgent }: { userAgent?: string }) => {
   );
 };
 
-export const HoneyTokenEventsSection = ({ honeyTokenId, projectId }: Props) => {
+export const HoneyTokenEventsSection = ({ honeyTokenId, type, projectId }: Props) => {
+  // OpenAI reports only when a key was last used, with no request details.
+  const isFirstUseOnly = type === HoneyTokenType.OpenAI;
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
 
@@ -111,9 +115,18 @@ export const HoneyTokenEventsSection = ({ honeyTokenId, projectId }: Props) => {
             <TableRow>
               <TableHead>Timestamp</TableHead>
               <TableHead>Action</TableHead>
-              <TableHead>Region</TableHead>
-              <TableHead>IP Address</TableHead>
-              <TableHead>User Agent</TableHead>
+              {isFirstUseOnly ? (
+                <>
+                  <TableHead>Key ID</TableHead>
+                  <TableHead>Detected</TableHead>
+                </>
+              ) : (
+                <>
+                  <TableHead>Region</TableHead>
+                  <TableHead>IP Address</TableHead>
+                  <TableHead>User Agent</TableHead>
+                </>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -138,9 +151,22 @@ export const HoneyTokenEventsSection = ({ honeyTokenId, projectId }: Props) => {
                   <TableCell>
                     {meta?.eventName ? <Badge variant="neutral">{meta.eventName}</Badge> : "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{meta?.awsRegion ?? "—"}</TableCell>
-                  <TableCell>{meta?.sourceIp ?? "—"}</TableCell>
-                  <UserAgentCell userAgent={meta?.userAgent} />
+                  {isFirstUseOnly ? (
+                    <>
+                      <TableCell className="font-mono text-xs">{meta?.keyId ?? "—"}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {formatDistanceToNow(new Date(meta?.detectedAt ?? event.createdAt), {
+                          addSuffix: true
+                        })}
+                      </TableCell>
+                    </>
+                  ) : (
+                    <>
+                      <TableCell className="whitespace-nowrap">{meta?.awsRegion ?? "—"}</TableCell>
+                      <TableCell>{meta?.sourceIp ?? "—"}</TableCell>
+                      <UserAgentCell userAgent={meta?.userAgent} />
+                    </>
+                  )}
                 </TableRow>
               );
             })}

@@ -6523,7 +6523,25 @@ export const HONEY_TOKENS = {
   CONFIG: {
     config: "Settings that depend on the honey token's type.",
     managedBy:
-      "Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating."
+      "Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.",
+    connectionId:
+      "The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.",
+    openaiProjectId:
+      "The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Create one with `POST /api/v1/honey-tokens/openai/projects`, or use a project nothing else uses."
+  },
+  CREATE_OPENAI_PROJECT: {
+    projectId: "The ID of the Infisical project the honey token will be created in.",
+    environment: "The slug of the environment the honey token will be created in.",
+    secretPath: "The folder path the honey token will be created in.",
+    connectionId: "The ID of the organization-level OpenAI connection to create the project with.",
+    name: "The name of the new OpenAI project.",
+    project: "The OpenAI project that was created. Infisical sets every rate limit in it to 0 in the background."
+  },
+  CHECK: {
+    lastCheckError:
+      "Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.",
+    lastCheckedAt:
+      "When Infisical last checked the honey token's credential with its provider, or null if it never has."
   }
 };
 

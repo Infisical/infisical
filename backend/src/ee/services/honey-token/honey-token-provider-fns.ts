@@ -11,8 +11,12 @@ import {
   THoneyTokenProviderHooks,
   THoneyTokenProviderHooksDep
 } from "./honey-token-service-types";
+import { OPENAI_HONEY_TOKEN_PROVIDER_DEFINITION } from "./openai/honey-token-openai-provider-definition";
 
-const HONEY_TOKEN_PROVIDER_DEFINITIONS: THoneyTokenProviderDefinition[] = [AWS_HONEY_TOKEN_PROVIDER_DEFINITION];
+const HONEY_TOKEN_PROVIDER_DEFINITIONS: THoneyTokenProviderDefinition[] = [
+  AWS_HONEY_TOKEN_PROVIDER_DEFINITION,
+  OPENAI_HONEY_TOKEN_PROVIDER_DEFINITION
+];
 
 export const HONEY_TOKEN_PROVIDER_MAP: Record<HoneyTokenType, THoneyTokenProviderDefinition> =
   HONEY_TOKEN_PROVIDER_DEFINITIONS.reduce(
@@ -62,11 +66,13 @@ export const getHoneyTokenServiceHooksByType = (
 
 export const getHoneyTokenConfigProvidersByType = (
   deps: THoneyTokenConfigServiceFactoryDep
-): { [K in HoneyTokenType]: THoneyTokenConfigProvider<K> } =>
+): { [K in HoneyTokenType]?: THoneyTokenConfigProvider<K> } =>
   HONEY_TOKEN_PROVIDER_DEFINITIONS.reduce(
     (acc, provider) => {
-      acc[provider.type] = provider.configProviderFactory(deps);
+      if (provider.configProviderFactory) {
+        acc[provider.type] = provider.configProviderFactory(deps);
+      }
       return acc;
     },
-    {} as { [K in HoneyTokenType]: THoneyTokenConfigProvider<K> }
+    {} as { [K in HoneyTokenType]?: THoneyTokenConfigProvider<K> }
   );

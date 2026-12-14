@@ -1,4 +1,4 @@
-import { Controller, useFormContext } from "react-hook-form";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { AlertTriangle } from "lucide-react";
 
 import {
@@ -23,10 +23,12 @@ import { isInfisicalCloud } from "@app/helpers/platform";
 import { TAwsHoneyTokenDeploymentOption } from "@app/hooks/api/honeyToken";
 import {
   AwsHoneyTokenDeploymentUnavailableReason,
-  HoneyTokenManagedBy
+  HoneyTokenManagedBy,
+  HoneyTokenType
 } from "@app/hooks/api/honeyTokens/enums";
 import { ProjectEnv } from "@app/hooks/api/projects/types";
 
+import { OpenAIHoneyTokenConfigurationFields } from "./OpenAIHoneyTokenConfigurationFields";
 import { THoneyTokenForm } from "./schemas";
 
 type Props = {
@@ -45,6 +47,7 @@ export const HoneyTokenConfigurationFields = ({
   onRetryDeploymentOptions
 }: Props) => {
   const { control, setValue, clearErrors } = useFormContext<THoneyTokenForm>();
+  const type = useWatch({ control, name: "type" });
   const { currentOrg } = useOrganization();
   const { permission } = useOrgPermission();
 
@@ -135,59 +138,62 @@ export const HoneyTokenConfigurationFields = ({
           )}
         />
       )}
-      <Controller
-        control={control}
-        name="managedBy"
-        render={({ field: { value, onChange }, fieldState: { error } }) => (
-          <Field>
-            <FieldLabel htmlFor="honey-token-managed-by">AWS account</FieldLabel>
-            <Combobox
-              id="honey-token-managed-by"
-              value={managedByChoices.find((choice) => choice.value === value) ?? null}
-              isClearable={false}
-              placeholder="Select an AWS account..."
-              onValueChange={(choice) => {
-                clearErrors("managedBy");
-                onChange(choice.value);
-              }}
-              options={managedByChoices}
-              getOptionValue={(choice) => choice.value}
-              getOptionLabel={(choice) => choice.title}
-              isOptionDisabled={(choice) => choice.isDisabled}
-              renderOption={(choice) => (
-                <div className="min-w-0">
-                  <p className="truncate">{choice.title}</p>
-                  <p className="text-xs leading-4 break-words whitespace-normal text-muted">
-                    {choice.description}
-                  </p>
-                </div>
-              )}
-              creation={
-                isSetupActionShown
-                  ? {
-                      mode: "action",
-                      emptyLabel: setupActionLabel,
-                      formatLabel: () => setupActionLabel,
-                      // A new tab keeps this half-filled form open while the account is set up.
-                      onAction: () =>
-                        window.open(
-                          `/organizations/${currentOrg.id}/projects/secret-management/product-settings`,
-                          "_blank",
-                          "noopener,noreferrer"
-                        )
-                    }
-                  : undefined
-              }
-              isError={Boolean(error)}
-            />
-            <FieldDescription>
-              {managedByChoices.find((choice) => choice.value === value)?.description}
-            </FieldDescription>
-            {error && <FieldError>{error.message}</FieldError>}
-          </Field>
-        )}
-      />
-      {isDeploymentOptionsError && !deploymentOptions && (
+      {type === HoneyTokenType.OpenAI && <OpenAIHoneyTokenConfigurationFields />}
+      {type === HoneyTokenType.AWS && (
+        <Controller
+          control={control}
+          name="managedBy"
+          render={({ field: { value, onChange }, fieldState: { error } }) => (
+            <Field>
+              <FieldLabel htmlFor="honey-token-managed-by">AWS account</FieldLabel>
+              <Combobox
+                id="honey-token-managed-by"
+                value={managedByChoices.find((choice) => choice.value === value) ?? null}
+                isClearable={false}
+                placeholder="Select an AWS account..."
+                onValueChange={(choice) => {
+                  clearErrors("managedBy");
+                  onChange(choice.value);
+                }}
+                options={managedByChoices}
+                getOptionValue={(choice) => choice.value}
+                getOptionLabel={(choice) => choice.title}
+                isOptionDisabled={(choice) => choice.isDisabled}
+                renderOption={(choice) => (
+                  <div className="min-w-0">
+                    <p className="truncate">{choice.title}</p>
+                    <p className="text-xs leading-4 break-words whitespace-normal text-muted">
+                      {choice.description}
+                    </p>
+                  </div>
+                )}
+                creation={
+                  isSetupActionShown
+                    ? {
+                        mode: "action",
+                        emptyLabel: setupActionLabel,
+                        formatLabel: () => setupActionLabel,
+                        // A new tab keeps this half-filled form open while the account is set up.
+                        onAction: () =>
+                          window.open(
+                            `/organizations/${currentOrg.id}/projects/secret-management/product-settings`,
+                            "_blank",
+                            "noopener,noreferrer"
+                          )
+                      }
+                    : undefined
+                }
+                isError={Boolean(error)}
+              />
+              <FieldDescription>
+                {managedByChoices.find((choice) => choice.value === value)?.description}
+              </FieldDescription>
+              {error && <FieldError>{error.message}</FieldError>}
+            </Field>
+          )}
+        />
+      )}
+      {type === HoneyTokenType.AWS && isDeploymentOptionsError && !deploymentOptions && (
         <Alert variant="danger">
           <AlertTriangle />
           <AlertDescription className="text-xs">

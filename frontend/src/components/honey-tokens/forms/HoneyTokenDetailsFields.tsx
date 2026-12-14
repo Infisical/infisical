@@ -36,7 +36,7 @@ export const HoneyTokenDetailsFields = ({ isUpdate }: Props) => {
                 value={value}
                 onChange={onChange}
                 suggestedValue={suggestedName}
-                placeholder="aws-canary-prod-key"
+                placeholder={`${type}-canary-prod-key`}
                 isError={Boolean(error)}
                 autoComplete="off"
                 name="honey-token-name"

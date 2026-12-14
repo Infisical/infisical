@@ -2,6 +2,7 @@ import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/qu
 import { useListAwsHoneyTokenDeploymentOptions } from "@app/hooks/api/honeyToken/queries";
 import {
   useCreateHoneyToken,
+  useCreateOpenAIHoneyTokenProject,
   useResetHoneyToken,
   useRevokeHoneyToken,
   useUpdateHoneyToken
@@ -66,6 +67,7 @@ export const secretsManagedLive: SecretsManagedAdapter = {
   useHoneyTokenCredentials: useGetHoneyTokenCredentials,
   useHoneyTokenDeploymentOptions: useListAwsHoneyTokenDeploymentOptions,
   useCreateHoneyToken,
+  useCreateOpenAIHoneyTokenProject,
   useUpdateHoneyToken,
   useResetHoneyToken,
   useRevokeHoneyToken,

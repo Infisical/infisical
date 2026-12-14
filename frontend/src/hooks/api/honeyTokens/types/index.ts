@@ -6,27 +6,37 @@ import {
   TAwsHoneyTokenOption,
   TDashboardAwsHoneyToken
 } from "./aws-honey-token";
+import {
+  TDashboardOpenAIHoneyToken,
+  TOpenAIHoneyToken,
+  TOpenAIHoneyTokenCredentialsResponse,
+  TOpenAIHoneyTokenOption
+} from "./openai-honey-token";
 
-export type THoneyToken = TAwsHoneyToken;
+export type THoneyToken = TAwsHoneyToken | TOpenAIHoneyToken;
 
-export type TDashboardHoneyToken = TDashboardAwsHoneyToken;
+export type TDashboardHoneyToken = TDashboardAwsHoneyToken | TDashboardOpenAIHoneyToken;
 
-export type THoneyTokenOption = TAwsHoneyTokenOption;
+export type THoneyTokenOption = TAwsHoneyTokenOption | TOpenAIHoneyTokenOption;
 
-export type THoneyTokenCredentialsResponse = TAwsHoneyTokenCredentialsResponse;
+export type THoneyTokenCredentialsResponse =
+  | TAwsHoneyTokenCredentialsResponse
+  | TOpenAIHoneyTokenCredentialsResponse;
 
 export type THoneyTokenOptionMap = {
   [HoneyTokenType.AWS]: TAwsHoneyTokenOption;
+  [HoneyTokenType.OpenAI]: TOpenAIHoneyTokenOption;
 };
 
 export type THoneyTokenCredentialsResponseMap = {
   [HoneyTokenType.AWS]: TAwsHoneyTokenCredentialsResponse;
+  [HoneyTokenType.OpenAI]: TOpenAIHoneyTokenCredentialsResponse;
 };
 
 export type TCreateHoneyTokenDTO = {
   projectId: string;
   type: HoneyTokenType;
-  config: { managedBy: HoneyTokenManagedBy };
+  config: { managedBy: HoneyTokenManagedBy; connectionId?: string; openaiProjectId?: string };
   name: string;
   description?: string | null;
   secretsMapping: Record<string, string>;
@@ -40,6 +50,18 @@ export type TCreateHoneyTokenResponse = {
     deployed: boolean;
     status: string | null;
   };
+};
+
+export type TCreateOpenAIHoneyTokenProjectDTO = {
+  projectId: string;
+  environment: string;
+  secretPath: string;
+  connectionId: string;
+  name: string;
+};
+
+export type TCreateOpenAIHoneyTokenProjectResponse = {
+  project: { id: string; name: string };
 };
 
 export type TUpdateHoneyTokenDTO = {
@@ -74,3 +96,9 @@ export {
   type THoneyTokenEvent,
   type THoneyTokenOptionBase
 } from "./honey-token-base";
+export {
+  type TDashboardOpenAIHoneyToken,
+  type TOpenAIHoneyToken,
+  type TOpenAIHoneyTokenCredentialsResponse,
+  type TOpenAIHoneyTokenOption
+} from "./openai-honey-token";

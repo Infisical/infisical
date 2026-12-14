@@ -699,6 +699,17 @@ export interface CreateHoneyTokenEvent {
   };
 }
 
+export interface CreateHoneyTokenOpenAIProjectEvent {
+  type: EventType.CREATE_HONEY_TOKEN_OPENAI_PROJECT;
+  metadata: {
+    connectionId: string;
+    openaiProjectId: string;
+    openaiProjectName: string;
+    environment: string;
+    secretPath: string;
+  };
+}
+
 export interface UpdateHoneyTokenEvent {
   type: EventType.UPDATE_HONEY_TOKEN;
   metadata: {
@@ -741,8 +752,8 @@ export interface TriggerHoneyTokenEvent {
     projectId: string;
     eventName: string;
     eventTime: string;
-    sourceIp: string;
-    awsRegion: string;
+    sourceIp?: string;
+    awsRegion?: string;
   };
 }
 
@@ -868,6 +879,7 @@ export type TSecretsAuditLogEvent =
   | ExternalMigrationDeleteEvent
   | ImportVaultSecretsEvent
   | CreateHoneyTokenEvent
+  | CreateHoneyTokenOpenAIProjectEvent
   | UpdateHoneyTokenEvent
   | RevokeHoneyTokenEvent
   | TriggerHoneyTokenEvent

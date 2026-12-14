@@ -134,6 +134,7 @@ export enum QueueName {
   ProjectHardDelete = "project-hard-delete",
   ProjectEnvHardDelete = "project-env-hard-delete",
   HoneyTokenCleanup = "honey-token-cleanup",
+  HoneyTokenOpenAI = "honey-token-openai",
   SignerAutoRenewal = "signer-auto-renewal",
   SecretBlindIndexMigration = "secret-blind-index-migration",
   UsageEvent = "usage-event",
@@ -234,6 +235,8 @@ export enum QueueJobs {
   ProjectHardDelete = "project-hard-delete-job",
   ProjectEnvHardDelete = "project-env-hard-delete-job",
   HoneyTokenCleanup = "honey-token-cleanup-job",
+  HoneyTokenOpenAIPoll = "honey-token-openai-poll",
+  HoneyTokenOpenAILockdown = "honey-token-openai-lockdown",
   SignerDailyAutoRenewal = "signer-daily-auto-renewal",
   SecretBlindIndexMigration = "secret-blind-index-migration",
   UsageEvent = "usage-event-job",
@@ -659,6 +662,15 @@ export type TQueueJobTypes = {
     name: QueueJobs.HoneyTokenCleanup;
     payload: { honeyTokenId: string };
   };
+  [QueueName.HoneyTokenOpenAI]:
+    | {
+        name: QueueJobs.HoneyTokenOpenAIPoll;
+        payload: { orgId: string; connectionId: string; projectId: string };
+      }
+    | {
+        name: QueueJobs.HoneyTokenOpenAILockdown;
+        payload: { orgId: string; connectionId: string; projectId: string };
+      };
   [QueueName.SignerAutoRenewal]: {
     name: QueueJobs.SignerDailyAutoRenewal;
     payload: undefined;

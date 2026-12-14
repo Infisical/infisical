@@ -12,7 +12,7 @@ import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "./honey-t
 import { HONEY_TOKEN_RESOURCE_TYPE } from "./honey-token-events";
 import { getHoneyTokenServiceHooksByType, HONEY_TOKEN_PROVIDER_MAP } from "./honey-token-provider-fns";
 import { THoneyTokenCredentialTarget, THoneyTokenProviderHooksDep } from "./honey-token-service-types";
-import { getHoneyTokenManagedBy } from "./honey-token-types";
+import { getHoneyTokenConfig } from "./honey-token-types";
 
 // Managed tokens all live in one shared AWS account, so an org deletion must not burst its IAM rate limit.
 const REVOKE_BATCH_SIZE = 5;
@@ -39,9 +39,11 @@ export const honeyTokenCleanupServiceFactory = ({
   kmsDataKeyService,
   instanceConfigService,
   appConnectionDAL,
-  alertService
+  alertService,
+  queueService
 }: THoneyTokenCleanupServiceFactoryDep) => {
   const providerHooksByType = getHoneyTokenServiceHooksByType({
+    queueService,
     kmsDataKeyService,
     instanceConfigService,
     appConnectionDAL,
@@ -49,23 +51,25 @@ export const honeyTokenCleanupServiceFactory = ({
     honeyTokenConfigDAL
   });
 
-  const $fetchConnection = async (orgId: string, type: HoneyTokenType) => {
-    const config = await honeyTokenConfigDAL.findOne({ orgId, type });
-    const rawConnection = config?.connectionId ? await appConnectionDAL.findById(config.connectionId) : null;
+  const $fetchConnection = async (orgId: string, type: HoneyTokenType, connectionId?: string) => {
+    const resolvedConnectionId = connectionId ?? (await honeyTokenConfigDAL.findOne({ orgId, type }))?.connectionId;
+    const rawConnection = resolvedConnectionId ? await appConnectionDAL.findById(resolvedConnectionId) : null;
     return rawConnection ? decryptAppConnection(rawConnection, kmsDataKeyService) : null;
   };
 
-  // Resolves each org's honey token connection once, however many of its tokens are revoked. The credentials
-  // are encrypted with the project's KMS key, so every caller must run while the project is still live.
+  // Resolves each connection once, however many tokens are revoked through it. A token that recorded the
+  // connection it was created with is revoked through that one, since the org's current connection may reach
+  // another account. The credentials are encrypted with the project's KMS key, so every caller must run while the
+  // project is still live.
   const $createRevoker = () => {
-    const connectionByOrgAndType = new Map<string, Promise<TAppConnection | null>>();
+    const connectionByKey = new Map<string, Promise<TAppConnection | null>>();
 
-    const findConnection = (orgId: string, type: HoneyTokenType) => {
-      const key = `${orgId}:${type}`;
-      let connection = connectionByOrgAndType.get(key);
+    const findConnection = (orgId: string, type: HoneyTokenType, connectionId?: string) => {
+      const key = connectionId ?? `${orgId}:${type}`;
+      let connection = connectionByKey.get(key);
       if (!connection) {
-        connection = $fetchConnection(orgId, type);
-        connectionByOrgAndType.set(key, connection);
+        connection = $fetchConnection(orgId, type, connectionId);
+        connectionByKey.set(key, connection);
       }
       return connection;
     };
@@ -76,9 +80,10 @@ export const honeyTokenCleanupServiceFactory = ({
       }
       const type = honeyToken.type as HoneyTokenType;
 
+      const config = getHoneyTokenConfig(honeyToken);
       let target: THoneyTokenCredentialTarget = { managedBy: HoneyTokenManagedBy.Instance };
-      if (getHoneyTokenManagedBy(honeyToken) === HoneyTokenManagedBy.Organization) {
-        const appConnection = await findConnection(honeyToken.orgId, type);
+      if (config.managedBy === HoneyTokenManagedBy.Organization) {
+        const appConnection = await findConnection(honeyToken.orgId, type, config.connectionId);
         if (!appConnection) {
           throw new NotFoundError({ message: "Organization has no honey token connection" });
         }
@@ -93,7 +98,7 @@ export const honeyTokenCleanupServiceFactory = ({
         decryptor({ cipherTextBlob: honeyToken.encryptedCredentials }).toString()
       ) as Record<string, string>;
 
-      await providerHooksByType[type].revokeCredentials({ target, credentials });
+      await providerHooksByType[type].revokeCredentials({ target, credentials, config });
     };
   };
 
