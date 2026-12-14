@@ -71,7 +71,6 @@ describe("MCP public URL", () => {
   test("only an MCP gateway gets MCP settings, and nothing without SITE_URL instead of an error", () => {
     const gateway = { type: AgentVaultProxyType.McpGateway, publicUrl: "https://mcp.example.com" };
     expect(toMcpGatewayConfig(gateway)).toEqual({
-      enabled: true,
       publicUrl: "https://mcp.example.com",
       authorizationServer: "https://app.infisical.com/api/v1/agent-vault/mcp/oauth"
     });

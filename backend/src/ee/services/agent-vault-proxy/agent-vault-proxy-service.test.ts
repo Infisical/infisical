@@ -1959,7 +1959,6 @@ describe("bootstrap of an MCP gateway", () => {
     const started = await service.bootstrap({ proxyId: "gateway-1", tokenVersion: 1 });
     expect(started).toMatchObject({ proxyId: "gateway-1", name: "apps", type: "mcp-gateway", rootCa: null });
     expect(started.config.mcp).toEqual({
-      enabled: true,
       publicUrl: "https://mcp.example.com",
       authorizationServer: expect.stringContaining("/api/v1/agent-vault/mcp/oauth") as string
     });

@@ -103,7 +103,6 @@ export const parseMcpPublicUrl = (raw: string) => {
 export const toMcpGatewayConfig = (proxy: { type?: string | null; publicUrl?: string | null }) => {
   if (proxy.type !== AgentVaultProxyType.McpGateway || !proxy.publicUrl || !getConfig().SITE_URL) return null;
   return {
-    enabled: true,
     publicUrl: proxy.publicUrl,
     authorizationServer: getAgentVaultMcpIssuer()
   };

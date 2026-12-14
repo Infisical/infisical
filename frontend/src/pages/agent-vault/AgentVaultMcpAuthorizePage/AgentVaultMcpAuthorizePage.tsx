@@ -423,13 +423,13 @@ export const AgentVaultMcpAuthorizePage = () => {
               <span className="min-w-0 truncate">{request.project.name}</span>
             </DetailRow>
           )}
-          {request.proxy && (
+          {request.mcpGateway && (
             <DetailRow label="MCP URL">
               <code
-                title={`${request.proxy.name}: ${request.proxy.publicUrl}/mcp`}
+                title={`${request.mcpGateway.name}: ${request.mcpGateway.publicUrl}/mcp`}
                 className="min-w-0 truncate font-mono text-xs"
               >
-                {request.proxy.publicUrl}/mcp
+                {request.mcpGateway.publicUrl}/mcp
               </code>
             </DetailRow>
           )}

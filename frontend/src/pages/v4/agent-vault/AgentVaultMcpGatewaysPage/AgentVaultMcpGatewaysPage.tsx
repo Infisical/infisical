@@ -237,7 +237,7 @@ const McpGatewaySettingsDialog = ({
     const { data } = result;
     const publicUrl = toMcpOrigin(data.publicUrl) ?? data.publicUrl;
     const isUrlChanged = Boolean(mcpGateway) && publicUrl !== mcpGateway?.publicUrl;
-    // Apps signed in through the saved URL stop working once it changes.
+    // Apps signed in through the saved URL are disconnected once it changes.
     if (isUrlChanged) {
       const isConfirmed = await new Promise<boolean>((resolve) => {
         setConfirmUrlChange(() => resolve);
@@ -357,8 +357,9 @@ const McpGatewaySettingsDialog = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Change public URL?</AlertDialogTitle>
             <AlertDialogDescription>
-              Apps connected through the old URL stop working. Point the new address at the MCP
-              gateway, then members add the new MCP URL to their apps.
+              This disconnects the apps connected through the old URL, and members connect them
+              again with the new MCP URL. Point the new address at the MCP gateway, then members add
+              the new MCP URL to their apps.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -466,7 +467,8 @@ const CONFIRM_COPY = {
   },
   delete: {
     title: (name: string) => `Delete ${name}?`,
-    description: "Apps connected through this MCP gateway stop working. This cannot be undone.",
+    description:
+      "This disconnects the apps connected through this MCP gateway, and members connect them again through another MCP gateway. This cannot be undone.",
     action: "Delete"
   }
 };

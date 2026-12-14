@@ -49,7 +49,6 @@ const ProxyConfigSchema = z.object({
   // Set only for an MCP gateway. A proxy that predates MCP gateways ignores it.
   mcp: z
     .object({
-      enabled: z.boolean(),
       publicUrl: z.string(),
       authorizationServer: z.string()
     })

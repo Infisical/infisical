@@ -1411,7 +1411,7 @@ export type TAgentVaultMcpAuthorizationRequest = {
   organizations?: TAgentVaultMcpOrgRef[];
   refusal: { code: AgentVaultMcpAuthorizationRefusal; message: string } | null;
   project?: { id: string; name: string };
-  proxy?: { name: string; publicUrl: string };
+  mcpGateway?: { name: string; publicUrl: string };
   services?: TAgentVaultMcpAuthorizationService[];
 };
 

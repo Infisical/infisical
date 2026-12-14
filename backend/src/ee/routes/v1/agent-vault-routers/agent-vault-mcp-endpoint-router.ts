@@ -39,7 +39,7 @@ const AuthorizationRequestSchema = z.object({
   organizations: OrgRefSchema.array().optional(),
   refusal: z.object({ code: z.nativeEnum(AgentVaultMcpAuthorizationRefusal), message: z.string() }).nullable(),
   project: z.object({ id: z.string(), name: z.string() }).optional(),
-  proxy: z.object({ name: z.string(), publicUrl: z.string() }).optional(),
+  mcpGateway: z.object({ name: z.string(), publicUrl: z.string() }).optional(),
   services: z
     .object({
       id: z.string().uuid(),
@@ -165,8 +165,8 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
             expiresAt: null,
             source: AgentVaultSessionSource.App,
             client,
-            mcpGatewayName: result.proxy.name,
-            publicUrl: result.proxy.publicUrl
+            mcpGatewayName: result.mcpGateway.name,
+            publicUrl: result.mcpGateway.publicUrl
           }
         }
       });

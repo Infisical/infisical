@@ -231,7 +231,7 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
     }
   };
 
-  // Apps signed in through the saved URL stop working once it changes, so a change takes a confirmation.
+  // Apps signed in through the saved URL are disconnected once it changes, so a change takes a confirmation.
   const onSubmit = async (data: FormData) => {
     const publicUrl = toMcpOrigin(data.publicUrl);
     if (mcpGateway?.publicUrl && publicUrl !== mcpGateway.publicUrl) {
@@ -379,8 +379,9 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
               <AlertDialogHeader>
                 <AlertDialogTitle>Change Public URL?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Apps connected through the old URL stop working. Point the new address at the MCP
-                  gateway, then members add the new MCP URL to their apps.
+                  This disconnects the apps connected through the old URL, and members connect them
+                  again with the new MCP URL. Point the new address at the MCP gateway, then members
+                  add the new MCP URL to their apps.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

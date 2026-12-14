@@ -136,8 +136,6 @@ import {
   toSetPersonalFields
 } from "./agent-vault-session-services-fns";
 
-export { AGENT_VAULT_MAX_PROXIES_PER_PROJECT };
-
 type TPersonalValueResolveRow = Awaited<ReturnType<TAgentVaultPersonalValueDALFactory["findForResolve"]>>[number];
 
 const MCP_GATEWAY_REFUSES_AGENTS_MESSAGE = "This MCP gateway serves apps only. Agents connect through a proxy.";

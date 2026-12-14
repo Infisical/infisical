@@ -466,7 +466,7 @@ export const AgentVaultMcpGatewaysPage = () => {
           if (!isOpen) setToDelete(null);
         }}
         title={`Delete "${toDelete?.name}"`}
-        description="Apps connected through this MCP gateway stop working. This cannot be undone."
+        description="This disconnects the apps connected through this MCP gateway, and members connect them again through another MCP gateway. This cannot be undone."
         confirmKey={toDelete?.name ?? ""}
         isPending={deleteMcpGateway.isPending}
         onConfirm={handleDelete}

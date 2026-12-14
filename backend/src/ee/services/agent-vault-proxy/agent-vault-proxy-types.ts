@@ -16,7 +16,7 @@ export type TAgentVaultProxyConfig = {
   allowedHosts: string | null;
   pollInterval: number;
   // Set only for an MCP gateway, and null for one when Infisical has no SITE_URL to name as its authorization server.
-  mcp: { enabled: boolean; publicUrl: string; authorizationServer: string } | null;
+  mcp: { publicUrl: string; authorizationServer: string } | null;
 };
 
 export type TListProxiesDTO = TAgentVaultProxyScoped & {

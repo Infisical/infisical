@@ -101,7 +101,7 @@ describe("authorization request", () => {
     expect(result).toMatchObject({
       organization: { id: ORG_A, name: "Acme" },
       project: { name: "Payments" },
-      proxy: { name: "prod-proxy", publicUrl: PUBLIC_URL },
+      mcpGateway: { name: "prod-proxy", publicUrl: PUBLIC_URL },
       app: { name: "Claude", host: "claude.ai", key: "claude" }
     });
   });
@@ -165,7 +165,7 @@ describe("authorization request", () => {
     expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.SwitchOrg);
     expect(result.organization).toEqual({ id: ORG_B, name: "Beta" });
     expect(result).not.toHaveProperty("project");
-    expect(result).not.toHaveProperty("proxy");
+    expect(result).not.toHaveProperty("mcpGateway");
   });
 
   test("matches in several orgs ask the user to choose", async () => {

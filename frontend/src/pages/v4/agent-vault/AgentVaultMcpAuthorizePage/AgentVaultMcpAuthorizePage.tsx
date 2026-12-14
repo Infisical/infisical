@@ -310,12 +310,15 @@ const McpAuthorize = () => {
           items={[
             ...(data.organization ? [["Organization", data.organization.name] as const] : []),
             ...(data.project ? [["Project", data.project.name] as const] : []),
-            ...(data.proxy
+            ...(data.mcpGateway
               ? [
                   [
                     "MCP URL",
-                    <Meta key="url" title={`${data.proxy.name}: ${data.proxy.publicUrl}/mcp`}>
-                      {data.proxy.publicUrl}/mcp
+                    <Meta
+                      key="url"
+                      title={`${data.mcpGateway.name}: ${data.mcpGateway.publicUrl}/mcp`}
+                    >
+                      {data.mcpGateway.publicUrl}/mcp
                     </Meta>
                   ] as const
                 ]

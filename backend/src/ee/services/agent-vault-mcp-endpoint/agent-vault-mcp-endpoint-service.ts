@@ -177,7 +177,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
 
   // Finds the MCP gateway a URL names. A registered application belongs to one org and is looked up only there, the same pin
   // core applies at consent; anything else is looked up in every root org the user belongs to, never beyond.
-  const $findProxy = async ({
+  const $findMcpGateway = async ({
     userId,
     clientOrgId,
     resource,
@@ -190,7 +190,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
   }): Promise<
     | { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg }
     | { refusal: AgentVaultMcpAuthorizationRefusal.ChooseOrg; organizations: TOrgRef[] }
-    | { refusal: null; organization: TOrgRef; proxy: TAgentVaultMcpGatewayMatch }
+    | { refusal: null; organization: TOrgRef; mcpGateway: TAgentVaultMcpGatewayMatch }
   > => {
     const publicUrl = fromMcpResource(resource);
     if (!publicUrl) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
@@ -217,7 +217,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     const orgs = candidates.filter((org) => byOrg.has(org.id));
     if (!orgs.length) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
     if (orgs.length > 1) return { refusal: AgentVaultMcpAuthorizationRefusal.ChooseOrg, organizations: orgs };
-    return { refusal: null, organization: orgs[0], proxy: byOrg.get(orgs[0].id)![0] };
+    return { refusal: null, organization: orgs[0], mcpGateway: byOrg.get(orgs[0].id)![0] };
   };
 
   const getAuthorizationRequest = async ({
@@ -244,13 +244,13 @@ export const agentVaultMcpEndpointServiceFactory = ({
       refusal: { code, message: REFUSAL_MESSAGES[code] }
     });
 
-    const found = await $findProxy({ userId, clientOrgId: client.orgId, resource, orgId });
+    const found = await $findMcpGateway({ userId, clientOrgId: client.orgId, resource, orgId });
     if (found.refusal === AgentVaultMcpAuthorizationRefusal.NotInOrg) return refuse(found.refusal);
     if (found.refusal === AgentVaultMcpAuthorizationRefusal.ChooseOrg) {
       return refuse(found.refusal, { organizations: found.organizations });
     }
 
-    const { organization, proxy } = found;
+    const { organization, mcpGateway } = found;
     // Anything about the project, MCP gateway or services is shown only inside the org the session is signed in to, where
     // that org's sign-in policy has been applied. The page switches orgs through the usual org switch.
     if (organization.id !== ctx.org.id) {
@@ -261,16 +261,16 @@ export const agentVaultMcpEndpointServiceFactory = ({
       return refuse(code, { organization });
     }
 
-    const access = await $getSessionPermission(ctx, proxy.projectId);
+    const access = await $getSessionPermission(ctx, mcpGateway.projectId);
     if (!access) return refuse(AgentVaultMcpAuthorizationRefusal.NotAMember, { organization });
 
     return {
       ...base,
       organization,
-      project: { id: proxy.projectId, name: proxy.projectName },
-      proxy: { name: proxy.name, publicUrl: proxy.publicUrl },
+      project: { id: mcpGateway.projectId, name: mcpGateway.projectName },
+      mcpGateway: { name: mcpGateway.name, publicUrl: mcpGateway.publicUrl },
       refusal: null,
-      services: await $listServices(userId, proxy.projectId, access.reach)
+      services: await $listServices(userId, mcpGateway.projectId, access.reach)
     };
   };
 
@@ -300,17 +300,17 @@ export const agentVaultMcpEndpointServiceFactory = ({
       clientId: dto.clientId,
       redirectUri: dto.redirectUri
     });
-    const found = await $findProxy({
+    const found = await $findMcpGateway({
       userId: dto.userId,
       clientOrgId: client.orgId,
       resource: dto.resource,
       orgId: dto.orgId
     });
     if (found.refusal !== null) throw new NotFoundError({ message: NOT_IN_ORG_MESSAGE });
-    const { proxy } = found;
-    if (proxy.projectId !== dto.projectId) throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
+    const { mcpGateway } = found;
+    if (mcpGateway.projectId !== dto.projectId) throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
 
-    const access = await $getSessionPermission(ctx, proxy.projectId);
+    const access = await $getSessionPermission(ctx, mcpGateway.projectId);
     if (!access) {
       throw new NotFoundError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.NotAMember] });
     }
@@ -318,10 +318,10 @@ export const agentVaultMcpEndpointServiceFactory = ({
     // Everything slow happens before the session is written: the key is wrapped by the KMS, possibly remote.
     const sessionId = crypto.nativeCrypto.randomUUID();
     const encryptedSessionLogKey = await wrapSessionLogKey(
-      { projectId: proxy.projectId, sessionId, sessionLogKey: generateSessionLogKey() },
+      { projectId: mcpGateway.projectId, sessionId, sessionLogKey: generateSessionLogKey() },
       kmsDataKeyService
     );
-    const { publicUrl } = proxy;
+    const { publicUrl } = mcpGateway;
 
     // Runs once the OAuth Server has committed the sign-in's session and before it issues a code; a throw here ends that
     // session. The gateway's row is read FOR SHARE so it can't be moved to another URL or deleted between the checks
@@ -336,14 +336,14 @@ export const agentVaultMcpEndpointServiceFactory = ({
       clientName: string;
     }) =>
       agentVaultSessionDAL.transaction(async (tx) => {
-        const locked = await agentVaultProxyDAL.findMcpGatewayForShare(proxy.id, tx);
-        if (!locked || locked.projectId !== proxy.projectId || locked.publicUrl !== publicUrl) {
+        const locked = await agentVaultProxyDAL.findMcpGatewayForShare(mcpGateway.id, tx);
+        if (!locked || locked.projectId !== mcpGateway.projectId || locked.publicUrl !== publicUrl) {
           throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
         }
         await agentVaultSessionDAL.createWithId(
           {
             id: sessionId,
-            projectId: proxy.projectId,
+            projectId: mcpGateway.projectId,
             userId: dto.userId,
             actorType: AgentVaultMemberType.User,
             actorName: dto.actorName,
@@ -354,7 +354,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
             expiresAt: null,
             encryptedSessionLogKey,
             oauthTokenSessionId: tokenSessionId,
-            mcpGatewayId: proxy.id,
+            mcpGatewayId: mcpGateway.id,
             oauthClientId: clientId,
             oauthClientName: clientName,
             serviceScope: AgentVaultSessionServiceScope.All
@@ -385,8 +385,8 @@ export const agentVaultMcpEndpointServiceFactory = ({
     return {
       callbackUrl: consent.callbackUrl,
       sessionId,
-      projectId: proxy.projectId,
-      proxy: { id: proxy.id, name: proxy.name, publicUrl },
+      projectId: mcpGateway.projectId,
+      mcpGateway: { id: mcpGateway.id, name: mcpGateway.name, publicUrl },
       resourceUrl: toMcpResource(publicUrl),
       client: { ...toMcpAppView({ clientId: consent.clientId, clientName: consent.clientName }), host: client.host }
     };

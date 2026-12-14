@@ -17,10 +17,8 @@ import { MAX_OAUTH_SCOPES } from "@app/ee/services/agent-vault-oauth/agent-vault
 import { AGENT_VAULT_SERVICE_MOVED_MESSAGE } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import { agentVaultPersonalValueDALFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-dal";
 import { agentVaultProxyDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-dal";
-import {
-  AGENT_VAULT_MAX_PROXIES_PER_PROJECT,
-  agentVaultProxyServiceFactory
-} from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
+import { AGENT_VAULT_MAX_PROXIES_PER_PROJECT } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-fns";
+import { agentVaultProxyServiceFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
 import { agentVaultResolveDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-resolve-dal";
 import { agentVaultSessionLogConfigDALFactory } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-config-dal";
 import { agentVaultSessionDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-dal";

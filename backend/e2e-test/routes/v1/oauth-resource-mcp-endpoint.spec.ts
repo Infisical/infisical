@@ -104,7 +104,6 @@ describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
       rootCa: null,
       config: {
         mcp: {
-          enabled: true,
           publicUrl: PUBLIC_URL,
           authorizationServer: "http://localhost:8080/api/v1/agent-vault/mcp/oauth"
         }
@@ -202,7 +201,7 @@ describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
       app: { id: client.clientId, name: "e2e-mcp-endpoint-app", host: null, key: null },
       organization: { id: seedData1.organization.id },
       project: { id: projectId },
-      proxy: { name: "mcp-gateway", publicUrl: PUBLIC_URL },
+      mcpGateway: { name: "mcp-gateway", publicUrl: PUBLIC_URL },
       refusal: null
     });
 

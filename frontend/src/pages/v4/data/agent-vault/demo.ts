@@ -421,7 +421,7 @@ const appSession = (
   client,
   status,
   createdAt: at(-created),
-  expiresAt: at(60 * 24 * 14),
+  expiresAt: null,
   revokedAt: status === Revoked ? at(-created + 90) : null,
   accessBundle: null,
   services: [],
@@ -1083,7 +1083,7 @@ const demoMcpAuthorizationRequest = ({
     organization: DEMO_MCP_ORG,
     refusal: null,
     project: { id: "agent-platform", name: "Agent Platform" },
-    proxy: { name: "prod-us-east", publicUrl: "https://mcp.acme.com" },
+    mcpGateway: { name: "prod-us-east", publicUrl: "https://mcp.acme.com" },
     services: DEMO_MCP_SERVICES
   };
 };

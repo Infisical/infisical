@@ -14,7 +14,7 @@ never in anything the agent holds.
 | **Service**       | One host pattern set (or database or SSH server) plus its credential, defined once per project and linked to any number of bundles |
 | **Session**       | One actor, one of their bundles, services of its own, or both, and an expiry. A minted `agv_` token _is_ the session; an MCP session (`source = app`) is found by the app's sign-in instead |
 | **Proxy**         | One egress identity and its CA. Any number of processes can run it from its proxy token                                            |
-| **MCP gateway**   | A row with `type = 'mcp-gateway'`: an MCP endpoint at a public URL that apps sign in to. No CA (see MCP gateways)                  |
+| **MCP gateway**   | A row with `type = 'mcp-gateway'`: serves MCP at a public URL that apps sign in to. No CA (see MCP gateways)                       |
 
 ```
 agent-vault/                 shared: enums, host grammar, conflict detection, reachability
@@ -579,8 +579,8 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
 
 ## MCP gateways
 
-An MCP gateway is a row in `agent_vault_proxies` with `type = 'mcp-gateway'`: an MCP endpoint at `publicUrl` that apps we
-don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth server. Always say "MCP gateway", never
+An MCP gateway is a row in `agent_vault_proxies` with `type = 'mcp-gateway'`: it serves MCP at `publicUrl` to apps we
+don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's OAuth server. Always say "MCP gateway", never
 "gateway" alone: Infisical Gateway is another product.
 
 - **One table, a fixed `type`** (`proxy` or `mcp-gateway`, set at create and never changed), so token auth, heartbeat,
@@ -640,7 +640,7 @@ don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth
   (User Accounts' `sessionService.revokeSession`, outside the transaction, since its `SET NULL` would wait on the row lock). A failed delete is
   only logged: resolve refuses the revoked session and its next refresh is refused. A sign-in that had already ended is
   not written over.
-- **The endpoint has its own authorization server entry**, so core's `/authorize` is untouched and still refuses a
+- **The MCP gateway has its own authorization server entry**, so core's `/authorize` is untouched and still refuses a
   gateway's URL. The gateway names `${SITE_URL}/api/v1/agent-vault/mcp/oauth` (`getAgentVaultMcpIssuer`) as its
   authorization server; its RFC 8414 metadata (`/.well-known/oauth-authorization-server/api/v1/agent-vault/mcp/oauth`)
   points apps at Agent Vault's `/authorize` and at core's token endpoint, which issues and refreshes the tokens
