@@ -423,7 +423,7 @@ A gateway runs the [Infisical CLI](/cli/overview), so you update a gateway by ru
 - As soon as a newer minor or major version of the CLI is out, such as v0.46.0 for a gateway on v0.45.21
 - 30 days after a newer patch release comes out, such as v0.45.22 for a gateway on v0.45.21
 
-If Infisical recommends an update, a warning icon appears next to the gateway's CLI version in the gateway list and on the gateway's page. The icon's tooltip shows the version to update to.
+If Infisical recommends an update, a warning icon appears next to the gateway's CLI version in the gateway list and on the gateway's page. Hover over the icon to see the version to update to.
 
 Update the gateway the same way you deployed it:
 
@@ -436,7 +436,7 @@ Update the gateway the same way you deployed it:
     ```
   </Tab>
   <Tab title="Kubernetes (Helm)">
-    Upgrade the gateway's Helm release with `image.tag` set to the version from the tooltip, without the leading `v`:
+    Upgrade the gateway's Helm release with `image.tag` set to the recommended version, without the leading `v`:
 
     ```bash
     helm upgrade infisical-gateway infisical/infisical-gateway \
@@ -446,7 +446,7 @@ Update the gateway the same way you deployed it:
     ```
   </Tab>
   <Tab title="Other containers">
-    Run the gateway's container with the `infisical/cli` image tag for the version from the tooltip, without the leading `v`.
+    Run the gateway's container with the `infisical/cli` image tag for the recommended version, without the leading `v`.
   </Tab>
 </Tabs>
 

@@ -1,9 +1,20 @@
 import { format } from "date-fns";
 import { TriangleAlertIcon } from "lucide-react";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
+import {
+  DocumentationLinkBadge,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
+} from "@app/components/v3";
 import { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import { formatGatewayCliVersion, getLastSeenHeartbeat } from "@app/hooks/api/gateways-v2/utils";
+
+const GATEWAY_UPDATE_DOCS =
+  "https://infisical.com/docs/documentation/platform/gateways/gateway-deployment#update-a-gateway";
 
 export const isGatewayUnregistered = (gateway: TGatewayV2) =>
   !getLastSeenHeartbeat(gateway) &&
@@ -62,17 +73,28 @@ export const GatewayCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
   return (
     <span className="inline-flex items-center gap-1.5">
       <ReportedCliVersion gateway={gateway} />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <span tabIndex={0} role="img" aria-label="Update recommended" className="inline-flex">
+      <HoverCard openDelay={150} closeDelay={100}>
+        <HoverCardTrigger asChild>
+          <button
+            type="button"
+            aria-label="Update recommended"
+            className="inline-flex cursor-default"
+          >
             <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">
-          {`Update recommended. Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
-        </TooltipContent>
-      </Tooltip>
+          </button>
+        </HoverCardTrigger>
+        <HoverCardContent className="w-72">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-foreground">Update recommended</span>
+              <DocumentationLinkBadge href={GATEWAY_UPDATE_DOCS} />
+            </div>
+            <p className="text-xs text-muted">
+              {`Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
+            </p>
+          </div>
+        </HoverCardContent>
+      </HoverCard>
     </span>
   );
 };

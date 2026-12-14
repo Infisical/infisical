@@ -1,4 +1,6 @@
-import { StatusText } from "@infisical/cipher/ui/text";
+import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format } from "date-fns";
 
@@ -8,6 +10,10 @@ import { formatGatewayCliVersion } from "@app/hooks/api/gateways-v2/utils";
 import { Dash } from "../access/org/detail-parts";
 import { Muted } from "../access/ui";
 import { isGatewayRegistered } from "./health";
+import { Hint, HintCard } from "./hint-card";
+
+const GATEWAY_UPDATE_DOCS =
+  "https://infisical.com/docs/documentation/platform/gateways/gateway-deployment#update-a-gateway";
 
 const OLDEST_REPORTING_VERSION = "Older than v0.43.131";
 
@@ -48,12 +54,25 @@ const ReportedCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
 export const GatewayCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
   if (!gateway.recommendedCliVersion) return <ReportedCliVersion gateway={gateway} />;
   return (
-    <StatusText
-      tone="warn"
-      icon="alert"
-      reason={`Update recommended. Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
+    <HintCard
+      align="center"
+      trigger={
+        <StatusText tone="warn" icon="alert">
+          <Hint>{gatewayCliVersionText(gateway)}</Hint>
+        </StatusText>
+      }
     >
-      {gatewayCliVersionText(gateway)}
-    </StatusText>
+      <Stack gap={4}>
+        <Inline gap={4} align="center" wrap={false}>
+          <StatusText tone="warn" icon="alert" size="md">
+            Update recommended
+          </StatusText>
+          <DocumentationLink href={GATEWAY_UPDATE_DOCS} subject="updating a gateway" />
+        </Inline>
+        <SmallText muted>
+          {`Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
+        </SmallText>
+      </Stack>
+    </HintCard>
   );
 };
