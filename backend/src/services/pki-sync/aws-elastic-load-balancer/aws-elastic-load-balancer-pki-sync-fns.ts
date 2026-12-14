@@ -368,7 +368,10 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
       }
 
       const orphanedRecords = syncRecords.filter(
-        (record) => record.externalIdentifier && !activeCertificateIds.has(record.certificateId)
+        (record) =>
+          record.externalIdentifier &&
+          !activeCertificateIds.has(record.certificateId) &&
+          !pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier)
       );
 
       if (orphanedRecords.length > 0) {

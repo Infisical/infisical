@@ -1,7 +1,6 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import {
@@ -108,8 +107,11 @@ export class DatabricksConnectionService {
     private readonly getAppConnection: TGetAppConnectionFunc,
     private readonly connectionAccessService: TRefreshedCredentialsWriter,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    private readonly gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    private readonly gatewayConnectionService?: Pick<
+      TGatewayConnectionService,
+      "getPlatformConnectionDetailsByGatewayId" | "withProxy"
+    >,
+    private readonly gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {}
 
   async listSecretScopes(connectionId: string, actor: TActorContext) {
@@ -120,8 +122,8 @@ export class DatabricksConnectionService {
       this.connectionAccessService,
       this.kmsDataKeyService,
       {
-        gatewayV2Service: this.gatewayV2Service,
-        gatewayPoolService: this.gatewayPoolService
+        gatewayConnectionService: this.gatewayConnectionService,
+        gatewayRoutingService: this.gatewayRoutingService
       }
     );
 

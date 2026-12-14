@@ -19,7 +19,9 @@ vi.mock("../../clients/credential-rotation/ldap/ldap-credential-rotation-fns", a
 const STORED_CREDENTIALS = JSON.stringify({ url: "ldaps://example.com" });
 
 const build = () => {
-  const built = buildAppConnections({ gateway: { gatewayV2Service: {} as never, gatewayPoolService: {} as never } });
+  const built = buildAppConnections({
+    gateway: { gatewayConnectionService: {} as never, gatewayRoutingService: {} as never }
+  });
   const connection = built.state.seed({
     app: AppConnectionProvider.LDAP,
     orgId: "org-1",

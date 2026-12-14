@@ -8,10 +8,9 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { readChannelBindingStatus } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-channel-binding-fns";
 import {
   buildMicrosoftAutoenrollmentState,
@@ -34,8 +33,10 @@ import {
 } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-types";
 import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import {
+  assertCaSupportsScep,
+  findCaWithType,
+  getScepUnsupportedReason,
   generateAndEncryptScepRaCertificate,
-  resolveCaType,
   resolveScepRaSigning
 } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -178,8 +179,8 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
     TConnectionAccessService,
     "connectForProject" | "findById" | "saveRefreshedCredentials"
   >;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   licenseService: TLicenseService;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
@@ -187,7 +188,7 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
   certificatePolicyService: Pick<TCertificatePolicyServiceFactory, "validateRequestAgainstPolicy">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne">;
-  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -209,8 +210,8 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   scepEnrollmentConfigDAL,
   microsoftAutoenrollmentEnrollmentConfigDAL,
   connectionAccessService,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   licenseService,
   approvalPolicyService,
   certificateProfileDAL,
@@ -325,7 +326,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
 
   const $assertCaAllowsEnrollment = async (profileId: string, enrollmentName: string) => {
     const profile = await certificateProfileDAL.findById(profileId);
-    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    const { caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
     if (!caRequiresApiEnrollment(caType)) return;
     throw new BadRequestError({
       message: `${CERTIFICATE_AUTHORITIES_TYPE_MAP[caType]} certificate authorities only support API enrollment, so ${enrollmentName} can't be enabled for this profile. Use API enrollment instead.`
@@ -341,7 +342,15 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const scepConfig = junction.scepConfigId ? await scepEnrollmentConfigDAL.findById(junction.scepConfigId) : null;
 
     const profile = await certificateProfileDAL.findById(profileId);
-    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
+    const scepUnsupportedReason = profileCa
+      ? await getScepUnsupportedReason(profileCa, {
+          certificateAuthorityDAL,
+          certificateAuthorityCertDAL,
+          kmsDataKeyService,
+          kmsKeyService
+        })
+      : null;
     const microsoftAutoenrollmentUnsupportedReason = profile
       ? ((await getMicrosoftAutoenrollmentUnsupportedReason(
           {
@@ -442,6 +451,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
         })),
       caType,
       microsoftAutoenrollmentUnsupportedReason,
+      scepUnsupportedReason,
       estConfigured: Boolean(junction.estConfigId),
       acmeConfigured: Boolean(junction.acmeConfigId),
       scepConfigured: Boolean(junction.scepConfigId),
@@ -756,7 +766,15 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const raSlug = `app-${applicationId}-${profileId}`;
 
     const profile = await certificateProfileDAL.findById(profileId);
-    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
+    if (profileCa) {
+      await assertCaSupportsScep(profileCa, {
+        certificateAuthorityDAL,
+        certificateAuthorityCertDAL,
+        kmsDataKeyService,
+        kmsKeyService
+      });
+    }
 
     // External CAs always issue asynchronously and Intune has no pending state, so every enrollment
     // would be reported to Intune as a failure.
@@ -995,7 +1013,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     if (isAllowedGroupsChanged && ldapConnection) {
       allowedGroups = await resolveMicrosoftAutoenrollmentAllowedGroups(
         { connection: ldapConnection, isConnectionChanged, allowedGroupSids, storedGroups },
-        { gatewayV2Service, gatewayPoolService }
+        { gatewayConnectionService, gatewayRoutingService }
       );
     }
 

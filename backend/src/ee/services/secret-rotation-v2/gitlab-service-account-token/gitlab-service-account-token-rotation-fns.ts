@@ -15,8 +15,8 @@ export const gitLabServiceAccountTokenRotationFactory: TRotationFactory<
   secretRotation,
   connectionAccessService,
   kmsDataKeyService,
-  _gatewayV2Service,
-  _gatewayPoolService,
+  _gatewayConnectionService,
+  _gatewayRoutingService,
   _keyStore,
   instanceConfigService
 ) => {

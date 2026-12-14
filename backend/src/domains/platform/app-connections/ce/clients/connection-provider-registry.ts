@@ -1,9 +1,8 @@
 import { ProjectType } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { TGatewayPoolMemberFilter } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-pool-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
@@ -49,7 +48,7 @@ import { THerokuConnectionConfig } from "../models/providers/heroku/heroku-conne
 import { TS3CompatibleConnectionConfig } from "../models/providers/s3-compatible/s3-compatible-connection-types";
 import { TStripeConnectionConfig } from "../models/providers/stripe/stripe-connection-types";
 import { TVenafiTppConnectionConfig } from "../models/providers/venafi-tpp/venafi-tpp-connection-types";
-import { TAppConnectionsLegacyPorts, TConnectionProviderRegistry } from "../services/dependencies";
+import { TAppConnectionsLegacyPorts, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
 import {
   getOnePassConnectionListItem,
   validateOnePassConnectionCredentials
@@ -460,7 +459,8 @@ export const listAppConnectionOptions = async (
 
 export const validateAppConnectionCredentials = async (
   appConnection: TAppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">,
+  gatewayConnectionService: TGatewayServices["gatewayConnectionService"],
+  gatewayReadService: Pick<TGatewayServices["gatewayReadService"], "getGatewayById">,
   deps: {
     identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
@@ -532,7 +532,8 @@ export const validateAppConnectionCredentials = async (
       validateTerraformCloudConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.Auth0]: validateAuth0ConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.Windmill]: validateWindmillConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnectionProvider.HCVault]: validateHCVaultConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnectionProvider.HCVault]:
+      validateHCVaultConnectionCredentials as unknown as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.LDAP]: validateLdapConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.TeamCity]: validateTeamCityConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.OCI]: validateOCIConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -597,7 +598,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnectionProvider.VenafiTpp]: ((config: TAppConnectionConfig) =>
       validateVenafiTppConnectionCredentials(
         config as TVenafiTppConnectionConfig,
-        gatewayV2Service
+        gatewayConnectionService
       )) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.NetScaler]: validateNetScalerConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.PaloAltoNetworks]:
@@ -659,7 +660,11 @@ export const validateAppConnectionCredentials = async (
     [AppConnectionProvider.Kubernetes]: validateKubernetesConnectionCredentials as TAppConnectionCredentialsValidator
   };
 
-  return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](appConnection, gatewayV2Service);
+  return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](
+    appConnection,
+    gatewayConnectionService,
+    gatewayReadService
+  );
 };
 
 // Only for connections returned to the user, who copies these values into the cloud provider
@@ -839,6 +844,7 @@ type TConnectionProviderRegistryDeps = {
   instanceConfigService: TInstanceConfigService;
   kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
+  gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService">;
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
 };
 
@@ -856,15 +862,20 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
 
   validateCredentials(config: TAppConnectionConfig, actorId: string) {
     const ports = this.deps.legacyPorts.get();
-    return validateAppConnectionCredentials(config, ports.gateway.gatewayV2Service, {
-      identityUaDAL: ports.identityUaDAL,
-      gitHubAppDAL: ports.gitHubAppDAL,
-      kmsDataKeyService: this.deps.kmsDataKeyService,
-      instanceConfigService: this.deps.instanceConfigService,
-      keyStore: this.deps.keyStore,
-      oidcIssuerService: ports.oidcIssuerService,
-      actorId
-    });
+    return validateAppConnectionCredentials(
+      config,
+      this.deps.gateway.gatewayConnectionService,
+      this.deps.gateway.gatewayReadService,
+      {
+        identityUaDAL: ports.identityUaDAL,
+        gitHubAppDAL: ports.gitHubAppDAL,
+        kmsDataKeyService: this.deps.kmsDataKeyService,
+        instanceConfigService: this.deps.instanceConfigService,
+        keyStore: this.deps.keyStore,
+        oidcIssuerService: ports.oidcIssuerService,
+        actorId
+      }
+    );
   }
 
   // eslint-disable-next-line class-methods-use-this
@@ -879,7 +890,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
     return TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM[config.app](
       config,
       save,
-      this.deps.legacyPorts.get().gateway.gatewayV2Service
+      this.deps.gateway.gatewayConnectionService
     );
   }
 

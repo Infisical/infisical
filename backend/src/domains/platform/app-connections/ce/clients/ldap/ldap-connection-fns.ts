@@ -3,11 +3,12 @@ import { isIP } from "node:net";
 import ldap from "@infisical/ldapjs";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeUrl } from "@app/lib/validator";
@@ -225,27 +226,27 @@ export const getLdapConnectionClient = async ({
 
 export const executeLdapWithPotentialGateway = async <T>(
   config: TLdapConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   operation: (client: ldap.Client) => Promise<T>,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<T> => {
   const { gatewayId: directGatewayId, gatewayPoolId, credentials } = config;
   const { protocol, host, port } = parseLdapUrl(credentials.url);
   const appCfg = getConfig();
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new RuleViolationError({
-      message: "Pool-backed connections require gatewayPoolService at the call site"
+      message: "Pool-backed connections require gatewayRoutingService at the call site"
     });
   }
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   if (gatewayId) {
     await blockLocalAndPrivateIpAddresses(credentials.url, true);
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: host,
       targetPort: port
@@ -255,7 +256,7 @@ export const executeLdapWithPotentialGateway = async <T>(
       throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const proxyUrl = constructLdapUrl(protocol, "localhost", proxyPort);
         const isSSL = protocol === "ldaps";
@@ -301,10 +302,10 @@ export const executeLdapWithPotentialGateway = async <T>(
 
 export const validateLdapConnectionCredentials = async (
   config: TLdapConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
-    await executeLdapWithPotentialGateway(config, gatewayV2Service, async (client) => {
+    await executeLdapWithPotentialGateway(config, gatewayConnectionService, async (client) => {
       // this shouldn't occur as handle connection error events in client but here as fallback
       if (!client.connected) {
         throw new RuleViolationError({ message: "Unable to connect to LDAP server" });

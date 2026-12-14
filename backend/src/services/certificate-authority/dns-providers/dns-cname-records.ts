@@ -361,13 +361,17 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
     }
   },
   [AcmeDnsProvider.PowerDns]: {
-    upsertCnameRecord: async (connection, record, { gatewayV2Service, gatewayPoolService, keyStore, abortSignal }) => {
+    upsertCnameRecord: async (
+      connection,
+      record,
+      { gatewayConnectionService, gatewayRoutingService, keyStore, abortSignal }
+    ) => {
       const powerDnsConnection = connection as TPowerDnsConnection;
       const config = powerDnsConnection as unknown as TPowerDnsConnectionConfig;
       const name = toFqdn(record.fqdn);
       const zoneId = toFqdn(record.zoneId);
       const targetFqdn = toFqdn(record.target);
-      const gatewayDeps = { gatewayV2Service, gatewayPoolService };
+      const gatewayDeps = { gatewayConnectionService, gatewayRoutingService };
 
       await withDnsRecordLock(
         {
@@ -401,13 +405,13 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
         }
       );
     },
-    deleteCnameRecord: async (connection, record, { gatewayV2Service, gatewayPoolService, keyStore }) => {
+    deleteCnameRecord: async (connection, record, { gatewayConnectionService, gatewayRoutingService, keyStore }) => {
       const powerDnsConnection = connection as TPowerDnsConnection;
       const config = powerDnsConnection as unknown as TPowerDnsConnectionConfig;
       const name = toFqdn(record.fqdn);
       const zoneId = toFqdn(record.zoneId);
       const targetFqdn = toFqdn(record.target);
-      const gatewayDeps = { gatewayV2Service, gatewayPoolService };
+      const gatewayDeps = { gatewayConnectionService, gatewayRoutingService };
 
       await withDnsRecordLock(
         {
@@ -473,12 +477,12 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
     }
   },
   [AcmeDnsProvider.Rfc2136]: {
-    upsertCnameRecord: async (connection, record, { gatewayV2Service, gatewayPoolService, abortSignal }) => {
+    upsertCnameRecord: async (connection, record, { gatewayConnectionService, gatewayRoutingService, abortSignal }) => {
       const rfcConnection = connection as TRfc2136Connection;
       try {
         await executeWithRfc2136Client(
           rfcConnection,
-          { gatewayV2Service, gatewayPoolService },
+          { gatewayConnectionService, gatewayRoutingService },
           async (client) => {
             await client.updateCnameRecord({
               zone: normalizeDnsName(record.zoneName),
@@ -494,18 +498,22 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
         throw new Error(getRfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret));
       }
     },
-    deleteCnameRecord: async (connection, record, { gatewayV2Service, gatewayPoolService }) => {
+    deleteCnameRecord: async (connection, record, { gatewayConnectionService, gatewayRoutingService }) => {
       const rfcConnection = connection as TRfc2136Connection;
       try {
-        await executeWithRfc2136Client(rfcConnection, { gatewayV2Service, gatewayPoolService }, async (client) => {
-          await client.updateCnameRecord({
-            zone: normalizeDnsName(record.zoneName),
-            name: normalizeDnsName(record.fqdn),
-            target: normalizeDnsName(record.target),
-            ttl: CNAME_RECORD_TTL_SECONDS,
-            action: "delete"
-          });
-        });
+        await executeWithRfc2136Client(
+          rfcConnection,
+          { gatewayConnectionService, gatewayRoutingService },
+          async (client) => {
+            await client.updateCnameRecord({
+              zone: normalizeDnsName(record.zoneName),
+              name: normalizeDnsName(record.fqdn),
+              target: normalizeDnsName(record.target),
+              ttl: CNAME_RECORD_TTL_SECONDS,
+              action: "delete"
+            });
+          }
+        );
       } catch (error) {
         throw new Error(getRfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret));
       }

@@ -4,16 +4,18 @@ import { AxiosError, isAxiosError } from "axios";
 import { Readable } from "stream";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayHttpProxyActions,
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { GatewayTransportError } from "@app/lib/errors";
 import { isBadRequestError, isNotFoundError } from "@app/lib/errors/guards";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayHttpProxyActions, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getSharedHttpsAgent } from "@app/lib/validator/safe-request";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { KubernetesConnectionMethod } from "../../models/providers/kubernetes/kubernetes-connection-enums";
@@ -54,7 +56,7 @@ type TKubernetesVersionResponse = { gitVersion?: string };
 type TKubernetesRequestFailure = { status?: number; code?: string; responseMessage: string };
 
 export type TKubernetesGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 };
 
 export class KubernetesResponseError extends Error {
@@ -227,16 +229,16 @@ const parseJsonObject = (body: string): Record<string, unknown> | undefined => {
 const validateAsGatewayServiceAccount = async (
   config: TKubernetesConnectionConfig,
   gatewayId: string,
-  { gatewayV2Service }: TKubernetesGatewayDeps
+  { gatewayConnectionService }: TKubernetesGatewayDeps
 ) => {
-  const connectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: `https://${KUBERNETES_IN_CLUSTER_API_HOST}`,
     targetPort: KUBERNETES_DEFAULT_API_PORT
   });
   if (!connectionDetails) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
 
-  await withGatewayV2Proxy(
+  await gatewayConnectionService.withProxy(
     (proxyPort) =>
       readClusterVersion(config, async () => {
         // The gateway proxy listens on 127.0.0.1 only, and an HTTP_PROXY set for outbound traffic must never carry
@@ -263,7 +265,7 @@ const validateAsGatewayServiceAccount = async (
 const validateWithToken = async (
   config: TKubernetesConnectionConfig,
   credentials: TKubernetesServiceAccountTokenCredentials,
-  { gatewayV2Service }: TKubernetesGatewayDeps
+  { gatewayConnectionService }: TKubernetesGatewayDeps
 ) => {
   const target = getKubernetesClusterTarget(credentials.url);
   const headers = { Authorization: `Bearer ${credentials.token}`, Accept: "application/json" };
@@ -274,14 +276,14 @@ const validateWithToken = async (
   if (!gatewayId) throw new RuleViolationError({ message: SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE });
 
   const [targetHost] = await verifyHostInputValidity({ host: target.host, isGateway: true, isDynamicSecret: false });
-  const connectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort: target.port
   });
   if (!connectionDetails) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
 
-  await withGatewayV2Proxy(
+  await gatewayConnectionService.withProxy(
     (proxyPort) =>
       readClusterVersion(config, async () => {
         const { data } = await request.get<TKubernetesVersionResponse>(`https://127.0.0.1:${proxyPort}/version`, {
@@ -301,15 +303,15 @@ const validateWithToken = async (
 
 export const validateKubernetesConnectionCredentials = async (
   config: TKubernetesConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
     if (config.method === KubernetesConnectionMethod.GatewayServiceAccount) {
       if (!config.gatewayId)
         throw new RuleViolationError({ message: GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE });
-      await validateAsGatewayServiceAccount(config, config.gatewayId, { gatewayV2Service });
+      await validateAsGatewayServiceAccount(config, config.gatewayId, { gatewayConnectionService });
     } else {
-      await validateWithToken(config, config.credentials, { gatewayV2Service });
+      await validateWithToken(config, config.credentials, { gatewayConnectionService });
     }
   } catch (error) {
     if (error instanceof GatewayTransportError) {

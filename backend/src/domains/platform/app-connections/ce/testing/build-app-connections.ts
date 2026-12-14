@@ -13,11 +13,7 @@ import { CREDENTIAL_ROTATION_PROVIDERS } from "../clients/credential-rotation/cr
 import { AppConnectionsService } from "../services/app-connections/service";
 import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
-import {
-  TAppConnectionsLegacyPorts,
-  TAppConnectionsStores,
-  TConnectionProviderRegistry
-} from "../services/dependencies";
+import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
 import { LegacyPorts } from "../services/helpers/legacy-ports";
 import {
   InMemoryAppConnectionsState,
@@ -33,7 +29,7 @@ type TBuildOptions = {
   // What the permission services answer with, such as `Permission.fromRules(...)`. Left out, the lookup throws.
   orgPermission?: object;
   projectPermission?: object;
-  gateway?: Partial<TAppConnectionsLegacyPorts["gateway"]>;
+  gateway?: Partial<TGatewayServices>;
   licenseService?: FakeLicenseService;
   providers?: Partial<TConnectionProviderRegistry>;
 };
@@ -87,14 +83,15 @@ export const buildAppConnections = ({
   };
   const kmsDataKeyService = { ...cipherPairSource, within: () => cipherPairSource } as unknown as TKmsDataKeyService;
 
+  const gatewayServices: TGatewayServices = {
+    gatewayConnectionService: unused("gatewayConnectionService"),
+    gatewayReadService: unused("gatewayReadService"),
+    gatewayRoutingService: unused("gatewayRoutingService"),
+    gatewayAttachService: unused("gatewayAttachService"),
+    ...gateway
+  };
   const legacyPorts = new LegacyPorts();
   legacyPorts.register({
-    gateway: {
-      gatewayV2Service: unused("gatewayV2Service"),
-      gatewayPoolService: unused("gatewayPoolService"),
-      assertGatewayAttachable: async () => undefined,
-      ...gateway
-    },
     gitHubAppDAL: unused("gitHubAppDAL"),
     identityUaDAL: unused("identityUaDAL"),
     oidcIssuerService: unused("oidcIssuerService"),
@@ -109,13 +106,14 @@ export const buildAppConnections = ({
     kmsDataKeyService,
     keyStore,
     unused<TDomainQueue>("queueService"),
-    legacyPorts,
+    gatewayServices,
     CREDENTIAL_ROTATION_PROVIDERS
   );
   const registry = new ConnectionProviderRegistry({
     instanceConfigService: unused<TInstanceConfigService>("instanceConfigService"),
     kmsDataKeyService,
     keyStore: unused<TKeyStoreFactory>("keyStore"),
+    gateway: gatewayServices,
     legacyPorts
   });
   // The real registry, with any method a test replaces.
@@ -146,6 +144,7 @@ export const buildAppConnections = ({
     licenseService,
     credentialRotationService,
     providerRegistry,
+    gatewayServices,
     legacyPorts
   );
 

@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { withCache } from "@app/lib/cache/with-cache";
 
@@ -24,8 +23,11 @@ type TGetAppConnectionFunc = (
 export class LdapConnectionService {
   constructor(
     private readonly getAppConnection: TGetAppConnectionFunc,
-    private readonly gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    private readonly gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">,
+    private readonly gatewayConnectionService: Pick<
+      TGatewayConnectionService,
+      "getPlatformConnectionDetailsByGatewayId" | "withProxy"
+    >,
+    private readonly gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
     private readonly keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">
   ) {}
 
@@ -48,8 +50,8 @@ export class LdapConnectionService {
         listDirectoryMachines(
           { config: appConnection as unknown as TLdapConnectionConfig, search, limit },
           {
-            gatewayV2Service: this.gatewayV2Service,
-            gatewayPoolService: this.gatewayPoolService,
+            gatewayConnectionService: this.gatewayConnectionService,
+            gatewayRoutingService: this.gatewayRoutingService,
             keyStore: this.keyStore
           }
         )
@@ -65,7 +67,7 @@ export class LdapConnectionService {
     );
     return searchDirectoryGroups(
       { config: appConnection as unknown as TLdapConnectionConfig, search },
-      { gatewayV2Service: this.gatewayV2Service, gatewayPoolService: this.gatewayPoolService }
+      { gatewayConnectionService: this.gatewayConnectionService, gatewayRoutingService: this.gatewayRoutingService }
     ).catch(withActiveDirectoryErrors(appConnection));
   }
 }

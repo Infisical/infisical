@@ -2,6 +2,9 @@ import RE2 from "re2";
 
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
+import { PkiSyncExportFormat } from "@app/services/pki-sync/pki-sync-export-fns";
+
+export const WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT = PkiSyncExportFormat.Pkcs12;
 
 /**
  * Windows Server file-name constraints. The certificate name schema produces the file's base name

@@ -37,8 +37,7 @@ import { AzureDnsConnectionMethod } from "../../models/providers/azure-dns/azure
 import { AzureEntraIdConnectionMethod } from "../../models/providers/azure-entra-id/azure-entra-id-connection-enums";
 import { AzureKeyVaultConnectionMethod } from "../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
 import { LdapConnectionMethod } from "../../models/providers/ldap/ldap-connection-enums";
-import { TAppConnectionsStores, TCredentialRotationProviders } from "../dependencies";
-import { LegacyPorts } from "../helpers/legacy-ports";
+import { TAppConnectionsStores, TCredentialRotationProviders, TGatewayServices } from "../dependencies";
 import {
   calculateNextRotationAt,
   decryptCredentialRotationGeneratedCredentials,
@@ -135,13 +134,13 @@ export class CredentialRotationService {
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly keyStore: Pick<TDomainKeyStore, "acquireLock">,
     private readonly queueService: Pick<TDomainQueue, "queue">,
-    private readonly legacyPorts: LegacyPorts,
+    private readonly gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayRoutingService">,
     private readonly rotationProviders: TCredentialRotationProviders
   ) {}
 
   private providerServices(): TCredentialRotationProviderServices {
-    const { gatewayV2Service, gatewayPoolService } = this.legacyPorts.get().gateway;
-    return { gatewayV2Service, gatewayPoolService };
+    const { gatewayConnectionService, gatewayRoutingService } = this.gateway;
+    return { gatewayConnectionService, gatewayRoutingService };
   }
 
   private storesIn(tx: TTransaction) {

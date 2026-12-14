@@ -148,7 +148,7 @@ const performModify = async (
   try {
     await executeLdapWithPotentialGateway(
       connectionConfig,
-      services.gatewayV2Service,
+      services.gatewayConnectionService,
       async (client) => {
         let userDn: string;
         try {
@@ -181,7 +181,7 @@ const performModify = async (
           });
         });
       },
-      services.gatewayPoolService
+      services.gatewayRoutingService
     );
   } catch (proxyErr) {
     if (capturedReferralError) {
@@ -293,7 +293,12 @@ const verifyLdapCredentials = async (
     ? { ...connectionConfig, credentials: { ...connectionConfig.credentials, url: urlOverride } }
     : connectionConfig;
 
-  await executeLdapWithPotentialGateway(config, services.gatewayV2Service, async () => {}, services.gatewayPoolService);
+  await executeLdapWithPotentialGateway(
+    config,
+    services.gatewayConnectionService,
+    async () => {},
+    services.gatewayRoutingService
+  );
 };
 
 export const ldapCredentialRotationProviderFactory: TCredentialRotationProviderFactory<

@@ -13,6 +13,7 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 /* eslint-disable no-await-in-loop */
@@ -27,7 +28,6 @@ import {
   DigiCertExternalMetadataSchema,
   TDigiCertExternalMetadata
 } from "@app/services/certificate-common/external-metadata-schemas";
-import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
@@ -41,7 +41,8 @@ import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import { withPkiSyncFilterLock } from "@app/services/pki-sync/pki-sync-filter-reconcile-fns";
 import {
   addRenewedCertificateToInheritedSyncs,
-  findApplicationSyncIdsLinkedToCertificate
+  findApplicationSyncIdsLinkedToCertificate,
+  TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import {
@@ -59,7 +60,7 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { createDistinguishedName } from "../certificate-authority-fns";
 import { TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { externalCaDnsZoneFns } from "../dns-providers/external-ca-dns-zones";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
@@ -123,10 +124,7 @@ type TDigiCertCertificateAuthorityFnsDeps = Omit<
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
@@ -238,16 +236,16 @@ export const DigiCertCertificateAuthorityFns = ({
   kmsKeyService,
   instanceConfigService,
   oidcIssuerService,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TDigiCertCertificateAuthorityFnsDeps) => {
   const dnsZoneLookupDeps: TDnsZoneLookupDeps = {
     connectionAccessService,
     kmsDataKeyService,
     instanceConfigService,
     oidcIssuerService,
-    gatewayV2Service,
-    gatewayPoolService
+    gatewayConnectionService,
+    gatewayRoutingService
   };
 
   const { resolveDnsZones, lockDnsZoneConnections, assertCanUseStoredDnsZoneConnections } = externalCaDnsZoneFns({

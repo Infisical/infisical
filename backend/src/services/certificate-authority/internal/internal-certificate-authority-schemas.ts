@@ -48,6 +48,7 @@ type TInternalCertificateAuthorityConfiguration = {
   hsmConnectorName?: string;
   region?: AWSRegion;
   externalKeyId?: string;
+  postQuantumExternalKeyId?: string;
   dn?: string | null;
   parentCaId?: string | null;
   serialNumber?: string | null;
@@ -103,6 +104,10 @@ export const InternalCertificateAuthorityConfigurationSchema = z
     hsmConnectorName: z.string().optional().describe(CertificateAuthorities.CONFIGURATIONS.INTERNAL.hsmConnectorName),
     region: z.nativeEnum(AWSRegion).optional().describe(CertificateAuthorities.CONFIGURATIONS.INTERNAL.region),
     externalKeyId: z.string().optional().describe(CertificateAuthorities.CONFIGURATIONS.INTERNAL.externalKeyId),
+    postQuantumExternalKeyId: z
+      .string()
+      .optional()
+      .describe(CertificateAuthorities.CONFIGURATIONS.INTERNAL.postQuantumExternalKeyId),
     dn: z
       .string()
       .trim()
@@ -162,10 +167,13 @@ export const CreateInternalCertificateAuthoritySchema = GenericCreateCertificate
   })
   .refine(
     ({ configuration }) =>
-      !configuration.externalKeyId && !configuration.appConnectionName && !configuration.hsmConnectorName,
+      !configuration.externalKeyId &&
+      !configuration.postQuantumExternalKeyId &&
+      !configuration.appConnectionName &&
+      !configuration.hsmConnectorName,
     {
       message:
-        "externalKeyId, appConnectionName and hsmConnectorName are read-only and cannot be set when creating a certificate authority",
+        "externalKeyId, postQuantumExternalKeyId, appConnectionName and hsmConnectorName are read-only and cannot be set when creating a certificate authority",
       path: ["configuration"]
     }
   );

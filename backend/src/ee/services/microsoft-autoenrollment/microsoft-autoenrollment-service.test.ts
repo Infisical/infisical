@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { findDirectoryComputerBySid } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { isSignerCertIssuedByCa } from "@app/ee/services/pki-scep/pki-scep-fns";
@@ -187,8 +188,8 @@ describe("microsoftAutoenrollmentService", () => {
     kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-id") },
     kmsKeyService: { decryptWithKmsKey: vi.fn() },
     connectionAccessService: { findById: vi.fn() },
-    gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
-    gatewayPoolService: { resolveEffectiveGatewayId: vi.fn() },
+    gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
+    gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn() },
     keyStore: { setItemWithExpiryNX: vi.fn(), getItem: vi.fn(), setItemWithExpiry: vi.fn(), deleteItem: vi.fn() },
     auditLogService: { createAuditLog: vi.fn(), createCollapsedAuditLog: vi.fn() }
   };
@@ -948,6 +949,19 @@ describe("microsoftAutoenrollmentService", () => {
       expect(response.statusCode).toBe(500);
       expect(response.body).toContain("<s:Fault>");
       expect(response.body).toContain("The requested key usage is not allowed");
+    });
+
+    test("answers with a SOAP fault carrying the reason when a domain refused the request", async () => {
+      const reason = "No gateway in the pool has the HSM module attached";
+      deps.certificateV3Service.signCertificateFromProfile.mockRejectedValueOnce(
+        new RuleViolationError({ message: reason })
+      );
+
+      const response = await service.requestSecurityToken(request(issueBody(plainCsr)));
+
+      expect(response.statusCode).toBe(500);
+      expect(response.body).toContain("<s:Fault>");
+      expect(response.body).toContain(reason);
     });
 
     test("answers a removed resource with a readable fault that leaves out internal IDs", async () => {

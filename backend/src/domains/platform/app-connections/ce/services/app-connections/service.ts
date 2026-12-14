@@ -1,6 +1,7 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { getMissingGatewayMessage } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -49,7 +50,7 @@ import { groupConnectionUsageByProject } from "../../models/connection-usage";
 import { GatewayRoute } from "../../models/gateway-route";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TCredentialRotationService } from "../credential-rotation/service";
-import { TAppConnectionsStores, TConnectionProviderRegistry } from "../dependencies";
+import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../dependencies";
 import { decryptAppConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 import { LegacyPorts } from "../helpers/legacy-ports";
@@ -116,8 +117,15 @@ export class AppConnectionsService {
     private readonly licenseService: TLicenseService,
     private readonly credentialRotationService: TCredentialRotationService,
     private readonly providers: TConnectionProviderRegistry,
+    private readonly gateway: TGatewayServices,
     private readonly legacyPorts: LegacyPorts
   ) {}
+
+  private async assertGatewayAttachable(gatewayId: string, orgId: string) {
+    const gateway = await this.gateway.gatewayReadService.findGatewayById({ gatewayId, orgId });
+    if (!gateway) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
+    await this.gateway.gatewayAttachService.assertIndividualGatewayAllowed({ orgId, gatewayId });
+  }
 
   async listAppConnections(actor: TActorContext, provider?: AppConnectionProvider, projectId?: string) {
     const listings = projectId
@@ -229,11 +237,11 @@ export class AppConnectionsService {
         action: OrgPermissionGatewayActions.AttachGateways,
         subject: OrgPermissionSubjects.Gateway
       });
-      await ports.gateway.assertGatewayAttachable({ gatewayId, orgId: actor.org.id });
+      await this.assertGatewayAttachable(gatewayId, actor.org.id);
     }
 
     if (gatewayPoolId) {
-      await ports.gateway.gatewayPoolService.resolveAttachableGatewayFromPool({
+      await this.gateway.gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -362,8 +370,6 @@ export class AppConnectionsService {
     scope?: TAppConnectionScope
   ) {
     GatewayRoute.assertSingleTarget({ gatewayId, gatewayPoolId });
-    const ports = this.legacyPorts.get();
-
     const connection = await this.getVisible(connectionId, actor, scope);
 
     await enterpriseAppCheck(
@@ -387,14 +393,14 @@ export class AppConnectionsService {
 
       if (gatewayId) {
         await this.assertPlanAllowsGateways(actor.org.id);
-        await ports.gateway.assertGatewayAttachable({ gatewayId, orgId: actor.org.id });
+        await this.assertGatewayAttachable(gatewayId, actor.org.id);
       }
     }
 
     const route = currentRoute.withRequested({ gatewayId, gatewayPoolId });
 
     if (route.gatewayPoolId && gatewayPoolId && gatewayPoolId !== currentRoute.gatewayPoolId) {
-      await ports.gateway.gatewayPoolService.resolveAttachableGatewayFromPool({
+      await this.gateway.gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: route.gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -768,12 +774,11 @@ export class AppConnectionsService {
     route: { gatewayId?: string | null; gatewayPoolId?: string | null },
     actor: TActorContext
   ) {
-    const ports = this.legacyPorts.get();
     const runValidation = (gatewayId: string | null | undefined) =>
       this.providers.validateCredentials({ ...config, gatewayId } as TAppConnectionConfig, actor.principal.id);
 
     if (route.gatewayPoolId) {
-      const outcome = await ports.gateway.gatewayPoolService.runWithPoolFailover(
+      const outcome = await this.gateway.gatewayRoutingService.runWithPoolFailover(
         { poolId: route.gatewayPoolId, ...this.providers.gatewayPoolFilter(config.app, config.method) },
         runValidation
       );

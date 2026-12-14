@@ -8,6 +8,7 @@ import {
   AppConnectionProvider,
   APP_CONNECTION_NAME_MAP
 } from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGatewayActions,
@@ -19,14 +20,9 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { validateTargetConfig } from "./pki-discovery-fns";
 import { hostConnectionWithoutGatewayMessage } from "./pki-discovery-host-fns";
@@ -96,10 +92,11 @@ type TPkiDiscoveryServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
-  gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveAttachableGatewayFromPool">;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+  >;
   connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "findByIds">;
   queuePkiDiscoveryScan: (discoveryId: string) => Promise<void>;
 };
@@ -112,10 +109,8 @@ export const pkiDiscoveryServiceFactory = ({
   projectPermissionService,
   orgPermissionService,
   licenseService,
-  gatewayV2DAL,
-  gatewayPoolDAL,
-  gatewayPoolService,
-  orgDAL,
+  gatewayReadService,
+  gatewayAttachService,
   connectionAccessService,
   queuePkiDiscoveryScan
 }: TPkiDiscoveryServiceFactoryDep) => {
@@ -265,7 +260,7 @@ export const pkiDiscoveryServiceFactory = ({
     });
 
     if (gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: actor.org.id });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
       if (!gateway) {
         throw new BadRequestError({ message: "Gateway not found or does not belong to this organization" });
       }
@@ -277,9 +272,9 @@ export const pkiDiscoveryServiceFactory = ({
         subject: OrgPermissionSubjects.Gateway
       });
 
-      await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.org.id, gatewayId });
+      await gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actor.org.id, gatewayId });
     } else if (gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -386,7 +381,7 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     if (gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: actor.org.id });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
       if (!gateway) {
         throw new BadRequestError({ message: "Gateway not found or does not belong to this organization" });
       }
@@ -398,14 +393,13 @@ export const pkiDiscoveryServiceFactory = ({
         subject: OrgPermissionSubjects.Gateway
       });
 
-      await assertIndividualGatewayAllowed({
-        orgDAL,
+      await gatewayAttachService.assertIndividualGatewayAllowed({
         orgId: actor.org.id,
         gatewayId,
         previousGatewayId: discovery.gatewayId
       });
     } else if (gatewayPoolId && gatewayPoolId !== discovery.gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -497,12 +491,12 @@ export const pkiDiscoveryServiceFactory = ({
     let gatewayName: string | null = null;
     let gatewayPoolName: string | null = null;
     if (discovery.gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: discovery.gatewayId });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId: discovery.gatewayId });
       if (gateway) {
         gatewayName = gateway.name;
       }
     } else if (discovery.gatewayPoolId) {
-      const pool = await gatewayPoolDAL.findById(discovery.gatewayPoolId);
+      const pool = await gatewayReadService.findPoolById({ poolId: discovery.gatewayPoolId });
       if (pool) {
         gatewayPoolName = pool.name;
       }

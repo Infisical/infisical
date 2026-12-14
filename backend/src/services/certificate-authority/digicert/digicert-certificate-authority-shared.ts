@@ -8,8 +8,8 @@ import {
   TDigiCertConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { splitPemChain } from "@app/services/certificate/certificate-fns";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";

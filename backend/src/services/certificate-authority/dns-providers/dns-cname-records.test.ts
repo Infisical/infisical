@@ -91,8 +91,8 @@ const makeDeps = () =>
   ({
     instanceConfigService: {},
     oidcIssuerService: {},
-    gatewayV2Service: {},
-    gatewayPoolService: {},
+    gatewayConnectionService: {},
+    gatewayRoutingService: {},
     keyStore: { acquireLock: vi.fn().mockResolvedValue({ release: vi.fn().mockResolvedValue(undefined) }) }
   }) as unknown as TDnsTxtRecordProviderDeps;
 

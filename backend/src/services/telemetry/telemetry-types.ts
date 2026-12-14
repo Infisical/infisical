@@ -1,5 +1,6 @@
 import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schemas";
 import type { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import {
   AgentVaultCredentialType,
   AgentVaultMemberType,
@@ -25,7 +26,6 @@ import {
   UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
-import { TSettableAuthMethod } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   SecretScanningDataSource,
@@ -999,7 +999,7 @@ export type TResourceAuthMethodEvent = {
     resourceType: "gateway";
     resourceId: string;
     orgId: string;
-    method: TSettableAuthMethod;
+    method: `${TSettableAuthMethod}`;
   };
 };
 

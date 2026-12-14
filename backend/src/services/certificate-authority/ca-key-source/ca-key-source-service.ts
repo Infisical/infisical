@@ -2,6 +2,7 @@ import { TCertificateAuthoritySecret } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { findCompositeCaSignatureAlgorithm } from "@app/services/certificate-common/certificate-utils";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
@@ -80,7 +81,9 @@ export const caKeySourceServiceFactory = (deps: TCaKeySourceServiceFactoryDep) =
     caSecrets: ({ keySource: string; caId?: string } & Partial<TExternalCaKeyReference>)[]
   ) => {
     const logContext = (caSecret: (typeof caSecrets)[number]) =>
-      `[caId=${caSecret.caId}] [keySource=${caSecret.keySource}] [externalKeyId=${caSecret.externalKeyId}]`;
+      `[caId=${caSecret.caId}] [keySource=${caSecret.keySource}] [externalKeyId=${caSecret.externalKeyId}]${
+        caSecret.postQuantumExternalKeyId ? ` [postQuantumExternalKeyId=${caSecret.postQuantumExternalKeyId}]` : ""
+      }`;
 
     const releases = await Promise.all(
       caSecrets.map(async (caSecret) => {
@@ -121,6 +124,8 @@ export const caKeySourceServiceFactory = (deps: TCaKeySourceServiceFactoryDep) =
     caId: string;
     keyAlgorithm: CertKeyAlgorithm;
   }): Promise<CertSignatureAlgorithm | undefined> => {
+    const compositeSignatureAlgorithm = findCompositeCaSignatureAlgorithm(keyAlgorithm);
+    if (compositeSignatureAlgorithm) return compositeSignatureAlgorithm;
     const caSecret = await deps.certificateAuthoritySecretDAL.findOne({ caId });
     if (!caSecret || !isExternalCaKeySource(caSecret.keySource)) return undefined;
     return $getProvider(caSecret.keySource).requiredSignatureAlgorithm?.(keyAlgorithm);

@@ -3,9 +3,8 @@ import net from "net";
 import { z } from "zod";
 
 import { AppConnectionProvider, TWinRMCredentials } from "@app/domains/platform/app-connections/ce/module";
+import { GatewayProxyProtocol, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { callWinRmEndpoint, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/lib/gateway-v2/winrm-rpc";
 
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import { buildHostInstallationName, normalizeHostIdentifier } from "./pki-discovery-host-fns";
@@ -152,7 +151,7 @@ const runWindowsCertificateScan = (
     {
       protocol: GatewayProxyProtocol.WinRm,
       call: (port) =>
-        callWinRmEndpoint<unknown>({
+        deps.gatewayConnectionService.agent.winRm<unknown>({
           port,
           endpoint: WinRmRpcEndpoint.ScanCertificates,
           maxResponseBytes: MAX_WINDOWS_SCAN_RESPONSE_BYTES,

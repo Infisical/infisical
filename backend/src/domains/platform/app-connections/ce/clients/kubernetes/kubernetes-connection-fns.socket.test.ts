@@ -10,9 +10,6 @@ import { validateKubernetesConnectionCredentials } from "./kubernetes-connection
 
 // The gateway's local proxy is played by a server on 127.0.0.1, which these tests open real sockets to.
 const { gatewayProxy } = vi.hoisted(() => ({ gatewayProxy: { port: 0 } }));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: (callback: (port: number) => Promise<unknown>) => callback(gatewayProxy.port)
-}));
 
 vi.mock("@app/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -75,12 +72,15 @@ describe("Kubernetes connection validation through the gateway's local proxy", (
       credentials: {},
       gatewayId: "4b6f2c1e-8a5d-4c3b-9e7f-1a2b3c4d5e6f"
     } as TKubernetesConnectionConfig;
-    const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn().mockResolvedValue({}) };
+    const gatewayConnectionService = {
+      getPlatformConnectionDetailsByGatewayId: vi.fn().mockResolvedValue({}),
+      withProxy: (callback: (port: number) => Promise<unknown>) => callback(gatewayProxy.port)
+    };
 
     await expect(
       validateKubernetesConnectionCredentials(
         config,
-        gatewayV2Service as unknown as Parameters<typeof validateKubernetesConnectionCredentials>[1]
+        gatewayConnectionService as unknown as Parameters<typeof validateKubernetesConnectionCredentials>[1]
       )
     ).resolves.toEqual({});
     expect(proxied).toEqual([]);

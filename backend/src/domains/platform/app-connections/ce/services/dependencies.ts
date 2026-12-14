@@ -7,9 +7,13 @@ import {
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
-import type { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import type { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-pool-types";
-import type { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import type {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayPoolMemberFilter,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import type { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import type { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import type { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -121,25 +125,27 @@ export type TAppConnectionsStores = {
   locks: TStoreLocks;
 };
 
-/**
- * What this domain still takes from code outside the domains. Each is a declared exception (see ../../AGENTS.md)
- * and arrives through `AppConnectionsModule.registerLegacyPorts`, because those services are built after the domains.
- * Remove this one by 2027-06-30: the gateway services become a domain and the port becomes that domain's module.
- */
-export type TGatewayConnector = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "runWithPoolFailover"
+/** What this domain uses from the Gateway domain. None of it checks permissions: the caller does, before attaching. */
+export type TGatewayServices = {
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
   >;
-  // Refuses with a not-found error when the organization has no such gateway, or may not attach it directly.
-  assertGatewayAttachable(query: { gatewayId: string; orgId: string }): Promise<void>;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "getGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "runWithPoolFailover">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+  >;
 };
 
 export type TRotationFailureRecipients = { emails: string[]; userIds: string[]; projectName?: string };
 
+/**
+ * What this domain still takes from code outside the domains. Each is a declared exception (see ../../AGENTS.md)
+ * and arrives through `AppConnectionsModule.registerLegacyPorts`, because those services are built after the domains.
+ */
 export type TAppConnectionsLegacyPorts = {
-  gateway: TGatewayConnector;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;

@@ -2,11 +2,14 @@ import net from "net";
 import { Client, ConnectConfig } from "ssh2";
 
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { callSshExec, SshExecAuthMethod, SshExecCredentials, SshExecResult } from "@app/lib/gateway-v2/ssh-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+import {
+  GatewayProxyProtocol,
+  SshExecAuthMethod,
+  SshExecCredentials,
+  SshExecResult,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses, lookupFromCheckedAddresses } from "@app/lib/validator";
 
@@ -212,32 +215,34 @@ export const getSshConnectionClient = async (
 
 export const executeSshWithPotentialGateway = async <T>(
   config: TSshConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (targetHost: string, targetPort: number, targetAddresses?: string[]) => Promise<T>,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<T> => {
   const { gatewayId: directGatewayId, gatewayPoolId, credentials } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new ExternalSystemError({
-      message: "Pool-backed connections require gatewayPoolService at the call site"
+      message: "Pool-backed connections require gatewayRoutingService at the call site"
     });
   }
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   if (gatewayId) {
-    if (!gatewayV2Service) {
+    if (!gatewayConnectionService) {
       throw new ExternalSystemError({
-        message: "Gateway-backed connections require gatewayV2Service at the call site"
+        message: "Gateway-backed connections require gatewayConnectionService at the call site"
       });
     }
 
     await blockLocalAndPrivateIpAddresses(`ssh://${credentials.host}:${credentials.port}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: credentials.host,
       targetPort: credentials.port
@@ -247,7 +252,7 @@ export const executeSshWithPotentialGateway = async <T>(
       throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         return operation("localhost", proxyPort);
       },
@@ -266,15 +271,15 @@ export const executeSshWithPotentialGateway = async <T>(
 export const withSshConnection = async <T>(
   config: TSshConnectionConfig,
   gatewayServices: {
-    gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-    gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+    gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+    gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   },
   operation: (client: Client) => Promise<T>,
   options?: TSshConnectionOptions
 ): Promise<T> =>
   executeSshWithPotentialGateway(
     config,
-    gatewayServices.gatewayV2Service,
+    gatewayServices.gatewayConnectionService,
     async (targetHost, targetPort, targetAddresses) => {
       const client = await getSshConnectionClient(config, targetHost, targetPort, { ...options, targetAddresses });
       try {
@@ -283,12 +288,15 @@ export const withSshConnection = async <T>(
         client.destroy();
       }
     },
-    gatewayServices.gatewayPoolService
+    gatewayServices.gatewayRoutingService
   );
 
 type TSshGatewayServices = {
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const toSshExecCredentials = (config: TSshConnectionConfig): SshExecCredentials => {
@@ -318,18 +326,18 @@ export const executeSshCommandViaGateway = async (
   gatewayServices: TSshGatewayServices,
   args: { command: string; timeoutMs: number }
 ): Promise<SshExecResult> => {
-  const { gatewayV2Service, gatewayPoolService } = gatewayServices;
+  const { gatewayConnectionService, gatewayRoutingService } = gatewayServices;
   const { gatewayId: directGatewayId, gatewayPoolId, credentials } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new ExternalSystemError({
-      message: "Pool-backed connections require gatewayPoolService at the call site"
+      message: "Pool-backed connections require gatewayRoutingService at the call site"
     });
   }
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   if (!gatewayId) {
@@ -337,13 +345,15 @@ export const executeSshCommandViaGateway = async (
       message: "Running a command on the host requires the SSH connection to use a gateway."
     });
   }
-  if (!gatewayV2Service) {
-    throw new ExternalSystemError({ message: "Gateway-backed commands require gatewayV2Service at the call site" });
+  if (!gatewayConnectionService) {
+    throw new ExternalSystemError({
+      message: "Gateway-backed commands require gatewayConnectionService at the call site"
+    });
   }
 
   await blockLocalAndPrivateIpAddresses(`ssh://${credentials.host}:${credentials.port}`, true);
 
-  const connectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: credentials.host,
     targetPort: credentials.port
@@ -352,9 +362,9 @@ export const executeSshCommandViaGateway = async (
     throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
-  const response = await withGatewayV2Proxy(
+  const response = await gatewayConnectionService.withProxy(
     async (proxyPort) =>
-      callSshExec({
+      gatewayConnectionService.agent.sshExec({
         port: proxyPort,
         command: args.command,
         credentials: toSshExecCredentials(config),
@@ -433,18 +443,22 @@ export const executeSshCommand = async (
 
 export const validateSshConnectionCredentials = async (
   config: TSshConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials } = config;
   logger.info(`[host=${credentials.host}] [port=${credentials.port}] SSH connection validation: Attempting connection`);
 
   try {
-    await executeSshWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, targetAddresses) => {
-      logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection validation: Connecting`);
-      const client = await getSshConnectionClient(config, targetHost, targetPort, { targetAddresses });
-      logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection validation: Connection successful`);
-      client.destroy();
-    });
+    await executeSshWithPotentialGateway(
+      config,
+      gatewayConnectionService,
+      async (targetHost, targetPort, targetAddresses) => {
+        logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection validation: Connecting`);
+        const client = await getSshConnectionClient(config, targetHost, targetPort, { targetAddresses });
+        logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection validation: Connection successful`);
+        client.destroy();
+      }
+    );
 
     return config.credentials;
   } catch (error) {

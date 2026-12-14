@@ -25,7 +25,7 @@ import { AppConnectionsService, TAppConnectionsService } from "./services/app-co
 import { ConnectionAccessService, TConnectionAccessService } from "./services/connection-access/service";
 import { CredentialRotationWorkerService } from "./services/credential-rotation-worker/service";
 import { CredentialRotationQueues, CredentialRotationService } from "./services/credential-rotation/service";
-import { TAppConnectionsLegacyPorts, TAppConnectionsStores } from "./services/dependencies";
+import { TAppConnectionsLegacyPorts, TAppConnectionsStores, TGatewayServices } from "./services/dependencies";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
 
 export * from "./models/app-connection-enums";
@@ -699,6 +699,7 @@ export type TAppConnectionsDeps = {
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
   inAppNotificationService: TInAppNotificationService;
+  gateway: TGatewayServices;
 };
 
 const QUEUE_ROTATIONS_CRON = CronJobName.AppConnectionCredentialRotationQueueRotations;
@@ -736,13 +737,14 @@ export class AppConnectionsModule {
       deps.kmsDataKeyService,
       deps.keyStore,
       deps.queueService,
-      this.legacyPorts,
+      deps.gateway,
       CREDENTIAL_ROTATION_PROVIDERS
     );
     this.providerRegistry = new ConnectionProviderRegistry({
       instanceConfigService: deps.instanceConfigService,
       kmsDataKeyService: deps.kmsDataKeyService,
       keyStore: deps.keyStore,
+      gateway: deps.gateway,
       legacyPorts: this.legacyPorts
     });
     this.connectionAccessService = new ConnectionAccessService(
@@ -764,6 +766,7 @@ export class AppConnectionsModule {
       deps.licenseService,
       credentialRotationService,
       this.providerRegistry,
+      deps.gateway,
       this.legacyPorts
     );
     this.credentialRotationWorkerService = new CredentialRotationWorkerService(
@@ -776,7 +779,7 @@ export class AppConnectionsModule {
     );
   }
 
-  // The gateway, GitHub App, identity and OIDC issuer services are built after the domains, so
+  // The GitHub App, identity and OIDC issuer services are built after the domains, so
   // server/routes/index.ts hands them in here, once. start() refuses to run without it.
   registerLegacyPorts(ports: TAppConnectionsLegacyPorts): void {
     this.legacyPorts.register(ports);
@@ -787,6 +790,7 @@ export class AppConnectionsModule {
       instanceConfigService: this.deps.instanceConfigService,
       licenseService: this.deps.licenseService,
       keyStore: this.deps.keyStore,
+      gateway: this.deps.gateway,
       legacyPorts: ports
     });
   }

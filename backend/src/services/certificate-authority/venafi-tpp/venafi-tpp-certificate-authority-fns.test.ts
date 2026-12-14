@@ -41,7 +41,7 @@ const buildFns = () =>
         encryptedCredentials: Buffer.from("encrypted")
       })
     },
-    gatewayPoolService: { resolveEffectiveGatewayId: vi.fn().mockResolvedValue(undefined) },
+    gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn().mockResolvedValue(undefined) },
     certificateAuthorityDAL: {
       findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
         id: "ca-1",

@@ -8,7 +8,8 @@ import { OciConnectionService } from "../../ee/clients/oci/oci-connection-servic
 import {
   TAppConnectionsLegacyPorts,
   TConnectAppConnection,
-  TRefreshedCredentialsWriter
+  TRefreshedCredentialsWriter,
+  TGatewayServices
 } from "../services/dependencies";
 import { OnePassConnectionService } from "./1password/1password-connection-service";
 import { AdcsConnectionService } from "./adcs/adcs-connection-service";
@@ -90,6 +91,7 @@ type TProviderConnectionServicesDeps = {
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
   keyStore: TDomainKeyStore;
+  gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService" | "gatewayRoutingService">;
   legacyPorts: TAppConnectionsLegacyPorts;
 };
 
@@ -103,13 +105,14 @@ export const buildProviderConnectionServices = ({
   instanceConfigService,
   licenseService,
   keyStore,
+  gateway,
   legacyPorts
 }: TProviderConnectionServicesDeps) => {
   const { gitHubAppDAL, oidcIssuerService } = legacyPorts;
-  const { gatewayV2Service, gatewayPoolService } = legacyPorts.gateway;
+  const { gatewayConnectionService, gatewayReadService, gatewayRoutingService } = gateway;
 
   return {
-    github: new GithubConnectionService(connect, gatewayV2Service, gatewayPoolService, {
+    github: new GithubConnectionService(connect, gatewayConnectionService, gatewayRoutingService, {
       gitHubAppDAL,
       kmsDataKeyService,
       instanceConfigService
@@ -125,12 +128,12 @@ export const buildProviderConnectionServices = ({
       connect,
       connectionAccessService,
       kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     ),
     aws: new AwsConnectionService(connect, instanceConfigService),
-    kempLoadMaster: new KempLoadMasterConnectionService(connect, gatewayV2Service, gatewayPoolService),
-    imperva: new ImpervaConnectionService(connect, gatewayV2Service, gatewayPoolService),
+    kempLoadMaster: new KempLoadMasterConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
+    imperva: new ImpervaConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
     humanitec: new HumanitecConnectionService(connect),
     terraformCloud: new TerraformCloudConnectionService(connect),
     camunda: new CamundaConnectionService(connect, connectionAccessService, kmsDataKeyService),
@@ -153,7 +156,7 @@ export const buildProviderConnectionServices = ({
     ),
     auth0: new Auth0ConnectionService(connect, connectionAccessService, kmsDataKeyService),
     salesforce: new SalesforceConnectionService(connect),
-    hcvault: new HcVaultConnectionService(connect, gatewayV2Service, gatewayPoolService),
+    hcvault: new HcVaultConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
     windmill: new WindmillConnectionService(connect),
     teamcity: new TeamcityConnectionService(connect),
     oci: new OciConnectionService(connect, licenseService),
@@ -169,8 +172,8 @@ export const buildProviderConnectionServices = ({
     convex: new ConvexConnectionService(connect),
     venafi: new VenafiConnectionService(connect),
     azureAdcs: new AzureAdcsConnectionService(connect),
-    adcs: new AdcsConnectionService(connect, gatewayV2Service, gatewayPoolService),
-    ldap: new LdapConnectionService(connect, gatewayV2Service, gatewayPoolService, keyStore),
+    adcs: new AdcsConnectionService(connect, gatewayConnectionService, gatewayReadService, gatewayRoutingService),
+    ldap: new LdapConnectionService(connect, gatewayConnectionService, gatewayRoutingService, keyStore),
     dnsMadeEasy: new DnsMadeEasyConnectionService(connect),
     ultraDNS: new UltraDNSConnectionService(connect),
     azureDns: new AzureDnsConnectionService(connect, oidcIssuerService),
@@ -181,9 +184,9 @@ export const buildProviderConnectionServices = ({
     checkly: new ChecklyConnectionService(connect),
     supabase: new SupabaseConnectionService(connect),
     rundeck: new RundeckConnectionService(connect),
-    portainer: new PortainerConnectionService(connect, gatewayV2Service, gatewayPoolService),
-    jenkins: new JenkinsConnectionService(connect, gatewayV2Service, gatewayPoolService),
-    coolify: new CoolifyConnectionService(connect, gatewayV2Service, gatewayPoolService),
+    portainer: new PortainerConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
+    jenkins: new JenkinsConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
+    coolify: new CoolifyConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
     buildkite: new BuildkiteConnectionService(connect),
     digitalOcean: new DigitalOceanAppPlatformConnectionService(connect),
     netlify: new NetlifyConnectionService(connect),
@@ -195,7 +198,7 @@ export const buildProviderConnectionServices = ({
     openai: new OpenaiConnectionService(connect),
     openRouter: new OpenRouterConnectionService(connect),
     laravelForge: new LaravelForgeConnectionService(connect),
-    chef: new ChefConnectionService(connect, licenseService, gatewayV2Service, gatewayPoolService),
+    chef: new ChefConnectionService(connect, licenseService, gatewayConnectionService, gatewayRoutingService),
     octopusDeploy: new OctopusDeployConnectionService(connect),
     dbt: new DbtConnectionService(connect),
     circleci: new CircleciConnectionService(connect),
@@ -211,9 +214,13 @@ export const buildProviderConnectionServices = ({
     snowflake: new SnowflakeConnectionService(connect),
     litellm: new LiteLLMConnectionService(connect),
     fireworks: new FireworksConnectionService(connect),
-    nutanixPrismCentral: new NutanixPrismCentralConnectionService(connect, gatewayV2Service, gatewayPoolService),
-    powerDns: new PowerDnsConnectionService(connect, gatewayV2Service, gatewayPoolService),
-    paloAltoNetworks: new PaloAltoNetworksConnectionService(connect, gatewayV2Service, gatewayPoolService),
+    nutanixPrismCentral: new NutanixPrismCentralConnectionService(
+      connect,
+      gatewayConnectionService,
+      gatewayRoutingService
+    ),
+    powerDns: new PowerDnsConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
+    paloAltoNetworks: new PaloAltoNetworksConnectionService(connect, gatewayConnectionService, gatewayRoutingService),
     spacelift: new SpaceliftConnectionService(connect)
   };
 };

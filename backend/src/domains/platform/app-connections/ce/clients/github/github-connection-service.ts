@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TGitHubConnection } from "../../models/providers/github/github-connection-types";
@@ -26,8 +25,11 @@ type TListGitHubEnvironmentsDTO = {
 export class GithubConnectionService {
   constructor(
     private readonly getAppConnection: TGetAppConnectionFunc,
-    private readonly gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    private readonly gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">,
+    private readonly gatewayConnectionService: Pick<
+      TGatewayConnectionService,
+      "getPlatformConnectionDetailsByGatewayId" | "withProxy"
+    >,
+    private readonly gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
     private readonly gitHubAppDeps: TGitHubAppCredentialResolverDeps
   ) {}
 
@@ -36,8 +38,8 @@ export class GithubConnectionService {
 
     const repositories = await getGitHubRepositories(
       appConnection,
-      this.gatewayV2Service,
-      this.gatewayPoolService,
+      this.gatewayConnectionService,
+      this.gatewayRoutingService,
       this.gitHubAppDeps
     );
 
@@ -49,8 +51,8 @@ export class GithubConnectionService {
 
     const organizations = await getGitHubOrganizations(
       appConnection,
-      this.gatewayV2Service,
-      this.gatewayPoolService,
+      this.gatewayConnectionService,
+      this.gatewayRoutingService,
       this.gitHubAppDeps
     );
 
@@ -62,8 +64,8 @@ export class GithubConnectionService {
 
     const environments = await getGitHubEnvironments(
       appConnection,
-      this.gatewayV2Service,
-      this.gatewayPoolService,
+      this.gatewayConnectionService,
+      this.gatewayRoutingService,
       owner,
       repo,
       this.gitHubAppDeps

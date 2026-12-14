@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import {
@@ -18,8 +17,11 @@ type TGetAppConnectionFunc = (
 export class NutanixPrismCentralConnectionService {
   constructor(
     private readonly getAppConnection: TGetAppConnectionFunc,
-    private readonly gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    private readonly gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    private readonly gatewayConnectionService?: Pick<
+      TGatewayConnectionService,
+      "getPlatformConnectionDetailsByGatewayId" | "withProxy"
+    >,
+    private readonly gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {}
 
   async listClusters(
@@ -27,8 +29,8 @@ export class NutanixPrismCentralConnectionService {
     actor: TActorContext
   ): Promise<{ id: string; name: string }[]> {
     const appConnection = await this.getAppConnection(AppConnectionProvider.NutanixPrismCentral, connectionId, actor);
-    const effectiveGatewayId = this.gatewayPoolService
-      ? await this.gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = this.gatewayRoutingService
+      ? await this.gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: appConnection.gatewayId,
           gatewayPoolId: appConnection.gatewayPoolId
         })
@@ -41,7 +43,7 @@ export class NutanixPrismCentralConnectionService {
         gatewayPoolId: null,
         orgId: actor.org.id
       } as TNutanixPrismCentralConnectionConfig,
-      this.gatewayV2Service
+      this.gatewayConnectionService
     );
   }
 }

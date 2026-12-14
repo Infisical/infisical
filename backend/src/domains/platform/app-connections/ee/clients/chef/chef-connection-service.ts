@@ -1,8 +1,7 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 
 import { AppConnectionProvider } from "../../../ce/models/app-connection-enums";
 import { TChefConnection } from "../../models/providers/chef/chef-connection-types";
@@ -28,8 +27,11 @@ export class ChefConnectionService {
   constructor(
     private readonly getAppConnection: TGetAppConnectionFunc,
     private readonly licenseService: TLicenseService,
-    private readonly gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    private readonly gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    private readonly gatewayConnectionService: Pick<
+      TGatewayConnectionService,
+      "getPlatformConnectionDetailsByGatewayId" | "withProxy"
+    >,
+    private readonly gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {}
 
   private async getResolvedConnection(appConnectionId: string, actor: TActorContext) {
@@ -39,7 +41,7 @@ export class ChefConnectionService {
       throw new PermissionDeniedError({ message: "App connection not found" });
     }
 
-    const effectiveGatewayId = await this.gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await this.gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: appConnection.gatewayId,
       gatewayPoolId: appConnection.gatewayPoolId
     });
@@ -52,7 +54,7 @@ export class ChefConnectionService {
 
     const appConnection = await this.getResolvedConnection(appConnectionId, actor);
 
-    return listChefDataBags(appConnection, this.gatewayV2Service);
+    return listChefDataBags(appConnection, this.gatewayConnectionService);
   }
 
   async listDataBagItems(appConnectionId: string, dataBagName: string, actor: TActorContext) {
@@ -60,6 +62,6 @@ export class ChefConnectionService {
 
     const appConnection = await this.getResolvedConnection(appConnectionId, actor);
 
-    return listChefDataBagItems(appConnection, dataBagName, this.gatewayV2Service);
+    return listChefDataBagItems(appConnection, dataBagName, this.gatewayConnectionService);
   }
 }

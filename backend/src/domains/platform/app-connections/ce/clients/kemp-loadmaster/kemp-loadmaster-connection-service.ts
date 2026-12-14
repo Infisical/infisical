@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TKempLoadMasterConnection } from "../../models/providers/kemp-loadmaster/kemp-loadmaster-connection-types";
@@ -15,21 +14,24 @@ type TGetAppConnectionFunc = (
 export class KempLoadMasterConnectionService {
   constructor(
     private readonly getAppConnection: TGetAppConnectionFunc,
-    private readonly gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    private readonly gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    private readonly gatewayConnectionService: Pick<
+      TGatewayConnectionService,
+      "getPlatformConnectionDetailsByGatewayId" | "withProxy"
+    >,
+    private readonly gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {}
 
   async listVirtualServices(connectionId: string, actor: TActorContext) {
     const appConnection = await this.getAppConnection(AppConnectionProvider.KempLoadMaster, connectionId, actor);
 
-    const gatewayId = await this.gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await this.gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: appConnection.gatewayId,
       gatewayPoolId: appConnection.gatewayPoolId
     });
 
     const virtualServices = await listKempVirtualServices(
       { gatewayId, credentials: appConnection.credentials },
-      this.gatewayV2Service
+      this.gatewayConnectionService
     );
 
     return virtualServices;

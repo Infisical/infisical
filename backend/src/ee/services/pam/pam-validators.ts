@@ -4,6 +4,7 @@ import {
   AppConnectionProvider,
   decryptAppConnection
 } from "@app/domains/platform/app-connections/ce/module";
+import type { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -12,11 +13,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TPamAccountSettingsOverrides } from "../pam-account-template/pam-account-template-schemas";
 import {
@@ -44,21 +41,22 @@ import { normalizeKeyPrefix, TPamRecordingResolvedConfig } from "../pam-session-
 
 export type TPamValidatorDeps = {
   orgPermissionService: TOrgPermissionService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveAttachableGatewayFromPool">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+  >;
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
 };
 
 export const validateGatewayAttachment = async (
   {
     orgPermissionService,
-    gatewayV2DAL,
-    gatewayPoolService,
-    orgDAL
-  }: Pick<TPamValidatorDeps, "orgPermissionService" | "gatewayV2DAL" | "gatewayPoolService" | "orgDAL">,
+    gatewayReadService,
+    gatewayAttachService
+  }: Pick<TPamValidatorDeps, "orgPermissionService" | "gatewayReadService" | "gatewayAttachService">,
   gwId: string | null | undefined,
   poolId: string | null | undefined,
   ctx: TActorContext,
@@ -66,7 +64,7 @@ export const validateGatewayAttachment = async (
   { previousGatewayId, inheritedFrom }: { previousGatewayId?: string | null; inheritedFrom?: string } = {}
 ) => {
   if (gwId) {
-    const gw = await gatewayV2DAL.findOne({ id: gwId, orgId: ctx.org.id });
+    const gw = await gatewayReadService.findGatewayById({ gatewayId: gwId, orgId: ctx.org.id });
     if (!gw) {
       throw new NotFoundError({ message: "Gateway not found in your organization" });
     }
@@ -77,8 +75,7 @@ export const validateGatewayAttachment = async (
       subject: OrgPermissionSubjects.Gateway
     });
 
-    await assertIndividualGatewayAllowed({
-      orgDAL,
+    await gatewayAttachService.assertIndividualGatewayAllowed({
       orgId: ctx.org.id,
       gatewayId: gwId,
       previousGatewayId,
@@ -86,7 +83,7 @@ export const validateGatewayAttachment = async (
     });
   }
   if (poolId) {
-    await gatewayPoolService.resolveAttachableGatewayFromPool({
+    await gatewayAttachService.resolveAttachableGatewayFromPool({
       poolId,
       orgId: ctx.org.id,
       actor: ctx

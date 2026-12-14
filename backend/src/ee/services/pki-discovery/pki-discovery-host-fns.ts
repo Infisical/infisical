@@ -2,7 +2,7 @@ import net from "net";
 import { z } from "zod";
 
 import { AppConnectionProvider, APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
-import { CertificateScanRpcStatus, TCertificateScanRpcFailure } from "@app/lib/gateway-v2/certificate-scan-rpc";
+import { CertificateScanRpcStatus, TCertificateScanRpcFailure } from "@app/domains/platform/gateway/ce/module";
 
 import { DB_SHORT_VARCHAR_LIMIT, truncateString } from "./pki-discovery-scan-run-fns";
 import {

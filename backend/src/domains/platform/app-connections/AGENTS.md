@@ -52,6 +52,11 @@ catalog, and the code that talks to each provider.
 `domains.appConnections.start()` runs from `server/routes/index.ts`, not `server/app.ts`, because the rotation
 workers need the legacy ports registered first.
 
+Gateways come from the Gateway domain: the module takes `gateway: TGatewayServices` (`services/dependencies.ts`), the
+four `ce/module` services of `domains/platform/gateway`. A provider that tunnels takes `gatewayConnectionService` and
+`gatewayRoutingService` in its constructor; attach-time checks (`findGatewayById`, `assertIndividualGatewayAllowed`,
+`resolveAttachableGatewayFromPool`) stay in `AppConnectionsService`, after the permission check.
+
 ## Adding a provider
 
 Add its folder under `models/providers/` and `clients/`, then register it in `app-connection-enums.ts`,
@@ -70,10 +75,7 @@ provider's own error as `cause`, with a message the user can act on.
 Each of these breaks a rule in `src/domains/AGENTS.md` on purpose. Do not copy them, and remove the entry when the
 exception goes.
 
-- **Gateway port (`TGatewayConnector`), remove by 2027-06-30.** Gateways live in `ee/services/gateway-v2` and
-  `gateway-pool`, outside the domains, so this domain reaches them through the port handed to `registerLegacyPorts`.
-  Replace it with the Gateways domain's module when that exists.
-- **Other legacy ports** (`TAppConnectionsLegacyPorts`): `gitHubAppDAL.findOne`, `identityUaDAL.findOne`,
+- **Legacy ports** (`TAppConnectionsLegacyPorts`): `gitHubAppDAL.findOne`, `identityUaDAL.findOne`,
   `oidcIssuerService.signToken`, and `findRotationFailureRecipients`. Each goes when its owner becomes a domain.
 - **`ConnectionUsageStore` reads other products' tables** (secret syncs, secret rotations, scanning data sources,
   certificate authorities, certificate requests, PAM account templates) to list what uses a connection and to guard

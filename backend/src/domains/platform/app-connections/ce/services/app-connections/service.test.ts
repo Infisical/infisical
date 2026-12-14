@@ -178,7 +178,8 @@ describe("pool validation runs only on members that support the connection's met
       {
         orgPermission: orgAbility(OrgPermissionAppConnectionActions.Create, OrgPermissionAppConnectionActions.Edit),
         gateway: {
-          gatewayPoolService: { resolveAttachableGatewayFromPool: vi.fn(), runWithPoolFailover } as never
+          gatewayRoutingService: { runWithPoolFailover } as never,
+          gatewayAttachService: { resolveAttachableGatewayFromPool: vi.fn() } as never
         }
       }
     );
@@ -323,7 +324,11 @@ const kubernetesOptions = (getPlatformConnectionDetailsByGatewayId = vi.fn(async
   options: {
     orgPermission: orgAbility(OrgPermissionAppConnectionActions.Edit, OrgPermissionGatewayActions.AttachGateways),
     licenseService: new FakeLicenseService().setPlan(ORG_ID, { gateway: true }),
-    gateway: { gatewayV2Service: { getPlatformConnectionDetailsByGatewayId } as never }
+    gateway: {
+      gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId } as never,
+      gatewayReadService: { findGatewayById: vi.fn(async () => ({ id: "gw-2" })) } as never,
+      gatewayAttachService: { assertIndividualGatewayAllowed: vi.fn(async () => undefined) } as never
+    }
   },
   getPlatformConnectionDetailsByGatewayId
 });

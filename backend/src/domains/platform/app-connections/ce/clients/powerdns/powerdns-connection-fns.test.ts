@@ -5,7 +5,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { TPowerDnsConnectionConfig } from "../../models/providers/powerdns/powerdns-connection-types";
 import { getPowerDnsZoneRrset, patchPowerDnsZoneRrsets, TPowerDnsGatewayDeps } from "./powerdns-connection-fns";
 
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async ({ host }: { host: string }) => [host]
 }));
 
@@ -17,7 +17,7 @@ const CONFIG = {
 const KMS_REFUSAL = new RuleViolationError({ message: "The KMS key for this organization is disabled" });
 
 const deps = {
-  gatewayV2Service: {
+  gatewayConnectionService: {
     getPlatformConnectionDetailsByGatewayId: async () => {
       throw KMS_REFUSAL;
     }
