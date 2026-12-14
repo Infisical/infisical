@@ -163,6 +163,7 @@ export const OrgGeneralAuthSection = ({
         setEnforcementTypeInModal(null);
 
         await logout.mutateAsync();
+        window.open(`/api/v1/sso/oidc/login?orgSlug=${currentOrg.slug}`);
         window.close();
       }
     } catch (err) {
