@@ -21,7 +21,10 @@ import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/gith
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { stateWithoutAppSuffix } from "../../data/integrations/connection-redirect";
+import {
+  claimConnectionCallback,
+  stateWithoutAppSuffix
+} from "../../data/integrations/connection-redirect";
 import { orgHref, v4Path } from "../../links";
 import { useResolveV4Href } from "../../resolveV4Href";
 
@@ -165,6 +168,7 @@ export const AppConnectionOauthCallbackPage = () => {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (!claimConnectionCallback("oauth", search.state)) return;
     const [, suffixApp] = search.state.split("<:>");
     const app = (suffixApp ?? param) as AppConnection;
     const state = stateWithoutAppSuffix(search.state);
