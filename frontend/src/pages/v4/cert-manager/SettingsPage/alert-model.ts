@@ -675,7 +675,7 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
           !members.emailByUserId.has(recipient.principalId)
       ).length;
       const labels = projectRecipientLabels();
-      return [
+      const recipients = [
         ...channel.recipients.flatMap(({ principalType }) =>
           labels[principalType] ? [labels[principalType]] : []
         ),
@@ -683,6 +683,7 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
         ...(unnamedCount ? [pluralize(unnamedCount, "member")] : []),
         ...(groupCount ? [pluralize(groupCount, "group")] : [])
       ].join(", ");
+      return channel.sendOneEmailToAllRecipients ? `Grouped email: ${recipients}` : recipients;
     }
     case AlertChannelType.Webhook:
       return channel.url ?? "";

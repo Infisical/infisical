@@ -2,6 +2,8 @@ import pLimit from "p-limit";
 
 import { TAlertChannels, TAlerts } from "@app/db/schemas";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
@@ -10,18 +12,32 @@ import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { decryptChannelConfig, getAlertChannelCipher } from "./alert-channel-crypto-fns";
 import { TAlertChannelDALFactory } from "./alert-channel-dal";
 import { TAlertChannelRecipientDALFactory } from "./alert-channel-recipient-dal";
-import { AlertChannelType, TAlertChannelDeps, TAlertRecipient, TChannelTargetResult } from "./alert-channel-types";
+import {
+  AlertChannelType,
+  TAlertChannelDeps,
+  TAlertRecipient,
+  TChannelResult,
+  TChannelTargetResult
+} from "./alert-channel-types";
 import { AlertMessageUpdateFailedEventV1 } from "./alert-events";
 import { alertDescriptionField } from "./alert-format-fns";
 import { getDedupCutoff, TAlertHistoryDALFactory } from "./alert-history-dal";
 import { TAlertMessageResolutionService } from "./alert-message-resolution-fns";
-import { getRecipientScope } from "./alert-principal-scope-fns";
-import { TAlertProviderRegistry } from "./alert-provider-registry";
+import { getRecipientBatches, getRecipientScope } from "./alert-principal-scope-fns";
+import { getAlertResourceName, TAlertProviderRegistry } from "./alert-provider-registry";
 import { TAlertRecipientResolver } from "./alert-recipient-resolver";
 import { AlertRunStatus, DEFAULT_DEDUP_WINDOW_HOURS, IResourceAlertProvider, TAlertContext } from "./alert-types";
 import { ALERT_CHANNEL_REGISTRY } from "./channels/alert-channel-registry";
 
 const ALERT_DELIVERY_CONCURRENCY = 10;
+
+const MAX_AUDITED_ADDRESSES = 100;
+const MAX_AUDITED_ERROR_LENGTH = 500;
+
+const summarizeAuditedError = (error: string) =>
+  error.length > MAX_AUDITED_ERROR_LENGTH ? `${error.slice(0, MAX_AUDITED_ERROR_LENGTH)}...` : error;
+
+const joinDistinctErrors = (failures: TChannelResult[]) => [...new Set(failures.map((f) => f.error))].join("; ");
 
 const HISTORY_WRITE_ATTEMPTS = 3;
 const HISTORY_WRITE_RETRY_DELAY_MS = 250;
@@ -38,17 +54,21 @@ type TChannelWork = {
 
 type TChannelDispatchResult = {
   channelId: string;
+  channelName: string;
   channelType: string;
   targetIds: string[];
   success: boolean;
   error?: string;
   targetResults?: TChannelTargetResult[];
   skipped?: boolean;
+  failedRecipients?: string[];
+  refusedRecipients?: string[];
+  deliveryError?: string;
 };
 
 export type TAlertEngineDep = {
   alertChannelDAL: Pick<TAlertChannelDALFactory, "findByAlertId">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "findByChannelIds">;
+  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "findByChannelIds" | "primaryNode">;
   alertHistoryDAL: Pick<
     TAlertHistoryDALFactory,
     "createWithTargets" | "findRecentlyAlertedTargets" | "findDeliveredChannelIdsForEvent"
@@ -61,6 +81,7 @@ export type TAlertEngineDep = {
   alertSlackMessageDAL: NonNullable<TAlertChannelDeps["alertSlackMessageDAL"]>;
   alertMessageResolution: Pick<TAlertMessageResolutionService, "resolveMessages">;
   eventEmitter: TEventEmitter;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
 export type TAlertEngine = ReturnType<typeof alertEngineFactory>;
@@ -76,8 +97,69 @@ export const alertEngineFactory = ({
   slackIntegrationDAL,
   alertSlackMessageDAL,
   alertMessageResolution,
-  eventEmitter
+  eventEmitter,
+  auditLogService
 }: TAlertEngineDep) => {
+  const $auditFailedDeliveries = async (
+    alert: TAlerts,
+    provider: IResourceAlertProvider,
+    dispatched: TChannelDispatchResult[]
+  ) => {
+    const failedChannels = dispatched.filter(
+      (result) =>
+        result.channelType === AlertChannelType.EMAIL &&
+        (!result.success || result.error || result.deliveryError || result.failedRecipients || result.refusedRecipients)
+    );
+    if (failedChannels.length === 0) return;
+    const anyDelivered = dispatched.some((result) => result.channelType === AlertChannelType.EMAIL && result.success);
+    const resourceName = await getAlertResourceName(provider, alert.orgId, alert.resourceId).catch((err) => {
+      logger.warn(err, `Failed to look up the alert's resource name for its audit event [alertId=${alert.id}]`);
+      return null;
+    });
+    try {
+      await auditLogService.createAuditLog({
+        actor: { type: ActorType.PLATFORM, metadata: {} },
+        orgId: alert.orgId,
+        ...(alert.projectId ? { projectId: alert.projectId } : {}),
+        event: {
+          type: EventType.ALERT_DELIVERY_FAILED,
+          metadata: {
+            alertId: alert.id,
+            name: alert.name,
+            resourceType: alert.resourceType,
+            resourceId: alert.resourceId,
+            resourceName,
+            eventType: alert.eventType,
+            status: anyDelivered ? "partial" : "failed",
+            channels: failedChannels.map((result) => {
+              const error = result.error ?? result.deliveryError;
+              return {
+                channelId: result.channelId,
+                channelName: result.channelName,
+                channelType: result.channelType,
+                ...(error ? { error: summarizeAuditedError(error) } : {}),
+                ...(result.failedRecipients?.length
+                  ? {
+                      failedRecipients: result.failedRecipients.slice(0, MAX_AUDITED_ADDRESSES),
+                      failedRecipientCount: result.failedRecipients.length
+                    }
+                  : {}),
+                ...(result.refusedRecipients?.length
+                  ? {
+                      refusedRecipients: result.refusedRecipients.slice(0, MAX_AUDITED_ADDRESSES),
+                      refusedRecipientCount: result.refusedRecipients.length
+                    }
+                  : {})
+              };
+            })
+          }
+        }
+      });
+    } catch (err) {
+      logger.error(err, `Failed to record alert delivery failure in the audit log [alertId=${alert.id}]`);
+    }
+  };
+
   const $dispatchChannelWork = async (
     alert: TAlerts,
     provider: IResourceAlertProvider,
@@ -108,17 +190,22 @@ export const alertEngineFactory = ({
       .map((work) => work.channel.id);
     let recipientsByChannel = new Map<string, TAlertRecipient[]>();
     if (directedChannelIds.length) {
-      const recipientRows = await alertChannelRecipientDAL.findByChannelIds(directedChannelIds);
+      const primaryDb = alertChannelRecipientDAL.primaryNode();
+      const recipientRows = await alertChannelRecipientDAL.findByChannelIds(directedChannelIds, primaryDb);
       const rowsByChannel = new Map<string, { principalType: string; principalId: string }[]>();
       recipientRows.forEach((row) => {
         const list = rowsByChannel.get(row.channelId) ?? [];
         list.push(row);
         rowsByChannel.set(row.channelId, list);
       });
-      recipientsByChannel = await alertRecipientResolver.resolveMany(rowsByChannel, {
-        orgId: alert.orgId,
-        projectId: getRecipientScope(provider, alert.projectId).projectId
-      });
+      recipientsByChannel = await alertRecipientResolver.resolveMany(
+        rowsByChannel,
+        {
+          orgId: alert.orgId,
+          projectId: getRecipientScope(provider, alert.projectId).projectId
+        },
+        primaryDb
+      );
     }
 
     const deps: TAlertChannelDeps = { smtpService, kmsDataKeyService, slackIntegrationDAL, alertSlackMessageDAL };
@@ -128,13 +215,13 @@ export const alertEngineFactory = ({
     const channelResults = await Promise.all(
       channelWork.map(async ({ channel, due }): Promise<TChannelDispatchResult> => {
         const targetIds = due.map((target) => target.id);
-        const base = { channelId: channel.id, channelType: channel.channelType, targetIds };
+        const base = { channelId: channel.id, channelName: channel.name, channelType: channel.channelType, targetIds };
         const definition = ALERT_CHANNEL_REGISTRY[channel.channelType as AlertChannelType];
         if (!definition) return { ...base, success: false, error: "Unknown channel type" };
 
-        let config: unknown;
+        let config: Record<string, unknown>;
         try {
-          config = decryptChannelConfig(channel.encryptedConfig, decryptor);
+          config = decryptChannelConfig<Record<string, unknown>>(channel.encryptedConfig, decryptor);
         } catch (err) {
           logger.error(err, `Failed to decrypt alert channel config [channelId=${channel.id}]`);
           return { ...base, success: false, error: "Failed to decrypt channel config" };
@@ -160,14 +247,31 @@ export const alertEngineFactory = ({
               );
               return { ...base, success: false, skipped: true };
             }
+            const batches = getRecipientBatches(config, recipients);
             const results = await Promise.all(
-              recipients.map((recipient) =>
-                sendLimit(() => definition.send({ channelId: channel.id, config, payload, recipient, deps }))
+              batches.map((batch) =>
+                sendLimit(() => definition.send({ channelId: channel.id, config, payload, recipients: batch, deps }))
               )
             );
+            const failedRecipients = batches.flatMap((batch, i) =>
+              results[i].success ? [] : batch.map((recipient) => recipient.email)
+            );
+            const refusedRecipients = results.flatMap((result) =>
+              result.success ? (result.rejectedRecipients ?? []) : []
+            );
+            const undelivered = {
+              ...(failedRecipients.length ? { failedRecipients } : {}),
+              ...(refusedRecipients.length ? { refusedRecipients } : {})
+            };
             const failures = results.filter((result) => !result.success);
             if (failures.length === results.length) {
-              return { ...base, success: false, error: failures.map((f) => f.error).join("; ") };
+              return { ...base, success: false, error: joinDistinctErrors(failures), ...undelivered };
+            }
+            const rejectedCount = refusedRecipients.length;
+            if (rejectedCount > 0) {
+              logger.warn(
+                `Alert ${channel.channelType} channel had recipients refused by the mail server [alertId=${alert.id}] [channelId=${channel.id}] [refused=${rejectedCount}]`
+              );
             }
             if (failures.length > 0) {
               logger.warn(
@@ -176,7 +280,12 @@ export const alertEngineFactory = ({
                   .join("; ")}`
               );
             }
-            return { ...base, success: true };
+            return {
+              ...base,
+              success: true,
+              ...undelivered,
+              ...(failures.length ? { deliveryError: joinDistinctErrors(failures) } : {})
+            };
           }
 
           const result = await sendLimit(() => definition.send({ channelId: channel.id, config, payload, deps }));
@@ -231,6 +340,8 @@ export const alertEngineFactory = ({
       }
     }
 
+    if (provider.recordsFailedDeliveries) await $auditFailedDeliveries(alert, provider, dispatched);
+
     if (status === AlertRunStatus.FAILED) return AlertDispatchOutcome.DeliveryFailed;
     // A channel that reached only some destinations is recorded as delivered, so a retry would skip it.
     const anyChannelFailed = dispatched.some((result) => !result.success);
@@ -284,7 +395,7 @@ export const alertEngineFactory = ({
     const provider = $getProvider(alert, "findScheduledTargets");
     if (!provider?.findScheduledTargets) return AlertDispatchOutcome.NoProvider;
 
-    const channels = await alertChannelDAL.findByAlertId(alert.id, { enabled: true });
+    const channels = await alertChannelDAL.findByAlertId(alert.id, { enabled: true, readFromPrimary: true });
     if (channels.length === 0) return AlertDispatchOutcome.NoChannels;
 
     const window = provider.dedupWindowHours?.(alert.condition) ?? DEFAULT_DEDUP_WINDOW_HOURS;

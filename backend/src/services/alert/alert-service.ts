@@ -10,6 +10,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
+import { assertChannelConfigsAllowed } from "./alert-channel-config-fns";
 import { encryptChannelConfig, getAlertChannelCipher } from "./alert-channel-crypto-fns";
 import { TAlertChannelDALFactory } from "./alert-channel-dal";
 import { TAlertChannelMembershipDALFactory } from "./alert-channel-membership-dal";
@@ -276,6 +277,7 @@ export const alertServiceFactory = ({
       throw new BadRequestError({ message: "At least one channel is required" });
     }
     $assertChannelCount(dto.channels.length);
+    assertChannelConfigsAllowed(provider, dto.channels);
 
     await provider.assertChannelTypesAllowed?.({
       orgId: dto.actor.org.id,
@@ -401,7 +403,10 @@ export const alertServiceFactory = ({
     if (dto.channels !== undefined && dto.channels.length === 0) {
       throw new BadRequestError({ message: "At least one channel is required" });
     }
-    if (dto.channels !== undefined) $assertChannelCount(dto.channels.length);
+    if (dto.channels !== undefined) {
+      $assertChannelCount(dto.channels.length);
+      assertChannelConfigsAllowed(provider, dto.channels);
+    }
 
     // Read from the primary: the plan below decides which channels to keep, update or delete, and is
     // applied later in the caller's transaction.

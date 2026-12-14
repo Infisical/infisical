@@ -175,6 +175,8 @@ export const certManagerApplicationAlertProviderFactory = ({
     resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
     supportsMultipleAlertsPerEvent: true,
     sendsAlertDescription: true,
+    allowsOneEmailToAllRecipients: true,
+    recordsFailedDeliveries: true,
     events: [
       {
         key: CertificateApplicationAlertEvent.Expiry,

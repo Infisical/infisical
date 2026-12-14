@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { logger } from "@app/lib/logger";
@@ -44,7 +46,8 @@ export const alertRecipientResolverFactory = ({
 }: TAlertRecipientResolverDep) => {
   const resolveMany = async (
     rowsByChannel: Map<string, TResolvableRecipient[]>,
-    scope: TResolveScope
+    scope: TResolveScope,
+    tx?: Knex
   ): Promise<Map<string, TAlertRecipient[]>> => {
     const allGroupIds = new Set<string>();
     const allUserIds = new Set<string>();
@@ -57,12 +60,12 @@ export const alertRecipientResolverFactory = ({
       }
     }
     const verifiedDomains = hasEmailRecipients
-      ? await findVerifiedEmailDomains(emailDomainDAL, scope.orgId)
+      ? await findVerifiedEmailDomains(emailDomainDAL, scope.orgId, tx)
       : new Set<string>();
 
     const groupMembers = new Map<string, string[]>();
     if (allGroupIds.size > 0) {
-      const memberships = await userGroupMembershipDAL.find({ $in: { groupId: [...allGroupIds] } });
+      const memberships = await userGroupMembershipDAL.find({ $in: { groupId: [...allGroupIds] } }, { tx });
       memberships.forEach((membership) => {
         const list = groupMembers.get(membership.groupId) ?? [];
         list.push(membership.userId);
@@ -78,11 +81,11 @@ export const alertRecipientResolverFactory = ({
       );
     const findProjectMemberIds = async (id: string) => {
       const [directMembers, projectGroupMembers] = await Promise.all([
-        projectMembershipDAL.findAllProjectMembers(id),
+        projectMembershipDAL.findAllProjectMembers(id, {}, tx),
         groupProjectDAL.findAllProjectGroupMembers(id)
       ]);
       const memberIds = [...new Set([...directMembers, ...projectGroupMembers].map((member) => member.user.id))];
-      return findUsersWithOrgAccess({ orgDAL, userDAL }, { orgId: scope.orgId, userIds: memberIds });
+      return findUsersWithOrgAccess({ orgDAL, userDAL }, { orgId: scope.orgId, userIds: memberIds }, tx);
     };
 
     // Project-wide recipients don't go through resolvePrincipalsInScope: its direct org check would drop
@@ -93,17 +96,18 @@ export const alertRecipientResolverFactory = ({
           ? findProjectMemberIds(projectId)
           : new Set<string>(),
         projectId && wantsPrincipal(AlertPrincipalType.PROJECT_ADMINS)
-          ? findProjectAdminUserIds({ projectMembershipDAL, orgDAL, userDAL }, { orgId: scope.orgId, projectId })
+          ? findProjectAdminUserIds({ projectMembershipDAL, orgDAL, userDAL }, { orgId: scope.orgId, projectId }, tx)
           : new Set<string>(),
         resolvePrincipalsInScope(
           { orgDAL, projectDAL },
-          { orgId: scope.orgId, projectId, userIds: [...allUserIds], groupIds: [...allGroupIds] }
+          { orgId: scope.orgId, projectId, userIds: [...allUserIds], groupIds: [...allGroupIds] },
+          tx
         )
       ]);
     const usersToLoad = new Set([...inScopeUserIds, ...projectMemberIds, ...projectAdminIds]);
     const usersById = new Map<string, Awaited<ReturnType<typeof userDAL.find>>[number]>();
     if (usersToLoad.size > 0) {
-      const users = await userDAL.find({ $in: { id: [...usersToLoad] } });
+      const users = await userDAL.find({ $in: { id: [...usersToLoad] } }, { tx });
       users.forEach((user) => usersById.set(user.id, user));
     }
 

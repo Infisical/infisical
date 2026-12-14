@@ -45,6 +45,7 @@ const buildService = (opts?: {
   supportsMultipleAlertsPerEvent?: boolean;
   existingAlertCount?: number;
   atOrgScope?: boolean;
+  allowsOneEmailToAllRecipients?: boolean;
 }) => {
   const permissionCalls: TAlertPermissionInput[] = [];
   const gatedChannelTypeCalls: string[][] = [];
@@ -88,6 +89,7 @@ const buildService = (opts?: {
     ...(opts?.resolvedProjectId ? { resolveProjectId: async () => opts.resolvedProjectId as string } : {}),
     supportsScopeWideAlerts: opts?.supportsScopeWideAlerts,
     supportsMultipleAlertsPerEvent: opts?.supportsMultipleAlertsPerEvent,
+    allowsOneEmailToAllRecipients: opts?.allowsOneEmailToAllRecipients,
     assertConditionInScope: async ({ projectId, resourceId, condition, previousCondition }) => {
       conditionScopeCalls.push({ projectId, resourceId, condition, previousCondition });
     }
@@ -574,6 +576,29 @@ describe("alert service", () => {
     await service.listAlerts({ resourceType: RESOURCE_TYPE, resourceId: "resource-1", ...actor });
     expect(findFilters.at(-1)).toMatchObject({ projectId: "proj-resolved" });
     expect(permissionCalls.every((call) => call.projectId === "proj-resolved")).toBe(true);
+  });
+
+  test("accepts one email to all recipients only from an alert type that allows it, on create and update", async () => {
+    const groupedEmail = { ...emailChannel, config: { sendOneEmailToAllRecipients: true } };
+    const refusal = "This alert type sends a separate email to each recipient";
+
+    const allowed = buildService({ allowsOneEmailToAllRecipients: true });
+    await expect(allowed.service.createAlert({ ...validCreate, channels: [groupedEmail] })).resolves.toMatchObject({
+      id: "alert-1"
+    });
+
+    const refused = buildService();
+    await expect(refused.service.createAlert({ ...validCreate, channels: [groupedEmail] })).rejects.toThrow(refusal);
+
+    const created = await refused.service.createAlert(validCreate);
+    const existingEmail = created.channels.find((c) => c.channelType === AlertChannelType.EMAIL)!;
+    await expect(
+      refused.service.updateAlert({
+        alertId: created.id,
+        channels: [{ ...groupedEmail, id: existingEmail.id }],
+        ...actor
+      })
+    ).rejects.toThrow(refusal);
   });
 
   test("update gates every new channel, even when the alert already has one of that type", async () => {

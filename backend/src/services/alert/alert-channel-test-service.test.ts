@@ -35,10 +35,12 @@ const buildProvider = (opts?: {
   webhookSource?: boolean;
   getResourceNames?: IResourceAlertProvider["getResourceNames"];
   sendsAlertDescription?: boolean;
+  allowsOneEmailToAllRecipients?: boolean;
 }) => {
   const provider: IResourceAlertProvider = {
     resourceType: RESOURCE_TYPE,
     sendsAlertDescription: opts?.sendsAlertDescription,
+    allowsOneEmailToAllRecipients: opts?.allowsOneEmailToAllRecipients,
     events: [
       {
         key: "test.resource.expiration",
@@ -95,6 +97,8 @@ const buildKeyStore = () => {
   };
 };
 
+const PRIMARY_DB = { primary: true };
+
 const OWNING_ALERT = {
   id: "alert-1",
   description: "Rotate the key before Friday.",
@@ -112,9 +116,12 @@ const buildDeps = (overrides?: {
   keyStore?: ReturnType<typeof buildKeyStore>;
 }) => {
   const keyStore = overrides?.keyStore ?? buildKeyStore();
+  const resolverHandles: unknown[] = [];
   return {
     keyStore,
+    resolverHandles,
     deps: {
+      alertChannelRecipientDAL: { primaryNode: () => PRIMARY_DB },
       alertChannelDAL: {
         findById: async () => overrides?.channel ?? null
       },
@@ -125,8 +132,10 @@ const buildDeps = (overrides?: {
           id === OWNING_ALERT.id && options?.readFromPrimary ? OWNING_ALERT : undefined
       },
       alertRecipientResolver: {
-        resolveMany: async (rowsByChannel: Map<string, unknown[]>) =>
-          new Map([...rowsByChannel.keys()].map((channelId) => [channelId, overrides?.recipients ?? []]))
+        resolveMany: async (rowsByChannel: Map<string, unknown[]>, _scope: unknown, tx?: unknown) => {
+          resolverHandles.push(tx);
+          return new Map([...rowsByChannel.keys()].map((channelId) => [channelId, overrides?.recipients ?? []]));
+        }
       },
       alertChannelService: {
         validateRecipients: async () => {},
@@ -140,7 +149,7 @@ const buildDeps = (overrides?: {
           decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
         })
       },
-      smtpService: { sendMail: async () => {} },
+      smtpService: { sendMail: async () => ({ rejected: [] }) },
       keyStore
     } as unknown as TAlertChannelTestServiceFactoryDep
   };
@@ -692,6 +701,102 @@ describe("alertChannelTestService", () => {
     } finally {
       restoreSlack();
       restoreEmail();
+    }
+  });
+
+  test("sends one test message to all recipients only when the channel config turns it on", async () => {
+    const sent: string[][] = [];
+    const restore = stubSend("email", async (ctx) => {
+      sent.push((ctx.recipients ?? []).map((recipient) => recipient.email));
+      return { success: true };
+    });
+    const recipients = [{ email: "a@example.com" }, { email: "b@example.com" }, { email: "c@example.com" }];
+    const dto = {
+      ...actor,
+      resourceType: RESOURCE_TYPE,
+      channelType: "email" as never,
+      recipients: [{ principalType: "user" as never, principalId: "user-1" }]
+    };
+    const service = () =>
+      alertChannelTestServiceFactory(
+        buildDeps({ recipients, registry: buildProvider({ allowsOneEmailToAllRecipients: true }) }).deps
+      );
+
+    try {
+      await expect(
+        service().testChannel({ ...dto, config: { sendOneEmailToAllRecipients: true } })
+      ).resolves.toMatchObject({ success: true, deliveredTo: 3 });
+      expect(sent).toEqual([["a@example.com", "b@example.com", "c@example.com"]]);
+
+      sent.length = 0;
+      await expect(service().testChannel({ ...dto, config: {} })).resolves.toMatchObject({
+        success: true,
+        deliveredTo: 3
+      });
+      expect(sent).toEqual([["a@example.com"], ["b@example.com"], ["c@example.com"]]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("resolves test recipients from the primary", async () => {
+    const restore = stubSend("email", async () => ({ success: true }));
+    const { deps, resolverHandles } = buildDeps({ recipients: [{ email: "a@example.com" }] });
+
+    try {
+      await alertChannelTestServiceFactory(deps).testChannel({
+        ...actor,
+        resourceType: RESOURCE_TYPE,
+        channelType: "email" as never,
+        config: {},
+        recipients: [{ principalType: "user" as never, principalId: "user-1" }]
+      });
+      expect(resolverHandles).toEqual([PRIMARY_DB]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("leaves addresses the mail server refused out of deliveredTo", async () => {
+    const restore = stubSend("email", async () => ({ success: true, rejectedRecipients: ["c@example.com"] }));
+    const recipients = [{ email: "a@example.com" }, { email: "b@example.com" }, { email: "c@example.com" }];
+
+    try {
+      const service = alertChannelTestServiceFactory(
+        buildDeps({ recipients, registry: buildProvider({ allowsOneEmailToAllRecipients: true }) }).deps
+      );
+      await expect(
+        service.testChannel({
+          ...actor,
+          resourceType: RESOURCE_TYPE,
+          channelType: "email" as never,
+          config: { sendOneEmailToAllRecipients: true },
+          recipients: [{ principalType: "user" as never, principalId: "user-1" }]
+        })
+      ).resolves.toMatchObject({ success: true, deliveredTo: 2 });
+    } finally {
+      restore();
+    }
+  });
+
+  test("refuses one email to all recipients for an alert type that does not allow it", async () => {
+    const send = vi.fn(async () => ({ success: true }));
+    const restore = stubSend("email", send);
+
+    try {
+      const service = alertChannelTestServiceFactory(buildDeps({ recipients: [{ email: "a@example.com" }] }).deps);
+      await expect(
+        service.testChannel({
+          ...actor,
+          resourceType: RESOURCE_TYPE,
+          channelType: "email" as never,
+          config: { sendOneEmailToAllRecipients: true },
+          recipients: [{ principalType: "user" as never, principalId: "user-1" }]
+        })
+      ).rejects.toThrow("This alert type sends a separate email to each recipient");
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      restore();
     }
   });
 

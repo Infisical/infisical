@@ -5,12 +5,14 @@ import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module"
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
+import { chunkArray } from "@app/lib/fn";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { IResourceAlertProvider, TAlertRecipientScope } from "./alert-types";
+import { TAlertRecipient } from "./alert-channel-types";
+import { IResourceAlertProvider, MAX_RECIPIENTS_PER_MESSAGE, TAlertRecipientScope } from "./alert-types";
 
 export type TPrincipalScopeDALs = {
   orgDAL: Pick<TOrgDALFactory, "findMembership">;
@@ -71,12 +73,13 @@ export const findProjectAdminUserIds = async (
   deps: TOrgAccessDALs & {
     projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
   },
-  { orgId, projectId }: { orgId: string; projectId: string }
+  { orgId, projectId }: { orgId: string; projectId: string },
+  tx?: Knex
 ): Promise<Set<string>> => {
-  const admins = (await deps.projectMembershipDAL.findAllProjectMembers(projectId)).filter((member) =>
+  const admins = (await deps.projectMembershipDAL.findAllProjectMembers(projectId, {}, tx)).filter((member) =>
     member.roles.some((role) => role.role === ProjectMembershipRole.Admin && TemporaryAccess.restore(role).isActive())
   );
-  return findUsersWithOrgAccess(deps, { orgId, userIds: [...new Set(admins.map((member) => member.user.id))] });
+  return findUsersWithOrgAccess(deps, { orgId, userIds: [...new Set(admins.map((member) => member.user.id))] }, tx);
 };
 
 export const isOnVerifiedDomain = (email: string, verifiedDomains: Set<string>) =>
@@ -157,3 +160,11 @@ export const getRecipientScope = (
   allowEmailAddresses: Boolean(provider.recipientPolicy?.allowEmailAddresses),
   allowProjectAdmins: Boolean(provider.recipientPolicy?.allowProjectAdmins)
 });
+
+export const getRecipientBatches = (
+  config: Record<string, unknown>,
+  recipients: TAlertRecipient[]
+): TAlertRecipient[][] =>
+  config.sendOneEmailToAllRecipients === true
+    ? chunkArray(recipients, MAX_RECIPIENTS_PER_MESSAGE)
+    : recipients.map((recipient) => [recipient]);

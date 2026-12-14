@@ -89,7 +89,7 @@ const baseCtx = () => ({
   channelId: "chan-1",
   payload: samplePayload(),
   deps: {
-    smtpService: { sendMail: async () => undefined },
+    smtpService: { sendMail: async () => ({ rejected: [] }) },
     ...slackAppDeps()
   }
 });
@@ -108,12 +108,13 @@ const captureEmailSubstitutions = async (payload: TAlertPayload) => {
     ...baseCtx(),
     payload,
     config: {},
-    recipient: { email: "user@example.com" },
+    recipients: [{ email: "user@example.com" }],
     deps: {
       ...slackAppDeps(),
       smtpService: {
         sendMail: async (opts: { substitutions: object }) => {
           substitutions = opts.substitutions;
+          return { rejected: [] };
         }
       }
     }
@@ -690,12 +691,13 @@ describe("sendEmailNotification (directed)", () => {
     const ctx = {
       ...baseCtx(),
       config: {},
-      recipient: { userId: "u1", email: "user@example.com" },
+      recipients: [{ userId: "u1", email: "user@example.com" }],
       deps: {
         ...baseCtx().deps,
         smtpService: {
           sendMail: async (opts: { recipients: string[] }) => {
             sentTo = opts.recipients;
+            return { rejected: [] };
           }
         }
       }
@@ -710,12 +712,13 @@ describe("sendEmailNotification (directed)", () => {
     const ctx = {
       ...baseCtx(),
       config: {},
-      recipient: { email: "external@example.com" },
+      recipients: [{ email: "external@example.com" }],
       deps: {
         ...baseCtx().deps,
         smtpService: {
           sendMail: async (opts: { recipients: string[] }) => {
             sentTo = opts.recipients;
+            return { rejected: [] };
           }
         }
       }
@@ -723,6 +726,19 @@ describe("sendEmailNotification (directed)", () => {
     const result = await sendEmailNotification(ctx);
     expect(result.success).toBe(true);
     expect(sentTo).toEqual(["external@example.com"]);
+  });
+
+  test("reports which recipients the mail server refused on an accepted message", async () => {
+    const result = await sendEmailNotification({
+      ...baseCtx(),
+      config: { sendOneEmailToAllRecipients: true },
+      recipients: [{ email: "good@example.com" }, { email: "dead@example.com" }],
+      deps: {
+        ...baseCtx().deps,
+        smtpService: { sendMail: async () => ({ rejected: ["dead@example.com"] }) }
+      }
+    });
+    expect(result).toEqual({ success: true, rejectedRecipients: ["dead@example.com"] });
   });
 
   test("lists at most 50 items and counts the rest so a large run renders quickly", async () => {
@@ -736,12 +752,13 @@ describe("sendEmailNotification (directed)", () => {
       ...baseCtx(),
       payload,
       config: {},
-      recipient: { email: "user@example.com" },
+      recipients: [{ email: "user@example.com" }],
       deps: {
         ...slackAppDeps(),
         smtpService: {
           sendMail: async (opts: { substitutions: object }) => {
             substitutions = opts.substitutions as { items: unknown[]; remainingCount: number };
+            return { rejected: [] };
           }
         }
       }
@@ -758,12 +775,13 @@ describe("sendEmailNotification (directed)", () => {
     const ctx = {
       ...baseCtx(),
       config: {},
-      recipient: { email: "user@example.com" },
+      recipients: [{ email: "user@example.com" }],
       deps: {
         ...slackAppDeps(),
         smtpService: {
           sendMail: async (opts: { substitutions: object }) => {
             substitutions = opts.substitutions as { items: unknown[]; remainingCount: number };
+            return { rejected: [] };
           }
         }
       }
@@ -778,6 +796,8 @@ describe("sendEmailNotification (directed)", () => {
   test("fails when there is no recipient", async () => {
     const result = await sendEmailNotification({ ...baseCtx(), config: {} });
     expect(result.success).toBe(false);
+    const emptyResult = await sendEmailNotification({ ...baseCtx(), config: {}, recipients: [] });
+    expect(emptyResult.success).toBe(false);
   });
 
   // SMTP submission has no idempotency key, so a retry across an ambiguous failure would deliver the
@@ -788,7 +808,7 @@ describe("sendEmailNotification (directed)", () => {
     const ctx = {
       ...baseCtx(),
       config: {},
-      recipient: { email: "user@example.com" },
+      recipients: [{ email: "user@example.com" }],
       deps: {
         ...baseCtx().deps,
         smtpService: {
@@ -805,5 +825,40 @@ describe("sendEmailNotification (directed)", () => {
     expect(attempts).toBe(1);
     expect(result.success).toBe(false);
     expect(result.error).toBe("connection timeout");
+  });
+
+  test("reports the error code when the send error has no message", async () => {
+    const ctx = {
+      ...baseCtx(),
+      config: {},
+      recipients: [{ email: "user@example.com" }],
+      deps: {
+        ...baseCtx().deps,
+        smtpService: {
+          sendMail: async () => {
+            throw Object.assign(new Error(""), { code: "ESOCKET" });
+          }
+        }
+      }
+    };
+
+    const result = await sendEmailNotification(ctx);
+
+    expect(result).toMatchObject({ success: false, error: "Delivery failed (ESOCKET)" });
+  });
+
+  test("reports a failure when the send rejects without an error object", async () => {
+    const ctx = {
+      ...baseCtx(),
+      config: {},
+      recipients: [{ email: "user@example.com" }],
+      deps: {
+        ...baseCtx().deps,
+        // eslint-disable-next-line prefer-promise-reject-errors -- the transport can reject with a non-Error value
+        smtpService: { sendMail: () => Promise.reject(null) }
+      }
+    };
+
+    await expect(sendEmailNotification(ctx)).resolves.toMatchObject({ success: false, error: "null" });
   });
 });

@@ -58,6 +58,29 @@ export interface TestAlertChannelEvent {
   };
 }
 
+export interface AlertDeliveryFailedEvent {
+  type: EventType.ALERT_DELIVERY_FAILED;
+  metadata: {
+    alertId: string;
+    name: string;
+    resourceType: string;
+    resourceId?: string | null;
+    resourceName?: string | null;
+    eventType: string;
+    status: "failed" | "partial";
+    channels: {
+      channelId: string;
+      channelName: string;
+      channelType: string;
+      error?: string;
+      failedRecipients?: string[];
+      failedRecipientCount?: number;
+      refusedRecipients?: string[];
+      refusedRecipientCount?: number;
+    }[];
+  };
+}
+
 type TAuditLogStreamEventMetadata = {
   logStreamId: string;
   provider: string;
@@ -85,6 +108,7 @@ export type TMiscAuditLogEvent =
   | UpdateAlertEvent
   | DeleteAlertEvent
   | TestAlertChannelEvent
+  | AlertDeliveryFailedEvent
   | CreateAuditLogStreamEvent
   | UpdateAuditLogStreamEvent
   | DeleteAuditLogStreamEvent;

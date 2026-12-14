@@ -137,6 +137,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.UPDATE_ALERT]: "Update alert",
   [EventType.DELETE_ALERT]: "Delete alert",
   [EventType.TEST_ALERT_CHANNEL]: "Test alert channel",
+  [EventType.ALERT_DELIVERY_FAILED]: "Alert delivery failed",
   [EventType.CREATE_AUDIT_LOG_STREAM]: "Create audit log stream",
   [EventType.UPDATE_AUDIT_LOG_STREAM]: "Update audit log stream",
   [EventType.DELETE_AUDIT_LOG_STREAM]: "Delete audit log stream",

@@ -53,6 +53,7 @@ type Props = {
   onRemove: () => void;
   canRemove: boolean;
   renderRecipients?: (props: TChannelRecipientsRenderProps) => ReactElement;
+  allowsOneEmailToAllRecipients?: boolean;
   // A getter, not a form path: forms that embed alert channels in another resource's form use
   // `description` for that resource, and their alerts have none.
   getAlertDescription?: () => string | undefined;
@@ -69,6 +70,7 @@ export const ChannelCard = ({
   onRemove,
   canRemove,
   renderRecipients,
+  allowsOneEmailToAllRecipients,
   getAlertDescription,
   validateAlertDescription
 }: Props) => {
@@ -224,6 +226,32 @@ export const ChannelCard = ({
             <FieldError errors={[channelErrors?.recipients as { message?: string } | undefined]} />
           </FieldContent>
         </Field>
+      )}
+
+      {channelType === AlertChannelType.Email && allowsOneEmailToAllRecipients && (
+        <Controller
+          control={control}
+          name={`${channelPath}.sendOneEmailToAllRecipients`}
+          render={({ field }) => (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor={`${channelPath}-sendOneEmailToAllRecipients`}>
+                  Send one email to all recipients
+                </FieldLabel>
+                <FieldDescription id={`${channelPath}-sendOneEmailToAllRecipients-description`}>
+                  Recipients can see each other&apos;s addresses.
+                </FieldDescription>
+              </FieldContent>
+              <Toggle
+                id={`${channelPath}-sendOneEmailToAllRecipients`}
+                aria-describedby={`${channelPath}-sendOneEmailToAllRecipients-description`}
+                variant={scopeVariant}
+                checked={Boolean(field.value)}
+                onCheckedChange={field.onChange}
+              />
+            </Field>
+          )}
+        />
       )}
 
       {SLACK_CHANNEL_TYPES.includes(channelType) && <SlackMethodSwitch index={index} />}

@@ -232,6 +232,7 @@ export const alertChannelRecipientDALFactory = (db: TDbClient) => {
 
   return {
     ...alertChannelRecipientOrm,
+    primaryNode: () => db.primaryNode(),
     findByChannelIds,
     findOutOfScopeUserRecipients,
     deleteByChannelId,

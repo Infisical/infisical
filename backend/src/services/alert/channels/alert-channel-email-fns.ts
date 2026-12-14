@@ -31,30 +31,31 @@ const buildSubstitutions = (payload: TAlertPayload) => ({
 
 const sendEmail = async (
   smtpService: TAlertChannelSendContext["deps"]["smtpService"],
-  recipient: string,
+  recipients: string[],
   payload: TAlertPayload
-): Promise<void> => {
-  await smtpService.sendMail({
-    recipients: [recipient],
+) =>
+  smtpService.sendMail({
+    recipients,
     subjectLine: `Infisical ${payload.resourceKind} ${payload.eventLabel} Alert`,
     substitutions: buildSubstitutions(payload),
     template: SmtpTemplates.AlertNotification
   });
-};
 
 export const sendEmailNotification = async (ctx: TAlertChannelSendContext): Promise<TChannelResult> => {
   EmailChannelConfigSchema.parse(ctx.config);
 
-  const recipient = ctx.recipient?.email;
-  if (!recipient) {
+  const recipients = (ctx.recipients ?? []).map((recipient) => recipient.email);
+  if (recipients.length === 0) {
     return { success: false, error: "No recipient for email channel" };
   }
 
   try {
-    await sendEmail(ctx.deps.smtpService, recipient, ctx.payload);
-    return { success: true };
+    const { rejected } = await sendEmail(ctx.deps.smtpService, recipients, ctx.payload);
+    return { success: true, ...(rejected.length ? { rejectedRecipients: rejected } : {}) };
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
+    const code = err instanceof Error ? (err as { code?: string }).code : undefined;
+    const fallback = code ? `Delivery failed (${code})` : "Delivery failed";
+    const error = err instanceof Error ? err.message || fallback : String(err);
     logger.info({ channelId: ctx.channelId, error }, `Alert email delivery failed [channelId=${ctx.channelId}]`);
     return { success: false, error };
   }

@@ -1080,35 +1080,6 @@ export const registerRoutes = async (
     slackIntegrationDAL,
     kmsDataKeyService
   });
-  const alertEngine = alertEngineFactory({
-    alertChannelDAL,
-    alertChannelRecipientDAL,
-    alertHistoryDAL,
-    alertProviderRegistry,
-    alertRecipientResolver,
-    kmsDataKeyService,
-    smtpService,
-    slackIntegrationDAL,
-    alertSlackMessageDAL,
-    alertMessageResolution,
-    eventEmitter
-  });
-  const alertQueue = alertQueueServiceFactory({
-    cronJob,
-    queueService,
-    alertDAL,
-    alertHistoryDAL,
-    alertSlackMessageDAL,
-    alertProviderRegistry,
-    alertEngine
-  });
-  domains.events.registerConsumer(
-    alertEventConsumerFactory({
-      alertDAL,
-      alertEngine,
-      alertProviderRegistry
-    })
-  );
   domains.events.registerConsumer(
     alertMessageResolutionConsumerFactory({
       alertProviderRegistry,
@@ -1162,6 +1133,7 @@ export const registerRoutes = async (
   const alertChannelTestService = alertChannelTestServiceFactory({
     alertChannelDAL,
     alertDAL,
+    alertChannelRecipientDAL,
     alertRecipientResolver,
     alertChannelService,
     alertProviderRegistry,
@@ -1231,6 +1203,37 @@ export const registerRoutes = async (
       pamAccountDAL
     })
   });
+
+  const alertEngine = alertEngineFactory({
+    alertChannelDAL,
+    alertChannelRecipientDAL,
+    alertHistoryDAL,
+    alertProviderRegistry,
+    alertRecipientResolver,
+    kmsDataKeyService,
+    smtpService,
+    slackIntegrationDAL,
+    alertSlackMessageDAL,
+    alertMessageResolution,
+    eventEmitter,
+    auditLogService
+  });
+  const alertQueue = alertQueueServiceFactory({
+    cronJob,
+    queueService,
+    alertDAL,
+    alertHistoryDAL,
+    alertSlackMessageDAL,
+    alertProviderRegistry,
+    alertEngine
+  });
+  domains.events.registerConsumer(
+    alertEventConsumerFactory({
+      alertDAL,
+      alertEngine,
+      alertProviderRegistry
+    })
+  );
 
   const membershipIdentityService = membershipIdentityServiceFactory({
     orgIdentityMembershipService: domains.organizations.orgIdentityMembershipService,

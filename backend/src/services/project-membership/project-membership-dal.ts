@@ -30,11 +30,11 @@ export const projectMembershipDALFactory = (db: TDbClient) => {
   // special query
   const findAllProjectMembers = async (
     projectId: string,
-    filter: { usernames?: string[]; username?: string; id?: string; roles?: string[] } = {}
+    filter: { usernames?: string[]; username?: string; id?: string; roles?: string[] } = {},
+    tx?: Knex
   ) => {
     try {
-      const docs = await db
-        .replicaNode()(TableName.Membership)
+      const docs = await (tx || db.replicaNode())(TableName.Membership)
         .where({ [`${TableName.Membership}.scopeProjectId` as "scopeProjectId"]: projectId })
         .where({ [`${TableName.Membership}.scope` as "scope"]: AccessScope.Project })
         .whereNotNull(`${TableName.Membership}.actorUserId`)

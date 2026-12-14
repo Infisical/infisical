@@ -296,6 +296,44 @@ describe("alert channel service", () => {
     expect(recipients.get(channel.id)).toHaveLength(1);
   });
 
+  test("stores one email to all recipients, keeps it when an update leaves config out, and clears it with an empty config", async () => {
+    const { service, store } = buildService();
+    const channel = await createChannel(
+      service,
+      {
+        name: "Team email",
+        channelType: AlertChannelType.EMAIL,
+        config: { sendOneEmailToAllRecipients: true },
+        recipients: [{ principalType: AlertPrincipalType.USER, principalId: "user-1" }],
+        orgId: "org-1",
+        ...CHANNEL_INPUT
+      },
+      encryptor as never,
+      tx
+    );
+    const storedConfig = () => JSON.parse(store.get(channel.id)!.encryptedConfig.toString()) as Record<string, unknown>;
+    const [detail] = await service.getDetailsForChannels([channel], { decryptor: decryptor as never });
+    expect(detail.config).toEqual({ sendOneEmailToAllRecipients: true });
+
+    await updateChannel(
+      service,
+      { recipientScope: RECIPIENT_SCOPE, channelId: channel.id, name: "Renamed" },
+      store.get(channel.id) as never,
+      cipher,
+      tx
+    );
+    expect(storedConfig()).toEqual({ sendOneEmailToAllRecipients: true });
+
+    await updateChannel(
+      service,
+      { recipientScope: RECIPIENT_SCOPE, channelId: channel.id, config: {} },
+      store.get(channel.id) as never,
+      cipher,
+      tx
+    );
+    expect(storedConfig()).toEqual({});
+  });
+
   test("rejects duplicate recipients instead of dropping them", async () => {
     const { service } = buildService();
     await expect(

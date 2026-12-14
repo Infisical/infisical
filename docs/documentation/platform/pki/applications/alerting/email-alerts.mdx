@@ -34,6 +34,9 @@ An email channel on a certificate [alert](/documentation/platform/pki/applicatio
         In **Recipients**, select organization members, or type an address on one of your organization's verified email domains and add it.
       </Step>
       <Step>
+        Leave **Send one email to all recipients** on to address each email to up to 50 recipients together, or turn it off to send each recipient a separate email.
+      </Step>
+      <Step>
         Optionally, select **Send test** to send a test email to the recipients.
       </Step>
       <Step>
@@ -66,6 +69,7 @@ An email channel on a certificate [alert](/documentation/platform/pki/applicatio
           {
             "name": "platform-team",
             "channelType": "email",
+            "config": { "sendOneEmailToAllRecipients": true },
             "recipients": [{ "principalType": "email", "principalId": "platform@example.com" }]
           }
         ]
@@ -100,4 +104,10 @@ An email channel on a certificate [alert](/documentation/platform/pki/applicatio
   Your alert is set up. Infisical emails the recipients whenever the alert fires.
 </Check>
 
+With **Send one email to all recipients** on, each email the channel sends lists up to 50 of its recipients, and each recipient can see the other addresses on their email. When a channel's recipients add up to more than 50 email addresses, the channel sends several emails. The setting is on for a new channel in the Infisical UI. Channels created before it existed, and channels created through the API without `config.sendOneEmailToAllRecipients`, send each recipient a separate email.
+
 If a recipient is an organization member, they stop receiving alerts when they leave the organization.
+
+## Failed deliveries
+
+When an alert email can't be sent, or the mail server refuses some or all of its recipients, the [audit logs](/documentation/platform/audit-logs) record an **Alert delivery failed** event that counts the addresses the email failed for or the mail server refused, and lists up to 100 of each.

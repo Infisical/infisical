@@ -501,3 +501,70 @@ describe("alert recipient resolver — project-wide recipients without a direct 
     expect(result.get("everyone")?.map((r) => r.email)).toEqual(["u1@example.com"]);
   });
 });
+
+describe("alert recipient resolver, read handle", () => {
+  test("passes the caller's handle to every read", async () => {
+    const primaryDb = { primary: true };
+    const handles: Record<string, unknown> = {};
+    const record =
+      <T>(name: string, value: T) =>
+      async (...args: unknown[]) => {
+        const last = args[args.length - 1];
+        handles[name] = last && typeof last === "object" && "tx" in last ? last.tx : last;
+        return value;
+      };
+    const resolver = alertRecipientResolverFactory({
+      userDAL: {
+        find: record("userDAL.find", [{ id: "u1", email: "u1@example.com", firstName: "U1", isAccepted: true }])
+      },
+      userGroupMembershipDAL: { find: record("userGroupMembershipDAL.find", [{ groupId: "g1", userId: "u1" }]) },
+      orgDAL: {
+        findMembership: record("orgDAL.findMembership", [{ actorUserId: "u1", isActive: true, status: "accepted" }]),
+        findActorsWithActiveOrgAccess: record("orgDAL.findActorsWithActiveOrgAccess", {
+          userIds: new Set<string>(),
+          identityIds: new Set<string>()
+        })
+      },
+      projectDAL: {
+        findEffectiveProjectSubjectsMembership: async ({ tx }: { tx?: unknown }) => {
+          handles["projectDAL.findEffectiveProjectSubjectsMembership"] = tx;
+          return { effectiveUserIds: ["u1"], effectiveGroupIds: ["g1"] };
+        }
+      },
+      projectMembershipDAL: {
+        findAllProjectMembers: record("projectMembershipDAL.findAllProjectMembers", [
+          { user: { id: "u1" }, roles: [{ role: "admin" }] }
+        ])
+      },
+      groupProjectDAL: { findAllProjectGroupMembers: async () => [] },
+      emailDomainDAL: { find: record("emailDomainDAL.find", [{ domain: "example.com" }]) }
+    } as never);
+
+    await resolver.resolveMany(
+      new Map([
+        [
+          "c1",
+          [
+            { principalType: AlertPrincipalType.USER, principalId: "u1" },
+            { principalType: AlertPrincipalType.GROUP, principalId: "g1" },
+            { principalType: AlertPrincipalType.EMAIL, principalId: "list@example.com" },
+            { principalType: AlertPrincipalType.PROJECT_MEMBERS, principalId: "proj-1" },
+            { principalType: AlertPrincipalType.PROJECT_ADMINS, principalId: "proj-1" }
+          ]
+        ]
+      ]),
+      { orgId: "org-1", projectId: "proj-1" },
+      primaryDb as never
+    );
+
+    expect(Object.keys(handles).sort()).toEqual([
+      "emailDomainDAL.find",
+      "orgDAL.findMembership",
+      "projectDAL.findEffectiveProjectSubjectsMembership",
+      "projectMembershipDAL.findAllProjectMembers",
+      "userDAL.find",
+      "userGroupMembershipDAL.find"
+    ]);
+    Object.values(handles).forEach((handle) => expect(handle).toBe(primaryDb));
+  });
+});

@@ -15,5 +15,6 @@ export class FakeMailer implements TDomainMailer {
   sendMail = async (mail: TSmtpSendMail) => {
     if (this.failWith) throw this.failWith;
     this.sent.push(mail);
+    return { rejected: [] };
   };
 }

@@ -4,13 +4,19 @@ import { BadRequestError, NotFoundError, RateLimitError } from "@app/lib/errors"
 import { logger } from "@app/lib/logger";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 
-import { getChannelDefinition, mergeChannelConfigWithStored, parseChannelConfig } from "./alert-channel-config-fns";
+import {
+  assertChannelConfigsAllowed,
+  getChannelDefinition,
+  mergeChannelConfigWithStored,
+  parseChannelConfig
+} from "./alert-channel-config-fns";
 import { decryptChannelConfig, getAlertChannelCipher } from "./alert-channel-crypto-fns";
 import { TAlertChannelDALFactory } from "./alert-channel-dal";
+import { TAlertChannelRecipientDALFactory } from "./alert-channel-recipient-dal";
 import { TAlertChannelServiceFactory } from "./alert-channel-service";
 import { TAlertChannelDeps, TAlertRecipient } from "./alert-channel-types";
 import { TAlertDALFactory } from "./alert-dal";
-import { getRecipientScope } from "./alert-principal-scope-fns";
+import { getRecipientBatches, getRecipientScope } from "./alert-principal-scope-fns";
 import { getAlertResourceName, resolveAlertProjectId, TAlertProviderRegistry } from "./alert-provider-registry";
 import { TAlertRecipientResolver } from "./alert-recipient-resolver";
 import { TTestAlertChannelDTO, TTestAlertChannelResponse, TTestAlertChannelResult } from "./alert-service-types";
@@ -20,6 +26,7 @@ import { AlertPermissionAction, IResourceAlertProvider, TAlertRecipientScope } f
 export type TAlertChannelTestServiceFactoryDep = {
   alertChannelDAL: Pick<TAlertChannelDALFactory, "findById">;
   alertDAL: Pick<TAlertDALFactory, "findByChannelId" | "findActiveById">;
+  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "primaryNode">;
   alertRecipientResolver: Pick<TAlertRecipientResolver, "resolveMany">;
   alertChannelService: Pick<
     TAlertChannelServiceFactory,
@@ -41,6 +48,7 @@ const MAX_ERROR_LENGTH = 300;
 export const alertChannelTestServiceFactory = ({
   alertChannelDAL,
   alertDAL,
+  alertChannelRecipientDAL,
   alertRecipientResolver,
   alertChannelService,
   alertProviderRegistry,
@@ -146,10 +154,11 @@ export const alertChannelTestServiceFactory = ({
       alertChannelService.assertRecipientTypesAllowed(scope, rows);
     }
 
-    const resolved = await alertRecipientResolver.resolveMany(new Map([[TEST_CHANNEL_ID, rows]]), {
-      orgId: dto.actor.org.id,
-      projectId: scope.projectId
-    });
+    const resolved = await alertRecipientResolver.resolveMany(
+      new Map([[TEST_CHANNEL_ID, rows]]),
+      { orgId: dto.actor.org.id, projectId: scope.projectId },
+      alertChannelRecipientDAL.primaryNode()
+    );
     return (resolved.get(TEST_CHANNEL_ID) ?? []).slice(0, MAX_TEST_RECIPIENTS);
   };
 
@@ -190,14 +199,21 @@ export const alertChannelTestServiceFactory = ({
         return { success: true, deliveredTo: 1, ...(result.error ? { error: result.error } : {}) };
       }
 
+      const batches = getRecipientBatches(config, recipients);
       const results = await Promise.all(
-        recipients.map((recipient) => definition.send({ channelId: TEST_CHANNEL_ID, config, payload, recipient, deps }))
+        batches.map((batch) =>
+          definition.send({ channelId: TEST_CHANNEL_ID, config, payload, recipients: batch, deps })
+        )
       );
-      const delivered = results.filter((result) => result.success);
-      if (delivered.length === 0) {
+      const deliveredTo = batches.reduce(
+        (total, batch, i) =>
+          total + (results[i].success ? batch.length - (results[i].rejectedRecipients?.length ?? 0) : 0),
+        0
+      );
+      if (deliveredTo === 0) {
         return { success: false, error: results.find((result) => result.error)?.error ?? "Delivery failed" };
       }
-      return { success: true, deliveredTo: delivered.length };
+      return { success: true, deliveredTo };
     } catch (err) {
       const error = $toError(err);
       logger.info(
@@ -252,6 +268,7 @@ export const alertChannelTestServiceFactory = ({
     }
 
     const config = await $resolveConfig(dto, projectId);
+    assertChannelConfigsAllowed(provider, [{ channelType: dto.channelType, config }]);
     const resourceName = await getAlertResourceName(provider, dto.actor.org.id, dto.resourceId);
     // An empty string is the editor's cleared field, so only an omitted description falls back to the saved one.
     const description = dto.description ?? savedDescription;

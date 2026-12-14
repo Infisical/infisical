@@ -65,7 +65,12 @@ export type TAlertPayload = {
 
 export type TChannelTargetResult = { targetId: string; success: boolean; error?: string };
 
-export type TChannelResult = { success: boolean; error?: string; targetResults?: TChannelTargetResult[] };
+export type TChannelResult = {
+  success: boolean;
+  error?: string;
+  targetResults?: TChannelTargetResult[];
+  rejectedRecipients?: string[];
+};
 
 export type TAlertRecipient = {
   userId?: string;
@@ -87,7 +92,7 @@ export type TAlertChannelSendContext = {
   channelId: string;
   config: unknown; // raw config; each channel validates against its own schema
   payload: TAlertPayload;
-  recipient?: TAlertRecipient; // present for directed channels
+  recipients?: TAlertRecipient[]; // present for directed channels
   deps: TAlertChannelDeps;
 };
 
@@ -110,7 +115,7 @@ export type TAlertChannelDefinition = {
   send: (ctx: TAlertChannelSendContext) => Promise<TChannelResult>;
 };
 
-export const EmailChannelConfigSchema = z.object({}).strip();
+export const EmailChannelConfigSchema = z.object({ sendOneEmailToAllRecipients: z.boolean().optional() }).strip();
 
 const WEBHOOK_MAX_HEADERS = 20;
 
