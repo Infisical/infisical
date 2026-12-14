@@ -69,15 +69,17 @@ const needsConnect = (service: TApprovalServiceOrderInput) =>
 // list the page shows: connecting a service refetches the list, and re-sorting then would move the row just clicked.
 export const orderApprovalServices = <T extends TApprovalServiceOrderInput>(
   services: T[],
-  firstOrder: { current: Map<string, number> | null }
-): T[] => {
+  firstOrder: Map<string, number> | null
+): { services: T[]; order: Map<string, number> } => {
   const ranked = [...services].sort(
     (a, b) => Number(needsConnect(b)) - Number(needsConnect(a)) || a.name.localeCompare(b.name)
   );
-  if (!firstOrder.current) firstOrder.current = new Map(ranked.map((service, index) => [service.id, index]));
-  const rank = firstOrder.current;
-  return ranked.sort(
-    (a, b) =>
-      (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER)
-  );
+  const order = firstOrder ?? new Map(ranked.map((service, index) => [service.id, index]));
+  return {
+    services: ranked.sort(
+      (a, b) =>
+        (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+    ),
+    order
+  };
 };

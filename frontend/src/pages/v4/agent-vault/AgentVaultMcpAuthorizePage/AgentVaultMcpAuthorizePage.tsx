@@ -388,7 +388,8 @@ const McpAuthorize = () => {
       );
     }
 
-    const services = orderApprovalServices(data.services ?? [], serviceOrder);
+    const { services, order } = orderApprovalServices(data.services ?? [], serviceOrder.current);
+    serviceOrder.current = order;
     const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
     const servicesNeedingSetup = services.filter(needsMemberSetup);
 
