@@ -866,7 +866,10 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
     });
     const evaluate = (tx?: object) =>
       service.evaluate({
-        stored: { inputs: [], rules: [{ id: "rule-1", name: "Approved", conditions: [statusCondition("status", "Approved")] }] },
+        stored: {
+          inputs: [],
+          rules: [{ id: "rule-1", name: "Approved", conditions: [statusCondition("status", "Approved")] }]
+        },
         parsedInputs: [],
         isRecordUsed: async () => false,
         orgId: "org-1",
