@@ -628,7 +628,7 @@ To check which requests the agent made, [set up session logs](/documentation/pla
 
 ### Network access from the sandbox
 
-The sandbox's [outbound policy](https://modal.com/docs/guide/outbound-policies) blocks direct internet connections and external DNS lookups, so the agent can only reach the internet through the proxy. Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet. To allow only the hosts that services in the session's access bundle cover, set the traffic policy to **Service hosts only** and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+The agent's container blocks direct internet connections and external DNS lookups, so the agent can only reach the internet through the proxy. Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet (to allow only the hosts that services in the session's access bundle cover, set the traffic policy to **Service hosts only** and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions)).
 
 ### Compromised sandboxes
 
