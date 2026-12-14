@@ -271,7 +271,9 @@ const BulkTagDialogContent = ({
         <DialogTitle>Bulk Tag Secrets</DialogTitle>
         <DialogDescription>
           Apply tags to {selectedSecretCount} selected secret{selectedSecretCount !== 1 ? "s" : ""}{" "}
-          in each environment marked Tag below.
+          {visibleEnvs.length === 1
+            ? `in ${visibleEnvs[0].name}.`
+            : "in each environment marked Tag below."}
         </DialogDescription>
       </DialogHeader>
       {selectedResources.length > 0 && (

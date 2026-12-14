@@ -27,6 +27,7 @@ type Props = {
 export const BulkSelectionTable = ({ action, items, environments, containerClassName }: Props) => {
   const actionClassName = action === "delete" ? "text-danger" : "text-project";
   const actionLabel = action === "delete" ? "Delete" : "Tag";
+  const environmentColumns = environments.length > 1 ? environments : [];
 
   return (
     <Table containerClassName={cn("max-h-[40vh] overflow-auto", containerClassName)}>
@@ -35,10 +36,17 @@ export const BulkSelectionTable = ({ action, items, environments, containerClass
           <TableHead className="sticky left-0 z-20 w-10 max-w-10 min-w-10 border-b-0 bg-container shadow-[inset_0_-1px_0_var(--color-border)]">
             Type
           </TableHead>
-          <TableHead className="sticky left-10 z-20 w-32 max-w-32 min-w-32 border-b-0 bg-container shadow-[inset_-1px_0_0_var(--color-border),inset_0_-1px_0_var(--color-border)] sm:w-72 sm:max-w-72 sm:min-w-72">
+          <TableHead
+            className={cn(
+              "sticky left-10 z-20 border-b-0 bg-container",
+              environmentColumns.length > 0
+                ? "w-32 max-w-32 min-w-32 shadow-[inset_-1px_0_0_var(--color-border),inset_0_-1px_0_var(--color-border)] sm:w-72 sm:max-w-72 sm:min-w-72"
+                : "shadow-[inset_0_-1px_0_var(--color-border)]"
+            )}
+          >
             Name
           </TableHead>
-          {environments.map((environment) => (
+          {environmentColumns.map((environment) => (
             <TableHead
               key={environment.slug}
               className="w-32 max-w-32 border-r border-b-0 text-center shadow-[inset_0_-1px_0_var(--color-border)] last:border-r-0"
@@ -62,12 +70,16 @@ export const BulkSelectionTable = ({ action, items, environments, containerClass
                 )}
               </TableCell>
               <TableCell
-                className="sticky left-10 z-10 w-32 max-w-32 min-w-32 bg-container shadow-[inset_-1px_0_0_var(--color-border)] transition-colors duration-75 group-hover:bg-container-hover sm:w-72 sm:max-w-72 sm:min-w-72"
+                className={cn(
+                  "sticky left-10 z-10 bg-container transition-colors duration-75 group-hover:bg-container-hover",
+                  environmentColumns.length > 0 &&
+                    "w-32 max-w-32 min-w-32 shadow-[inset_-1px_0_0_var(--color-border)] sm:w-72 sm:max-w-72 sm:min-w-72"
+                )}
                 isTruncatable
               >
                 {item.name}
               </TableCell>
-              {environments.map((environment) => (
+              {environmentColumns.map((environment) => (
                 <TableCell key={environment.slug} className="border-r text-center last:border-r-0">
                   {item.envSlugs.has(environment.slug) ? (
                     <span className={actionClassName}>{actionLabel}</span>
