@@ -167,12 +167,12 @@ export const SelectionPanel = ({
 
   const getDeleteModalDescription = () => {
     if (selectedFolderCount > 0 && selectedKeysCount > 0) {
-      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} and ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} across all environments.`;
+      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} and ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} from each environment marked Delete below.`;
     }
     if (selectedKeysCount > 0) {
-      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} across all environments.`;
+      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} from each environment marked Delete below.`;
     }
-    return `Delete ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} across all environments.`;
+    return `Delete ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} from each environment marked Delete below.`;
   };
 
   const getDeleteModalSubTitle = () => {

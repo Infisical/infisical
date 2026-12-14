@@ -1,4 +1,4 @@
-import { FolderIcon, KeyIcon, TagsIcon, TrashIcon } from "lucide-react";
+import { FolderIcon, KeyIcon } from "lucide-react";
 
 import {
   Table,
@@ -25,8 +25,8 @@ type Props = {
 };
 
 export const BulkSelectionTable = ({ action, items, environments, containerClassName }: Props) => {
-  const ActionIcon = action === "delete" ? TrashIcon : TagsIcon;
-  const actionIconClassName = action === "delete" ? "text-danger" : "text-project";
+  const actionClassName = action === "delete" ? "text-danger" : "text-project";
+  const actionLabel = action === "delete" ? "Delete" : "Tag";
 
   return (
     <Table containerClassName={cn("max-h-[40vh] overflow-auto", containerClassName)}>
@@ -70,7 +70,7 @@ export const BulkSelectionTable = ({ action, items, environments, containerClass
               {environments.map((environment) => (
                 <TableCell key={environment.slug} className="border-r text-center last:border-r-0">
                   {item.envSlugs.has(environment.slug) ? (
-                    <ActionIcon className={cn("inline-block size-4", actionIconClassName)} />
+                    <span className={actionClassName}>{actionLabel}</span>
                   ) : (
                     <span className="text-muted">&mdash;</span>
                   )}

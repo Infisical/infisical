@@ -768,7 +768,7 @@ export const CreateSecretForm = ({
                               field.onChange(val);
                             }}
                             onBlur={field.onBlur}
-                            placeholder="Type your secret name"
+                            placeholder="Type a secret name or paste a .env"
                             onPaste={(event) => handlePaste(event, index)}
                             autoComplete="off"
                             isError={Boolean(error)}
@@ -1195,7 +1195,7 @@ export const CreateSecretForm = ({
         {onUploadSecrets && (
           <Button variant="outline" type="button" onClick={() => onUploadSecrets()}>
             <UploadIcon className="size-4" />
-            Upload
+            Upload or Paste
           </Button>
         )}
         <div className="ml-auto flex gap-2">
