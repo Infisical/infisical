@@ -61,6 +61,8 @@ export const InfraOverviewPage = () => {
   const { currentOrg } = useOrganization();
   const infraProject = useInfraProject(projectId);
   const { runs, resources, settings, variables, loadError } = infraProject;
+  // A run holds the lock while it works, and the run itself is already on this page.
+  const manualLock = settings.lock?.heldBy === "run" ? null : settings.lock;
   const setupSteps = getInfraSetupSteps(infraProject);
   // A project with nothing run yet has only zeros to show.
   const isUnused = Boolean(setupSteps) && runs.length === 0 && resources.length === 0;
@@ -88,14 +90,13 @@ export const InfraOverviewPage = () => {
       </PageHeader>
       <InfraLoadError message={loadError} />
 
-      {settings.lock && (
+      {manualLock && (
         <Alert variant="warning">
           <LockIcon />
-          <AlertTitle>State is locked by {settings.lock.lockedBy}</AlertTitle>
+          <AlertTitle>State is locked by {manualLock.lockedBy}</AlertTitle>
           <AlertDescription>
             <p>
-              {settings.lock.reason || "No reason given."} Runs can&apos;t start until it is
-              unlocked.
+              {manualLock.reason || "No reason given."} Runs can&apos;t start until it is unlocked.
             </p>
             <AlertAction>
               <Button variant="outline" size="sm" asChild>

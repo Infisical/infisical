@@ -44,6 +44,8 @@ export const InfraOverviewPage = () => {
   const lastApplied = applied[0];
   const awaiting = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const { vcs, stateBackend } = settings;
+  // A run holds the lock while it works, and the run itself is already on this page.
+  const manualLock = settings.lock?.heldBy === "run" ? null : settings.lock;
   const setupSteps = getInfraSetupSteps(infraProject);
   const startRunBlocker = infraProject.isPending ? null : getInfraStartRunSetupBlocker(settings);
   const hasChecklistStartRun = Boolean(setupSteps) && runs.length === 0;
@@ -71,6 +73,11 @@ export const InfraOverviewPage = () => {
           }
         />
         <InfraLoadError message={infraProject.loadError} />
+        {manualLock && (
+          <Alert tone="info" title={`State locked by ${manualLock.lockedBy}`}>
+            {manualLock.reason || "Runs that change state are blocked until it is unlocked."}
+          </Alert>
+        )}
         {setupSteps && (
           <SetupChecklist
             orgId={orgId}
@@ -95,11 +102,6 @@ export const InfraOverviewPage = () => {
           >
             <RunsTable orgId={orgId} projectId={projectId} runs={awaiting} />
           </Card>
-        )}
-        {settings.lock && (
-          <Alert tone="info" title={`State locked by ${settings.lock.lockedBy}`}>
-            {settings.lock.reason || "Runs that change state are blocked until it is unlocked."}
-          </Alert>
         )}
         {!isUnused && (
           <StatGroup>
