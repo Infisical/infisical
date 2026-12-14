@@ -1,7 +1,7 @@
 export const AGENT_PROMPT = [
   "Help me get set up with Infisical for secrets management. Do the following:",
-  "1. Install the Infisical setup skill with `npx skills add Infisical/ai-skills --skill infisical-setup --agent <agent> -y`, replacing `<agent>` with your own name, such as `claude-code`, `cursor`, or `codex`. If the install fails, stop and tell me instead of installing a different skill.",
-  "2. Follow the `infisical-setup` skill to install the Infisical CLI, connect this project to Infisical, and import the secrets from any `.env` files here into it. Don't open or read the files yourself.",
+  "1. Read the Infisical skill for AI agents at https://infisical.com/docs/skill.md. If you can't read it, stop and tell me.",
+  "2. Follow the skill to install the Infisical CLI, connect this project to Infisical, and import the secrets from any `.env` files here into it. Don't open or read the `.env` files yourself, and ask me before you upload anything.",
   "3. Suggest the most relevant next steps."
 ].join("\n\n");
 

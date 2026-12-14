@@ -7,6 +7,76 @@ mode: custom
 
 import { HomeHero, HomeButton, HomeSection, HomeGrid, HomeCard, HomeStack, HomeSteps, Mark, AGENT_PROMPT, PromptBlock } from "/snippets/home.jsx";
 
+<Visibility for="agents">
+Infisical is an open source platform for managing secrets, certificates, cryptographic keys, and access to infrastructure. This page is the starting point for AI agents. It tells you where to go for the user's request, and which tools to use.
+
+## Start here
+
+1. Read the [Infisical skill](https://infisical.com/docs/skill.md). It tells you which tools to set up, which page to read for each kind of request, and the rules for handling a user's secrets. If the user agrees, install it with `npx skills add https://infisical.com/docs`, so your next sessions have it too.
+2. If the user wants to set up Infisical in their repository, follow [Inject secrets into local development](/documentation/guides/local-development), including the paragraphs marked **For agents**. The guide installs the CLI, connects the repository to a project, imports the user's `.env` files, and runs their application with secrets.
+3. For any other request, find the product or topic in the tables on this page, and read its page before you answer or run anything.
+
+## Find current information
+
+Field names, supported providers, CLI flags, and API request bodies change between releases. Look them up each time instead of answering from memory.
+
+| To find... | Use |
+| --- | --- |
+| Any page in this documentation | The search endpoint, `https://infisical.com/docs/.well-known/search?q=<query>`, or the [documentation MCP server](/documentation/getting-started/set-up-with-ai#mcp-server) |
+| The Markdown version of a page | The page's URL followed by `.md` |
+| Every page, grouped by section | [`llms.txt`](https://infisical.com/docs/llms.txt), and its section indexes such as the [Secrets Management index](https://infisical.com/docs/_llms/products/secrets-management.txt) |
+| A CLI command and its flags | The [CLI reference](/cli/reference), or `infisical <command> --help` |
+| An API endpoint and its request body | The [API reference](/api-reference/overview/introduction), or the [OpenAPI spec](https://app.infisical.com/api/docs/json) |
+| A Terraform resource | The [Infisical provider](https://registry.terraform.io/providers/Infisical/infisical/latest/docs) on the Terraform Registry |
+
+## Act on a user's account
+
+| Tool | Use it to | Start with |
+| --- | --- | --- |
+| Infisical CLI | Log in, connect a repository to a project, import `.env` files, and run an application with secrets | [Install the CLI](/cli/install) |
+| Infisical MCP server | List, read, and change secrets in the user's existing projects, as the user | [Infisical MCP server](/documentation/platform/mcp-server) |
+| REST API | Work with Infisical from code or scripts | [API reference](/api-reference/overview/introduction) |
+| Terraform provider | Manage Infisical resources as infrastructure as code | [Terraform](/integrations/frameworks/terraform) |
+
+Give workloads, such as containers, CI/CD pipelines, and servers, their own [machine identity](/documentation/platform/identities/machine-identities) instead of a user's login.
+
+## Products
+
+| Product | Use it to | Start with |
+| --- | --- | --- |
+| [Secrets Management](/documentation/platform/secrets-mgmt/overview) | Store secrets and deliver them to applications, containers, CI/CD, and Kubernetes | [Integrations](/integrations/overview), [Quickstart](/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret) |
+| [Secret Syncs](https://infisical.com/docs/integrations/secret-syncs/overview.md) | Push secrets from Infisical to a third-party store, such as AWS Secrets Manager, GitHub, or Vercel | An [App Connection](/integrations/app-connections/overview) for the destination, then the destination's page in the overview |
+| [Dynamic secrets](https://infisical.com/docs/documentation/platform/dynamic-secrets/overview.md) | Create a new short-lived credential for each request, such as a database user | The provider's page in the overview, such as [PostgreSQL](/documentation/platform/dynamic-secrets/postgresql) |
+| [Secret Rotation](https://infisical.com/docs/documentation/platform/secret-rotation/overview.md) | Change an existing credential on a schedule | An [App Connection](/integrations/app-connections/overview) for the provider, then the provider's page in the overview |
+| [Certificate Management](/documentation/platform/pki/overview) | Run certificate authorities, issue and renew X.509 certificates, and sign software artifacts | [Issue a certificate](/documentation/platform/pki/quick-starts/issue-first-certificate) |
+| [Privileged Access Management (PAM)](/documentation/platform/pam/overview) | Let people and agents connect to databases and servers through recorded sessions, without seeing the credentials | [Launch a session](/documentation/platform/pam/quick-starts/launch-first-session) |
+| [Agent Vault](/documentation/platform/agent-vault/overview) | Let AI agents in the user's infrastructure reach APIs, MCP servers, databases, and SSH servers without holding credentials | [Quickstart](/documentation/platform/agent-vault/quickstart) |
+| [Key Management Service (KMS)](/documentation/platform/kms/overview) | Encrypt, decrypt, sign, and verify data with keys that Infisical holds | [Keys](/documentation/platform/kms/keys) |
+| [Secret Scanning](/documentation/platform/secret-scanning/overview) | Find secrets committed to repositories | [`infisical scan`](/cli/reference#scan) for a local repository, or [Scan repositories](/documentation/platform/secret-scanning/scan-repositories) for GitHub, GitLab, and Bitbucket |
+
+## Platform
+
+| Topic | Use it to |
+| --- | --- |
+| [Machine identities](/documentation/platform/identities/machine-identities) | Let a workload authenticate to Infisical |
+| [App Connections](/integrations/app-connections/overview) | Let Infisical authenticate to a third-party service, which Secret Syncs, Secret Rotation, and other features require |
+| [Gateways](/documentation/platform/gateways/overview) | Let Infisical reach a system that isn't exposed to the internet |
+| [Access control](/documentation/platform/access-controls/overview) | Define roles, permissions, and approval workflows |
+| [SSO](/documentation/platform/sso/overview) | Set up login for people with SAML, OIDC, or LDAP, and provision users with SCIM |
+| [Audit logs](/documentation/platform/audit-logs) | Review activity, and stream events to other tools |
+| [Self-hosting](/self-hosting/overview) | Run Infisical on the user's own infrastructure |
+| [Security](/internals/security) | Understand how Infisical encrypts data and evaluates permissions |
+
+## Handle secrets safely
+
+- Never open, read, or print a file that holds secrets, such as a `.env` file. The CLI reads these files for you.
+- Never pass a secret value from a file through a tool argument or the chat.
+- Confirm with the user before you upload secrets, change anything in production, or delete anything.
+
+The [Infisical skill](https://infisical.com/docs/skill.md) has the rest of the rules.
+</Visibility>
+
+<Visibility for="humans">
 <div className="ifx-home">
 
 <HomeHero
@@ -210,3 +280,4 @@ import { HomeHero, HomeButton, HomeSection, HomeGrid, HomeCard, HomeStack, HomeS
 </HomeSection>
 
 </div>
+</Visibility>

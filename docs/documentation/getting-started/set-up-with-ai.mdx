@@ -5,6 +5,16 @@ description: "Connect AI tools such as Claude, Cursor, and Codex to the Infisica
 
 The Infisical documentation is designed to be consumed by AI tools as well as by people. If you use an AI agent such as Claude Code, Cursor, or Codex when working with Infisical, we recommend connecting it through the hosted [MCP server](#mcp-server) described below. The MCP server keeps the agent pointed at the current documentation, so answers reflect the latest version of Infisical without any files to re-upload as the docs change.
 
+<Visibility for="agents">
+**For agents:** To find the page for a user's request, read the [Infisical skill](https://infisical.com/docs/skill.md). To set up your tools for Infisical:
+
+- **Documentation MCP server:** Give the user the command for their client in [Connect](#connect), or run it yourself if the user agrees
+- **Infisical MCP server:** Give the user the steps for their client in [Connect a client](/documentation/platform/mcp-server#connect-a-client) (only the user can finish connecting, because the last step is signing in to Infisical in a browser)
+- **Infisical skill:** If you don't have the skill installed, install it with `npx skills add https://infisical.com/docs` if the user agrees{/* TODO: replace with the plugin install command for each client once the Infisical plugin is published. */}
+
+Most clients load a new MCP server or skill only in a new session. Until then, continue the current task with the CLI and the documentation pages.
+</Visibility>
+
 ## MCP server
 
 The Infisical documentation MCP server is available at the following URL:
@@ -136,13 +146,13 @@ Every documentation page includes a menu in the upper-right corner that provides
 
 ## Skills
 
-The Infisical skills can be installed with a single command:
+The Infisical skill tells an AI tool which tools to set up, which documentation page to read for each kind of request, and how to handle your secrets. Install it with a single command:
 
 ```bash
-npx skills add Infisical/ai-skills
+npx skills add https://infisical.com/docs
 ```
 
-The skills cover setup for the CLI and SDKs, App Connections, Secret Syncs, dynamic secrets, secret rotation, PKI, KMS, PAM, secrets scanning, access control, SSO, gateways, and self-hosting. The full list of skills and per-agent installation instructions are available in the [`Infisical/ai-skills`](https://github.com/infisical/ai-skills) repository.
+An AI tool can also read the skill without installing it, at [`https://infisical.com/docs/skill.md`](https://infisical.com/docs/skill.md).
 
 ## FAQ
 

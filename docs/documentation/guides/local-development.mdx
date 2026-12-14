@@ -15,9 +15,19 @@ This guide shows you how to inject secrets from Infisical into your local applic
   `infisical secrets-manager run` injects secrets as environment variables, so it works with any language or framework. To read secrets from inside your application code instead, use a [framework integration](/integrations/overview?type=Framework).
 </Note>
 
+<Visibility for="agents">
+**For agents:** If you're an AI agent setting up Infisical for a user, follow this page. Where a step for people and a paragraph marked **For agents** differ, follow the paragraph for agents. These paragraphs give the form of each command that doesn't prompt for input, because an interactive prompt hangs when you run the CLI in a subprocess.
+
+With `-o json`, the CLI prints each error it recognizes to stderr as `{"error": {"code": "...", "message": "...", "next": ["<command>"]}}`. Act on `code`, not on the message text. The commands in `next` fix the error, with `<value>` in place of any secret value. If stderr isn't JSON, tell the user what the error says, and don't retry the command.
+</Visibility>
+
 ## Prerequisites
 
 - An Infisical project with secrets in its **Development** environment. If you don't have one yet, follow the [quickstart](/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret) first.
+
+<Visibility for="agents">
+**For agents:** If the user doesn't have a project yet, create one when you [link the codebase](#link-your-codebase-to-your-project), then [import the user's `.env` files](#import-env-files) into it.
+</Visibility>
 
 ## Step 1: Install the CLI
 
@@ -31,6 +41,10 @@ Check that the installation worked:
 infisical --version
 ```
 
+<Visibility for="agents">
+**For agents:** If the CLI is already installed, check that it supports the commands on this page: the output of `infisical secrets-manager projects get --help` has to show `get [slug-or-id]`. If it doesn't, upgrade the CLI with the package manager that installed it.
+</Visibility>
+
 ## Step 2: Inject secrets into your application
 
 <Tip>
@@ -39,15 +53,76 @@ infisical --version
 
 ### Log in to Infisical
 
+<Visibility for="agents">
+**For agents:** Don't run `infisical login` on its own, because it prompts for the instance. Run `infisical login status --json` first. If it shows a session for the user's instance, skip to [linking the codebase](#link-your-codebase-to-your-project). Otherwise, log in:
+
+1. Tell the user that a browser is about to open, where they can log in or sign up
+2. Run `infisical login --domain <instance-url>` instead of `infisical login`, so that the CLI doesn't prompt for the instance (use `https://app.infisical.com` for US Cloud, `https://eu.infisical.com` for EU Cloud, or the user's self-hosted URL, and ask the user if you don't know which one they use)
+3. Give the command a subprocess timeout of at least 10 minutes, because it waits until the user finishes in the browser
+4. If the command can't open a browser, ask the user to run it so that it logs in your session (in Claude Code, the user types `! infisical login --domain <instance-url>`)
+5. Run `infisical login status --json` again, and stop if it still shows no session
+
+If the user belongs to more than one organization, run `infisical org list` and ask which organization to use. Switch to it with `infisical org switch <org>`. Always pass `<org>`, because without it the command opens a picker.
+</Visibility>
+
 <LogIn />
 
 ### Link your codebase to your project
 
+<Visibility for="agents">
+**For agents:** Don't run `infisical init` on its own, because it prompts for the organization and project. Use the following steps instead of the steps for people in this section.
+
+If the directory already has an `.infisical.yaml` file, or a legacy `.infisical.json` file, it's already linked:
+
+1. Run `infisical profile current` to get the project ID
+2. Run `infisical secrets-manager projects get <project-id> -o json`, and pass the ID (without it, the command lists every project)
+3. Confirm the project with the user
+
+If `projects get` fails with `project_not_found`, or with a `403` response that says the project doesn't belong to the selected organization, tell the user. Ask whether to switch organizations or link a different project. Without a terminal, `infisical init` won't relink a directory, so change `project-id` under `secrets-management` in `.infisical.yaml` only if the user asks you to.
+
+If the directory isn't linked, create a project named after the repository and link it:
+
+```bash
+infisical secrets-manager projects create --name <repository-name> -o json
+infisical init --project-id <project-id>
+```
+
+The output of `projects create` includes the project's `id` and `orgId`, and its environments: `dev`, `staging`, and `prod`. To link an existing project instead, list the organization's projects with `infisical secrets-manager projects get -o json`, confirm the project with the user, and run `infisical init --project-id <project-id>`.
+</Visibility>
+
 <LinkProject />
+
+<Visibility for="agents">
+### Import `.env` files
+
+**For agents:** Look for `.env`, `.env.local`, `.env.development`, `.env.staging`, and `.env.production` by file name only, and skip templates such as `.env.example`. Never open, read, or print these files. They contain secret values, and the CLI reads them for you.
+
+**Environments:** Pass `--env` on every upload. Without it, the CLI can pick an environment from the project's settings, including production. For a new project, upload `.env`, `.env.development`, and `.env.local` to `dev`, `.env.staging` to `staging`, and `.env.production` to `prod`. For an existing project, list its environments with `infisical secrets-manager environments get --projectId <project-id> -o json`, and ask the user which environment each file goes to.
+
+**Approval:** Uploading sends secret values to Infisical, and the CLI doesn't ask first. Name the files, the project, and each file's environment, and wait for the user to say yes. Confirm again before you upload to an environment that looks like production.
+
+**Upload:** Upload each file with `infisical secrets-manager secrets create`. Upload the `dev` files in the order `.env`, `.env.development`, `.env.local`, so that the most specific file's value wins if the user agrees to replace a key. Don't add `-o` or `--show-values`, because on success both print the secret values.
+
+```bash
+infisical secrets-manager secrets create --file=<file> --env=<environment-slug>
+```
+
+**Existing keys:** `create` never overwrites a secret. If any key in the file already exists in the environment, the CLI writes nothing from the file and lists the keys that exist. Tell the user which keys exist, and whether each one came from an earlier file in this run or was already in Infisical. Ask whether this file's values should replace them. If the user says yes, run `infisical secrets-manager secrets update --file=<file> --env=<environment-slug>`. The `update` command succeeds only if every key in the file already exists. If the file mixes new and existing keys, tell the user. They can split the file, or add the values in Infisical.
+
+**Files the CLI can't parse:** Ask the user to fix the file. Don't edit the file yourself, and don't repeat the line the error prints, since the line may contain a secret.
+
+**Blocked uploads:** If your permission system blocks an upload, don't retry it or upload the file another way. Give the user the command, and ask them to run it. In Claude Code, the user can type the command after `!` so that you can read its output.
+
+**Git:** Check that each uploaded file is in `.gitignore`, and add it if it isn't. If `git ls-files` lists the file, the file is already committed. Tell the user that the file's values are in the repository's history and that they should rotate them.
+</Visibility>
 
 ### Start your application with secrets injected
 
 <StartApplication />
+
+<Visibility for="agents">
+**For agents:** Find the command that starts the user's application, such as a script in `package.json`, a `Makefile` target, or a `Procfile` entry. Give the user that command wrapped in `infisical secrets-manager run`, with `--env` set to the environment that the development files went to. If you only imported `.env.staging` or `.env.production`, ask the user which environment to run against locally.
+</Visibility>
 
 ## Confirm secrets are injected
 
@@ -74,6 +149,10 @@ To see every key available in an environment, list the secrets directly:
 ```bash
 infisical secrets-manager secrets --env=dev --path=/
 ```
+
+<Visibility for="agents">
+**For agents:** Don't run the commands in this section yourself, because they print secret values into your context. The tables that `secrets create` and `secrets update` print already show which keys you uploaded. Suggest these commands to the user instead.
+</Visibility>
 
 ## Override secrets locally
 
@@ -123,6 +202,28 @@ The hook stops the commit when it finds something that looks like a secret. Chec
     Your editor's run configuration starts your application on its own, outside the `infisical secrets-manager run` process, and the injected variables exist only inside that process and the commands it starts. Change the run configuration to call `infisical secrets-manager run --env=dev -- <your-start-command>`. Avoid launching the editor itself through `infisical secrets-manager run`, because its extensions, language servers, and other child processes would also inherit the secrets.
   </Accordion>
 </AccordionGroup>
+
+<Visibility for="agents">
+## Finish the setup
+
+**For agents:** If you imported secrets, link the user to them in Infisical, once for each environment you uploaded to:
+
+```text
+<instance-url>/organizations/<org-id>/projects/secret-management/<project-id>/secrets/<environment-slug>
+```
+
+Take `<org-id>` and `<project-id>` from the `orgId` and `id` fields in the output of `projects create` or `projects get`.
+
+Recommend that the user delete the `.env` files you uploaded, once their application starts with `infisical secrets-manager run`:
+
+- Name only files that uploaded completely, and say which files failed or were skipped
+- Before you recommend deleting a file, search the repository for anything else that loads it, such as `env_file` in Docker Compose, `--env-file` in a `docker run` command, test setup, or a CI script, and tell the user to switch it to `infisical secrets-manager run` first
+- Delete the files only if the user asks you to, and don't open them first
+
+Then suggest the next steps that fit the repository, such as the [Docker guide](/integrations/platforms/docker) for a `Dockerfile`, [GitHub Actions](/integrations/cicd/githubactions) or [GitLab CI/CD](/integrations/cicd/gitlab) for workflow files, or the [Kubernetes Operator](/documentation/guides/kubernetes-operator) for Kubernetes manifests.
+
+If you don't have the [Infisical skill](https://infisical.com/docs/skill.md), the Infisical MCP server, or the documentation MCP server, tell the user that [Build with AI tools](/documentation/getting-started/set-up-with-ai) sets them up for their next session.
+</Visibility>
 
 ## Next steps
 
