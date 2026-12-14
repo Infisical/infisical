@@ -201,7 +201,7 @@ Cursor isn't supported yet, but you can run [Cursor Cloud Agents on Kubernetes](
     Sign in to Infisical in the browser window that the app opens, if you aren't signed in already.
   </Step>
   <Step>
-    Check the **Organization**, **Project**, **MCP URL**, and **Account**, and the list of services the app will be able to use. If a service shows **Requires Setup**, select it to set up your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service. You can also allow the app first and set up the service later.
+    Check the **Organization**, **Project**, **MCP URL**, and **Account**, and the list of services the app will be able to use. If a service shows **Connect**, select it to set up your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service: a service that uses a sign-in opens it in a pop-up, and a service that uses a token asks for yours. Connect services before you allow the app, because some apps, such as ChatGPT, load their tools only when they connect.
 
     <Frame>
       <img src="/images/platform/agent-vault/mcp-endpoint-approval-page.png" alt="The Infisical page where ChatGPT asks to use Agent Vault services, showing the organization, project, MCP URL, account, three MCP services, and the Deny and Allow ChatGPT buttons" />
