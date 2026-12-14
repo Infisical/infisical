@@ -105,12 +105,37 @@ const setup = () => {
       isActive,
       roles: [{ role: "consumer" }]
     });
+  const grantResource = (
+    resourceType: ResourceType.AgentVaultService | ResourceType.AgentVaultSkill,
+    resourceId: string,
+    { groupId, isActive }: { groupId?: string; isActive?: boolean } = {}
+  ) =>
+    seed.membership({
+      scope: RESOURCE_SCOPE,
+      orgId: ORG_ID,
+      projectId: PROJECT_ID,
+      resourceType,
+      resourceId,
+      actor: groupId ? { groupId } : { userId },
+      isActive,
+      roles: [{ role: "consumer" }]
+    });
   const addGroup = async () => {
     const group = await seed.group({ orgId: ORG_ID });
     await seed.groupMember({ groupId: group.id, userId });
     return group.id;
   };
-  return { service, seed, actor, userId, projectPermissionService, addProjectRole, grantBundle, addGroup };
+  return {
+    service,
+    seed,
+    actor,
+    userId,
+    projectPermissionService,
+    addProjectRole,
+    grantBundle,
+    grantResource,
+    addGroup
+  };
 };
 
 describe("AccessBundlePermissionService.getAccessBundlePermission", () => {
@@ -211,6 +236,55 @@ describe("AccessBundlePermissionService.getAccessBundlePermission", () => {
     expect(reach.accessBundleIds).toEqual(["active"]);
   });
 
+  test("should list the services and skills granted on themselves apart from the bundles", async () => {
+    // Setup
+    const { service, actor, addProjectRole, grantBundle, grantResource } = setup();
+    await addProjectRole(ProjectMembershipRole.Member);
+    await grantBundle("b1");
+    await grantResource(ResourceType.AgentVaultService, "s1");
+    await grantResource(ResourceType.AgentVaultSkill, "k1");
+
+    // Action
+    const reach = await service.getAccessBundlePermission({ actor, projectId: PROJECT_ID });
+
+    // Assert
+    expect(reach.accessBundleIds).toEqual(["b1"]);
+    expect(reach.grantedServiceIds).toEqual(["s1"]);
+    expect(reach.grantedSkillIds).toEqual(["k1"]);
+  });
+
+  test("should count a group's service grant only while the group holds a live role in the project", async () => {
+    // Setup
+    const { service, actor, addProjectRole, grantResource, addGroup } = setup();
+    await addProjectRole(ProjectMembershipRole.Member);
+    const liveGroup = await addGroup();
+    const roleLessGroup = await addGroup();
+    await addProjectRole(ProjectMembershipRole.Member, liveGroup);
+    await grantResource(ResourceType.AgentVaultService, "through-live-group", { groupId: liveGroup });
+    await grantResource(ResourceType.AgentVaultService, "through-role-less-group", { groupId: roleLessGroup });
+    await grantResource(ResourceType.AgentVaultService, "deactivated", { isActive: false });
+
+    // Action
+    const reach = await service.getAccessBundlePermission({ actor, projectId: PROJECT_ID });
+
+    // Assert
+    expect(reach.grantedServiceIds).toEqual(["through-live-group"]);
+  });
+
+  test("should give an admin every service and skill", async () => {
+    // Setup
+    const { service, actor, addProjectRole, grantResource } = setup();
+    await addProjectRole(ProjectMembershipRole.Admin);
+    await grantResource(ResourceType.AgentVaultService, "s1");
+
+    // Action
+    const reach = await service.getAccessBundlePermission({ actor, projectId: PROJECT_ID });
+
+    // Assert
+    expect(reach.grantedServiceIds).toBeNull();
+    expect(reach.grantedSkillIds).toBeNull();
+  });
+
   test("should let an actor that is not a user or identity reach no bundle", async () => {
     // Setup
     const { service, actor } = setup();
@@ -223,7 +297,14 @@ describe("AccessBundlePermissionService.getAccessBundlePermission", () => {
     const reach = await service.getAccessBundlePermission({ actor: serviceActor, projectId: PROJECT_ID });
 
     // Assert
-    expect(reach).toEqual(expect.objectContaining({ reachesEveryBundle: false, accessBundleIds: [] }));
+    expect(reach).toEqual(
+      expect.objectContaining({
+        reachesEveryBundle: false,
+        accessBundleIds: [],
+        grantedServiceIds: [],
+        grantedSkillIds: []
+      })
+    );
   });
 
   test("should refuse a non-member", async () => {
@@ -251,6 +332,22 @@ describe("AccessBundlePermissionService.getGrantedAccessBundlePermission", () =>
     // Assert
     expect(reach.accessBundleIds).toBeNull();
     expect(reach.grantedAccessBundleIds).toEqual(["b1"]);
+  });
+
+  test("should list an admin's own service and skill grants while it reaches every one", async () => {
+    // Setup
+    const { service, actor, addProjectRole, grantResource } = setup();
+    await addProjectRole(ProjectMembershipRole.Admin);
+    await grantResource(ResourceType.AgentVaultService, "s1");
+    await grantResource(ResourceType.AgentVaultSkill, "k1");
+
+    // Action
+    const reach = await service.getGrantedAccessBundlePermission({ actor, projectId: PROJECT_ID });
+
+    // Assert
+    expect(reach.grantedServiceIds).toBeNull();
+    expect(reach.heldServiceIds).toEqual(["s1"]);
+    expect(reach.heldSkillIds).toEqual(["k1"]);
   });
 
   test("should reach exactly the granted bundles for a member", async () => {
@@ -303,5 +400,35 @@ describe("AccessBundlePermissionService.intersectAccessBundleIds", () => {
 
     // Assert
     expect(result).toEqual(expected);
+  });
+});
+
+describe("AccessBundlePermissionService.intersectReach", () => {
+  test("should intersect bundles, services and skills each on their own", () => {
+    // Setup
+    const { service } = setup();
+
+    // Action
+    const result = service.intersectReach(
+      { accessBundleIds: ["b1", "b2"], grantedServiceIds: ["s1"], grantedSkillIds: null },
+      { accessBundleIds: ["b2"], grantedServiceIds: ["s1", "s2"], grantedSkillIds: ["k1"] }
+    );
+
+    // Assert
+    expect(result).toEqual({ accessBundleIds: ["b2"], grantedServiceIds: ["s1"], grantedSkillIds: ["k1"] });
+  });
+
+  test("should keep a service out that each side reaches another way", () => {
+    // Setup
+    const { service } = setup();
+
+    // Action
+    const result = service.intersectReach(
+      { accessBundleIds: [], grantedServiceIds: ["s1"], grantedSkillIds: [] },
+      { accessBundleIds: ["b1"], grantedServiceIds: [], grantedSkillIds: [] }
+    );
+
+    // Assert
+    expect(result).toEqual({ accessBundleIds: [], grantedServiceIds: [], grantedSkillIds: [] });
   });
 });

@@ -1,8 +1,9 @@
 import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import { TReachableProjectsPage } from "../services/dependencies";
+import { TReachableProjectsPage, TUserIdPage } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -27,8 +28,8 @@ export class FakeMembershipService implements TMembershipService {
 
   getMemberById = (membershipId: string) => this.access.membershipService.getMemberById(membershipId);
 
-  getMember = (scope: TMembershipScope, actor: Actor): Promise<Membership | null> =>
-    this.access.membershipService.getMember(scope, actor);
+  getMember = (scope: TMembershipScope, actor: Actor, options?: TReadOptions): Promise<Membership | null> =>
+    this.access.membershipService.getMember(scope, actor, options);
 
   hasDirectMembershipInProject = (input: { orgId: string; projectId: string; actor: Actor }) =>
     this.access.membershipService.hasDirectMembershipInProject(input);
@@ -41,8 +42,55 @@ export class FakeMembershipService implements TMembershipService {
 
   pageReachableProjects = (input: TReachableProjectsPage) => this.access.membershipService.pageReachableProjects(input);
 
+  findEffectiveOrgMembership = (input: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean }) =>
+    this.access.membershipService.findEffectiveOrgMembership(input);
+
   findOrgsWithActiveMembership = (input: { actor: TPrincipalActor; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);
+
+  listUserOrgMemberships = (userId: string) => this.access.membershipService.listUserOrgMemberships(userId);
+
+  listOrgMembershipsReaching = (actor: TPrincipalActor) =>
+    this.access.membershipService.listOrgMembershipsReaching(actor);
+
+  pageSignInUserIds = (input: TUserIdPage & { orgIds: string[]; excludeUserId: string }) =>
+    this.access.membershipService.pageSignInUserIds(input);
+
+  listOrgsWhereUserIsLastRoleHolder = (input: { userId: string; role: string }) =>
+    this.access.membershipService.listOrgsWhereUserIsLastRoleHolder(input);
+
+  listUserRoleAssignmentsInOrgs = (input: { orgIds: string[]; role: string }) =>
+    this.access.membershipService.listUserRoleAssignmentsInOrgs(input);
+
+  findUsersWithActiveOrgMembership = (input: { orgId: string; userIds: string[] }) =>
+    this.access.membershipService.findUsersWithActiveOrgMembership(input);
+
+  countAcceptedUserMembers = (orgId: string) => this.access.membershipService.countAcceptedUserMembers(orgId);
+
+  pageAcceptedUserMemberIds = (input: TUserIdPage & { orgId: string }) =>
+    this.access.membershipService.pageAcceptedUserMemberIds(input);
+
+  getProjectFavorites = (input: { orgId: string; userId: string }) =>
+    this.access.membershipService.getProjectFavorites(input);
+
+  setProjectFavorites = (input: { orgId: string; userId: string; projectIds: string[] }) =>
+    this.access.membershipService.setProjectFavorites(input);
+
+  recordUserLogin = (input: { userId: string; orgId: string; authMethod: string }) =>
+    this.access.membershipService.recordUserLogin(input);
+
+  acceptUserInvitation = (input: { userId: string; orgId: string; onlyIfInvited: boolean }) =>
+    this.access.membershipService.acceptUserInvitation(input);
+
+  getMembersByActors = (scope: TMembershipScope, actors: Actor[], options?: TReadOptions) =>
+    this.access.membershipService.getMembersByActors(scope, actors, options);
+
+  listInvitationsDue = () => this.access.membershipService.listInvitationsDue();
+
+  markInvited = (membershipIds: string[]) => this.access.membershipService.markInvited(membershipIds);
+
+  findUsersWithActiveOrgAccess = (orgId: string, userIds: string[]) =>
+    this.access.membershipService.findUsersWithActiveOrgAccess(orgId, userIds);
 
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

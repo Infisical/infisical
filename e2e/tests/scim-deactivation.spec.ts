@@ -66,7 +66,7 @@ test.describe("SCIM deactivation revokes SAML login", () => {
     const acsResponse = waitForAcsPostResponse(page);
     await startSamlLogin(page);
     const response = await acsResponse;
-    // saml-router.ts:325 wraps any SAML strategy error in BadRequestError (400);
+    // saml-sign-in-router.ts answers any SAML strategy error with a 400;
     // a deactivation-aware throw inside samlLogin would surface as 401/403
     // depending on where the check lands. Accept any 4xx so this test stays
     // valid regardless of which layer enforces the gate. The thing we're

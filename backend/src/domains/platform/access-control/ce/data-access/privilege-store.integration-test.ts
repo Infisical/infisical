@@ -9,6 +9,7 @@ import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/ap
 
 import { Privilege } from "../models/privilege";
 import { accessControlServices } from "../testing/access-control-services";
+import { KnexGrantSeeder } from "../testing/knex-grant-seeder";
 import { privilegeStoreContract } from "../testing/privilege-store-contract";
 import { PrivilegeStore } from "./privilege-store";
 
@@ -35,6 +36,7 @@ describe("PrivilegeStore on Postgres", () => {
 
   privilegeStoreContract("PrivilegeStore", async () => ({
     store: store(),
+    seed: new KnexGrantSeeder(h.db),
     newProject,
     newUser: async () => (await h.factories.user()).id,
     addFolderGrant: async ({ projectId, actor, name }) => {

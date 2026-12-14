@@ -2,10 +2,10 @@ import { id_ce_subjectAltName } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { describe, expect, test } from "vitest";
 
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { CertSubjectAlternativeNameType, TAltNameType } from "@app/services/certificate-common/certificate-constants";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { AcmeProblemError, parseRetryAfterMs } from "./acme-certificate-authority-errors";
 import {
   createAcmeOrderCsr,

@@ -311,12 +311,12 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
     }
   };
 
-  // Values belong to the service, so they apply in every access bundle it's in.
-  let description = `Your sessions use your personal ${providerName} values in every access bundle with this service. Only you can read them.`;
+  // Values belong to the service, so they apply however a session reaches it.
+  let description = `Your sessions use your personal ${providerName} values whenever they use this service. Only you can read them.`;
   if (isOAuth) {
-    description = `Your sessions use your own ${host} account in every access bundle with this service. Only your sessions can use this connection.`;
+    description = `Your sessions use your own ${host} account whenever they use this service. Only your sessions can use this connection.`;
   } else if (personalValues?.isConfigured && lastSetAt) {
-    description = `You set these up on ${format(new Date(lastSetAt), "MMM d, yyyy")}. Your sessions use them in every access bundle with this service. A field you leave blank keeps its saved value.`;
+    description = `You set these up on ${format(new Date(lastSetAt), "MMM d, yyyy")}. Your sessions use them whenever they use this service. A field you leave blank keeps its saved value.`;
   }
 
   const removeButton = hasSavedValues ? (

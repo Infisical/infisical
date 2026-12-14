@@ -114,6 +114,72 @@ func TestOidcAuth_Login(t *testing.T) {
 		})
 	}
 
+	t.Run("should refuse a JWT with a jti when it was already used to log in", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		idp := fedNewOidcProvider(t, tn)
+		identityID := fedNewIdentity(t, tn)
+		fedAttachOidc(t, tn, identityID, fedOidcBindings(idp))
+		jwt := idp.sign(t, fedSingleUseClaims(idp))
+		first := fedLoginOidc(t, tn, identityID, jwt)
+		require.NotNilf(t, first.JSON200, "the first login returned %d: %s", first.StatusCode(), apierr.Body(first.Body))
+
+		// Action
+		res := fedLoginOidc(t, tn, identityID, jwt)
+
+		// Assert
+		fedRequireStatus(t, http.StatusUnauthorized, res.StatusCode(), res.Body)
+		require.Contains(t, apierr.Message(res.Body), "This OIDC token was already used to log in")
+		fedRequireTokenWorks(t, tn, first.JSON200.AccessToken)
+	})
+
+	t.Run("should refuse a JWT with a jti that another identity in the organization used and issue no token", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		idp := fedNewOidcProvider(t, tn)
+		firstID, secondID := fedNewIdentity(t, tn), fedNewIdentity(t, tn)
+		fedAttachOidc(t, tn, firstID, fedOidcBindings(idp))
+		fedAttachOidc(t, tn, secondID, fedOidcBindings(idp))
+		jwt := idp.sign(t, fedSingleUseClaims(idp))
+		first := fedLoginOidc(t, tn, firstID, jwt)
+		require.NotNilf(t, first.JSON200, "the first login returned %d: %s", first.StatusCode(), apierr.Body(first.Body))
+
+		// Action
+		res := fedLoginOidc(t, tn, secondID, jwt)
+
+		// Assert
+		fedRequireStatus(t, http.StatusUnauthorized, res.StatusCode(), res.Body)
+		require.Contains(t, apierr.Message(res.Body), "This OIDC token was already used to log in")
+		fedRequireNeverLoggedIn(t, tn, secondID)
+	})
+
+	t.Run("should issue a token for a JWT with a jti when an earlier login with it was refused", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		idp := fedNewOidcProvider(t, tn)
+		refusingID, acceptingID := fedNewIdentity(t, tn), fedNewIdentity(t, tn)
+		refusing := fedOidcBindings(idp)
+		refusing.BoundClaims = map[string]string{"team": "billing"}
+		fedAttachOidc(t, tn, refusingID, refusing)
+		fedAttachOidc(t, tn, acceptingID, fedOidcBindings(idp))
+		jwt := idp.sign(t, fedSingleUseClaims(idp))
+		refused := fedLoginOidc(t, tn, refusingID, jwt)
+		fedRequireStatus(t, http.StatusUnauthorized, refused.StatusCode(), refused.Body)
+
+		// Action
+		res := fedLoginOidc(t, tn, acceptingID, jwt)
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "login returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		fedRequireTokenWorks(t, tn, res.JSON200.AccessToken)
+	})
+
 	t.Run("should answer 404 when the identity has no OIDC auth", func(t *testing.T) {
 		t.Parallel()
 
@@ -259,6 +325,11 @@ func fedOidcBindings(p *fedOidcProvider) api.AttachOidcAuthJSONRequestBody {
 		BoundSubject:     new("repo:acme/app"),
 		BoundClaims:      map[string]string{"team": "payments"},
 	}
+}
+
+// fedSingleUseClaims match fedOidcBindings and carry a jti, which makes the JWT single use.
+func fedSingleUseClaims(p *fedOidcProvider) map[string]any {
+	return fedClaims(p.issuer, "repo:acme/app", "infisical", map[string]any{"team": "payments", "jti": uuid.NewString()})
 }
 
 func fedAttachOidc(t *testing.T, tn *harness.Tenant, identityID uuid.UUID, body api.AttachOidcAuthJSONRequestBody) {

@@ -56,6 +56,8 @@ export const VenafiTppExternalConfigSchema = z.object({});
  */
 export const GoDaddyExternalConfigSchema = z.object({});
 
+export const ZeroSslExternalConfigSchema = z.object({});
+
 /**
  * Map of CA types to their corresponding external configuration schemas
  */
@@ -68,6 +70,7 @@ export const ExternalConfigSchemaMap = {
   [CaType.AWS_ACM_PUBLIC_CA]: AwsAcmPublicCaExternalConfigSchema,
   [CaType.VENAFI_TPP]: VenafiTppExternalConfigSchema,
   [CaType.GODADDY]: GoDaddyExternalConfigSchema,
+  [CaType.ZEROSSL]: ZeroSslExternalConfigSchema,
   [CaType.INTERNAL]: z.object({}).optional() // Internal CAs don't use external configs
 } as const;
 
@@ -97,6 +100,7 @@ export const ExternalConfigUnionSchema = z
     AwsAcmPublicCaExternalConfigSchema,
     VenafiTppExternalConfigSchema,
     GoDaddyExternalConfigSchema,
+    ZeroSslExternalConfigSchema,
     z.object({})
   ])
   .nullable()

@@ -20,7 +20,6 @@ import {
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-authority/certificate-issuance-queue";
-import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
   extractAlgorithmsFromCSR,
@@ -38,7 +37,10 @@ import {
   toAsciiDomainComponents,
   withAsciiDomainComponents
 } from "@app/services/certificate-common/certificate-idn-fns";
-import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
+import {
+  describePolicyViolations,
+  findMissingPolicyAlgorithmViolations
+} from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateRequest } from "@app/services/certificate-policy/certificate-policy-types";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
@@ -71,7 +73,8 @@ import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import {
   linkRenewedCertificateWithSyncsAndMetadata,
   queueCertificateFilterReconcile,
-  syncRenewedCertificate
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
@@ -112,7 +115,8 @@ import {
   applyProfileDefaults,
   buildIssuanceSubject,
   resolveSignedAltNameEntries,
-  ttlFromValidityDates
+  ttlFromValidityDates,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 import { TAltNameEntry, TCertificateIssuanceResponse, TIssuerNameOverride } from "./certificate-v3-types";
 
@@ -131,14 +135,7 @@ export type TIssueCertificateFromApprovedRequestDeps = {
   >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -705,18 +702,13 @@ export const certificateApprovalServiceFactory = (
       });
     }
 
-    if (caType === CaType.GODADDY) {
-      // Validate the CSR's actual contents when one is present, so an approved BYO CSR can't carry a
-      // non-RSA key or extra SANs the GoDaddy guard never saw.
-      const csrDerived = certRequest.csr ? extractCertificateRequestFromCSR(certRequest.csr) : undefined;
-      validateGoDaddyIssuanceInputs({
-        keyAlgorithm: certRequest.csr
-          ? extractAlgorithmsFromCSR(certRequest.csr).keyAlgorithm
-          : certRequest.keyAlgorithm || undefined,
-        altNames: csrDerived?.subjectAlternativeNames ?? altNames ?? undefined,
-        commonName: csrDerived?.commonName ?? certRequest.commonName ?? undefined
-      });
-    }
+    validateExternalCaIssuanceInputs(caType, {
+      csr: certRequest.csr,
+      keyAlgorithm: certRequest.keyAlgorithm || undefined,
+      altNames: altNames ?? undefined,
+      commonName: certRequest.commonName ?? undefined,
+      ttl
+    });
 
     const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";
 
@@ -834,7 +826,13 @@ export const certificateApprovalServiceFactory = (
       | undefined;
     const effectiveKeyAlgorithm = certificateRequestInput.keyAlgorithm as CertKeyAlgorithm | undefined;
 
-    const effectiveAlgorithms = getEffectiveAlgorithms(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
+    const effectiveAlgorithms = getEffectiveAlgorithms(
+      effectiveSignatureAlgorithm,
+      effectiveKeyAlgorithm,
+      undefined,
+      undefined,
+      { isSelfSigned: true }
+    );
     const prepared = await prepareSelfSignedCertificate({
       certificateRequest: certificateRequestInput,
       policy: certPolicy,
@@ -1226,9 +1224,21 @@ export const certificateApprovalServiceFactory = (
         mappedCertificateRequest
       );
 
-      if (!validationResult.isValid) {
+      const policyViolations = [
+        ...validationResult.errors,
+        ...findMissingPolicyAlgorithmViolations(
+          certPolicy,
+          {
+            keyAlgorithm: certificateRequestInput.keyAlgorithm,
+            signatureAlgorithm: certificateRequestInput.signatureAlgorithm
+          },
+          { isStoredRequest: true }
+        )
+      ];
+
+      if (policyViolations.length > 0) {
         throw new BadRequestError({
-          message: describePolicyViolations(validationResult.errors)
+          message: describePolicyViolations(policyViolations)
         });
       }
 

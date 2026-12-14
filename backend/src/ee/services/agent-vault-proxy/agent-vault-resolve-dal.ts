@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
+import type { TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 
 import {
@@ -59,7 +60,9 @@ export type TResolveSkillRow = {
   accessBundleName: string | null;
 };
 
-type TResolveScope = { sessionId: string; projectId: string; accessBundleIds: string[] | null };
+// The owner's live reach: the bundles they are granted and the services and skills granted to them directly, all null
+// when they reach every bundle in the project.
+type TResolveScope = { sessionId: string; projectId: string } & TAgentVaultReach;
 
 // A session found only on the primary is newer than the replica, and so are the bundle links written with it.
 type TResolveReadOptions = { onPrimary?: boolean };
@@ -195,9 +198,9 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
   /**
    * The hot path, and an intersection: the services a session reaches through its bundle and the ones it lists are a
    * ceiling fixed at mint, re-checked against live grants on every resolve, so losing a grant empties a running session
-   * without touching its rows. A listed service stays only while the owner reaches it through a bundle they are granted
-   * (any of them when accessBundleIds is null), and brings that bundle's overrides of its hosts with it. Services through
-   * the bundle come first, then the listed ones, then the overrides.
+   * without touching its rows. A listed service stays only while the owner is granted it or a bundle that holds it
+   * (any of them when accessBundleIds is null), and brings the overrides of its hosts from each such bundle; a grant on the
+   * service itself brings none. Services through the bundle come first, then the listed ones, then the overrides.
    *
    * Read on the replica unless onPrimary, so replica lag adds to the one-poll-interval staleness promise.
    */
@@ -213,7 +216,7 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
       },
     tx?: Knex
   ): Promise<TResolveServiceRow[]> => {
-    if (scope.accessBundleIds?.length === 0) return [];
+    if (scope.accessBundleIds?.length === 0 && !scope.grantedServiceIds?.length) return [];
     try {
       const conn = tx || (onPrimary ? db : db.replicaNode());
       const serviceColumns = SERVICE_COLUMNS.map((column) => db.ref(column).withSchema(TableName.AgentVaultService));
@@ -250,18 +253,23 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
         )
         .where(`${TableName.AgentVaultService}.projectId`, scope.projectId)
         .whereNull(`${TableName.AgentVaultService}.sessionId`);
-      if (scope.accessBundleIds) {
-        void listedQuery.whereExists(
-          conn(TableName.AgentVaultAccessBundleService)
-            .whereRaw("??.?? = ??.??", [
-              TableName.AgentVaultAccessBundleService,
-              "serviceId",
-              TableName.AgentVaultService,
-              "id"
-            ])
-            .whereIn(`${TableName.AgentVaultAccessBundleService}.accessBundleId`, scope.accessBundleIds)
-            .select(db.raw("1"))
-        );
+      const { accessBundleIds, grantedServiceIds } = scope;
+      if (accessBundleIds) {
+        void listedQuery.where((reached) => {
+          void reached
+            .whereExists(
+              conn(TableName.AgentVaultAccessBundleService)
+                .whereRaw("??.?? = ??.??", [
+                  TableName.AgentVaultAccessBundleService,
+                  "serviceId",
+                  TableName.AgentVaultService,
+                  "id"
+                ])
+                .whereIn(`${TableName.AgentVaultAccessBundleService}.accessBundleId`, accessBundleIds)
+                .select(db.raw("1"))
+            )
+            .orWhereIn(`${TableName.AgentVaultService}.id`, grantedServiceIds ?? []);
+        });
       }
       const listedRows = (await listedQuery
         .select(
@@ -319,13 +327,13 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
 
   /**
    * The latest version of each skill the session reaches through its bundle or names, once. Like the services, both are
-   * a ceiling fixed at mint and re-checked against live grants: a listed skill stays only while a bundle the owner
-   * reaches holds it (any of them when accessBundleIds is null). A skill through the bundle is credited to the first of
+   * a ceiling fixed at mint and re-checked against live grants: a listed skill stays only while the owner is granted it or
+   * a bundle that holds it (any of them when accessBundleIds is null). A skill through the bundle is credited to the first of
    * the session's bundles that carries it, and one the bundle also holds is sent once, as the bundle's. Reads the
    * primary: this runs once per agent start, and a skill published a moment before must not arrive a version late.
    */
   const findSessionSkills = async (scope: TResolveScope, tx?: Knex): Promise<TResolveSkillRow[]> => {
-    if (scope.accessBundleIds?.length === 0) return [];
+    if (scope.accessBundleIds?.length === 0 && !scope.grantedSkillIds?.length) return [];
     try {
       const conn = tx || db;
       const latestVersion = function joinLatestVersion(this: Knex.JoinClause) {
@@ -380,18 +388,23 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
         .where(`${TableName.AgentVaultSkill}.projectId`, scope.projectId)
         .whereNull(`${TableName.AgentVaultSkill}.sessionId`)
         .join(TableName.AgentVaultSkillVersion, latestVersion);
-      if (scope.accessBundleIds) {
-        void listedQuery.whereExists(
-          conn(TableName.AgentVaultAccessBundleSkill)
-            .whereRaw("??.?? = ??.??", [
-              TableName.AgentVaultAccessBundleSkill,
-              "skillId",
-              TableName.AgentVaultSkill,
-              "id"
-            ])
-            .whereIn(`${TableName.AgentVaultAccessBundleSkill}.accessBundleId`, scope.accessBundleIds)
-            .select(db.raw("1"))
-        );
+      const { accessBundleIds, grantedSkillIds } = scope;
+      if (accessBundleIds) {
+        void listedQuery.where((reached) => {
+          void reached
+            .whereExists(
+              conn(TableName.AgentVaultAccessBundleSkill)
+                .whereRaw("??.?? = ??.??", [
+                  TableName.AgentVaultAccessBundleSkill,
+                  "skillId",
+                  TableName.AgentVaultSkill,
+                  "id"
+                ])
+                .whereIn(`${TableName.AgentVaultAccessBundleSkill}.accessBundleId`, accessBundleIds)
+                .select(db.raw("1"))
+            )
+            .orWhereIn(`${TableName.AgentVaultSkill}.id`, grantedSkillIds ?? []);
+        });
       }
       const listedRows = (await listedQuery.select(
         ...skillColumns,

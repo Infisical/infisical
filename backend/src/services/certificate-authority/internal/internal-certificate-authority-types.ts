@@ -291,6 +291,7 @@ export type TSignCertFromCaDTO =
       pathLength?: number | null;
       subjectOverride?: x509.Name;
       customExtensions?: TResolvedCustomExtension[];
+      hideCaName?: boolean;
       /**
        * Runs inside the same transaction that writes the certificate rows, after they are created
        * but before it commits. Use this to record caller-side bookkeeping (profile linkage,

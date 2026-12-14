@@ -3,9 +3,9 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { ProjectType } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretStatus } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { BadRequestError, ServerBusyError } from "@app/lib/errors";
-import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 
 import { createMcpServer } from "./mcp-server";
 
@@ -37,7 +37,6 @@ const callMcp = async <T>(
       },
       telemetry: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) },
       orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({}) },
-      oauthClient: { assertOrgMcpAccess: vi.fn().mockResolvedValue(undefined) },
       ...services
     }
   };
@@ -47,7 +46,12 @@ const callMcp = async <T>(
     auth: { actor: "user", user: { username: "user@example.com" } },
     auditLogInfo: {}
   };
-  const handler = createMcpHandler(() => createMcpServer(server as never, req as never, scopes));
+  const handler = createMcpHandler(() =>
+    createMcpServer(server as never, req as never, scopes, {
+      mcpAccessService: { assertOrgMcpAccess: vi.fn().mockResolvedValue(undefined) },
+      sessionService: { markSessionUsed: vi.fn().mockResolvedValue(undefined) }
+    })
+  );
   try {
     const response = await handler.fetch(
       new Request("http://localhost/api/mcp", {

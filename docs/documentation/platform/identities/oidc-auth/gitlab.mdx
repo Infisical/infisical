@@ -135,6 +135,8 @@ In the following steps, we explore how to create and use identities to access th
         ```
 
         The `id_tokens` keyword is used to request an ID token for the job. In this example, an ID token named `INFISICAL_ID_TOKEN` is requested with the audience (`aud`) claim set to "infisical-aud-test". This ID token will be used to authenticate with Infisical.
+
+        You can log in with each GitLab ID token only once. If a job logs in more than once, add one `id_tokens` entry for each login.
         <Note>
         Each identity access token has a time-to-live (TTL) which you can infer from the response of the login operation; the default TTL is `7200` seconds, which can be adjusted.
 

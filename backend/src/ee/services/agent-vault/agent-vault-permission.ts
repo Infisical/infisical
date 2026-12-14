@@ -1,3 +1,4 @@
+import type { TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -13,23 +14,55 @@ export type TAgentVaultGrantActor = {
   id: string;
 };
 
-// The services a session can name through these bundles: every project service when every bundle is reached (null),
-// otherwise those in one of them. Session creation checks names against it and the services list scopes itself to it,
-// so the list offers exactly the services a session accepts.
-export const serviceIdsReachedThrough = (
-  agentVaultServiceDAL: Pick<TAgentVaultServiceDALFactory, "findIdsInBundles">,
-  accessBundleIds: string[] | null
-): Promise<string[] | null> =>
-  accessBundleIds === null ? Promise.resolve(null) : agentVaultServiceDAL.findIdsInBundles(accessBundleIds);
+export type TAgentVaultServiceReach = Pick<TAgentVaultReach, "accessBundleIds" | "grantedServiceIds">;
+export type TAgentVaultSkillReach = Pick<TAgentVaultReach, "accessBundleIds" | "grantedSkillIds">;
 
-// The skills a session can name through these bundles, the same rule as its services: every project skill when every
-// bundle is reached (null), otherwise those in one of them. Session creation checks names against it and the skills
-// list scopes itself to it.
-export const skillIdsReachedThrough = (
-  agentVaultSkillBundleDAL: Pick<TAgentVaultSkillBundleDALFactory, "findSkillIdsInBundles">,
-  accessBundleIds: string[] | null
+// A reach of nothing at all, for a caller that may name nothing: the bundles' and grants' empty lists rather than null.
+export const AGENT_VAULT_EMPTY_REACH: TAgentVaultReach = {
+  accessBundleIds: [],
+  grantedServiceIds: [],
+  grantedSkillIds: []
+};
+
+// Whether the reach holds no bundle and no service or skill grant: an empty reach, not an admin's (null).
+export const reachesNothing = (reach: TAgentVaultReach) =>
+  reach.accessBundleIds?.length === 0 && !reach.grantedServiceIds?.length && !reach.grantedSkillIds?.length;
+
+const union = (a: string[], b: string[] | null) => [...new Set([...a, ...(b ?? [])])];
+
+// The services a session can name: every project service when every bundle is reached (null), otherwise those in a
+// reached bundle and those granted on the service itself. Session creation checks names against it and the services
+// list scopes itself to it, so the list offers exactly the services a session accepts.
+export const serviceIdsReachedThrough = async (
+  agentVaultServiceDAL: Pick<TAgentVaultServiceDALFactory, "findIdsInBundles">,
+  { accessBundleIds, grantedServiceIds }: TAgentVaultServiceReach
 ): Promise<string[] | null> =>
-  accessBundleIds === null ? Promise.resolve(null) : agentVaultSkillBundleDAL.findSkillIdsInBundles(accessBundleIds);
+  accessBundleIds === null
+    ? null
+    : union(await agentVaultServiceDAL.findIdsInBundles(accessBundleIds), grantedServiceIds);
+
+// The skills a session can name, the same rule as its services: every project skill when every bundle is reached (null),
+// otherwise those in a reached bundle and those granted on the skill itself. Session creation checks names against it and
+// the skills list scopes itself to it.
+export const skillIdsReachedThrough = async (
+  agentVaultSkillBundleDAL: Pick<TAgentVaultSkillBundleDALFactory, "findSkillIdsInBundles">,
+  { accessBundleIds, grantedSkillIds }: TAgentVaultSkillReach
+): Promise<string[] | null> =>
+  accessBundleIds === null
+    ? null
+    : union(await agentVaultSkillBundleDAL.findSkillIdsInBundles(accessBundleIds), grantedSkillIds);
+
+// Only what the actor holds a grant on, the bundles and the services and skills themselves, leaving out what an admin
+// reaches through their role.
+export const heldReachOf = (reachability: {
+  grantedAccessBundleIds: string[];
+  heldServiceIds: string[];
+  heldSkillIds: string[];
+}): TAgentVaultReach => ({
+  accessBundleIds: reachability.grantedAccessBundleIds,
+  grantedServiceIds: reachability.heldServiceIds,
+  grantedSkillIds: reachability.heldSkillIds
+});
 
 export const agentVaultUserPrincipal = (
   user: { id: string; username: string; email?: string | null; superAdmin?: boolean | null } | undefined,

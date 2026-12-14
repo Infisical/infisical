@@ -148,6 +148,15 @@ const encodeHeader = ({
   ]);
 
 // In an UPDATE the question section is the zone section and the authority section is the update section.
+const buildUpdateMessage = ({ id, zone, records }: { id: number; zone: string; records: Buffer[] }) =>
+  Buffer.concat([
+    encodeHeader({ id, opcode: DnsOpcode.Update, questionCount: 1, authorityCount: records.length }),
+    encodeDnsName(zone),
+    uint16(DnsRecordType.SOA),
+    uint16(DnsClass.IN),
+    ...records
+  ]);
+
 export const buildTxtUpdateMessage = ({
   id,
   zone,
@@ -174,13 +183,48 @@ export const buildTxtUpdateMessage = ({
           rdata: encodeTxtRdata(value)
         });
 
-  return Buffer.concat([
-    encodeHeader({ id, opcode: DnsOpcode.Update, questionCount: 1, authorityCount: 1 }),
-    encodeDnsName(zone),
-    uint16(DnsRecordType.SOA),
-    uint16(DnsClass.IN),
-    record
-  ]);
+  return buildUpdateMessage({ id, zone, records: [record] });
+};
+
+export const buildCnameUpdateMessage = ({
+  id,
+  zone,
+  name,
+  target,
+  ttl,
+  action
+}: {
+  id: number;
+  zone: string;
+  name: string;
+  target: string;
+  ttl: number;
+  action: "add" | "delete";
+}) => {
+  const targetRdata = encodeDnsName(target);
+  const records =
+    action === "add"
+      ? [
+          encodeResourceRecord({
+            name,
+            type: DnsRecordType.CNAME,
+            klass: DnsClass.ANY,
+            ttl: 0,
+            rdata: Buffer.alloc(0)
+          }),
+          encodeResourceRecord({ name, type: DnsRecordType.CNAME, klass: DnsClass.IN, ttl, rdata: targetRdata })
+        ]
+      : [
+          encodeResourceRecord({
+            name,
+            type: DnsRecordType.CNAME,
+            klass: DnsClass.NONE,
+            ttl: 0,
+            rdata: targetRdata
+          })
+        ];
+
+  return buildUpdateMessage({ id, zone, records });
 };
 
 export const buildQueryMessage = ({ id, name, type }: { id: number; name: string; type: DnsRecordType }) =>

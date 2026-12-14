@@ -1,5 +1,5 @@
-import { TAgentVaultSkillVersions } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { ResourceType, TAgentVaultSkillVersions } from "@app/db/schemas";
+import { TAccessBundlePermissionService, TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -9,14 +9,16 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
+import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TAgentVaultAccessBundleDALFactory } from "../agent-vault-access-bundle/agent-vault-access-bundle-dal";
 import { TAgentVaultDelegationDALFactory } from "../agent-vault-delegation/agent-vault-delegation-dal";
 import { findOnBehalfOfListScope } from "../agent-vault-delegation/agent-vault-on-behalf-of-fns";
+import { agentVaultGrantScope } from "../agent-vault-grant/agent-vault-grant-fns";
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
-import { skillIdsReachedThrough } from "../agent-vault/agent-vault-permission";
+import { heldReachOf, skillIdsReachedThrough } from "../agent-vault/agent-vault-permission";
 import { assertSkillNameNotReserved, getAgentVaultBuiltinSkill } from "./agent-vault-builtin-skill";
 import { TAgentVaultSkillBundleDALFactory } from "./agent-vault-skill-bundle-dal";
 import { TAgentVaultSkillDALFactory, TAgentVaultSkillSummaryRow } from "./agent-vault-skill-dal";
@@ -54,16 +56,14 @@ type TAgentVaultSkillServiceFactoryDep = {
   agentVaultAccessBundleDAL: Pick<TAgentVaultAccessBundleDALFactory, "findByIdInProject" | "lockByIdInProject">;
   accessBundlePermissionService: Pick<
     TAccessBundlePermissionService,
-    | "getAgentVaultPermission"
-    | "getAccessBundlePermission"
-    | "getGrantedAccessBundlePermission"
-    | "intersectAccessBundleIds"
+    "getAgentVaultPermission" | "getAccessBundlePermission" | "getGrantedAccessBundlePermission" | "intersectReach"
   >;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   agentVaultDelegationDAL: Pick<TAgentVaultDelegationDALFactory, "findForIdentity" | "coversUser">;
   userDAL: Pick<TUserDALFactory, "findOne">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
+  membershipDAL: Pick<TMembershipDALFactory, "delete">;
 };
 
 export type TAgentVaultSkillServiceFactory = ReturnType<typeof agentVaultSkillServiceFactory>;
@@ -78,7 +78,8 @@ export const agentVaultSkillServiceFactory = ({
   kmsDataKeyService,
   agentVaultDelegationDAL,
   userDAL,
-  orgDAL
+  orgDAL,
+  membershipDAL
 }: TAgentVaultSkillServiceFactoryDep) => {
   const getProjectCipher = (projectId: string) =>
     kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
@@ -92,32 +93,31 @@ export const agentVaultSkillServiceFactory = ({
     permission.assert({ action, subject: ProjectPermissionSub.AgentVaultSkills });
   };
 
-  // A member sees only the skills on bundles they can reach, so accessBundleIds is null for an admin and the
-  // reachable bundles otherwise.
+  // A member sees only the skills they are granted and those on bundles they can reach, so the reach is null for an
+  // admin.
   const $authorizeRead = async (scoped: TAgentVaultSkillScoped) => {
-    const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
+    const reachability = await accessBundlePermissionService.getAccessBundlePermission({
       actor: scoped.ctx,
       projectId: scoped.projectId
     });
-    permission.assert({
+    reachability.permission.assert({
       action: ProjectPermissionAgentVaultSkillActions.Read,
       subject: ProjectPermissionSub.AgentVaultSkills
     });
-    return accessBundleIds;
+    return reachability;
   };
 
-  // Also reads the bundles granted to the caller, directly or through a group, which leave out an admin's role reach.
+  // Also reads what the caller holds a grant on, directly or through a group, which leaves out an admin's role reach.
   const $authorizeGrantedRead = async (scoped: TAgentVaultSkillScoped) => {
-    const { permission, accessBundleIds, grantedAccessBundleIds } =
-      await accessBundlePermissionService.getGrantedAccessBundlePermission({
-        actor: scoped.ctx,
-        projectId: scoped.projectId
-      });
-    permission.assert({
+    const reachability = await accessBundlePermissionService.getGrantedAccessBundlePermission({
+      actor: scoped.ctx,
+      projectId: scoped.projectId
+    });
+    reachability.permission.assert({
       action: ProjectPermissionAgentVaultSkillActions.Read,
       subject: ProjectPermissionSub.AgentVaultSkills
     });
-    return { accessBundleIds, grantedAccessBundleIds };
+    return reachability;
   };
 
   // Adding a skill changes what a bundle hands out, so it is a bundle edit, and the skill has to be one the caller can see.
@@ -436,21 +436,18 @@ export const agentVaultSkillServiceFactory = ({
   // On a user's behalf it lists the skills a session for them could name, scoped like the services list.
   // granted narrows which skills are listed, not the bundles each one shows, the same as the services list.
   const listSkills = async ({ search, name, granted, limit, offset, onBehalfOf, ...scoped }: TListSkillsDTO) => {
-    const { accessBundleIds, grantedAccessBundleIds } = granted
-      ? await $authorizeGrantedRead(scoped)
-      : { accessBundleIds: await $authorizeRead(scoped), grantedAccessBundleIds: null };
-    const scopeBundleIds = onBehalfOf
-      ? (
-          await findOnBehalfOfListScope(
-            { agentVaultDelegationDAL, userDAL, orgDAL, accessBundlePermissionService, actorContextService },
-            { ...scoped, onBehalfOf, callerAccessBundleIds: accessBundleIds }
-          )
-        ).scopeIds
-      : (grantedAccessBundleIds ?? accessBundleIds);
+    const reachability = await $authorizeGrantedRead(scoped);
+    let scopeReach: TAgentVaultReach = granted ? heldReachOf(reachability) : reachability;
+    if (onBehalfOf) {
+      ({ reach: scopeReach } = await findOnBehalfOfListScope(
+        { agentVaultDelegationDAL, userDAL, orgDAL, accessBundlePermissionService, actorContextService },
+        { ...scoped, onBehalfOf, callerReach: reachability }
+      ));
+    }
 
     const { skills, totalCount } = await agentVaultSkillDAL.findForList({
       projectId: scoped.projectId,
-      skillIds: await skillIdsReachedThrough(agentVaultSkillBundleDAL, scopeBundleIds),
+      skillIds: await skillIdsReachedThrough(agentVaultSkillBundleDAL, scopeReach),
       search,
       name,
       limit,
@@ -458,29 +455,33 @@ export const agentVaultSkillServiceFactory = ({
     });
     const bundlesBySkill = await agentVaultSkillBundleDAL.findBundlesForSkills(
       skills.map((skill) => skill.id),
-      onBehalfOf ? scopeBundleIds : accessBundleIds
+      onBehalfOf ? scopeReach.accessBundleIds : reachability.accessBundleIds
     );
+    const grantedIds = onBehalfOf ? (scopeReach.grantedSkillIds ?? []) : reachability.heldSkillIds;
     return {
       skills: skills.map((skill): TAgentVaultSkillWithBundles => ({
         ...projectSkill(skill),
-        accessBundles: bundlesBySkill.get(skill.id) ?? []
+        accessBundles: bundlesBySkill.get(skill.id) ?? [],
+        isGranted: grantedIds.includes(skill.id)
       })),
       totalCount
     };
   };
 
-  // A skill on no bundle the member can reach is a 404, never a 403, which would confirm the id exists.
+  // A skill the member is granted neither directly nor on a bundle they can reach is a 404, never a 403, which would
+  // confirm the id exists.
   const getSkill = async ({ skillId, ...scoped }: TSkillByIdDTO) => {
-    const accessBundleIds = await $authorizeRead(scoped);
+    const reachability = await $authorizeGrantedRead(scoped);
 
     const skill = await $findSkill({ skillId, projectId: scoped.projectId });
-    const accessBundles = await agentVaultSkillBundleDAL.findBundlesForSkill(skill.id, accessBundleIds);
-    if (accessBundleIds && !accessBundles.length) throw skillNotFound(skillId);
+    const accessBundles = await agentVaultSkillBundleDAL.findBundlesForSkill(skill.id, reachability.accessBundleIds);
+    const isGranted = reachability.heldSkillIds.includes(skill.id);
+    if (reachability.accessBundleIds && !accessBundles.length && !isGranted) throw skillNotFound(skillId);
     const latest = await $findVersion({ skill, version: skill.latestVersion });
 
     const { decryptor } = await getProjectCipher(scoped.projectId);
     const files = deserializeSkillFiles(decryptor({ cipherTextBlob: latest.encryptedFiles }));
-    return { skill: { ...projectSkill(skill), accessBundles, files }, version: latest.version };
+    return { skill: { ...projectSkill(skill), accessBundles, isGranted, files }, version: latest.version };
   };
 
   // Every agent gets the built-in skill whatever bundle it runs with, so a member doesn't need a bundle to read it.
@@ -502,11 +503,14 @@ export const agentVaultSkillServiceFactory = ({
   // A member reads only the latest version of a skill they can reach; anything else is a 404, as for a skill or
   // version that does not exist.
   const getVersionFiles = async ({ skillId, version, ...scoped }: TSkillVersionDTO) => {
-    const accessBundleIds = await $authorizeRead(scoped);
+    const { accessBundleIds, grantedSkillIds } = await $authorizeRead(scoped);
 
     const skill = await $findSkill({ skillId, projectId: scoped.projectId });
     if (accessBundleIds) {
-      if (!(await agentVaultSkillBundleDAL.isSkillReachable(skill.id, accessBundleIds))) throw skillNotFound(skillId);
+      const isReachable =
+        grantedSkillIds?.includes(skill.id) ||
+        (await agentVaultSkillBundleDAL.isSkillReachable(skill.id, accessBundleIds));
+      if (!isReachable) throw skillNotFound(skillId);
       if (version !== skill.latestVersion) {
         throw new NotFoundError({ message: `Version ${version} of skill '${skill.name}' not found` });
       }
@@ -518,7 +522,8 @@ export const agentVaultSkillServiceFactory = ({
     return { skill: projectSkill(skill), version: { ...projectVersion(row), files } };
   };
 
-  // The bundle links go with the skill through the foreign key; their names are returned for the audit event.
+  // The bundle links go with the skill through the foreign key; their names are returned for the audit event. Its grants
+  // have no foreign key, so they are deleted under the skill's row lock, the one granting it takes.
   const deleteSkill = async ({ skillId, ...scoped }: TSkillByIdDTO) => {
     await $authorize(scoped, ProjectPermissionAgentVaultSkillActions.Delete);
 
@@ -531,6 +536,7 @@ export const agentVaultSkillServiceFactory = ({
         tx
       );
       const accessBundles = await agentVaultSkillBundleDAL.findBundlesForSkill(locked.id, null, tx);
+      await membershipDAL.delete(agentVaultGrantScope(scoped.projectId, ResourceType.AgentVaultSkill, locked.id), tx);
       await agentVaultSkillDAL.deleteById(locked.id, tx);
 
       return { skill: projectSkill(skill!), removedFromBundles: accessBundles };
@@ -549,7 +555,7 @@ export const agentVaultSkillServiceFactory = ({
 
   // A bundle the caller cannot reach is a 404, as in the access bundle service.
   const listBundleSkills = async ({ accessBundleId, ...scoped }: TBundleSkillsDTO) => {
-    const accessBundleIds = await $authorizeRead(scoped);
+    const { accessBundleIds } = await $authorizeRead(scoped);
 
     const bundle = await agentVaultAccessBundleDAL.findByIdInProject({
       id: accessBundleId,

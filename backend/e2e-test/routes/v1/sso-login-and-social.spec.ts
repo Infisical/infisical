@@ -4,12 +4,12 @@ import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { AuthMethod } from "@app/lib/auth/actor-types";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 // Services live inside the encapsulated route plugin, so e2e reaches them through the harness global
 // that routes/index.ts sets when NODE_ENV=test.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const services = () => (globalThis as any).testServices;
+const domains = () => (globalThis as any).testDomains;
 
 const ORG_ID = seedData1.organization.id;
 const DOMAIN = "login.example.local";
@@ -20,7 +20,7 @@ const mailbox = () => `p-${crypto.randomUUID()}@${DOMAIN}`;
 const identifier = () => `m${crypto.randomInt(100000, 999999)}@${DOMAIN}`;
 
 const oidcLogin = (opts: { externalId: string; email: string }) =>
-  services().oidc.oidcLogin({
+  domains().userFederationEe.oidcSignInService.signIn({
     externalId: opts.externalId,
     email: opts.email,
     firstName: "Test",
@@ -32,7 +32,7 @@ const oidcLogin = (opts: { externalId: string; email: string }) =>
   });
 
 const socialLogin = (opts: { email: string; providerUserId: string; authMethod?: AuthMethod }) =>
-  services().login.oauth2Login({
+  domains().userFederation.socialSignInService.signIn({
     email: opts.email,
     firstName: "Social",
     lastName: "User",

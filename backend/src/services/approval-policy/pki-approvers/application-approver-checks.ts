@@ -148,7 +148,7 @@ export const findLiveApproverEntries = async <T extends TApproverEntry>(
   tx?: Knex
 ): Promise<T[]> => (await $findLiveEntries(deps, rule, scope, approvers, tx)).live;
 
-// Signing in to a sub-org also takes an active membership in its root organization (validateTokenOrgScope), so a
+// Signing in to a sub-org also takes an active membership in its root organization (`SessionService.resolveOrgScope`), so a
 // sub-org user deactivated there can't approve, however their sub-org access looks.
 const $keepRootOrgMembers = async (
   { orgDAL }: Pick<TPkiApprovingPeopleDeps, "orgDAL">,

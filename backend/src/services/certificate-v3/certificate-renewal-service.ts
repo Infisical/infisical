@@ -45,9 +45,11 @@ import {
   toStoredCertificateChange
 } from "@app/services/certificate-common/certificate-change-attribution";
 import {
+  assertCompositeCsrSignature,
   extractCsrEncodedNames,
   extractEncodedNames,
-  extractSubjectAltNames
+  extractSubjectAltNames,
+  parseCsr
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
@@ -98,9 +100,12 @@ import {
   mapKeyUsageToLegacy
 } from "../certificate-common/certificate-constants";
 import {
+  assertSelfSignedSignatureMatchesKey,
   detectSanType,
   extractCertificateFromBuffer,
+  resolveIssuedKeyAlgorithm,
   getEffectiveAlgorithms,
+  isSelfSignedSignatureAllowed,
   isValidRenewalTiming,
   resolveEffectiveApiConfig,
   resolveRenewedCertificateRenewBeforeDays,
@@ -116,14 +121,16 @@ import {
 import { TCertificateQuotaDeps } from "../certificate-common/certificate-quota-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
 import {
+  assertKeyIssuable,
   convertExtendedKeyUsageArrayToLegacy,
   convertKeyUsageArrayToLegacy,
+  findCompositeCaSignatureAlgorithm,
   normalizeDateForApi,
   removeRootCaFromChain,
   validateCertificateRequestLicense,
   validatePqcLicense
 } from "../certificate-common/certificate-utils";
-import { CertificateReissueMap } from "../certificate-common/external-metadata-schemas";
+import { CertificateReissueMap, getExternalMetadataRenewalTtl } from "../certificate-common/external-metadata-schemas";
 import { TCertificateRequest, TEncodedRequestNames } from "../certificate-policy/certificate-policy-types";
 import {
   assertNoRenewalAwaitingApproval,
@@ -146,6 +153,7 @@ import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
 import {
   addRenewedCertificateToSyncs,
   queueCertificateFilterReconcile,
+  TRenewedCertificateSyncDAL,
   triggerAutoSyncForCertificate
 } from "../pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
@@ -177,6 +185,7 @@ import {
   withIssuedRenewalNames
 } from "./certificate-renewal-fns";
 import { persistSelfSignedCertificate, prepareSelfSignedCertificate } from "./certificate-self-signed-fns";
+import { validateExternalCaIssuanceInputs } from "./certificate-v3-fns";
 import {
   CertificateRenewalKeySource,
   TCertificateIssuanceResponse,
@@ -211,14 +220,7 @@ type TCertificateRenewalServiceFactoryDep = {
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -257,6 +259,16 @@ const isSourcedOutsideInfisical = (certificate: TCertificates) =>
 
 const isEveryRenewalHeldForApproval = (certificate: TCertificates, policyOperation: CertRequestPolicyOperation) =>
   policyOperation === CertRequestPolicyOperation.Renewal || isSourcedOutsideInfisical(certificate);
+
+const getSelfSignedSignatureForKey = (keyAlgorithm: CertKeyAlgorithm) => {
+  const compositeSignatureAlgorithm = findCompositeCaSignatureAlgorithm(keyAlgorithm);
+  if (compositeSignatureAlgorithm) return compositeSignatureAlgorithm;
+  if (isPqcAlgorithm(keyAlgorithm)) return keyAlgorithm as unknown as CertSignatureAlgorithm;
+  if ([CertKeyAlgorithm.ECDSA_P256, CertKeyAlgorithm.ECDSA_P384, CertKeyAlgorithm.ECDSA_P521].includes(keyAlgorithm)) {
+    return CertSignatureAlgorithm.ECDSA_SHA256;
+  }
+  return CertSignatureAlgorithm.RSA_SHA256;
+};
 
 class RenewalBlockedError extends BadRequestError {
   readonly renewalError: string;
@@ -941,7 +953,8 @@ export const certificateRenewalServiceFactory = ({
     keySource,
     originalSignatureAlgorithm,
     originalKeyAlgorithm,
-    maxTtlDays
+    maxTtlDays,
+    isSelfSigned
   }: {
     originalCert: TCertificates;
     policy: Parameters<TCertificatePolicyServiceFactory["validateRequestAgainstPolicy"]>[0];
@@ -955,8 +968,11 @@ export const certificateRenewalServiceFactory = ({
     originalSignatureAlgorithm?: CertSignatureAlgorithm;
     originalKeyAlgorithm?: CertKeyAlgorithm;
     maxTtlDays?: number;
+    isSelfSigned: boolean;
   }) => {
-    const originalTtl = certificateSpanToTtl(originalCert.notBefore, originalCert.notAfter);
+    const originalTtl =
+      getExternalMetadataRenewalTtl(originalCert.externalMetadata) ??
+      certificateSpanToTtl(originalCert.notBefore, originalCert.notAfter);
 
     const carriedCustomExtensions = resolveRenewalCustomExtensions(issuedFrom, originalCert);
 
@@ -1025,7 +1041,24 @@ export const certificateRenewalServiceFactory = ({
 
     const requestedTtl = mergedRequest.validity?.ttl || originalTtl;
     const ttl = maxTtlDays && ms(requestedTtl) > ms(`${maxTtlDays}d`) ? `${maxTtlDays}d` : requestedTtl;
-    const certificateRequest = { ...mergedRequest, validity: { ttl } };
+    const derivedSelfSignedKeyAlgorithm =
+      !mergedRequest.keyAlgorithm && !originalKeyAlgorithm
+        ? resolveIssuedKeyAlgorithm({ signatureAlgorithm: mergedRequest.signatureAlgorithm, isSelfSigned })
+        : undefined;
+    const renewalKeyAlgorithm = mergedRequest.keyAlgorithm || originalKeyAlgorithm || derivedSelfSignedKeyAlgorithm;
+    const isInheritedSignatureUnusable =
+      isSelfSigned &&
+      !attributes?.signatureAlgorithm &&
+      Boolean(mergedRequest.signatureAlgorithm && renewalKeyAlgorithm) &&
+      !isSelfSignedSignatureAllowed(mergedRequest.signatureAlgorithm!, renewalKeyAlgorithm!);
+    const certificateRequest = {
+      ...mergedRequest,
+      ...(derivedSelfSignedKeyAlgorithm && { keyAlgorithm: derivedSelfSignedKeyAlgorithm }),
+      ...(isInheritedSignatureUnusable && {
+        signatureAlgorithm: getSelfSignedSignatureForKey(renewalKeyAlgorithm as CertKeyAlgorithm)
+      }),
+      validity: { ttl }
+    };
 
     const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest, {
       encodedNames
@@ -1746,6 +1779,7 @@ export const certificateRenewalServiceFactory = ({
     let csrNamesRequest: TCertificateRequest | null = null;
     if (keySource === CertificateRenewalKeySource.Csr && csr) {
       assertCsrRenewalAttributes(attributes, { isStoredCsr });
+      await assertCompositeCsrSignature(parseCsr(csr));
       csrNamesRequest = buildCsrRenewalCertificateRequest({ csr, attributes });
       csrRenewalRequest = isStoredCsr ? withIssuedRenewalNames(csrNamesRequest, issuedNames) : csrNamesRequest;
     }
@@ -1864,7 +1898,8 @@ export const certificateRenewalServiceFactory = ({
           originalSignatureAlgorithm,
           originalKeyAlgorithm,
           maxTtlDays:
-            externalConfiguration?.reissue && caType ? CertificateReissueMap[caType]?.maxValidityDays : undefined
+            externalConfiguration?.reissue && caType ? CertificateReissueMap[caType]?.maxValidityDays : undefined,
+          isSelfSigned: issuerType === IssuerType.SELF_SIGNED
         });
 
         changedAttributes = buildRenewalAuditChanges(replayedRequest, { ...certificateRequest, validity: { ttl } });
@@ -1925,7 +1960,8 @@ export const certificateRenewalServiceFactory = ({
             certificateRequest.signatureAlgorithm as CertSignatureAlgorithm,
             certificateRequest.keyAlgorithm as CertKeyAlgorithm,
             originalSignatureAlgorithm,
-            originalKeyAlgorithm
+            originalKeyAlgorithm,
+            { isSelfSigned: issuerType === IssuerType.SELF_SIGNED }
           );
         const renewalAltNames = certificateRequest.subjectAlternativeNames ?? [];
         const renewalBasicConstraints = certificateRequest.basicConstraints?.isCA
@@ -1940,6 +1976,24 @@ export const certificateRenewalServiceFactory = ({
             algorithms?: { signature?: string[] };
           });
         }
+
+        assertKeyIssuable({
+          caName: ca?.name,
+          caKeyAlgorithm: ca?.internalCa?.keyAlgorithm,
+          keyAlgorithm: effectiveKeyAlgorithm,
+          keyUsages: certificateRequest.keyUsages,
+          isSelfSigned: issuerType === IssuerType.SELF_SIGNED
+        });
+        if (issuerType === IssuerType.SELF_SIGNED) {
+          assertSelfSignedSignatureMatchesKey(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
+        }
+        validateExternalCaIssuanceInputs(caType, {
+          csr,
+          keyAlgorithm: effectiveKeyAlgorithm,
+          altNames: renewalAltNames,
+          commonName: certificateRequest.commonName,
+          ttl
+        });
 
         const approvalSnapshot = buildRenewalApprovalSnapshot({
           certificateRequest,

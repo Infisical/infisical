@@ -16,13 +16,6 @@ export type TAdminBootstrapInstanceDTO = {
   setupToken?: string;
 };
 
-export type TAdminGetUsersDTO = {
-  offset: number;
-  limit: number;
-  searchTerm: string;
-  adminsOnly: boolean;
-};
-
 export type TAdminGetIdentitiesDTO = {
   offset: number;
   limit: number;
@@ -53,11 +46,6 @@ export type TAdminDeleteEmailDomainDTO = {
 export type TCreateOrganizationDTO = {
   name: string;
   inviteAdminEmails: string[];
-};
-
-export type TResendOrgInviteDTO = {
-  organizationId: string;
-  membershipId: string;
 };
 
 export enum SuperAdminErrorCode {

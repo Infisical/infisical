@@ -275,6 +275,7 @@ const (
 	TriggerAdminCronJobParamsJobNameDigicertRevocationSync                        TriggerAdminCronJobParamsJobName = "digicert-revocation-sync"
 	TriggerAdminCronJobParamsJobNameFrequentResourceCleanup                       TriggerAdminCronJobParamsJobName = "frequent-resource-cleanup"
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
+	TriggerAdminCronJobParamsJobNameGroupExitCleanupSweep                         TriggerAdminCronJobParamsJobName = "group-exit-cleanup-sweep"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
@@ -304,6 +305,38 @@ const (
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
 	TriggerAdminCronJobParamsJobNameTelemetryPamOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pam-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
+	TriggerAdminCronJobParamsJobNameZerosslOrderPolling                           TriggerAdminCronJobParamsJobName = "zerossl-order-polling"
+)
+
+// Defines values for CreateAgentVaultProxyJSONBodyTrafficPolicy.
+const (
+	CreateAgentVaultProxyJSONBodyTrafficPolicyAnyHost      CreateAgentVaultProxyJSONBodyTrafficPolicy = "any-host"
+	CreateAgentVaultProxyJSONBodyTrafficPolicyBundleHosts  CreateAgentVaultProxyJSONBodyTrafficPolicy = "bundle-hosts"
+	CreateAgentVaultProxyJSONBodyTrafficPolicyServiceHosts CreateAgentVaultProxyJSONBodyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy.
+const (
+	CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicyAnyHost      CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy = "any-host"
+	CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicyServiceHosts CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy.
+const (
+	RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicyAnyHost      RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy = "any-host"
+	RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicyServiceHosts RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy.
+const (
+	RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicyAnyHost      RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy = "any-host"
+	RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicyServiceHosts RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy.
+const (
+	AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicyAnyHost     AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy = "any-host"
+	AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicyBundleHosts AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy = "bundle-hosts"
 )
 
 // Defines values for ListAlertsParamsEnabled.
@@ -321,11 +354,12 @@ const (
 
 // Defines values for CreateAlertJSONBodyChannelsChannelType.
 const (
-	CreateAlertJSONBodyChannelsChannelTypeEmail     CreateAlertJSONBodyChannelsChannelType = "email"
-	CreateAlertJSONBodyChannelsChannelTypePagerduty CreateAlertJSONBodyChannelsChannelType = "pagerduty"
-	CreateAlertJSONBodyChannelsChannelTypeSlack     CreateAlertJSONBodyChannelsChannelType = "slack"
-	CreateAlertJSONBodyChannelsChannelTypeSlackApp  CreateAlertJSONBodyChannelsChannelType = "slack-app"
-	CreateAlertJSONBodyChannelsChannelTypeWebhook   CreateAlertJSONBodyChannelsChannelType = "webhook"
+	CreateAlertJSONBodyChannelsChannelTypeEmail          CreateAlertJSONBodyChannelsChannelType = "email"
+	CreateAlertJSONBodyChannelsChannelTypeMicrosoftTeams CreateAlertJSONBodyChannelsChannelType = "microsoft-teams"
+	CreateAlertJSONBodyChannelsChannelTypePagerduty      CreateAlertJSONBodyChannelsChannelType = "pagerduty"
+	CreateAlertJSONBodyChannelsChannelTypeSlack          CreateAlertJSONBodyChannelsChannelType = "slack"
+	CreateAlertJSONBodyChannelsChannelTypeSlackApp       CreateAlertJSONBodyChannelsChannelType = "slack-app"
+	CreateAlertJSONBodyChannelsChannelTypeWebhook        CreateAlertJSONBodyChannelsChannelType = "webhook"
 )
 
 // Defines values for CreateAlertJSONBodyChannelsRecipientsPrincipalType.
@@ -346,11 +380,12 @@ const (
 
 // Defines values for TestAlertChannelJSONBodyChannelType.
 const (
-	TestAlertChannelJSONBodyChannelTypeEmail     TestAlertChannelJSONBodyChannelType = "email"
-	TestAlertChannelJSONBodyChannelTypePagerduty TestAlertChannelJSONBodyChannelType = "pagerduty"
-	TestAlertChannelJSONBodyChannelTypeSlack     TestAlertChannelJSONBodyChannelType = "slack"
-	TestAlertChannelJSONBodyChannelTypeSlackApp  TestAlertChannelJSONBodyChannelType = "slack-app"
-	TestAlertChannelJSONBodyChannelTypeWebhook   TestAlertChannelJSONBodyChannelType = "webhook"
+	TestAlertChannelJSONBodyChannelTypeEmail          TestAlertChannelJSONBodyChannelType = "email"
+	TestAlertChannelJSONBodyChannelTypeMicrosoftTeams TestAlertChannelJSONBodyChannelType = "microsoft-teams"
+	TestAlertChannelJSONBodyChannelTypePagerduty      TestAlertChannelJSONBodyChannelType = "pagerduty"
+	TestAlertChannelJSONBodyChannelTypeSlack          TestAlertChannelJSONBodyChannelType = "slack"
+	TestAlertChannelJSONBodyChannelTypeSlackApp       TestAlertChannelJSONBodyChannelType = "slack-app"
+	TestAlertChannelJSONBodyChannelTypeWebhook        TestAlertChannelJSONBodyChannelType = "webhook"
 )
 
 // Defines values for TestAlertChannelJSONBodyRecipientsPrincipalType.
@@ -371,11 +406,12 @@ const (
 
 // Defines values for UpdateAlertJSONBodyChannelsChannelType.
 const (
-	UpdateAlertJSONBodyChannelsChannelTypeEmail     UpdateAlertJSONBodyChannelsChannelType = "email"
-	UpdateAlertJSONBodyChannelsChannelTypePagerduty UpdateAlertJSONBodyChannelsChannelType = "pagerduty"
-	UpdateAlertJSONBodyChannelsChannelTypeSlack     UpdateAlertJSONBodyChannelsChannelType = "slack"
-	UpdateAlertJSONBodyChannelsChannelTypeSlackApp  UpdateAlertJSONBodyChannelsChannelType = "slack-app"
-	UpdateAlertJSONBodyChannelsChannelTypeWebhook   UpdateAlertJSONBodyChannelsChannelType = "webhook"
+	UpdateAlertJSONBodyChannelsChannelTypeEmail          UpdateAlertJSONBodyChannelsChannelType = "email"
+	UpdateAlertJSONBodyChannelsChannelTypeMicrosoftTeams UpdateAlertJSONBodyChannelsChannelType = "microsoft-teams"
+	UpdateAlertJSONBodyChannelsChannelTypePagerduty      UpdateAlertJSONBodyChannelsChannelType = "pagerduty"
+	UpdateAlertJSONBodyChannelsChannelTypeSlack          UpdateAlertJSONBodyChannelsChannelType = "slack"
+	UpdateAlertJSONBodyChannelsChannelTypeSlackApp       UpdateAlertJSONBodyChannelsChannelType = "slack-app"
+	UpdateAlertJSONBodyChannelsChannelTypeWebhook        UpdateAlertJSONBodyChannelsChannelType = "webhook"
 )
 
 // Defines values for UpdateAlertJSONBodyChannelsRecipientsPrincipalType.
@@ -2021,12 +2057,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97AppTravisCi ListAppConnections200JSONResponseBodyAppConnections97App = "travis-ci"
+	ListAppConnections200JSONResponseBodyAppConnections97AppZerossl ListAppConnections200JSONResponseBodyAppConnections97App = "zerossl"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97MethodApiToken ListAppConnections200JSONResponseBodyAppConnections97Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections97MethodApiKey ListAppConnections200JSONResponseBodyAppConnections97Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97RotationRotationStatus.
@@ -2037,12 +2073,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections98AppSalesforce ListAppConnections200JSONResponseBodyAppConnections98App = "salesforce"
+	ListAppConnections200JSONResponseBodyAppConnections98AppTravisCi ListAppConnections200JSONResponseBodyAppConnections98App = "travis-ci"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections98MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections98Method = "client-credentials"
+	ListAppConnections200JSONResponseBodyAppConnections98MethodApiToken ListAppConnections200JSONResponseBodyAppConnections98Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98RotationRotationStatus.
@@ -2053,12 +2089,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99AppSnowflake ListAppConnections200JSONResponseBodyAppConnections99App = "snowflake"
+	ListAppConnections200JSONResponseBodyAppConnections99AppSalesforce ListAppConnections200JSONResponseBodyAppConnections99App = "salesforce"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99MethodUsernameAndToken ListAppConnections200JSONResponseBodyAppConnections99Method = "username-and-token"
+	ListAppConnections200JSONResponseBodyAppConnections99MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections99Method = "client-credentials"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99RotationRotationStatus.
@@ -2069,12 +2105,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections100AppDatadog ListAppConnections200JSONResponseBodyAppConnections100App = "datadog"
+	ListAppConnections200JSONResponseBodyAppConnections100AppSnowflake ListAppConnections200JSONResponseBodyAppConnections100App = "snowflake"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections100MethodToken ListAppConnections200JSONResponseBodyAppConnections100Method = "token"
+	ListAppConnections200JSONResponseBodyAppConnections100MethodUsernameAndToken ListAppConnections200JSONResponseBodyAppConnections100Method = "username-and-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100RotationRotationStatus.
@@ -2090,7 +2126,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections101MethodApiKey ListAppConnections200JSONResponseBodyAppConnections101Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections101MethodToken ListAppConnections200JSONResponseBodyAppConnections101Method = "token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101RotationRotationStatus.
@@ -2101,12 +2137,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections102App = "f5-big-ip"
+	ListAppConnections200JSONResponseBodyAppConnections102AppDatadog ListAppConnections200JSONResponseBodyAppConnections102App = "datadog"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections102Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections102MethodApiKey ListAppConnections200JSONResponseBodyAppConnections102Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102RotationRotationStatus.
@@ -2117,12 +2153,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103AppConvex ListAppConnections200JSONResponseBodyAppConnections103App = "convex"
+	ListAppConnections200JSONResponseBodyAppConnections103AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections103App = "f5-big-ip"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections103Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections103MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections103Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103RotationRotationStatus.
@@ -2133,12 +2169,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections104AppRundeck ListAppConnections200JSONResponseBodyAppConnections104App = "rundeck"
+	ListAppConnections200JSONResponseBodyAppConnections104AppConvex ListAppConnections200JSONResponseBodyAppConnections104App = "convex"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections104MethodApiToken ListAppConnections200JSONResponseBodyAppConnections104Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections104MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections104Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104RotationRotationStatus.
@@ -2149,7 +2185,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections105AppPortainer ListAppConnections200JSONResponseBodyAppConnections105App = "portainer"
+	ListAppConnections200JSONResponseBodyAppConnections105AppRundeck ListAppConnections200JSONResponseBodyAppConnections105App = "rundeck"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105Method.
@@ -2165,7 +2201,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections106AppJenkins ListAppConnections200JSONResponseBodyAppConnections106App = "jenkins"
+	ListAppConnections200JSONResponseBodyAppConnections106AppPortainer ListAppConnections200JSONResponseBodyAppConnections106App = "portainer"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106Method.
@@ -2181,7 +2217,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections107AppCoolify ListAppConnections200JSONResponseBodyAppConnections107App = "coolify"
+	ListAppConnections200JSONResponseBodyAppConnections107AppJenkins ListAppConnections200JSONResponseBodyAppConnections107App = "jenkins"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107Method.
@@ -2197,7 +2233,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108AppBuildkite ListAppConnections200JSONResponseBodyAppConnections108App = "buildkite"
+	ListAppConnections200JSONResponseBodyAppConnections108AppCoolify ListAppConnections200JSONResponseBodyAppConnections108App = "coolify"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108Method.
@@ -2213,12 +2249,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109AppQovery ListAppConnections200JSONResponseBodyAppConnections109App = "qovery"
+	ListAppConnections200JSONResponseBodyAppConnections109AppBuildkite ListAppConnections200JSONResponseBodyAppConnections109App = "buildkite"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections109Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections109MethodApiToken ListAppConnections200JSONResponseBodyAppConnections109Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109RotationRotationStatus.
@@ -2229,12 +2265,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110AppLitellm ListAppConnections200JSONResponseBodyAppConnections110App = "litellm"
+	ListAppConnections200JSONResponseBodyAppConnections110AppQovery ListAppConnections200JSONResponseBodyAppConnections110App = "qovery"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110MethodApiKey ListAppConnections200JSONResponseBodyAppConnections110Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections110MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections110Method = "access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110RotationRotationStatus.
@@ -2245,7 +2281,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections111AppFireworks ListAppConnections200JSONResponseBodyAppConnections111App = "fireworks"
+	ListAppConnections200JSONResponseBodyAppConnections111AppLitellm ListAppConnections200JSONResponseBodyAppConnections111App = "litellm"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111Method.
@@ -2261,7 +2297,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections112AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections112App = "nutanix-prism-central"
+	ListAppConnections200JSONResponseBodyAppConnections112AppFireworks ListAppConnections200JSONResponseBodyAppConnections112App = "fireworks"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112Method.
@@ -2282,7 +2318,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections113Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections113MethodApiKey ListAppConnections200JSONResponseBodyAppConnections113Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113RotationRotationStatus.
@@ -2293,12 +2329,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114AppPowerdns ListAppConnections200JSONResponseBodyAppConnections114App = "powerdns"
+	ListAppConnections200JSONResponseBodyAppConnections114AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections114App = "nutanix-prism-central"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114MethodApiKey ListAppConnections200JSONResponseBodyAppConnections114Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections114MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections114Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114RotationRotationStatus.
@@ -2309,12 +2345,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115AppSpacelift ListAppConnections200JSONResponseBodyAppConnections115App = "spacelift"
+	ListAppConnections200JSONResponseBodyAppConnections115AppPowerdns ListAppConnections200JSONResponseBodyAppConnections115App = "powerdns"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections115Method = "api-key-secret"
+	ListAppConnections200JSONResponseBodyAppConnections115MethodApiKey ListAppConnections200JSONResponseBodyAppConnections115Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115RotationRotationStatus.
@@ -2325,12 +2361,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116AppDaytona ListAppConnections200JSONResponseBodyAppConnections116App = "daytona"
+	ListAppConnections200JSONResponseBodyAppConnections116AppSpacelift ListAppConnections200JSONResponseBodyAppConnections116App = "spacelift"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116MethodApiKey ListAppConnections200JSONResponseBodyAppConnections116Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections116MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections116Method = "api-key-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116RotationRotationStatus.
@@ -2341,12 +2377,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117AppStripe ListAppConnections200JSONResponseBodyAppConnections117App = "stripe"
+	ListAppConnections200JSONResponseBodyAppConnections117AppDaytona ListAppConnections200JSONResponseBodyAppConnections117App = "daytona"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117MethodOauth ListAppConnections200JSONResponseBodyAppConnections117Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections117MethodApiKey ListAppConnections200JSONResponseBodyAppConnections117Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117RotationRotationStatus.
@@ -2357,12 +2393,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118AppKeeper ListAppConnections200JSONResponseBodyAppConnections118App = "keeper"
+	ListAppConnections200JSONResponseBodyAppConnections118AppStripe ListAppConnections200JSONResponseBodyAppConnections118App = "stripe"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118MethodApiKey ListAppConnections200JSONResponseBodyAppConnections118Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections118MethodOauth ListAppConnections200JSONResponseBodyAppConnections118Method = "oauth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118RotationRotationStatus.
@@ -2373,12 +2409,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119AppRedfish ListAppConnections200JSONResponseBodyAppConnections119App = "redfish"
+	ListAppConnections200JSONResponseBodyAppConnections119AppKeeper ListAppConnections200JSONResponseBodyAppConnections119App = "keeper"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections119Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections119MethodApiKey ListAppConnections200JSONResponseBodyAppConnections119Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119RotationRotationStatus.
@@ -2389,7 +2425,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections120AppServicenow ListAppConnections200JSONResponseBodyAppConnections120App = "servicenow"
+	ListAppConnections200JSONResponseBodyAppConnections120AppRedfish ListAppConnections200JSONResponseBodyAppConnections120App = "redfish"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120Method.
@@ -2405,12 +2441,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections121App = "s3-compatible"
+	ListAppConnections200JSONResponseBodyAppConnections121AppServicenow ListAppConnections200JSONResponseBodyAppConnections121App = "servicenow"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections121Method = "access-key"
+	ListAppConnections200JSONResponseBodyAppConnections121MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections121Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus.
@@ -2421,12 +2457,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections122App = "azure-blob-storage"
+	ListAppConnections200JSONResponseBodyAppConnections122AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections122App = "s3-compatible"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections122Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections122MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections122Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus.
@@ -2442,7 +2478,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections123Method = "access-key"
+	ListAppConnections200JSONResponseBodyAppConnections123MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections123Method = "client-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus.
@@ -2453,12 +2489,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124AppJira ListAppConnections200JSONResponseBodyAppConnections124App = "jira"
+	ListAppConnections200JSONResponseBodyAppConnections124AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections124App = "azure-blob-storage"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124MethodApiToken ListAppConnections200JSONResponseBodyAppConnections124Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections124MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections124Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
@@ -2474,7 +2510,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections125MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections125Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections125MethodApiToken ListAppConnections200JSONResponseBodyAppConnections125Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus.
@@ -2485,12 +2521,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126AppClickhouse ListAppConnections200JSONResponseBodyAppConnections126App = "clickhouse"
+	ListAppConnections200JSONResponseBodyAppConnections126AppJira ListAppConnections200JSONResponseBodyAppConnections126App = "jira"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections126Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections126MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections126Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus.
@@ -2501,12 +2537,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections127App = "incident-io"
+	ListAppConnections200JSONResponseBodyAppConnections127AppClickhouse ListAppConnections200JSONResponseBodyAppConnections127App = "clickhouse"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127MethodApiKey ListAppConnections200JSONResponseBodyAppConnections127Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections127MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections127Method = "username-and-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus.
@@ -2517,12 +2553,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128AppSentinelone ListAppConnections200JSONResponseBodyAppConnections128App = "sentinelone"
+	ListAppConnections200JSONResponseBodyAppConnections128AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections128App = "incident-io"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128MethodApiToken ListAppConnections200JSONResponseBodyAppConnections128Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections128MethodApiKey ListAppConnections200JSONResponseBodyAppConnections128Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus.
@@ -2533,12 +2569,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections129AppLinear ListAppConnections200JSONResponseBodyAppConnections129App = "linear"
+	ListAppConnections200JSONResponseBodyAppConnections129AppSentinelone ListAppConnections200JSONResponseBodyAppConnections129App = "sentinelone"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections129MethodApiKey ListAppConnections200JSONResponseBodyAppConnections129Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections129MethodApiToken ListAppConnections200JSONResponseBodyAppConnections129Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus.
@@ -2549,21 +2585,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections130App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections130AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections130App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections130AppLinear ListAppConnections200JSONResponseBodyAppConnections130App = "linear"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections130Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections130MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections130Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections130MethodApiKey ListAppConnections200JSONResponseBodyAppConnections130Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus.
@@ -2574,12 +2601,21 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections131App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections131AppKubernetes ListAppConnections200JSONResponseBodyAppConnections131App = "kubernetes"
+	ListAppConnections200JSONResponseBodyAppConnections131AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections131App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha512"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections131Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections131MethodGatewayServiceAccount ListAppConnections200JSONResponseBodyAppConnections131Method = "gateway-service-account"
+	ListAppConnections200JSONResponseBodyAppConnections131MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections131Method = "tsig-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus.
@@ -2595,13 +2631,29 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections132Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections132MethodServiceAccountToken ListAppConnections200JSONResponseBodyAppConnections132Method = "service-account-token"
+	ListAppConnections200JSONResponseBodyAppConnections132MethodGatewayServiceAccount ListAppConnections200JSONResponseBodyAppConnections132Method = "gateway-service-account"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections133App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections133AppKubernetes ListAppConnections200JSONResponseBodyAppConnections133App = "kubernetes"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections133Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections133MethodServiceAccountToken ListAppConnections200JSONResponseBodyAppConnections133Method = "service-account-token"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus = "success"
 )
 
 // Defines values for CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled.
@@ -4561,27 +4613,33 @@ const (
 
 // Defines values for ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm.
 const (
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1    ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1     ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1     ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1            ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1             ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1             ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44Ed25519SHA512    ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65Ed25519SHA512    ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesKeyUsages.
@@ -4599,27 +4657,33 @@ const (
 
 // Defines values for ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm.
 const (
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256     ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384     ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512     ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256       ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384       ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512       ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256             ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384             ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512             ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44Ed25519SHA512    ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65Ed25519SHA512    ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87                 ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256               ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384               ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512               ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s          ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s         ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalRenewalKeySource.
@@ -4663,27 +4727,33 @@ const (
 
 // Defines values for GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm.
 const (
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1    GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1     GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1     GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1            GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1             GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1             GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44Ed25519SHA512    GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65Ed25519SHA512    GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyUsages.
@@ -4701,27 +4771,33 @@ const (
 
 // Defines values for GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm.
 const (
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256     GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384     GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512     GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256       GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384       GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512       GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256             GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384             GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512             GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44Ed25519SHA512    GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65Ed25519SHA512    GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87                 GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256               GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384               GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512               GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s          GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s         GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource.
@@ -4765,27 +4841,33 @@ const (
 
 // Defines values for ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm.
 const (
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1    ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1     ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1     ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1            ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1             ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1             ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44Ed25519SHA512    ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65Ed25519SHA512    ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyUsages.
@@ -4803,27 +4885,33 @@ const (
 
 // Defines values for ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm.
 const (
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256     ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384     ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512     ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256       ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384       ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512       ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256             ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384             ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512             ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44Ed25519SHA512    ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65Ed25519SHA512    ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87                 ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256               ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384               ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512               ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s          ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s         ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource.
@@ -4867,27 +4955,33 @@ const (
 
 // Defines values for BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm.
 const (
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1    BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1     BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1     BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1            BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1             BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1             BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44Ed25519SHA512    BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65Ed25519SHA512    BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyUsages.
@@ -4905,27 +4999,33 @@ const (
 
 // Defines values for BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm.
 const (
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256     BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384     BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512     BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256       BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384       BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512       BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256             BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384             BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512             BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44Ed25519SHA512    BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65Ed25519SHA512    BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87                 BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256               BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384               BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512               BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s          BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s         BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource.
@@ -4969,27 +5069,33 @@ const (
 
 // Defines values for CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm.
 const (
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1    CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1     CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1     CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1            CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1             CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1             CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44Ed25519SHA512    CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65Ed25519SHA512    CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyUsages.
@@ -5007,27 +5113,33 @@ const (
 
 // Defines values for CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm.
 const (
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256     CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384     CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512     CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256       CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384       CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512       CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256             CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384             CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512             CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44Ed25519SHA512    CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65Ed25519SHA512    CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87                 CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256               CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384               CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512               CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s          CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s         CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource.
@@ -5071,27 +5183,33 @@ const (
 
 // Defines values for RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm.
 const (
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1    RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1     RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1     RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECPrime256v1            RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_prime256v1"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp384r1             RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp384r1"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmECSecp521r1             RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "EC_secp521r1"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-44"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA44Ed25519SHA512    RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-65"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65Ed25519SHA512    RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "ML-DSA-87"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA2048                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_2048"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA3072                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_3072"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmRSA4096                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "RSA_4096"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128f          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2128s          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192f          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2192s          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256f          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHA2256s          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128f         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE128s         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192f         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE192s         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256f         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithmSLHDSASHAKE256s         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesKeyUsages.
@@ -5109,27 +5227,33 @@ const (
 
 // Defines values for RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm.
 const (
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256     RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384     RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512     RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256       RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384       RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512       RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA256             RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA256"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA384             RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA384"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmECDSASHA512             RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ECDSA-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-44"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA44Ed25519SHA512    RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-65"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65Ed25519SHA512    RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87                 RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "ML-DSA-87"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA256               RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA256"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA384               RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA384"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmRSASHA512               RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "RSA-SHA512"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128f          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2128s          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192f          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2192s          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256f          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHA2256s          RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128f         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE128s         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192f         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE192s         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256f         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithmSLHDSASHAKE256s         RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource.
@@ -5471,6 +5595,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zerossl"
 )
 
 // Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps.
@@ -5580,6 +5705,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "zerossl"
 )
 
 // Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
@@ -5696,6 +5822,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "zerossl"
 )
 
 // Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps.
@@ -5805,6 +5932,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zerossl"
 )
 
 // Defines values for ListPamAccessAutoApprovalOptionsParamsScope.
@@ -6186,6 +6314,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zerossl"
 )
 
 // Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps.
@@ -6295,6 +6424,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zerossl"
 )
 
 // Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
@@ -6411,6 +6541,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zerossl"
 )
 
 // Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps.
@@ -6520,6 +6651,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zerossl"
 )
 
 // Defines values for ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts.
@@ -7236,6 +7368,7 @@ const (
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeGodaddy        GetPkiApplicationEnrollment200JSONResponseBodyCaType = "godaddy"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeInternal       GetPkiApplicationEnrollment200JSONResponseBodyCaType = "internal"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeVenafiTpp      GetPkiApplicationEnrollment200JSONResponseBodyCaType = "venafi-tpp"
+	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeZerossl        GetPkiApplicationEnrollment200JSONResponseBodyCaType = "zerossl"
 )
 
 // Defines values for GetPkiApplicationEnrollment200JSONResponseBodyMicrosoftAutoenrollmentChannelBindingStatus.
@@ -7268,27 +7401,33 @@ const (
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm.
 const (
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECPrime256v1    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_prime256v1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECSecp384r1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_secp384r1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECSecp521r1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_secp521r1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA44         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "ML-DSA-44"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA65         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "ML-DSA-65"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA87         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "ML-DSA-87"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmRSA2048         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "RSA_2048"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmRSA3072         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "RSA_3072"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmRSA4096         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "RSA_4096"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2128f  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2128s  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2192f  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2192s  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2256f  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2256s  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE128f ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE128s ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE192f ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE192s ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE256f ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE256s ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECPrime256v1            ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_prime256v1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECSecp384r1             ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_secp384r1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECSecp521r1             ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_secp521r1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA44                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "ML-DSA-44"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA44ECDSAP256SHA256  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA44Ed25519SHA512    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA65                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "ML-DSA-65"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA65ECDSAP256SHA512  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA65Ed25519SHA512    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA65RSA3072PSSSHA512 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA87                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "ML-DSA-87"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmMLDSA87ECDSAP384SHA512  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmRSA2048                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "RSA_2048"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmRSA3072                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "RSA_3072"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmRSA4096                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "RSA_4096"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2128f          ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2128s          ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2192f          ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2192s          ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2256f          ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHA2256s          ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE128f         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE128s         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE192f         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE192s         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE256f         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmSLHDSASHAKE256s         ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeySource.
@@ -7489,37 +7628,16 @@ const (
 	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6TypeGodaddy ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6Type = "godaddy"
 )
 
-// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion.
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider.
 const (
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionAfSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "af-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApNortheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-northeast-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApNortheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-northeast-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApNortheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-northeast-3"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-south-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-3"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast4 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-4"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionCaCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ca-central-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-central-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuCentral2   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-central-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuNorth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-north-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-south-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-west-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-west-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuWest3      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-west-3"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionMeCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "me-central-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionMeSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "me-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionSaEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "sa-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsEast2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-east-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsGovEast1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-gov-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsGovWest1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-gov-west-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-west-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-west-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderAzureDns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "azure-dns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderCloudflare  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "cloudflare"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderDnsMadeEasy ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "dns-made-easy"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderGcpCloudDns ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderPowerdns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "powerdns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderRfc2136     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "rfc2136"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderRoute53     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "route53"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderUltradns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "ultradns"
 )
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Status.
@@ -7531,7 +7649,40 @@ const (
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type.
 const (
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7TypeAwsAcmPublicCa ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type = "aws-acm-public-ca"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7TypeZerossl ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type = "zerossl"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionAfSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "af-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApNortheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-northeast-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApNortheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-northeast-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApNortheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-northeast-3"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-south-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-3"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast4 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-4"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionCaCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ca-central-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-central-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuCentral2   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-central-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuNorth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-north-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-south-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-west-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-west-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuWest3      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-west-3"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionMeCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "me-central-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionMeSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "me-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionSaEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "sa-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsEast2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-east-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsGovEast1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-gov-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsGovWest1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-gov-west-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-west-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-west-2"
 )
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status.
@@ -7543,7 +7694,19 @@ const (
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type.
 const (
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8TypeVenafiTpp ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type = "venafi-tpp"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8TypeAwsAcmPublicCa ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type = "aws-acm-public-ca"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9StatusActive             ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status = "active"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9StatusDisabled           ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status = "disabled"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9StatusPendingCertificate ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status = "pending-certificate"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9TypeVenafiTpp ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type = "venafi-tpp"
 )
 
 // Defines values for CreateAcmeCertificateAuthorityV1JSONBodyConfigurationDnsProviderConfigProvider.
@@ -8239,27 +8402,33 @@ const (
 
 // Defines values for ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm.
 const (
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1    ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1     ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1     ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1            ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1             ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1             ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44                 ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44ECDSAP256SHA256  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44Ed25519SHA512    ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65                 ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65ECDSAP256SHA512  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65Ed25519SHA512    ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65RSA3072PSSSHA512 ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87                 ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87ECDSAP384SHA512  ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048                 ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072                 ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096                 ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f          ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s          ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f          ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s          ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f          ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s          ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s         ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeySource.
@@ -8322,27 +8491,33 @@ const (
 
 // Defines values for CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm.
 const (
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmECPrime256v1    CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "EC_prime256v1"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmECSecp384r1     CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "EC_secp384r1"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmECSecp521r1     CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "EC_secp521r1"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA44         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "ML-DSA-44"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA65         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "ML-DSA-65"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA87         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "ML-DSA-87"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmRSA2048         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "RSA_2048"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmRSA3072         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "RSA_3072"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmRSA4096         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "RSA_4096"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2128f  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2128s  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2192f  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2192s  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2256f  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2256s  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE128f CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE128s CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE192f CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE192s CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE256f CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE256s CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmECPrime256v1            CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "EC_prime256v1"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmECSecp384r1             CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "EC_secp384r1"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmECSecp521r1             CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "EC_secp521r1"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA44                 CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "ML-DSA-44"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA44ECDSAP256SHA256  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA44Ed25519SHA512    CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA65                 CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "ML-DSA-65"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA65ECDSAP256SHA512  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA65Ed25519SHA512    CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA65RSA3072PSSSHA512 CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA87                 CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "ML-DSA-87"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmMLDSA87ECDSAP384SHA512  CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmRSA2048                 CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "RSA_2048"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmRSA3072                 CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "RSA_3072"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmRSA4096                 CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "RSA_4096"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2128f          CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2128s          CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2192f          CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2192s          CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2256f          CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHA2256s          CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE128f         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE128s         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE192f         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE192s         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE256f         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithmSLHDSASHAKE256s         CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeySource.
@@ -8400,27 +8575,33 @@ const (
 
 // Defines values for CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm.
 const (
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1    CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1     CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1     CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1            CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1             CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1             CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44                 CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44ECDSAP256SHA256  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44Ed25519SHA512    CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65                 CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65ECDSAP256SHA512  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65Ed25519SHA512    CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65RSA3072PSSSHA512 CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87                 CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87ECDSAP384SHA512  CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048                 CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072                 CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096                 CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f          CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s          CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f          CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s          CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f          CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s          CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s         CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeySource.
@@ -8513,27 +8694,33 @@ const (
 
 // Defines values for DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm.
 const (
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1    DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1     DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1     DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1            DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1             DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1             DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44                 DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44ECDSAP256SHA256  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44Ed25519SHA512    DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65                 DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65ECDSAP256SHA512  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65Ed25519SHA512    DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65RSA3072PSSSHA512 DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87                 DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87ECDSAP384SHA512  DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048                 DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072                 DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096                 DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f          DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s          DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f          DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s          DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f          DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s          DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s         DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeySource.
@@ -8596,27 +8783,33 @@ const (
 
 // Defines values for GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm.
 const (
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1    GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1     GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1     GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1            GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1             GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1             GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44                 GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44ECDSAP256SHA256  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44Ed25519SHA512    GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65                 GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65ECDSAP256SHA512  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65Ed25519SHA512    GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65RSA3072PSSSHA512 GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87                 GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87ECDSAP384SHA512  GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048                 GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072                 GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096                 GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f          GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s          GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f          GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s          GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f          GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s          GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s         GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeySource.
@@ -8686,27 +8879,33 @@ const (
 
 // Defines values for UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm.
 const (
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1    UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1     UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1     UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECPrime256v1            UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_prime256v1"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp384r1             UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp384r1"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmECSecp521r1             UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "EC_secp521r1"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44                 UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-44"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44ECDSAP256SHA256  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA44Ed25519SHA512    UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65                 UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-65"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65ECDSAP256SHA512  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65Ed25519SHA512    UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA65RSA3072PSSSHA512 UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87                 UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "ML-DSA-87"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmMLDSA87ECDSAP384SHA512  UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA2048                 UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_2048"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA3072                 UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_3072"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmRSA4096                 UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "RSA_4096"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128f          UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2128s          UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192f          UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2192s          UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256f          UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHA2256s          UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128f         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE128s         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192f         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE192s         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256f         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithmSLHDSASHAKE256s         UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeySource.
@@ -8957,64 +9156,76 @@ const (
 
 // Defines values for CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm.
 const (
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256       CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P256"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384       CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P384"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521       CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P521"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1    CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_prime256v1"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1     CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp384r1"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1     CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp521r1"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-44"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-65"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-87"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-2048"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481        CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_2048"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-3072"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721        CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_3072"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-4096"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961        CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_4096"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256               CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P256"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384               CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P384"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521               CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P521"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1            CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_prime256v1"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1             CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp384r1"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1             CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp521r1"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44                 CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-44"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44ECDSAP256SHA256  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44Ed25519SHA512    CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65                 CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-65"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65ECDSAP256SHA512  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65Ed25519SHA512    CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65RSA3072PSSSHA512 CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87                 CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-87"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87ECDSAP384SHA512  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048                 CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-2048"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481                CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_2048"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072                 CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-3072"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721                CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_3072"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096                 CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-4096"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961                CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_4096"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f          CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s          CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f          CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s          CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f          CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s          CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificatePolicyJSONBodyAlgorithmsSignature.
 const (
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA256"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA384"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA512"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-44"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-65"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-87"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA256"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA384"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA512"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-ECDSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-RSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-ECDSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-RSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-ECDSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-RSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256s"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256             CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA256"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384             CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA384"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512             CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44                 CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-44"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44ECDSAP256SHA256  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44Ed25519SHA512    CreateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA44-Ed25519-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65                 CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-65"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65ECDSAP256SHA512  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65Ed25519SHA512    CreateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA65-Ed25519-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65RSA3072PSSSHA512 CreateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87                 CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-87"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87ECDSAP384SHA512  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256               CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA256"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384               CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA384"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512               CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA512"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA             CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-ECDSA"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA               CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-RSA"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA             CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-ECDSA"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA               CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-RSA"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA             CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-ECDSA"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA               CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-RSA"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f          CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128f"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s          CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128s"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f          CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192f"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s          CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192s"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f          CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256f"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s          CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256s"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128f"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128s"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192f"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192s"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256f"
+	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificatePolicyJSONBodyBasicConstraintsIsCA.
@@ -9467,64 +9678,76 @@ const (
 
 // Defines values for UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm.
 const (
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256       UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P256"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384       UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P384"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521       UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P521"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1    UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_prime256v1"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1     UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp384r1"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1     UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp521r1"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-44"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-65"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-87"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-2048"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481        UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_2048"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-3072"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721        UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_3072"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-4096"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961        UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_4096"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256               UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P256"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384               UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P384"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521               UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P521"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1            UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_prime256v1"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1             UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp384r1"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1             UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp521r1"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44                 UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-44"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44ECDSAP256SHA256  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44Ed25519SHA512    UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65                 UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-65"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65ECDSAP256SHA512  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65Ed25519SHA512    UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65RSA3072PSSSHA512 UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87                 UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-87"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87ECDSAP384SHA512  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048                 UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-2048"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481                UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_2048"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072                 UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-3072"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721                UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_3072"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096                 UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-4096"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961                UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_4096"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f          UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s          UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f          UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s          UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f          UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s          UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateCertificatePolicyJSONBodyAlgorithmsSignature.
 const (
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA256"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA384"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA512"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-44"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-65"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-87"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA256"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA384"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA512"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-ECDSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-RSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-ECDSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-RSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-ECDSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-RSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256             UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA256"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384             UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA384"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512             UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44                 UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-44"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44ECDSAP256SHA256  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA44-ECDSA-P256-SHA256"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44Ed25519SHA512    UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA44-Ed25519-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65                 UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-65"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65ECDSAP256SHA512  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA65-ECDSA-P256-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65Ed25519SHA512    UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA65-Ed25519-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65RSA3072PSSSHA512 UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA65-RSA3072-PSS-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87                 UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-87"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87ECDSAP384SHA512  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "MLDSA87-ECDSA-P384-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256               UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA256"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384               UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA384"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512               UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA512"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA             UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-ECDSA"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA               UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-RSA"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA             UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-ECDSA"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA               UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-RSA"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA             UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-ECDSA"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA               UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-RSA"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f          UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s          UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f          UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s          UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f          UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s          UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192s"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256f"
+	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateCertificatePolicyJSONBodyBasicConstraintsIsCA.
@@ -9779,27 +10002,33 @@ const (
 
 // Defines values for ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm.
 const (
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmECPrime256v1    ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "EC_prime256v1"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmECSecp384r1     ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "EC_secp384r1"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmECSecp521r1     ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "EC_secp521r1"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA44         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "ML-DSA-44"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA65         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "ML-DSA-65"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA87         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "ML-DSA-87"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmRSA2048         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "RSA_2048"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmRSA3072         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "RSA_3072"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmRSA4096         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "RSA_4096"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2128f  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2128s  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2192f  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2192s  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2256f  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2256s  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE128f ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE128s ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE192f ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE192s ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE256f ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE256s ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmECPrime256v1            ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "EC_prime256v1"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmECSecp384r1             ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "EC_secp384r1"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmECSecp521r1             ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "EC_secp521r1"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA44                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "ML-DSA-44"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA65                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "ML-DSA-65"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA87                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "ML-DSA-87"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmRSA2048                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "RSA_2048"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmRSA3072                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "RSA_3072"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmRSA4096                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "RSA_4096"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2128f          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2128s          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2192f          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2192s          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2256f          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHA2256s          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE128f         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE128s         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE192f         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE192s         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE256f         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithmSLHDSASHAKE256s         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsKeyUsages.
@@ -9817,27 +10046,33 @@ const (
 
 // Defines values for ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm.
 const (
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmECDSASHA256     ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmECDSASHA384     ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmECDSASHA512     ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA44         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ML-DSA-44"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA65         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ML-DSA-65"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA87         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ML-DSA-87"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmRSASHA256       ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "RSA-SHA256"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmRSASHA384       ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "RSA-SHA384"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmRSASHA512       ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "RSA-SHA512"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2128f  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2128s  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2192f  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2192s  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2256f  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2256s  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE128f ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE128s ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE192f ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE192s ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE256f ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE256s ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmECDSASHA256             ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmECDSASHA384             ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmECDSASHA512             ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA44                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ML-DSA-44"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA65                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ML-DSA-65"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA87                 ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "ML-DSA-87"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmRSASHA256               ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "RSA-SHA256"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmRSASHA384               ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "RSA-SHA384"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmRSASHA512               ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "RSA-SHA512"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2128f          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2128s          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2192f          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2192s          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2256f          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHA2256s          ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE128f         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE128s         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE192f         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE192s         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE256f         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithmSLHDSASHAKE256s         ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjectAltNamesType.
@@ -9863,27 +10098,33 @@ const (
 
 // Defines values for CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm.
 const (
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmECPrime256v1    CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_prime256v1"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp384r1     CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp384r1"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp521r1     CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp521r1"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-44"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-65"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA87         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-87"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA2048         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_2048"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA3072         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_3072"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA4096         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_4096"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128f  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128s  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192f  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192s  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256f  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256s  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128f CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128s CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192f CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192s CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256f CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256s CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmECPrime256v1            CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_prime256v1"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp384r1             CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp384r1"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp521r1             CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp521r1"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44                 CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-44"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65                 CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-65"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA87                 CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-87"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA2048                 CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_2048"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA3072                 CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_3072"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA4096                 CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_4096"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128f          CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128s          CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192f          CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192s          CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256f          CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256s          CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128f         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128s         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192f         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192s         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256f         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256s         CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificateProfileJSONBodyDefaultsKeyUsages.
@@ -9901,27 +10142,33 @@ const (
 
 // Defines values for CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm.
 const (
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA256     CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA384     CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA512     CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-44"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-65"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA87         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-87"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA256       CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA256"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA384       CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA384"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA512       CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA512"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128f  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128s  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192f  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192s  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256f  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256s  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128f CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128s CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192f CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192s CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256f CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256s CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA256             CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA384             CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA512             CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44                 CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-44"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65                 CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-65"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA87                 CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-87"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA256               CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA256"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA384               CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA384"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA512               CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA512"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128f          CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128s          CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192f          CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192s          CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256f          CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256s          CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128f         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128s         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192f         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192s         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256f         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256s         CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificateProfileJSONBodyDefaultsSubjectAltNamesType.
@@ -9968,27 +10215,33 @@ const (
 
 // Defines values for CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm.
 const (
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1    CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1     CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1     CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1            CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1             CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1             CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyUsages.
@@ -10006,27 +10259,33 @@ const (
 
 // Defines values for CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm.
 const (
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256     CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384     CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512     CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256       CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384       CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512       CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256             CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384             CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512             CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87                 CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256               CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384               CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512               CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s          CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s         CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType.
@@ -10052,27 +10311,33 @@ const (
 
 // Defines values for GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm.
 const (
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1    GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1     GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1     GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1            GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1             GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1             GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsKeyUsages.
@@ -10090,27 +10355,33 @@ const (
 
 // Defines values for GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm.
 const (
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256     GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384     GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512     GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256       GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384       GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512       GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256             GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384             GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512             GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87                 GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256               GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384               GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512               GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s          GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s         GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType.
@@ -10136,27 +10407,33 @@ const (
 
 // Defines values for DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm.
 const (
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1    DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1     DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1     DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1            DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1             DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1             DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyUsages.
@@ -10174,27 +10451,33 @@ const (
 
 // Defines values for DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm.
 const (
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256     DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384     DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512     DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256       DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384       DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512       DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256             DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384             DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512             DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87                 DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256               DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384               DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512               DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s          DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s         DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType.
@@ -10220,27 +10503,33 @@ const (
 
 // Defines values for GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm.
 const (
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1    GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1     GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1     GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1            GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1             GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1             GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyUsages.
@@ -10258,27 +10547,33 @@ const (
 
 // Defines values for GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm.
 const (
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256     GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384     GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512     GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256       GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384       GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512       GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256             GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384             GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512             GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87                 GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256               GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384               GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512               GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s          GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s         GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType.
@@ -10304,27 +10599,33 @@ const (
 
 // Defines values for UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm.
 const (
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmECPrime256v1    UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_prime256v1"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp384r1     UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp384r1"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp521r1     UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp521r1"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-44"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-65"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA87         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-87"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA2048         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_2048"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA3072         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_3072"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA4096         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_4096"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128f  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128s  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192f  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192s  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256f  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256s  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128f UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128s UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192f UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192s UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256f UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256s UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmECPrime256v1            UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_prime256v1"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp384r1             UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp384r1"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmECSecp521r1             UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "EC_secp521r1"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44                 UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-44"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65                 UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-65"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA87                 UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "ML-DSA-87"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA2048                 UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_2048"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA3072                 UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_3072"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmRSA4096                 UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "RSA_4096"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128f          UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2128s          UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192f          UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2192s          UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256f          UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHA2256s          UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128f         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE128s         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192f         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE192s         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256f         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithmSLHDSASHAKE256s         UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateCertificateProfileJSONBodyDefaultsKeyUsages.
@@ -10342,27 +10643,33 @@ const (
 
 // Defines values for UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm.
 const (
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA256     UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA384     UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA512     UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-44"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-65"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA87         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-87"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA256       UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA256"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA384       UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA384"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA512       UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA512"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128f  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128s  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192f  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192s  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256f  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256s  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128f UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128s UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192f UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192s UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256f UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256s UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA256             UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA384             UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmECDSASHA512             UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44                 UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-44"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65                 UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-65"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA87                 UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "ML-DSA-87"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA256               UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA256"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA384               UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA384"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmRSASHA512               UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "RSA-SHA512"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128f          UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2128s          UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192f          UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2192s          UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256f          UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHA2256s          UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128f         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE128s         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192f         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE192s         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256f         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithmSLHDSASHAKE256s         UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateCertificateProfileJSONBodyDefaultsSubjectAltNamesType.
@@ -10409,27 +10716,33 @@ const (
 
 // Defines values for UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm.
 const (
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1    UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1     UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1     UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECPrime256v1            UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_prime256v1"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp384r1             UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp384r1"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmECSecp521r1             UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "EC_secp521r1"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-44"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44ECDSAP256SHA256  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA44Ed25519SHA512    UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-65"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65ECDSAP256SHA512  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65Ed25519SHA512    UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA65RSA3072PSSSHA512 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "ML-DSA-87"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmMLDSA87ECDSAP384SHA512  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA2048                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_2048"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA3072                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_3072"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmRSA4096                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "RSA_4096"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128f          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2128s          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192f          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2192s          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256f          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHA2256s          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128f         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE128s         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192f         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE192s         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256f         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithmSLHDSASHAKE256s         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsKeyUsages.
@@ -10447,27 +10760,33 @@ const (
 
 // Defines values for UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm.
 const (
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256     UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384     UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512     UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256       UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384       UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512       UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA256             UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA256"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA384             UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA384"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmECDSASHA512             UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ECDSA-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-44"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44ECDSAP256SHA256  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA44Ed25519SHA512    UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-65"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65ECDSAP256SHA512  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65Ed25519SHA512    UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA65RSA3072PSSSHA512 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87                 UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "ML-DSA-87"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmMLDSA87ECDSAP384SHA512  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA256               UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA256"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA384               UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA384"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmRSASHA512               UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "RSA-SHA512"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128f          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2128s          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192f          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2192s          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256f          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHA2256s          UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128f         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE128s         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192f         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE192s         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256f         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithmSLHDSASHAKE256s         UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType.
@@ -10511,27 +10830,33 @@ const (
 
 // Defines values for CreateCertificateJSONBodyAttributesKeyAlgorithm.
 const (
-	CreateCertificateJSONBodyAttributesKeyAlgorithmECPrime256v1    CreateCertificateJSONBodyAttributesKeyAlgorithm = "EC_prime256v1"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmECSecp384r1     CreateCertificateJSONBodyAttributesKeyAlgorithm = "EC_secp384r1"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmECSecp521r1     CreateCertificateJSONBodyAttributesKeyAlgorithm = "EC_secp521r1"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA44         CreateCertificateJSONBodyAttributesKeyAlgorithm = "ML-DSA-44"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA65         CreateCertificateJSONBodyAttributesKeyAlgorithm = "ML-DSA-65"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA87         CreateCertificateJSONBodyAttributesKeyAlgorithm = "ML-DSA-87"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmRSA2048         CreateCertificateJSONBodyAttributesKeyAlgorithm = "RSA_2048"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmRSA3072         CreateCertificateJSONBodyAttributesKeyAlgorithm = "RSA_3072"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmRSA4096         CreateCertificateJSONBodyAttributesKeyAlgorithm = "RSA_4096"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2128f  CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2128s  CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2192f  CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2192s  CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2256f  CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2256s  CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE128f CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE128s CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE192f CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE192s CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE256f CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE256s CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmECPrime256v1            CreateCertificateJSONBodyAttributesKeyAlgorithm = "EC_prime256v1"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmECSecp384r1             CreateCertificateJSONBodyAttributesKeyAlgorithm = "EC_secp384r1"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmECSecp521r1             CreateCertificateJSONBodyAttributesKeyAlgorithm = "EC_secp521r1"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA44                 CreateCertificateJSONBodyAttributesKeyAlgorithm = "ML-DSA-44"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  CreateCertificateJSONBodyAttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA44Ed25519SHA512    CreateCertificateJSONBodyAttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA65                 CreateCertificateJSONBodyAttributesKeyAlgorithm = "ML-DSA-65"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  CreateCertificateJSONBodyAttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA65Ed25519SHA512    CreateCertificateJSONBodyAttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 CreateCertificateJSONBodyAttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA87                 CreateCertificateJSONBodyAttributesKeyAlgorithm = "ML-DSA-87"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  CreateCertificateJSONBodyAttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmRSA2048                 CreateCertificateJSONBodyAttributesKeyAlgorithm = "RSA_2048"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmRSA3072                 CreateCertificateJSONBodyAttributesKeyAlgorithm = "RSA_3072"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmRSA4096                 CreateCertificateJSONBodyAttributesKeyAlgorithm = "RSA_4096"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2128f          CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2128s          CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2192f          CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2192s          CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2256f          CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHA2256s          CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE128f         CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE128s         CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE192f         CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE192s         CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE256f         CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateCertificateJSONBodyAttributesKeyAlgorithmSLHDSASHAKE256s         CreateCertificateJSONBodyAttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificateJSONBodyAttributesKeyUsages.
@@ -10549,27 +10874,33 @@ const (
 
 // Defines values for CreateCertificateJSONBodyAttributesSignatureAlgorithm.
 const (
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmECDSASHA256     CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ECDSA-SHA256"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmECDSASHA384     CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ECDSA-SHA384"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmECDSASHA512     CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ECDSA-SHA512"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA44         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ML-DSA-44"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA65         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ML-DSA-65"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA87         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ML-DSA-87"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmRSASHA256       CreateCertificateJSONBodyAttributesSignatureAlgorithm = "RSA-SHA256"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmRSASHA384       CreateCertificateJSONBodyAttributesSignatureAlgorithm = "RSA-SHA384"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmRSASHA512       CreateCertificateJSONBodyAttributesSignatureAlgorithm = "RSA-SHA512"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2128f  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2128s  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2192f  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2192s  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2256f  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2256s  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE128f CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE128s CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE192f CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE192s CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE256f CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE256s CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmECDSASHA256             CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ECDSA-SHA256"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmECDSASHA384             CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ECDSA-SHA384"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmECDSASHA512             CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ECDSA-SHA512"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA44                 CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ML-DSA-44"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA44Ed25519SHA512    CreateCertificateJSONBodyAttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA65                 CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ML-DSA-65"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA65Ed25519SHA512    CreateCertificateJSONBodyAttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 CreateCertificateJSONBodyAttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA87                 CreateCertificateJSONBodyAttributesSignatureAlgorithm = "ML-DSA-87"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  CreateCertificateJSONBodyAttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmRSASHA256               CreateCertificateJSONBodyAttributesSignatureAlgorithm = "RSA-SHA256"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmRSASHA384               CreateCertificateJSONBodyAttributesSignatureAlgorithm = "RSA-SHA384"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmRSASHA512               CreateCertificateJSONBodyAttributesSignatureAlgorithm = "RSA-SHA512"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2128f          CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2128s          CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2192f          CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2192s          CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2256f          CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHA2256s          CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE128f         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE128s         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE192f         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE192s         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE256f         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateCertificateJSONBodyAttributesSignatureAlgorithmSLHDSASHAKE256s         CreateCertificateJSONBodyAttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateCertificate200JSONResponseBodyStatus.
@@ -10822,6 +11153,21 @@ const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata2TypeGodaddy GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type = "godaddy"
 )
 
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3TypeZerossl GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type = "zerossl"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0N90 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 = 90
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1N200 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 = 200
+)
+
 // Defines values for GetCertificate200JSONResponseBodyCertificateRenewedByActorType.
 const (
 	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAcmeAccount                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "acmeAccount"
@@ -10923,27 +11269,33 @@ const (
 
 // Defines values for RenewCertificateJSONBody1AttributesKeyAlgorithm.
 const (
-	RenewCertificateJSONBody1AttributesKeyAlgorithmECPrime256v1    RenewCertificateJSONBody1AttributesKeyAlgorithm = "EC_prime256v1"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmECSecp384r1     RenewCertificateJSONBody1AttributesKeyAlgorithm = "EC_secp384r1"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmECSecp521r1     RenewCertificateJSONBody1AttributesKeyAlgorithm = "EC_secp521r1"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA44         RenewCertificateJSONBody1AttributesKeyAlgorithm = "ML-DSA-44"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA65         RenewCertificateJSONBody1AttributesKeyAlgorithm = "ML-DSA-65"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA87         RenewCertificateJSONBody1AttributesKeyAlgorithm = "ML-DSA-87"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmRSA2048         RenewCertificateJSONBody1AttributesKeyAlgorithm = "RSA_2048"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmRSA3072         RenewCertificateJSONBody1AttributesKeyAlgorithm = "RSA_3072"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmRSA4096         RenewCertificateJSONBody1AttributesKeyAlgorithm = "RSA_4096"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2128f  RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2128s  RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2192f  RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2192s  RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2256f  RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2256s  RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE128f RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE128s RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE192f RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE192s RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE256f RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE256s RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmECPrime256v1            RenewCertificateJSONBody1AttributesKeyAlgorithm = "EC_prime256v1"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmECSecp384r1             RenewCertificateJSONBody1AttributesKeyAlgorithm = "EC_secp384r1"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmECSecp521r1             RenewCertificateJSONBody1AttributesKeyAlgorithm = "EC_secp521r1"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA44                 RenewCertificateJSONBody1AttributesKeyAlgorithm = "ML-DSA-44"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA44ECDSAP256SHA256  RenewCertificateJSONBody1AttributesKeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA44Ed25519SHA512    RenewCertificateJSONBody1AttributesKeyAlgorithm = "MLDSA44-Ed25519-SHA512"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA65                 RenewCertificateJSONBody1AttributesKeyAlgorithm = "ML-DSA-65"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA65ECDSAP256SHA512  RenewCertificateJSONBody1AttributesKeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA65Ed25519SHA512    RenewCertificateJSONBody1AttributesKeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA65RSA3072PSSSHA512 RenewCertificateJSONBody1AttributesKeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA87                 RenewCertificateJSONBody1AttributesKeyAlgorithm = "ML-DSA-87"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmMLDSA87ECDSAP384SHA512  RenewCertificateJSONBody1AttributesKeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmRSA2048                 RenewCertificateJSONBody1AttributesKeyAlgorithm = "RSA_2048"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmRSA3072                 RenewCertificateJSONBody1AttributesKeyAlgorithm = "RSA_3072"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmRSA4096                 RenewCertificateJSONBody1AttributesKeyAlgorithm = "RSA_4096"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2128f          RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2128s          RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2192f          RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2192s          RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2256f          RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHA2256s          RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE128f         RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE128s         RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE192f         RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE192s         RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE256f         RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	RenewCertificateJSONBody1AttributesKeyAlgorithmSLHDSASHAKE256s         RenewCertificateJSONBody1AttributesKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for RenewCertificateJSONBody1AttributesKeyUsages.
@@ -10961,27 +11313,33 @@ const (
 
 // Defines values for RenewCertificateJSONBody1AttributesSignatureAlgorithm.
 const (
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmECDSASHA256     RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ECDSA-SHA256"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmECDSASHA384     RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ECDSA-SHA384"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmECDSASHA512     RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ECDSA-SHA512"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA44         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ML-DSA-44"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA65         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ML-DSA-65"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA87         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ML-DSA-87"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmRSASHA256       RenewCertificateJSONBody1AttributesSignatureAlgorithm = "RSA-SHA256"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmRSASHA384       RenewCertificateJSONBody1AttributesSignatureAlgorithm = "RSA-SHA384"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmRSASHA512       RenewCertificateJSONBody1AttributesSignatureAlgorithm = "RSA-SHA512"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2128f  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2128s  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2192f  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2192s  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2256f  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2256s  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE128f RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE128s RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE192f RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE192s RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE256f RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
-	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE256s RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmECDSASHA256             RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ECDSA-SHA256"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmECDSASHA384             RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ECDSA-SHA384"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmECDSASHA512             RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ECDSA-SHA512"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA44                 RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ML-DSA-44"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA44ECDSAP256SHA256  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA44Ed25519SHA512    RenewCertificateJSONBody1AttributesSignatureAlgorithm = "MLDSA44-Ed25519-SHA512"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA65                 RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ML-DSA-65"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA65ECDSAP256SHA512  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA65Ed25519SHA512    RenewCertificateJSONBody1AttributesSignatureAlgorithm = "MLDSA65-Ed25519-SHA512"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA65RSA3072PSSSHA512 RenewCertificateJSONBody1AttributesSignatureAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA87                 RenewCertificateJSONBody1AttributesSignatureAlgorithm = "ML-DSA-87"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmMLDSA87ECDSAP384SHA512  RenewCertificateJSONBody1AttributesSignatureAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmRSASHA256               RenewCertificateJSONBody1AttributesSignatureAlgorithm = "RSA-SHA256"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmRSASHA384               RenewCertificateJSONBody1AttributesSignatureAlgorithm = "RSA-SHA384"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmRSASHA512               RenewCertificateJSONBody1AttributesSignatureAlgorithm = "RSA-SHA512"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2128f          RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-128f"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2128s          RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-128s"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2192f          RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-192f"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2192s          RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-192s"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2256f          RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-256f"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHA2256s          RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHA2-256s"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE128f         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128f"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE128s         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-128s"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE192f         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192f"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE192s         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-192s"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE256f         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256f"
+	RenewCertificateJSONBody1AttributesSignatureAlgorithmSLHDSASHAKE256s         RenewCertificateJSONBody1AttributesSignatureAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for RenewCertificateJSONBody1RenewalKeySource.
@@ -11131,6 +11489,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppWindmill              ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "windmill"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppWinrm                 ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "winrm"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppZabbix                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "zabbix"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppZerossl               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "zerossl"
 )
 
 // Defines values for CreatePkiDiscoveryJSONBodyDiscoveryType.
@@ -11257,6 +11616,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppWindmill              GetPkiDiscovery200JSONResponseBodyConnectionsApp = "windmill"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppWinrm                 GetPkiDiscovery200JSONResponseBodyConnectionsApp = "winrm"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppZabbix                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "zabbix"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppZerossl               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "zerossl"
 )
 
 // Defines values for UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores.
@@ -11322,6 +11682,7 @@ const (
 	GetSignerById200JSONResponseBodyCaTypeGodaddy        GetSignerById200JSONResponseBodyCaType = "godaddy"
 	GetSignerById200JSONResponseBodyCaTypeInternal       GetSignerById200JSONResponseBodyCaType = "internal"
 	GetSignerById200JSONResponseBodyCaTypeVenafiTpp      GetSignerById200JSONResponseBodyCaType = "venafi-tpp"
+	GetSignerById200JSONResponseBodyCaTypeZerossl        GetSignerById200JSONResponseBodyCaType = "zerossl"
 )
 
 // Defines values for GetSignerById200JSONResponseBodyCertificateAuthorityStatus.
@@ -11342,6 +11703,7 @@ const (
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeGodaddy        GetSignerById200JSONResponseBodyCertificateAuthorityType = "godaddy"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeInternal       GetSignerById200JSONResponseBodyCertificateAuthorityType = "internal"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeVenafiTpp      GetSignerById200JSONResponseBodyCertificateAuthorityType = "venafi-tpp"
+	GetSignerById200JSONResponseBodyCertificateAuthorityTypeZerossl        GetSignerById200JSONResponseBodyCertificateAuthorityType = "zerossl"
 )
 
 // Defines values for GetSignerById200JSONResponseBodyCertificateRequestStatus.
@@ -12519,6 +12881,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsWindmill              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "windmill"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsWinrm                 ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "winrm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsZabbix                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "zabbix"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsZerossl               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "zerossl"
 )
 
 // Defines values for ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection.
@@ -12628,6 +12991,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionWindmill              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "windmill"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionWinrm                 ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "winrm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionZabbix                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "zabbix"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionZerossl               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "zerossl"
 )
 
 // Defines values for ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestination.
@@ -14586,6 +14950,39 @@ const (
 	ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClassAuthorization  ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass = "authorization"
 	ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClassDataAccess     ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass = "data-access"
 	ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClassManagement     ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass = "management"
+)
+
+// Defines values for CountOrganizationAuditLogsParamsActorType.
+const (
+	CountOrganizationAuditLogsParamsActorTypeAcmeAccount                    CountOrganizationAuditLogsParamsActorType = "acmeAccount"
+	CountOrganizationAuditLogsParamsActorTypeAcmeProfile                    CountOrganizationAuditLogsParamsActorType = "acmeProfile"
+	CountOrganizationAuditLogsParamsActorTypeAgentVaultProxy                CountOrganizationAuditLogsParamsActorType = "agentVaultProxy"
+	CountOrganizationAuditLogsParamsActorTypeEstAccount                     CountOrganizationAuditLogsParamsActorType = "estAccount"
+	CountOrganizationAuditLogsParamsActorTypeGateway                        CountOrganizationAuditLogsParamsActorType = "gateway"
+	CountOrganizationAuditLogsParamsActorTypeIdentity                       CountOrganizationAuditLogsParamsActorType = "identity"
+	CountOrganizationAuditLogsParamsActorTypeKmipClient                     CountOrganizationAuditLogsParamsActorType = "kmipClient"
+	CountOrganizationAuditLogsParamsActorTypeKmipServer                     CountOrganizationAuditLogsParamsActorType = "kmipServer"
+	CountOrganizationAuditLogsParamsActorTypeMicrosoftAutoenrollmentAccount CountOrganizationAuditLogsParamsActorType = "microsoftAutoenrollmentAccount"
+	CountOrganizationAuditLogsParamsActorTypePlatform                       CountOrganizationAuditLogsParamsActorType = "platform"
+	CountOrganizationAuditLogsParamsActorTypeRelay                          CountOrganizationAuditLogsParamsActorType = "relay"
+	CountOrganizationAuditLogsParamsActorTypeScepAccount                    CountOrganizationAuditLogsParamsActorType = "scepAccount"
+	CountOrganizationAuditLogsParamsActorTypeScimClient                     CountOrganizationAuditLogsParamsActorType = "scimClient"
+	CountOrganizationAuditLogsParamsActorTypeService                        CountOrganizationAuditLogsParamsActorType = "service"
+	CountOrganizationAuditLogsParamsActorTypeUnknownUser                    CountOrganizationAuditLogsParamsActorType = "unknownUser"
+	CountOrganizationAuditLogsParamsActorTypeUser                           CountOrganizationAuditLogsParamsActorType = "user"
+)
+
+// Defines values for CountOrganizationAuditLogsParamsUserAgentType.
+const (
+	CountOrganizationAuditLogsParamsUserAgentTypeCli                CountOrganizationAuditLogsParamsUserAgentType = "cli"
+	CountOrganizationAuditLogsParamsUserAgentTypeInfisicalNodeSDK   CountOrganizationAuditLogsParamsUserAgentType = "InfisicalNodeSDK"
+	CountOrganizationAuditLogsParamsUserAgentTypeInfisicalPythonSDK CountOrganizationAuditLogsParamsUserAgentType = "InfisicalPythonSDK"
+	CountOrganizationAuditLogsParamsUserAgentTypeK8Operator         CountOrganizationAuditLogsParamsUserAgentType = "k8-operator"
+	CountOrganizationAuditLogsParamsUserAgentTypeOther              CountOrganizationAuditLogsParamsUserAgentType = "other"
+	CountOrganizationAuditLogsParamsUserAgentTypeRemoteMcp          CountOrganizationAuditLogsParamsUserAgentType = "remote-mcp"
+	CountOrganizationAuditLogsParamsUserAgentTypeSlack              CountOrganizationAuditLogsParamsUserAgentType = "slack"
+	CountOrganizationAuditLogsParamsUserAgentTypeTerraform          CountOrganizationAuditLogsParamsUserAgentType = "terraform"
+	CountOrganizationAuditLogsParamsUserAgentTypeWeb                CountOrganizationAuditLogsParamsUserAgentType = "web"
 )
 
 // Defines values for CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary.
@@ -18329,11 +18726,12 @@ const (
 
 // Defines values for CreateSecretReminderJSONBodyChannelsChannelType.
 const (
-	CreateSecretReminderJSONBodyChannelsChannelTypeEmail     CreateSecretReminderJSONBodyChannelsChannelType = "email"
-	CreateSecretReminderJSONBodyChannelsChannelTypePagerduty CreateSecretReminderJSONBodyChannelsChannelType = "pagerduty"
-	CreateSecretReminderJSONBodyChannelsChannelTypeSlack     CreateSecretReminderJSONBodyChannelsChannelType = "slack"
-	CreateSecretReminderJSONBodyChannelsChannelTypeSlackApp  CreateSecretReminderJSONBodyChannelsChannelType = "slack-app"
-	CreateSecretReminderJSONBodyChannelsChannelTypeWebhook   CreateSecretReminderJSONBodyChannelsChannelType = "webhook"
+	CreateSecretReminderJSONBodyChannelsChannelTypeEmail          CreateSecretReminderJSONBodyChannelsChannelType = "email"
+	CreateSecretReminderJSONBodyChannelsChannelTypeMicrosoftTeams CreateSecretReminderJSONBodyChannelsChannelType = "microsoft-teams"
+	CreateSecretReminderJSONBodyChannelsChannelTypePagerduty      CreateSecretReminderJSONBodyChannelsChannelType = "pagerduty"
+	CreateSecretReminderJSONBodyChannelsChannelTypeSlack          CreateSecretReminderJSONBodyChannelsChannelType = "slack"
+	CreateSecretReminderJSONBodyChannelsChannelTypeSlackApp       CreateSecretReminderJSONBodyChannelsChannelType = "slack-app"
+	CreateSecretReminderJSONBodyChannelsChannelTypeWebhook        CreateSecretReminderJSONBodyChannelsChannelType = "webhook"
 )
 
 // Defines values for CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType.
@@ -21557,6 +21955,11 @@ type ReviewAccessApprovalRequestJSONBody struct {
 // ReviewAccessApprovalRequestJSONBodyStatus defines parameters for ReviewAccessApprovalRequest.
 type ReviewAccessApprovalRequestJSONBodyStatus string
 
+// EnableEmailAuthForUserParams defines parameters for EnableEmailAuthForUser.
+type EnableEmailAuthForUserParams struct {
+	Authorization string `json:"authorization"`
+}
+
 // SendAccountRecoveryEmailJSONBody defines parameters for SendAccountRecoveryEmail.
 type SendAccountRecoveryEmailJSONBody struct {
 	CaptchaToken *string             `json:"captchaToken,omitempty"`
@@ -21766,6 +22169,42 @@ type ListAdminUsersParams struct {
 	AdminsOnly *string  `form:"adminsOnly,omitempty" json:"adminsOnly,omitempty"`
 }
 
+// CreateAgentVaultProxyJSONBody defines parameters for CreateAgentVaultProxy.
+type CreateAgentVaultProxyJSONBody struct {
+	// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+	AllowedHosts *string `json:"allowedHosts,omitempty"`
+
+	// Description A description of what this proxy is for.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the proxy.
+	Name string `json:"name"`
+
+	// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+	PollInterval *int `json:"pollInterval,omitempty"`
+
+	// ProjectId The ID of the Agent Vault project.
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403. `bundle-hosts` is the old name of `service-hosts` and is still accepted.
+	TrafficPolicy *CreateAgentVaultProxyJSONBodyTrafficPolicy `json:"trafficPolicy,omitempty"`
+}
+
+// CreateAgentVaultProxyJSONBodyTrafficPolicy defines parameters for CreateAgentVaultProxy.
+type CreateAgentVaultProxyJSONBodyTrafficPolicy string
+
+// CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy defines parameters for CreateAgentVaultProxy.
+type CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy string
+
+// RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy defines parameters for RevokeAgentVaultProxyAccess.
+type RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy string
+
+// RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy defines parameters for RotateAgentVaultProxyToken.
+type RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy string
+
+// AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy defines parameters for AgentVaultProxyHeartbeat.
+type AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy string
+
 // ListAlertsParams defines parameters for ListAlerts.
 type ListAlertsParams struct {
 	// ResourceType The type of resource to list alerts for.
@@ -21789,7 +22228,7 @@ type ListAlerts200JSONResponseBodyAlertsLastRunStatus string
 
 // CreateAlertJSONBody defines parameters for CreateAlert.
 type CreateAlertJSONBody struct {
-	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `webhook`, or `pagerduty`.
+	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`.
 	Channels []struct {
 		ChannelType CreateAlertJSONBodyChannelsChannelType `json:"channelType"`
 		Config      *map[string]interface{}                `json:"config,omitempty"`
@@ -28255,12 +28694,9 @@ type ListAppConnections200JSONResponseBodyAppConnections97RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections98 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections98 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections98App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The instance URL of the Salesforce org to connect to.
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections98App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -28320,11 +28756,8 @@ type ListAppConnections200JSONResponseBodyAppConnections99 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections99App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
-		Account string `json:"account"`
-
-		// Username The username (login name) used to authenticate with Snowflake.
-		Username string `json:"username"`
+		// InstanceUrl The instance URL of the Salesforce org to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -28385,8 +28818,11 @@ type ListAppConnections200JSONResponseBodyAppConnections100 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections100App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
-		Url string `json:"url"`
+		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
+		Account string `json:"account"`
+
+		// Username The username (login name) used to authenticate with Snowflake.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28509,11 +28945,8 @@ type ListAppConnections200JSONResponseBodyAppConnections102 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections102App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
+		Url string `json:"url"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28574,8 +29007,11 @@ type ListAppConnections200JSONResponseBodyAppConnections103 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections103App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28636,8 +29072,8 @@ type ListAppConnections200JSONResponseBodyAppConnections104 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections104App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Rundeck instance URL to connect to.
-		InstanceUrl string `json:"instanceUrl"`
+		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28698,7 +29134,7 @@ type ListAppConnections200JSONResponseBodyAppConnections105 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections105App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Portainer instance URL to connect to.
+		// InstanceUrl The Rundeck instance URL to connect to.
 		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -28760,11 +29196,8 @@ type ListAppConnections200JSONResponseBodyAppConnections106 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections106App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
+		// InstanceUrl The Portainer instance URL to connect to.
 		InstanceUrl string `json:"instanceUrl"`
-
-		// Username The username of the Jenkins user that owns the API token.
-		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28825,8 +29258,11 @@ type ListAppConnections200JSONResponseBodyAppConnections107 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections107App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
+		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
 		InstanceUrl string `json:"instanceUrl"`
+
+		// Username The username of the Jenkins user that owns the API token.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28884,9 +29320,12 @@ type ListAppConnections200JSONResponseBodyAppConnections107RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections108 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections108 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections108App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections108App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -29002,12 +29441,9 @@ type ListAppConnections200JSONResponseBodyAppConnections109RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections110 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections110 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections110App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections110App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -29067,8 +29503,8 @@ type ListAppConnections200JSONResponseBodyAppConnections111 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections111App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountId The Fireworks account ID used to identify the Fireworks account.
-		AccountId string `json:"accountId"`
+		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29129,10 +29565,8 @@ type ListAppConnections200JSONResponseBodyAppConnections112 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections112App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		// AccountId The Fireworks account ID used to identify the Fireworks account.
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29197,7 +29631,6 @@ type ListAppConnections200JSONResponseBodyAppConnections113 struct {
 		Port                  *int    `json:"port,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29258,17 +29691,11 @@ type ListAppConnections200JSONResponseBodyAppConnections114 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections114App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
-		ApiUrl string `json:"apiUrl"`
-
-		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
-		ServerId *string `json:"serverId,omitempty"`
-
-		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29329,8 +29756,17 @@ type ListAppConnections200JSONResponseBodyAppConnections115 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections115App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		ApiKeyId string `json:"apiKeyId"`
-		ApiUrl   string `json:"apiUrl"`
+		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
+		ApiUrl string `json:"apiUrl"`
+
+		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
+		ServerId *string `json:"serverId,omitempty"`
+
+		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29391,8 +29827,8 @@ type ListAppConnections200JSONResponseBodyAppConnections116 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections116App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
-		OrganizationId string `json:"organizationId"`
+		ApiKeyId string `json:"apiKeyId"`
+		ApiUrl   string `json:"apiUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29453,7 +29889,8 @@ type ListAppConnections200JSONResponseBodyAppConnections117 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections117App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		AccountId string `json:"accountId"`
+		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
+		OrganizationId string `json:"organizationId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29514,8 +29951,7 @@ type ListAppConnections200JSONResponseBodyAppConnections118 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections118App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
-		InstanceUrl string `json:"instanceUrl"`
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29576,20 +30012,8 @@ type ListAppConnections200JSONResponseBodyAppConnections119 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections119App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Hostname The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').
-		Hostname string `json:"hostname"`
-
-		// Port The HTTPS port of the Redfish service (default: 443).
-		Port *int `json:"port,omitempty"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Redfish service's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username The username of the local account used to authenticate with the Redfish service.
-		Username string `json:"username"`
+		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29650,10 +30074,19 @@ type ListAppConnections200JSONResponseBodyAppConnections120 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections120App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
-		InstanceUrl string `json:"instanceUrl"`
+		// Hostname The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').
+		Hostname string `json:"hostname"`
 
-		// Username The User ID of the ServiceNow integration user.
+		// Port The HTTPS port of the Redfish service (default: 443).
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate The CA certificate (PEM format) used to verify the Redfish service's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The username of the local account used to authenticate with the Redfish service.
 		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -29715,14 +30148,11 @@ type ListAppConnections200JSONResponseBodyAppConnections121 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections121App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
-		AccessKeyId string `json:"accessKeyId"`
+		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
-		Endpoint string `json:"endpoint"`
-
-		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
-		Region *string `json:"region,omitempty"`
+		// Username The User ID of the ServiceNow integration user.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29783,14 +30213,14 @@ type ListAppConnections200JSONResponseBodyAppConnections122 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections122App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
-		AccountName string `json:"accountName"`
+		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
+		AccessKeyId string `json:"accessKeyId"`
 
-		// ClientId The client ID of the Microsoft Entra app registration.
-		ClientId openapi_types.UUID `json:"clientId"`
+		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
+		Endpoint string `json:"endpoint"`
 
-		// TenantId The ID of the Microsoft Entra tenant the app registration belongs to.
-		TenantId openapi_types.UUID `json:"tenantId"`
+		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
+		Region *string `json:"region,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29853,6 +30283,12 @@ type ListAppConnections200JSONResponseBodyAppConnections123 struct {
 	Credentials struct {
 		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
 		AccountName string `json:"accountName"`
+
+		// ClientId The client ID of the Microsoft Entra app registration.
+		ClientId openapi_types.UUID `json:"clientId"`
+
+		// TenantId The ID of the Microsoft Entra tenant the app registration belongs to.
+		TenantId openapi_types.UUID `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29913,11 +30349,8 @@ type ListAppConnections200JSONResponseBodyAppConnections124 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
-
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
+		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
+		AccountName string `json:"accountName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29978,14 +30411,11 @@ type ListAppConnections200JSONResponseBodyAppConnections125 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections125App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
+		// Email The email address of the Atlassian account that owns the API token.
+		Email openapi_types.Email `json:"email"`
+
 		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
 		InstanceUrl string `json:"instanceUrl"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -30046,26 +30476,14 @@ type ListAppConnections200JSONResponseBodyAppConnections126 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections126App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port int `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
+		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -30123,9 +30541,30 @@ type ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections127 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections127 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections127App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections127App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
+
+		// Host The hostname of the database server.
+		Host string `json:"host"`
+
+		// Port The port number of the database.
+		Port int `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30182,12 +30621,9 @@ type ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections128 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections128App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections128App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30244,9 +30680,12 @@ type ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections129 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections129 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections129App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections129App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30303,21 +30742,9 @@ type ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections130 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections130App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections130App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30366,9 +30793,6 @@ type ListAppConnections200JSONResponseBodyAppConnections130 struct {
 // ListAppConnections200JSONResponseBodyAppConnections130App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130App string
 
-// ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections130Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130Method string
 
@@ -30377,9 +30801,21 @@ type ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections131 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections131 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections131App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections131App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30428,6 +30864,9 @@ type ListAppConnections200JSONResponseBodyAppConnections131 struct {
 // ListAppConnections200JSONResponseBodyAppConnections131App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections131App string
 
+// ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm string
+
 // ListAppConnections200JSONResponseBodyAppConnections131Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections131Method string
 
@@ -30436,18 +30875,9 @@ type ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections132 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections132 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections132App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// SslCertificate The cluster's CA certificate (PEM), used to verify an API server certificate from a private CA.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Verify the API server's TLS certificate.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Url The URL of the cluster's Kubernetes API server, for example https://k8s.example.com:6443.
-		Url string `json:"url"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections132App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30501,6 +30931,74 @@ type ListAppConnections200JSONResponseBodyAppConnections132Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections133 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections133App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// SslCertificate The cluster's CA certificate (PEM), used to verify an API server certificate from a private CA.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Verify the API server's TLS certificate.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Url The URL of the cluster's Kubernetes API server, for example https://k8s.example.com:6443.
+		Url string `json:"url"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections133Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections133App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133App string
+
+// ListAppConnections200JSONResponseBodyAppConnections133Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -41088,7 +41586,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 		KeyAlgorithm ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -41114,6 +41612,9 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 
 		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+
+		// PostQuantumExternalKeyId For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.
+		PostQuantumExternalKeyId *string `json:"postQuantumExternalKeyId,omitempty"`
 
 		// Province The state or province name (ST) for the CA.
 		Province *string `json:"province,omitempty"`
@@ -41283,7 +41784,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 			HostedZoneId string `json:"hostedZoneId"`
 
 			// Provider The DNS provider that hosts the zone.
@@ -41371,17 +41872,23 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7 struct {
 	Configuration struct {
-		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Certificate Manager (ACM). This connection must have permissions to request, describe, export, renew, and delete certificates.
+		// AppConnectionId The ID of the ZeroSSL app connection to order certificates through.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// DnsAppConnectionId The ID of the AWS App Connection to use for creating and managing Route 53 CNAME records required for ACM domain validation.
-		DnsAppConnectionId openapi_types.UUID `json:"dnsAppConnectionId"`
+		// DnsZones Optional DNS zones (up to 20) used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL. On update, leaving it out keeps the linked zones, and an empty list unlinks them all.
+		DnsZones *[]struct {
+			// AppConnectionId The ID of the App Connection used to create and remove the temporary DNS CNAME validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and to create and delete CNAME records in it.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// HostedZoneId The Route 53 hosted zone ID to use for ACM DNS validation CNAME records.
-		HostedZoneId string `json:"hostedZoneId"`
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			HostedZoneId string `json:"hostedZoneId"`
 
-		// Region The AWS region to use for the ACM API calls.
-		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion `json:"region"`
+			// Provider The DNS provider that hosts the zone.
+			Provider ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider `json:"provider"`
+
+			// ZoneName The domain name of the zone, read from the DNS provider when the zone is linked.
+			ZoneName string `json:"zoneName"`
+		} `json:"dnsZones,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
 	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
@@ -41392,8 +41899,8 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type   `json:"type"`
 }
 
-// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion defines parameters for ListCertificateAuthoritiesV1General.
-type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion string
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider string
 
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Status defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Status string
@@ -41403,6 +41910,39 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8 struct {
+	Configuration struct {
+		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Certificate Manager (ACM). This connection must have permissions to request, describe, export, renew, and delete certificates.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// DnsAppConnectionId The ID of the AWS App Connection to use for creating and managing Route 53 CNAME records required for ACM domain validation.
+		DnsAppConnectionId openapi_types.UUID `json:"dnsAppConnectionId"`
+
+		// HostedZoneId The Route 53 hosted zone ID to use for ACM DNS validation CNAME records.
+		HostedZoneId string `json:"hostedZoneId"`
+
+		// Region The AWS region to use for the ACM API calls.
+		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion `json:"region"`
+	} `json:"configuration"`
+	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
+	Id                   openapi_types.UUID                                                                  `json:"id"`
+	Name                 string                                                                              `json:"name"`
+	ProjectId            string                                                                              `json:"projectId"`
+	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status `json:"status"`
+	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type   `json:"type"`
+}
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 struct {
 	Configuration struct {
 		// AppConnectionId The Venafi TPP App Connection ID.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
@@ -41415,15 +41955,15 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
-	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status `json:"status"`
-	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type   `json:"type"`
+	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status `json:"status"`
+	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type   `json:"type"`
 }
 
-// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status defines parameters for ListCertificateAuthoritiesV1General.
-type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status string
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status string
 
-// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type defines parameters for ListCertificateAuthoritiesV1General.
-type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type string
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type string
 
 // ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item struct {
@@ -41713,7 +42253,7 @@ type CreateDigicertCertificateAuthorityV1JSONBody struct {
 			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 			HostedZoneId string `json:"hostedZoneId"`
 
 			// Provider The DNS provider that hosts the zone.
@@ -41816,7 +42356,7 @@ type UpdateDigicertCertificateAuthorityV1JSONBody struct {
 			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 			HostedZoneId string `json:"hostedZoneId"`
 
 			// Provider The DNS provider that hosts the zone.
@@ -41992,7 +42532,7 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 		KeyAlgorithm CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -42018,6 +42558,9 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 
 		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+
+		// PostQuantumExternalKeyId For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.
+		PostQuantumExternalKeyId *string `json:"postQuantumExternalKeyId,omitempty"`
 
 		// Province The state or province name (ST) for the CA.
 		Province *string `json:"province,omitempty"`
@@ -42592,10 +43135,10 @@ type ListCertificatePolicies200JSONResponseBody_CertificatePolicies_Subject_Item
 type CreateCertificatePolicyJSONBody struct {
 	// Algorithms The signature and key algorithms certificates may use. Omit to allow any algorithm.
 	Algorithms *struct {
-		// KeyAlgorithm Allowed key algorithms, at least one: ECDSA-P256, ECDSA-P384, ECDSA-P521, RSA-2048, RSA-3072, RSA-4096, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
+		// KeyAlgorithm Allowed key algorithms, at least one: ECDSA-P256, ECDSA-P384, ECDSA-P521, RSA-2048, RSA-3072, RSA-4096, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s, MLDSA87-ECDSA-P384-SHA512, MLDSA65-ECDSA-P256-SHA512, MLDSA44-ECDSA-P256-SHA256, MLDSA65-RSA3072-PSS-SHA512, MLDSA65-Ed25519-SHA512, MLDSA44-Ed25519-SHA512.
 		KeyAlgorithm *[]CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm `json:"keyAlgorithm,omitempty"`
 
-		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
+		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s, MLDSA87-ECDSA-P384-SHA512, MLDSA65-ECDSA-P256-SHA512, MLDSA44-ECDSA-P256-SHA256, MLDSA65-RSA3072-PSS-SHA512, MLDSA65-Ed25519-SHA512, MLDSA44-Ed25519-SHA512.
 		Signature *[]CreateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
 
@@ -42975,10 +43518,10 @@ type GetCertificatePolicy200JSONResponseBody_CertificatePolicy_Subject_Item stru
 type UpdateCertificatePolicyJSONBody struct {
 	// Algorithms The signature and key algorithms certificates may use. Omit to allow any algorithm.
 	Algorithms *struct {
-		// KeyAlgorithm Allowed key algorithms, at least one: ECDSA-P256, ECDSA-P384, ECDSA-P521, RSA-2048, RSA-3072, RSA-4096, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
+		// KeyAlgorithm Allowed key algorithms, at least one: ECDSA-P256, ECDSA-P384, ECDSA-P521, RSA-2048, RSA-3072, RSA-4096, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s, MLDSA87-ECDSA-P384-SHA512, MLDSA65-ECDSA-P256-SHA512, MLDSA44-ECDSA-P256-SHA256, MLDSA65-RSA3072-PSS-SHA512, MLDSA65-Ed25519-SHA512, MLDSA44-Ed25519-SHA512.
 		KeyAlgorithm *[]UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm `json:"keyAlgorithm,omitempty"`
 
-		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
+		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s, MLDSA87-ECDSA-P384-SHA512, MLDSA65-ECDSA-P256-SHA512, MLDSA44-ECDSA-P256-SHA256, MLDSA65-RSA3072-PSS-SHA512, MLDSA65-Ed25519-SHA512, MLDSA44-Ed25519-SHA512.
 		Signature *[]UpdateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
 
@@ -43278,6 +43821,9 @@ type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfig
 // ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs8 defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs8 = map[string]interface{}
 
+// ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 defines parameters for ListCertificateProfiles.
+type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 = map[string]interface{}
+
 // ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs struct {
 	union json.RawMessage
@@ -43451,6 +43997,9 @@ type CreateCertificateProfileJSONBodyExternalConfigs7 = map[string]interface{}
 // CreateCertificateProfileJSONBodyExternalConfigs8 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 
+// CreateCertificateProfileJSONBodyExternalConfigs9 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
+
 // CreateCertificateProfileJSONBody_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -43510,6 +44059,9 @@ type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
 
+// CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
 // CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -43562,6 +44114,9 @@ type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalCon
 
 // GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
+
+// GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfileBySlug.
+type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
 // GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -43616,6 +44171,9 @@ type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
 
+// DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for DeleteCertificateProfile.
+type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
 // DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -43668,6 +44226,9 @@ type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs7 
 
 // GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
+
+// GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfile.
+type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
 // GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -43835,6 +44396,9 @@ type UpdateCertificateProfileJSONBodyExternalConfigs7 = map[string]interface{}
 // UpdateCertificateProfileJSONBodyExternalConfigs8 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 
+// UpdateCertificateProfileJSONBodyExternalConfigs9 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
+
 // UpdateCertificateProfileJSONBody_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -43893,6 +44457,9 @@ type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 
 // UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
+
+// UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
 // UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -44300,6 +44867,27 @@ type GetCertificate200JSONResponseBodyCertificateExternalMetadata2 struct {
 
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type string
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3 struct {
+	CertificateId string                                                                        `json:"certificateId"`
+	Type          GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type             `json:"type"`
+	ValidityDays  GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays `json:"validityDays"`
+}
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type string
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 float32
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 float32
+
+// GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays struct {
+	union json.RawMessage
+}
 
 // GetCertificate200JSONResponseBody_Certificate_ExternalMetadata defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata struct {
@@ -51720,17 +52308,17 @@ type ListOrganizationAuditLogsParams struct {
 	// EndDate The date to end the export at.
 	EndDate *time.Time `form:"endDate,omitempty" json:"endDate,omitempty"`
 
-	// Offset The offset to start from. If you enter 10, it will start from the 10th audit log.
-	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
-
-	// Limit The number of audit logs to return.
-	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
-
 	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
 
 	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
 	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
+
+	// Offset The offset to start from. If you enter 10, it will start from the 10th audit log.
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The number of audit logs to return.
+	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListOrganizationAuditLogsParamsActorType defines parameters for ListOrganizationAuditLogs.
@@ -51741,6 +52329,52 @@ type ListOrganizationAuditLogsParamsUserAgentType string
 
 // ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass defines parameters for ListOrganizationAuditLogs.
 type ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass string
+
+// CountOrganizationAuditLogsParams defines parameters for CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsParams struct {
+	// ProjectId Optionally filter logs by project ID. If not provided, logs from the entire organization will be returned.
+	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// Environment The environment to filter logs by. If not provided, logs from all environments will be returned. Note that the projectId parameter must also be provided.
+	Environment *string `form:"environment,omitempty" json:"environment,omitempty"`
+
+	// ActorType The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient).
+	ActorType *CountOrganizationAuditLogsParamsActorType `form:"actorType,omitempty" json:"actorType,omitempty"`
+
+	// SecretPath The path of the secret to query audit logs for. Note that the projectId parameter must also be provided.
+	SecretPath *string `form:"secretPath,omitempty" json:"secretPath,omitempty"`
+
+	// SecretKey The key of the secret to query audit logs for. Note that the projectId parameter must also be provided.
+	SecretKey *string `form:"secretKey,omitempty" json:"secretKey,omitempty"`
+	EventType *string `form:"eventType,omitempty" json:"eventType,omitempty"`
+
+	// EventClass Filter by event class, comma-separated for multiple values (management, authentication, authorization, data-access). Combined with eventType, only event types in both are returned. If the selected classes include secret events, the environment, secretPath, and secretKey filters drop every event whose metadata doesn't match, including events that aren't about secrets. If they don't, those filters are ignored.
+	EventClass *string `form:"eventClass,omitempty" json:"eventClass,omitempty"`
+
+	// UserAgentType Choose which consuming application to export audit logs for.
+	UserAgentType *CountOrganizationAuditLogsParamsUserAgentType `form:"userAgentType,omitempty" json:"userAgentType,omitempty"`
+
+	// EventMetadata Filter by event metadata key-value pairs. Formatted as `key1=value1,key2=value2`, with comma-separation.
+	EventMetadata *string `form:"eventMetadata,omitempty" json:"eventMetadata,omitempty"`
+
+	// StartDate The date to start the export from.
+	StartDate *time.Time `form:"startDate,omitempty" json:"startDate,omitempty"`
+
+	// EndDate The date to end the export at.
+	EndDate *time.Time `form:"endDate,omitempty" json:"endDate,omitempty"`
+
+	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
+	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
+}
+
+// CountOrganizationAuditLogsParamsActorType defines parameters for CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsParamsActorType string
+
+// CountOrganizationAuditLogsParamsUserAgentType defines parameters for CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsParamsUserAgentType string
 
 // CreateOrganizationIdentityMembershipJSONBody defines parameters for CreateOrganizationIdentityMembership.
 type CreateOrganizationIdentityMembershipJSONBody struct {
@@ -62614,6 +63248,7 @@ type GatewayHeartbeatJSONBody1 struct {
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`
 		Pkcs11MlDsa                       *bool     `json:"pkcs11MlDsa,omitempty"`
+		Pkcs11MlDsaContext                *bool     `json:"pkcs11MlDsaContext,omitempty"`
 		SessionLogMaskingBuiltInDetection *bool     `json:"sessionLogMaskingBuiltInDetection,omitempty"`
 		SupportedAccountTypes             *[]string `json:"supported_account_types,omitempty"`
 		WindowsCertificateScan            *bool     `json:"windowsCertificateScan,omitempty"`
@@ -65231,6 +65866,9 @@ type AdminBootstrapJSONRequestBody AdminBootstrapJSONBody
 
 // UpdateAdminConfigJSONRequestBody defines body for UpdateAdminConfig for application/json ContentType.
 type UpdateAdminConfigJSONRequestBody UpdateAdminConfigJSONBody
+
+// CreateAgentVaultProxyJSONRequestBody defines body for CreateAgentVaultProxy for application/json ContentType.
+type CreateAgentVaultProxyJSONRequestBody CreateAgentVaultProxyJSONBody
 
 // CreateAlertJSONRequestBody defines body for CreateAlert for application/json ContentType.
 type CreateAlertJSONRequestBody CreateAlertJSONBody
@@ -70786,6 +71424,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections132 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections132
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections132(v ListAppConnections200JSONResponseBodyAppConnections132) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections133 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections133
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections133() (ListAppConnections200JSONResponseBodyAppConnections133, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections133
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections133 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections133
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections133(v ListAppConnections200JSONResponseBodyAppConnections133) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections133 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections133
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections133(v ListAppConnections200JSONResponseBodyAppConnections133) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -85128,6 +85792,32 @@ func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAutho
 	return err
 }
 
+// AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 returns the union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as a ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9() (ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9, error) {
+	var body ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 overwrites any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 performs a merge with any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item, using the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -86282,6 +86972,32 @@ func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_External
 	return err
 }
 
+// AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 returns the union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as a ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9() (ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9, error) {
+	var body ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 overwrites any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 performs a merge with any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs, using the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -86516,6 +87232,32 @@ func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificate
 
 // MergeCreateCertificateProfileJSONBodyExternalConfigs8 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs8
 func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs8(v CreateCertificateProfileJSONBodyExternalConfigs8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateCertificateProfileJSONBodyExternalConfigs9 returns the union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as a CreateCertificateProfileJSONBodyExternalConfigs9
+func (t CreateCertificateProfileJSONBody_ExternalConfigs) AsCreateCertificateProfileJSONBodyExternalConfigs9() (CreateCertificateProfileJSONBodyExternalConfigs9, error) {
+	var body CreateCertificateProfileJSONBodyExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfileJSONBodyExternalConfigs9 overwrites any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as the provided CreateCertificateProfileJSONBodyExternalConfigs9
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificateProfileJSONBodyExternalConfigs9(v CreateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfileJSONBodyExternalConfigs9 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs9
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs9(v CreateCertificateProfileJSONBodyExternalConfigs9) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -86770,6 +87512,32 @@ func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -87004,6 +87772,32 @@ func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_Exter
 
 // MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8
 func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9() (GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -87258,6 +88052,32 @@ func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -87492,6 +88312,32 @@ func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalCon
 
 // MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8
 func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -87746,6 +88592,32 @@ func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificat
 	return err
 }
 
+// AsUpdateCertificateProfileJSONBodyExternalConfigs9 returns the union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as a UpdateCertificateProfileJSONBodyExternalConfigs9
+func (t UpdateCertificateProfileJSONBody_ExternalConfigs) AsUpdateCertificateProfileJSONBodyExternalConfigs9() (UpdateCertificateProfileJSONBodyExternalConfigs9, error) {
+	var body UpdateCertificateProfileJSONBodyExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfileJSONBodyExternalConfigs9 overwrites any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as the provided UpdateCertificateProfileJSONBodyExternalConfigs9
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) FromUpdateCertificateProfileJSONBodyExternalConfigs9(v UpdateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfileJSONBodyExternalConfigs9 performs a merge with any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs, using the provided UpdateCertificateProfileJSONBodyExternalConfigs9
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificateProfileJSONBodyExternalConfigs9(v UpdateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfileJSONBody_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -87990,6 +88862,32 @@ func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -88098,6 +88996,68 @@ func (t *ImportCertificateJSONBody_ExternalMetadata) UnmarshalJSON(b []byte) err
 	return err
 }
 
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsGetCertificate200JSONResponseBodyCertificateExternalMetadata0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as a GetCertificate200JSONResponseBodyCertificateExternalMetadata0
 func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata0, error) {
 	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata0
@@ -88166,6 +89126,32 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGet
 
 // MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata2 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata2
 func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata2(v GetCertificate200JSONResponseBodyCertificateExternalMetadata2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -106454,6 +107440,24 @@ func (c *ClientWithResponses) RevokeAccessApprovalRequestWithResponse(ctx contex
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// EnableEmailAuthForUserResponse is the answer to EnableEmailAuthForUser.
+type EnableEmailAuthForUserResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// EnableEmailAuthForUserWithResponse calls POST /api/v1/account-recovery/enable-email-auth.
+func (c *ClientWithResponses) EnableEmailAuthForUserWithResponse(ctx context.Context, params *EnableEmailAuthForUserParams, reqEditors ...RequestEditorFn) (*EnableEmailAuthForUserResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/account-recovery/enable-email-auth")
+	if params != nil {
+		req.headerParam("authorization", params.Authorization)
+	}
+	res := new(EnableEmailAuthForUserResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // SendAccountRecoveryEmailResponse is the answer to SendAccountRecoveryEmail.
 type SendAccountRecoveryEmailResponse struct {
 	Response
@@ -106942,6 +107946,188 @@ func (c *ClientWithResponses) DeleteAdminUserWithResponse(ctx context.Context, u
 	req := c.newRequest(http.MethodDelete, "/api/v1/admin/user-management/users/{userId}")
 	req.pathParam("userId", userId)
 	res := new(DeleteAdminUserResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateAgentVaultProxyResponse is the answer to CreateAgentVaultProxy.
+type CreateAgentVaultProxyResponse struct {
+	Response
+	JSON200 *struct {
+		Proxy struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// CreatedAt When the proxy was registered.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description A description of what this proxy is for.
+			Description *string `json:"description"`
+
+			// Heartbeat When the proxy last checked in, or `null` if it never has.
+			Heartbeat *time.Time `json:"heartbeat"`
+
+			// Id The ID of the proxy.
+			Id openapi_types.UUID `json:"id"`
+
+			// IsHealthy Whether the proxy has checked in recently enough to be considered up.
+			IsHealthy bool `json:"isHealthy"`
+
+			// Name The name of the proxy.
+			Name string `json:"name"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// RootCaExpiresAt When the proxy's certificate authority expires.
+			RootCaExpiresAt *time.Time `json:"rootCaExpiresAt"`
+
+			// RootCaFingerprint The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.
+			RootCaFingerprint *string `json:"rootCaFingerprint"`
+
+			// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403.
+			TrafficPolicy CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy `json:"trafficPolicy"`
+		} `json:"proxy"`
+
+		// ProxyToken The token the proxy starts with, on as many machines as you need. Shown once, and works until it is rotated or the proxy's access is revoked.
+		ProxyToken string `json:"proxyToken"`
+	}
+}
+
+// CreateAgentVaultProxyWithResponse calls POST /api/v1/agent-vault/proxies with a typed body.
+func (c *ClientWithResponses) CreateAgentVaultProxyWithResponse(ctx context.Context, body CreateAgentVaultProxyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentVaultProxyResponse, error) {
+	return c.CreateAgentVaultProxyWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateAgentVaultProxyWithBodyWithResponse calls POST /api/v1/agent-vault/proxies.
+func (c *ClientWithResponses) CreateAgentVaultProxyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentVaultProxyResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxies")
+	req.setBody(contentType, body)
+	res := new(CreateAgentVaultProxyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RevokeAgentVaultProxyAccessResponse is the answer to RevokeAgentVaultProxyAccess.
+type RevokeAgentVaultProxyAccessResponse struct {
+	Response
+	JSON200 *struct {
+		Proxy struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// CreatedAt When the proxy was registered.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description A description of what this proxy is for.
+			Description *string `json:"description"`
+
+			// Heartbeat When the proxy last checked in, or `null` if it never has.
+			Heartbeat *time.Time `json:"heartbeat"`
+
+			// Id The ID of the proxy.
+			Id openapi_types.UUID `json:"id"`
+
+			// IsHealthy Whether the proxy has checked in recently enough to be considered up.
+			IsHealthy bool `json:"isHealthy"`
+
+			// Name The name of the proxy.
+			Name string `json:"name"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// RootCaExpiresAt When the proxy's certificate authority expires.
+			RootCaExpiresAt *time.Time `json:"rootCaExpiresAt"`
+
+			// RootCaFingerprint The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.
+			RootCaFingerprint *string `json:"rootCaFingerprint"`
+
+			// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403.
+			TrafficPolicy RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy `json:"trafficPolicy"`
+		} `json:"proxy"`
+	}
+}
+
+// RevokeAgentVaultProxyAccessWithResponse calls POST /api/v1/agent-vault/proxies/{proxyId}/revoke.
+func (c *ClientWithResponses) RevokeAgentVaultProxyAccessWithResponse(ctx context.Context, proxyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RevokeAgentVaultProxyAccessResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxies/{proxyId}/revoke")
+	req.pathParam("proxyId", proxyId)
+	res := new(RevokeAgentVaultProxyAccessResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RotateAgentVaultProxyTokenResponse is the answer to RotateAgentVaultProxyToken.
+type RotateAgentVaultProxyTokenResponse struct {
+	Response
+	JSON200 *struct {
+		Proxy struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// CreatedAt When the proxy was registered.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description A description of what this proxy is for.
+			Description *string `json:"description"`
+
+			// Heartbeat When the proxy last checked in, or `null` if it never has.
+			Heartbeat *time.Time `json:"heartbeat"`
+
+			// Id The ID of the proxy.
+			Id openapi_types.UUID `json:"id"`
+
+			// IsHealthy Whether the proxy has checked in recently enough to be considered up.
+			IsHealthy bool `json:"isHealthy"`
+
+			// Name The name of the proxy.
+			Name string `json:"name"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// RootCaExpiresAt When the proxy's certificate authority expires.
+			RootCaExpiresAt *time.Time `json:"rootCaExpiresAt"`
+
+			// RootCaFingerprint The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.
+			RootCaFingerprint *string `json:"rootCaFingerprint"`
+
+			// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403.
+			TrafficPolicy RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy `json:"trafficPolicy"`
+		} `json:"proxy"`
+
+		// ProxyToken The token the proxy starts with, on as many machines as you need. Shown once, and works until it is rotated or the proxy's access is revoked.
+		ProxyToken string `json:"proxyToken"`
+	}
+}
+
+// RotateAgentVaultProxyTokenWithResponse calls POST /api/v1/agent-vault/proxies/{proxyId}/token-auth/proxy-token.
+func (c *ClientWithResponses) RotateAgentVaultProxyTokenWithResponse(ctx context.Context, proxyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RotateAgentVaultProxyTokenResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxies/{proxyId}/token-auth/proxy-token")
+	req.pathParam("proxyId", proxyId)
+	res := new(RotateAgentVaultProxyTokenResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AgentVaultProxyHeartbeatResponse is the answer to AgentVaultProxyHeartbeat.
+type AgentVaultProxyHeartbeatResponse struct {
+	Response
+	JSON200 *struct {
+		Config struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// TrafficPolicy Which hosts the proxy lets agents reach: `any-host` for every host, or `bundle-hosts` for only the hosts the session's services cover plus `allowedHosts`.
+			TrafficPolicy AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy `json:"trafficPolicy"`
+		} `json:"config"`
+	}
+}
+
+// AgentVaultProxyHeartbeatWithResponse calls POST /api/v1/agent-vault/proxy/heartbeat.
+func (c *ClientWithResponses) AgentVaultProxyHeartbeatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AgentVaultProxyHeartbeatResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxy/heartbeat")
+	res := new(AgentVaultProxyHeartbeatResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -114415,6 +115601,9 @@ type GetPkiApplicationEnrollmentResponse struct {
 			ValidationConnectionId        *openapi_types.UUID                                             `json:"validationConnectionId"`
 		} `json:"scep"`
 		ScepConfigured bool `json:"scepConfigured"`
+
+		// ScepUnsupportedReason A message saying why this profile can't use SCEP, for example because its certificate authority has a composite key or a composite certificate in its chain. Null when nothing about the certificate authority rules out SCEP. Whether SCEP is set up for the profile is in `scepConfigured`.
+		ScepUnsupportedReason *string `json:"scepUnsupportedReason"`
 	}
 }
 
@@ -115113,7 +116302,7 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.
@@ -115186,7 +116375,7 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.
@@ -115254,7 +116443,7 @@ type GetDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.
@@ -115322,7 +116511,7 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.
@@ -115468,7 +116657,7 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -115494,6 +116683,9 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 
 			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+
+			// PostQuantumExternalKeyId For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.
+			PostQuantumExternalKeyId *string `json:"postQuantumExternalKeyId,omitempty"`
 
 			// Province The state or province name (ST) for the CA.
 			Province *string `json:"province,omitempty"`
@@ -115578,7 +116770,7 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -115604,6 +116796,9 @@ type CreateInternalCertificateAuthorityV1Response struct {
 
 			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+
+			// PostQuantumExternalKeyId For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.
+			PostQuantumExternalKeyId *string `json:"postQuantumExternalKeyId,omitempty"`
 
 			// Province The state or province name (ST) for the CA.
 			Province *string `json:"province,omitempty"`
@@ -116263,7 +117458,7 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -116289,6 +117484,9 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 
 			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+
+			// PostQuantumExternalKeyId For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.
+			PostQuantumExternalKeyId *string `json:"postQuantumExternalKeyId,omitempty"`
 
 			// Province The state or province name (ST) for the CA.
 			Province *string `json:"province,omitempty"`
@@ -116371,7 +117569,7 @@ type GetInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -116397,6 +117595,9 @@ type GetInternalCertificateAuthorityV1Response struct {
 
 			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+
+			// PostQuantumExternalKeyId For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.
+			PostQuantumExternalKeyId *string `json:"postQuantumExternalKeyId,omitempty"`
 
 			// Province The state or province name (ST) for the CA.
 			Province *string `json:"province,omitempty"`
@@ -116479,7 +117680,7 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -116505,6 +117706,9 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 
 			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+
+			// PostQuantumExternalKeyId For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.
+			PostQuantumExternalKeyId *string `json:"postQuantumExternalKeyId,omitempty"`
 
 			// Province The state or province name (ST) for the CA.
 			Province *string `json:"province,omitempty"`
@@ -126527,12 +127731,46 @@ func (c *ClientWithResponses) ListOrganizationAuditLogsWithResponse(ctx context.
 		req.queryParam("eventMetadata", params.EventMetadata)
 		req.queryParam("startDate", params.StartDate)
 		req.queryParam("endDate", params.EndDate)
+		req.queryParam("actor", params.Actor)
+		req.queryParam("certificate", params.Certificate)
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListOrganizationAuditLogsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CountOrganizationAuditLogsResponse is the answer to CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsResponse struct {
+	Response
+	JSON200 *struct {
+		// Count How many audit logs match the filters. This is at most 10,000.
+		Count float32 `json:"count"`
+
+		// Truncated Whether more than 10,000 audit logs match. When true, count is 10,000 and the exact total is higher.
+		Truncated bool `json:"truncated"`
+	}
+}
+
+// CountOrganizationAuditLogsWithResponse calls GET /api/v1/organization/audit-logs/count.
+func (c *ClientWithResponses) CountOrganizationAuditLogsWithResponse(ctx context.Context, params *CountOrganizationAuditLogsParams, reqEditors ...RequestEditorFn) (*CountOrganizationAuditLogsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/audit-logs/count")
+	if params != nil {
+		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("environment", params.Environment)
+		req.queryParam("actorType", params.ActorType)
+		req.queryParam("secretPath", params.SecretPath)
+		req.queryParam("secretKey", params.SecretKey)
+		req.queryParam("eventType", params.EventType)
+		req.queryParam("eventClass", params.EventClass)
+		req.queryParam("userAgentType", params.UserAgentType)
+		req.queryParam("eventMetadata", params.EventMetadata)
+		req.queryParam("startDate", params.StartDate)
+		req.queryParam("endDate", params.EndDate)
 		req.queryParam("actor", params.Actor)
 		req.queryParam("certificate", params.Certificate)
 	}
-	res := new(ListOrganizationAuditLogsResponse)
+	res := new(CountOrganizationAuditLogsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

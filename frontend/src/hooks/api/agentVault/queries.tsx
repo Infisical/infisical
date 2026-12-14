@@ -13,6 +13,7 @@ import { useOrganization } from "@app/context";
 import { VARIABLE_KEY_MAX_LENGTH, VARIABLE_KEY_RE } from "@app/helpers/agentVaultVariables";
 
 import {
+  AgentVaultGrantTargetType,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
   AgentVaultVariableScope,
@@ -38,6 +39,9 @@ import {
   TListAgentVaultServicesDTO,
   TAgentVaultDecryptedSessionLogPage,
   TAgentVaultDelegationDetail,
+  TAgentVaultGrantCandidate,
+  TAgentVaultGrantMember,
+  TAgentVaultGrantTarget,
   TAgentVaultMember,
   TAgentVaultOauthAuthorization,
   TAgentVaultProductActor,
@@ -136,6 +140,27 @@ export const agentVaultKeys = {
       "available",
       params
     ] as const,
+  // Nested under the target's own key, which a change to the target invalidates, so its members refetch with it.
+  grantMembers: (orgId: string, projectId: string, { type, id }: TAgentVaultGrantTarget) => {
+    if (type === AgentVaultGrantTargetType.Service)
+      return [...agentVaultKeys.service(orgId, projectId, id), "members"] as const;
+    if (type === AgentVaultGrantTargetType.Skill)
+      return [...agentVaultKeys.skill(orgId, projectId, id), "members"] as const;
+    return agentVaultKeys.accessBundleMembers(orgId, projectId, id);
+  },
+  grantMemberList: (
+    orgId: string,
+    projectId: string,
+    target: TAgentVaultGrantTarget,
+    params?: TListAgentVaultMembersDTO
+  ) => [...agentVaultKeys.grantMembers(orgId, projectId, target), params] as const,
+  // Nested under grantMembers() so a grant invalidates the candidate list too.
+  availableGrantMemberList: (
+    orgId: string,
+    projectId: string,
+    target: TAgentVaultGrantTarget,
+    params?: TListAgentVaultMembersDTO
+  ) => [...agentVaultKeys.grantMembers(orgId, projectId, target), "available", params] as const,
   // Nested under accessBundle(), the prefix a grant or revoke invalidates, so either refetches it.
   accessBundleMemberCheck: (
     orgId: string,
@@ -352,6 +377,38 @@ export const useListAvailableAgentVaultAccessBundleMembers = (
   });
 };
 
+const GRANT_TARGET_PATHS: Record<AgentVaultGrantTargetType, string> = {
+  [AgentVaultGrantTargetType.AccessBundle]: "access-bundles",
+  [AgentVaultGrantTargetType.Service]: "services",
+  [AgentVaultGrantTargetType.Skill]: "skills"
+};
+
+export const agentVaultGrantMembersPath = ({ type, id }: TAgentVaultGrantTarget) =>
+  `/api/v1/agent-vault/${GRANT_TARGET_PATHS[type]}/${id}/members`;
+
+export const useListAvailableAgentVaultGrantMembers = (
+  projectId: string,
+  target: TAgentVaultGrantTarget,
+  { limit = AVAILABLE_MEMBER_LIMIT, ...rest }: TListAgentVaultMembersDTO = {},
+  enabled = true
+) => {
+  const { currentOrg } = useOrganization();
+  const params = { ...rest, limit };
+
+  return useQuery({
+    queryKey: agentVaultKeys.availableGrantMemberList(currentOrg.id, projectId, target, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{
+        members: TAgentVaultGrantCandidate[];
+        totalCount: number;
+      }>(`${agentVaultGrantMembersPath(target)}/available`, { params });
+      return data;
+    },
+    enabled: enabled && Boolean(target.id),
+    placeholderData: keepPreviousInProject(projectId)
+  });
+};
+
 // The Agent Vault users and groups not yet in the machine identity's delegation. Admins only.
 export const useListAvailableAgentVaultDelegationSubjects = (
   projectId: string,
@@ -478,6 +535,29 @@ export const useListAgentVaultAccessBundleMembers = (
       return data;
     },
     enabled: Boolean(accessBundleId),
+    placeholderData: keepPreviousInProject(projectId)
+  });
+};
+
+// Those granted an access bundle, or a service or skill on its own. A service or skill lists only its own grants, not
+// those who reach it through a bundle.
+export const useListAgentVaultGrantMembers = (
+  projectId: string,
+  target: TAgentVaultGrantTarget,
+  params: TListAgentVaultMembersDTO = {}
+) => {
+  const { currentOrg } = useOrganization();
+
+  return useQuery({
+    queryKey: agentVaultKeys.grantMemberList(currentOrg.id, projectId, target, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{
+        members: TAgentVaultGrantMember[];
+        totalCount: number;
+      }>(agentVaultGrantMembersPath(target), { params });
+      return data;
+    },
+    enabled: Boolean(target.id),
     placeholderData: keepPreviousInProject(projectId)
   });
 };

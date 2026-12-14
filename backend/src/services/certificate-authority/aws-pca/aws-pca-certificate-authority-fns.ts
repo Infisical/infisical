@@ -20,6 +20,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
@@ -77,12 +78,7 @@ import {
   isAwsThrottlingError,
   isAwsTransientError
 } from "../certificate-authority-errors";
-import {
-  createDistinguishedName,
-  extractDnParts,
-  importKeyPairFromPrivateKeyPem,
-  keyAlgorithmToAlgCfg
-} from "../certificate-authority-fns";
+import { createDistinguishedName, extractDnParts, importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   CA_KEY_ALGORITHM_TO_SIGNING_ALGORITHM_MAP,

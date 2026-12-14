@@ -9,9 +9,9 @@ import { createScimUser, deleteScimUser, ensureScimUserAbsent } from "../helpers
 // returns 4xx. The happy-path test (`scim-saml-auth.spec.ts`) covers the
 // reverse direction — that the same assertion shape, sans break, succeeds.
 //
-// Gamma's saml-router translates passport-saml validation errors into
-// `BadRequestError({ message: "Saml authentication failed. <reason>" })`
-// (saml-router.ts:325) → fastify returns 400 JSON. A regression that
+// Gamma's saml-sign-in-router translates passport-saml validation errors into
+// `RuleViolationError({ message: "Saml authentication failed. <reason>" })`
+// → fastify returns 400 JSON. A regression that
 // silently disabled signature/audience/InResponseTo/Conditions checks would
 // flip these to 302 redirects to /signup/sso or /login/select-organization.
 

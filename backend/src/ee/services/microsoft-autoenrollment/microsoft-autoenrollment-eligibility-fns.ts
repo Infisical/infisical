@@ -62,8 +62,8 @@ export const checkMicrosoftAutoenrollmentRequestBeforeSigning = async (
     certificateDAL,
     appConnectionDAL,
     kmsDataKeyService,
-    gatewayV2Service,
-    gatewayPoolService
+    gatewayConnectionService,
+    gatewayRoutingService
   }: TMicrosoftAutoenrollmentEligibilityDeps
 ) => {
   const { applicationId, profileId } = certificateRequest;
@@ -96,7 +96,7 @@ export const checkMicrosoftAutoenrollmentRequestBeforeSigning = async (
     );
   }
 
-  const gatewayServices = { gatewayV2Service, gatewayPoolService };
+  const gatewayServices = { gatewayConnectionService, gatewayRoutingService };
   const lookup = await loadLdapConnectionConfig(config.appConnectionId, { appConnectionDAL, kmsDataKeyService })
     .then(async (ldapConfig) => ({
       computer: await findDirectoryComputerBySid({ config: ldapConfig, sid: computerSid }, gatewayServices),
