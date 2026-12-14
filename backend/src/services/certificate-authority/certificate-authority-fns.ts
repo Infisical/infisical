@@ -276,7 +276,7 @@ const SIGNATURE_HASHES: Record<string, string> = {
 };
 
 export const signatureAlgorithmToAlgCfg = (signatureAlgorithm: string, keyAlgorithm: CertKeyAlgorithm | string) => {
-  if (signatureAlgorithm.startsWith("ML-DSA-") || signatureAlgorithm.startsWith("SLH-DSA-")) {
+  if (isPqcAlgorithm(signatureAlgorithm)) {
     return { name: signatureAlgorithm, hash: signatureAlgorithm, namedCurve: signatureAlgorithm };
   }
 
@@ -1034,6 +1034,7 @@ const CA_KEY_SOURCE_AUDIT_FIELDS = [
   "appConnectionId",
   "appConnectionName",
   "externalKeyId",
+  "postQuantumExternalKeyId",
   "region"
 ] as const;
 
