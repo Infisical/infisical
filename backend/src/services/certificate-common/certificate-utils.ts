@@ -90,8 +90,10 @@ export const assertPolicyKeyUsagesIssuable = (
     SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage))
   );
   if (required.length > 0) {
+    const usages =
+      required.length > 1 ? `${required.slice(0, -1).join(", ")} and ${required[required.length - 1]}` : required[0];
     throw new BadRequestError({
-      message: `This policy allows only signature-only key algorithms (${keyAlgorithms.join(", ")}) but requires the ${required.join(", ")} key usage, so no certificate could meet it. Allow a classical key algorithm or stop requiring ${required.join(", ")}.`
+      message: `${usages} can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Make ${required.length > 1 ? "these usages" : "this usage"} optional, or allow an RSA or ECDSA key algorithm.`
     });
   }
 };

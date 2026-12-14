@@ -1175,8 +1175,12 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
           watchedKeyAlgs.length &&
           watchedKeyAlgs.every((algorithm) => isPqcAlgorithm(algorithm))
         ) {
-          const usages = requiredNonSigning.map((usage) => formatKeyUsage(usage)).join(", ");
-          stepErrors.keyUsages = `Post-quantum and composite keys can only sign, so no certificate can meet a policy that allows only those key algorithms and requires ${usages}. Stop requiring ${usages}, or allow a classical key algorithm on the Algorithms step.`;
+          const labels = requiredNonSigning.map((usage) => formatKeyUsage(usage));
+          const usages =
+            labels.length > 1
+              ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`
+              : labels[0];
+          stepErrors.keyUsages = `${usages} can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Set ${labels.length > 1 ? "these usages" : "this usage"} to Allow or Deny, or allow an RSA or ECDSA key on the Algorithms step.`;
         }
       }
 

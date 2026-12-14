@@ -225,7 +225,9 @@ describe("CertificatePolicyService", () => {
             keyUsages: { required: [CertKeyUsageType.KEY_ENCIPHERMENT] }
           }
         })
-      ).rejects.toThrow(/requires the key_encipherment key usage, so no certificate could meet it/);
+      ).rejects.toThrow(
+        "key_encipherment can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Make this usage optional, or allow an RSA or ECDSA key algorithm."
+      );
       expect(mockCertificatePolicyDAL.create).not.toHaveBeenCalled();
     });
 
@@ -236,7 +238,7 @@ describe("CertificatePolicyService", () => {
       });
       await expect(
         service.updatePolicy({ ...mockActor, policyId: "policy-123", data: { algorithms: signatureOnlyAlgorithms } })
-      ).rejects.toThrow(/requires the key_agreement key usage/);
+      ).rejects.toThrow(/^key_agreement can't be required here\./);
       expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
     });
 
