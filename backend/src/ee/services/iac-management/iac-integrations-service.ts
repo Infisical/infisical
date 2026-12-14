@@ -252,6 +252,12 @@ export const iacIntegrationsServiceFactory = ({
 
   const resolveExecutorScope: TIacIntegrations["resolveExecutorScope"] = async (actor: TActorContext) => {
     const { principal, org } = actor;
+    // A gateway's own token proves it is that gateway. An identity has to still be allowed to run gateways: its
+    // gateway stays assigned to projects after that permission is taken away.
+    if (principal.type !== ActorType.GATEWAY) {
+      const permission = await orgPermissionService.getOrgPermission({ actor });
+      permission.assert({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway });
+    }
     const gateway =
       principal.type === ActorType.GATEWAY
         ? await gatewayV2DAL.findById(principal.id)

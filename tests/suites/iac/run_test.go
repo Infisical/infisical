@@ -10,6 +10,7 @@ import (
 	fixturepam "github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/stretchr/testify/require"
 )
 
@@ -290,6 +291,44 @@ func TestIacSettings_Executor(t *testing.T) {
 		require.NotNilf(t, res.JSON200, "claiming returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Nil(t, res.JSON200.Job, "another gateway was handed the job")
 		require.Equal(t, "pending", proj.runStatus(t, runID))
+	})
+
+	t.Run("should stop handing jobs to an identity that may no longer run gateways", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		relayName := "rl-" + id.Short() + id.Short()
+		relay, err := tn.Admin.API.CreateRelayWithBodyWithResponse(t.Context(), "application/json",
+			fixturepam.JSONBody(t, map[string]any{"name": relayName, "host": relayName + ".relay.test", "authMethod": map[string]any{"method": "token"}}))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, relay.StatusCode(), "creating a relay: %s", apierr.Body(relay.Body))
+		identity := tn.NewMachineIdentity(t, harness.OrgRole("admin"))
+		reg, err := identity.API.RegisterGatewayWithResponse(t.Context(),
+			api.RegisterGatewayJSONRequestBody{Name: "gw-" + id.Short() + id.Short(), RelayName: &relayName})
+		require.NoError(t, err)
+		require.NotNilf(t, reg.JSON200, "registering the gateway returned %d: %s", reg.StatusCode(), apierr.Body(reg.Body))
+		_, err = identity.API.GatewayHeartbeatWithBodyWithResponse(t.Context(), "application/json",
+			fixturepam.JSONBody(t, map[string]any{"capabilities": map[string]any{"iacRuns": true}}))
+		require.NoError(t, err)
+		assigned, err := tn.Admin.API.UpdateIacSettingsWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"gatewayId": reg.JSON200.GatewayId}))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, assigned.StatusCode(), "choosing the executor: %s", apierr.Body(assigned.Body))
+		runID := proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+		demoted, err := tn.Admin.API.UpdateMachineIdentityWithResponse(t.Context(), identity.ID.String(),
+			api.UpdateMachineIdentityJSONRequestBody{Role: new("no-access")})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, demoted.StatusCode(), "demoting the identity: %s", apierr.Body(demoted.Body))
+
+		// Action
+		res, err := identity.API.ClaimIacJobWithResponse(t.Context())
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusForbidden, res.StatusCode())
+		require.Equal(t, "pending", proj.runStatus(t, runID), "the job was handed out")
 	})
 
 	t.Run("should not hand out a queued job once its project is deleted", func(t *testing.T) {
