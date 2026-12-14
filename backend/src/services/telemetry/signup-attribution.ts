@@ -134,6 +134,38 @@ export const parseFirstTouchCookie = (raw: unknown): TSignupFirstTouch | undefin
   return result.success ? result.data : undefined;
 };
 
+// The infisical.com consent banner (c15t) stores the visitor's answer in this cookie on `.infisical.com`, as
+// `c.necessary:1,c.marketing:1,i.t:...`. A category is listed only when granted, and the cookie only exists once the
+// visitor has answered. Keep the parsing in step with `readMarketingConsent` in the frontend.
+export const CONSENT_COOKIE_NAME = "c15t";
+const MAX_CONSENT_COOKIE_LENGTH = 4096;
+
+export enum MarketingConsent {
+  Granted = "granted",
+  Denied = "denied",
+  // No answer recorded: a visitor outside the EU, where the banner never asks, or one who has not answered yet.
+  Unknown = "unknown"
+}
+
+export const parseMarketingConsent = (raw: unknown): MarketingConsent => {
+  if (typeof raw !== "string" || !raw || raw.length > MAX_CONSENT_COOKIE_LENGTH) return MarketingConsent.Unknown;
+
+  const categories = raw
+    .split(",")
+    .map((pair) => pair.split(":"))
+    .filter(([key]) => key.startsWith("c."));
+  if (!categories.length) return MarketingConsent.Unknown;
+
+  return categories.some(([key, value]) => key === "c.marketing" && value === "1")
+    ? MarketingConsent.Granted
+    : MarketingConsent.Denied;
+};
+
+// The IP address lets HubSpot place the contact, so it is sent only with marketing consent, or without an answer when
+// a first-touch cookie exists, which is only ever written with consent or where the banner does not ask.
+export const maySendSignupIpAddress = (consent: MarketingConsent, hasFirstTouch: boolean) =>
+  consent === MarketingConsent.Granted || (consent === MarketingConsent.Unknown && hasFirstTouch);
+
 /**
  * Returns the signup page to report as the HubSpot form's page, or undefined when the given URL is not on
  * this instance's own host (the value comes from the browser and must not let a caller name another site).

@@ -29,6 +29,8 @@ import {
   buildHubSpotFirstTouchFields,
   buildHubSpotSignupSurveyFields,
   isWithinSignupSurveyWindow,
+  MarketingConsent,
+  maySendSignupIpAddress,
   resolveSignupPageUri,
   TSignupFirstTouch
 } from "./signup-attribution";
@@ -338,7 +340,8 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     hubspotUtk,
     firstTouch,
     signupPageUri,
-    ipAddress
+    ipAddress,
+    marketingConsent
   }: {
     email: string;
     signupMethod: HubSpotSignupMethod;
@@ -348,11 +351,12 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     firstTouch?: TSignupFirstTouch;
     signupPageUri?: string;
     ipAddress?: string;
+    marketingConsent: MarketingConsent;
   }) => {
     if (isHubSpotSignupTrackingEnabled()) {
       try {
         const siteUrl = appCfg.SITE_URL || "https://app.infisical.com";
-        const withAttribution = isHubSpotSignupAttributionEnabled();
+        const withAttribution = isHubSpotSignupAttributionEnabled() && marketingConsent !== MarketingConsent.Denied;
         const fields: { name: string; value: string }[] = [
           { name: "email", value: email },
           { name: "signup_method", value: signupMethod },
@@ -375,11 +379,11 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
         // Include the HubSpot tracking cookie to link this submission
         // to the visitor's browsing session for proper attribution
-        if (hubspotUtk) {
+        if (hubspotUtk && marketingConsent !== MarketingConsent.Denied) {
           context.hutk = hubspotUtk;
         }
 
-        if (withAttribution && ipAddress) {
+        if (withAttribution && ipAddress && maySendSignupIpAddress(marketingConsent, Boolean(firstTouch))) {
           context.ipAddress = ipAddress;
         }
 
@@ -400,7 +404,9 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     userCreatedAt,
     attributionSource,
     attributionType,
-    ipAddress
+    ipAddress,
+    marketingConsent,
+    hasFirstTouch
   }: {
     userId: string;
     email: string;
@@ -408,6 +414,8 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     attributionSource: string;
     attributionType: SignupAttributionType;
     ipAddress?: string;
+    marketingConsent: MarketingConsent;
+    hasFirstTouch: boolean;
   }) => {
     const surveyFormId = appCfg.HUBSPOT_SIGNUP_SURVEY_FORM_ID;
     if (!surveyFormId || !isHubSpotSignupAttributionEnabled() || !isWithinSignupSurveyWindow(userCreatedAt)) return;
@@ -421,7 +429,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         pageUri: `${siteUrl}/signup`,
         pageName: "App Signup Survey"
       };
-      if (ipAddress) context.ipAddress = ipAddress;
+      if (ipAddress && maySendSignupIpAddress(marketingConsent, hasFirstTouch)) context.ipAddress = ipAddress;
 
       await submitHubSpotForm(surveyFormId, fields, context);
     } catch (error) {

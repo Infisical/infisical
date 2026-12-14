@@ -1,4 +1,7 @@
 import {
+  MarketingConsent,
+  maySendSignupIpAddress,
+  parseMarketingConsent,
   buildHubSpotSignupSurveyFields,
   isWithinSignupSurveyWindow,
   buildHubSpotFirstTouchFields,
@@ -172,5 +175,28 @@ describe("sanitizeReferrerUrl", () => {
     );
     expect(sanitizeReferrerUrl("ftp://partner.example/x")).toBeUndefined();
     expect(sanitizeReferrerUrl(undefined)).toBeUndefined();
+  });
+});
+
+describe("parseMarketingConsent", () => {
+  test("reads the marketing choice from the c15t consent cookie", () => {
+    expect(parseMarketingConsent("c.necessary:1,c.marketing:1,i.t:1765700000000")).toBe(MarketingConsent.Granted);
+    expect(parseMarketingConsent("c.necessary:1,c.measurement:1,i.t:1765700000000")).toBe(MarketingConsent.Denied);
+  });
+
+  test("treats a missing or unreadable cookie as no answer", () => {
+    expect(parseMarketingConsent(undefined)).toBe(MarketingConsent.Unknown);
+    expect(parseMarketingConsent("")).toBe(MarketingConsent.Unknown);
+    expect(parseMarketingConsent("i.t:1765700000000")).toBe(MarketingConsent.Unknown);
+    expect(parseMarketingConsent(`c.marketing:1,${"x".repeat(5000)}`)).toBe(MarketingConsent.Unknown);
+  });
+});
+
+describe("maySendSignupIpAddress", () => {
+  test("needs consent, or no answer and a first touch", () => {
+    expect(maySendSignupIpAddress(MarketingConsent.Granted, false)).toBe(true);
+    expect(maySendSignupIpAddress(MarketingConsent.Unknown, true)).toBe(true);
+    expect(maySendSignupIpAddress(MarketingConsent.Unknown, false)).toBe(false);
+    expect(maySendSignupIpAddress(MarketingConsent.Denied, true)).toBe(false);
   });
 });

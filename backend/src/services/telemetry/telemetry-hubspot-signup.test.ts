@@ -5,6 +5,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
+import { MarketingConsent } from "./signup-attribution";
 import { SignupAttributionType } from "./telemetry-types";
 
 const mockConfig = vi.hoisted(() => ({
@@ -48,7 +49,9 @@ const signup = {
   signupMethod: AuthMethod.EMAIL,
   firstTouch: { utmSource: "google", gclid: "click" },
   signupPageUri: "https://app.infisical.com/signup?utm_source=google",
-  ipAddress: "203.0.113.7"
+  hubspotUtk: "hutk-1",
+  ipAddress: "203.0.113.7",
+  marketingConsent: MarketingConsent.Unknown
 };
 
 const survey = {
@@ -57,7 +60,9 @@ const survey = {
   userCreatedAt: new Date(),
   attributionSource: "A friend",
   attributionType: SignupAttributionType.UserProvided,
-  ipAddress: "203.0.113.7"
+  ipAddress: "203.0.113.7",
+  marketingConsent: MarketingConsent.Unknown,
+  hasFirstTouch: true
 };
 
 type TSubmission = { fields: { name: string; value: string }[]; context: Record<string, string> };
@@ -92,12 +97,45 @@ describe("HubSpot signup attribution", () => {
         { name: "email", value: "a@b.com" },
         { name: "signup_method", value: "email" }
       ],
-      context: { pageUri: "https://app.infisical.com/signup", pageName: "App Signup" }
+      context: { pageUri: "https://app.infisical.com/signup", pageName: "App Signup", hutk: "hutk-1" }
     });
 
     await service.sendHubSpotSignupAttribution(survey);
     expect(requestMock.post).toHaveBeenCalledTimes(1);
     expect(service.isHubSpotSignupAttributionEnabled()).toBe(false);
+  });
+
+  test("sends only the basic signup submission when the visitor rejected marketing cookies", async () => {
+    const service = createService();
+    await service.sendHubSpotSignupEvent({ ...signup, marketingConsent: MarketingConsent.Denied });
+
+    expect(lastSubmission()).toEqual({
+      fields: [
+        { name: "email", value: "a@b.com" },
+        { name: "signup_method", value: "email" }
+      ],
+      context: { pageUri: "https://app.infisical.com/signup", pageName: "App Signup" }
+    });
+
+    await service.sendHubSpotSignupAttribution({ ...survey, marketingConsent: MarketingConsent.Denied });
+    expect(lastSubmission().context.ipAddress).toBeUndefined();
+  });
+
+  test("leaves out the IP address without a consent answer or a first touch", async () => {
+    const service = createService();
+    await service.sendHubSpotSignupEvent({ ...signup, firstTouch: undefined });
+    expect(lastSubmission().context.ipAddress).toBeUndefined();
+    expect(lastSubmission().context.pageUri).toBe("https://app.infisical.com/signup?utm_source=google");
+
+    await service.sendHubSpotSignupEvent({
+      ...signup,
+      firstTouch: undefined,
+      marketingConsent: MarketingConsent.Granted
+    });
+    expect(lastSubmission().context.ipAddress).toBe("203.0.113.7");
+
+    await service.sendHubSpotSignupAttribution({ ...survey, hasFirstTouch: false });
+    expect(lastSubmission().context.ipAddress).toBeUndefined();
   });
 
   test("logs only the status of a HubSpot rejection, never the response body", async () => {

@@ -7,6 +7,12 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
+import {
+  CONSENT_COOKIE_NAME,
+  FIRST_TOUCH_COOKIE_NAME,
+  parseFirstTouchCookie,
+  parseMarketingConsent
+} from "@app/services/telemetry/signup-attribution";
 import { PostHogEventTypes, SignupAttributionType } from "@app/services/telemetry/telemetry-types";
 
 import { registerCertificatesRouter } from "./deprecated-certificates-router";
@@ -87,7 +93,9 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
               userCreatedAt: req.auth.user.createdAt,
               attributionSource,
               attributionType: SignupAttributionType.UserProvided,
-              ipAddress: req.realIp
+              ipAddress: req.realIp,
+              marketingConsent: parseMarketingConsent(req.cookies?.[CONSENT_COOKIE_NAME]),
+              hasFirstTouch: Boolean(parseFirstTouchCookie(req.cookies?.[FIRST_TOUCH_COOKIE_NAME]))
             });
           }
         }

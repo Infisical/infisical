@@ -6,10 +6,9 @@ import {
   captureFirstTouch,
   FIRST_TOUCH_COOKIE_NAME,
   getFirstTouch,
+  getSignupPageUri,
   preserveFirstTouch
 } from "./firstTouch";
-
-vi.mock("@app/components/analytics/posthog", () => ({ getPostHog: () => undefined }));
 
 const envConfigMock = vi.hoisted(() => ({ TELEMETRY_CAPTURING_ENABLED: true }));
 vi.mock("@app/config/env", () => ({ envConfig: envConfigMock }));
@@ -18,6 +17,13 @@ const clearCookie = () => {
   document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=; domain=.infisical.com; path=/; max-age=0`;
   document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=; path=/; max-age=0`;
 };
+
+const setConsent = (value: string) => {
+  document.cookie = `c15t=${value}; path=/`;
+};
+
+const GRANTED = "c.necessary:1,c.marketing:1,i.t:1765700000000";
+const DENIED = "c.necessary:1,i.t:1765700000000";
 
 const setCookie = (value: object) => {
   document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(value))}; path=/`;
@@ -51,6 +57,8 @@ describe("captureFirstTouch after an OAuth return", () => {
 
   afterEach(() => {
     clearCookie();
+    document.cookie = "c15t=; path=/; max-age=0";
+    window.history.replaceState(null, "", "/login");
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -78,6 +86,7 @@ describe("captureFirstTouch after an OAuth return", () => {
     preserveFirstTouch();
     clearCookie();
     vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    setConsent(GRANTED);
 
     captureFirstTouch();
 
@@ -93,9 +102,42 @@ describe("captureFirstTouch after an OAuth return", () => {
     expect(getFirstTouch()).toBeUndefined();
   });
 
-  test("records the current page when nothing was saved", () => {
+  test("records the current page when nothing was saved and marketing is granted", () => {
+    setConsent(GRANTED);
+
     captureFirstTouch();
 
     expect(getFirstTouch()).toEqual({ landingPage: "https://app.infisical.com/login" });
+  });
+
+  test("records nothing new without a consent answer, but uses the marketing site's cookie", () => {
+    captureFirstTouch();
+    expect(getFirstTouch()).toBeUndefined();
+
+    setCookie({ v: 1, utmSource: "google" });
+    expect(getFirstTouch()).toEqual({ utmSource: "google" });
+  });
+
+  test("records nothing from a page inside the app", () => {
+    setConsent(GRANTED);
+    window.history.replaceState(null, "", "/organizations/org-1/projects");
+
+    captureFirstTouch();
+
+    expect(getFirstTouch()).toBeUndefined();
+  });
+
+  test("deletes the cookie and the saved copy, and sends nothing, when marketing is rejected", () => {
+    setCookie({ v: 1, utmSource: "google" });
+    preserveFirstTouch();
+    setConsent(DENIED);
+
+    preserveFirstTouch();
+    captureFirstTouch();
+
+    expect(document.cookie).not.toContain(FIRST_TOUCH_COOKIE_NAME);
+    expect(localStorage.length).toBe(0);
+    expect(getFirstTouch()).toBeUndefined();
+    expect(getSignupPageUri()).toBeUndefined();
   });
 });

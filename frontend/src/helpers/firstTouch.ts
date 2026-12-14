@@ -1,4 +1,3 @@
-import { getPostHog } from "@app/components/analytics/posthog";
 import { envConfig } from "@app/config/env";
 
 import { isInfisicalCloud } from "./platform";
@@ -40,6 +39,28 @@ const IGNORED_REFERRER_HOSTS = ["accounts.google.com", "github.com", "gitlab.com
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/g;
 
+// The infisical.com consent banner (c15t) stores the visitor's answer in this cookie on `.infisical.com`, as
+// `c.necessary:1,c.marketing:1,i.t:...`. A category is listed only when granted, and the cookie only exists once the
+// visitor has answered. Keep the parsing in step with `parseMarketingConsent` in the backend.
+const CONSENT_COOKIE_NAME = "c15t";
+
+type TMarketingConsent = "granted" | "denied" | "unknown";
+
+const readMarketingConsent = (): TMarketingConsent => {
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${CONSENT_COOKIE_NAME}=([^;]*)`));
+  if (!match?.[1] || match[1].length > MAX_COOKIE_LENGTH) return "unknown";
+
+  const categories = match[1]
+    .split(",")
+    .map((pair) => pair.split(":"))
+    .filter(([key]) => key.startsWith("c."));
+  if (!categories.length) return "unknown";
+
+  return categories.some(([key, value]) => key === "c.marketing" && value === "1")
+    ? "granted"
+    : "denied";
+};
+
 // Attribution follows the instance's telemetry setting, the same one PostHog follows.
 const isAttributionEnabled = () => isInfisicalCloud() && envConfig.TELEMETRY_CAPTURING_ENABLED;
 
@@ -64,10 +85,12 @@ const APP_ATTRIBUTION_PATHS = new Set([
 const isAppHost = (hostname: string) =>
   hostname.endsWith(".infisical.com") && hostname !== "www.infisical.com";
 
+const isAppAttributionPath = (pathname: string) =>
+  APP_ATTRIBUTION_PATHS.has(pathname.replace(/^\/v4(?=\/|$)/, "").replace(/\/+$/, "") || "/");
+
 const getAttributionPath = ({ hostname, pathname }: URL) => {
   if (!isAppHost(hostname)) return pathname;
-  const appPath = pathname.replace(/^\/v4(?=\/|$)/, "").replace(/\/+$/, "") || "/";
-  return APP_ATTRIBUTION_PATHS.has(appPath) ? pathname : "/";
+  return isAppAttributionPath(pathname) ? pathname : "/";
 };
 
 /**
@@ -184,40 +207,43 @@ const readStoredFirstTouch = (): TFirstTouch | undefined => {
   }
 };
 
-// PostHog keeps the visitor's first page and referrer as `$initial_person_info` ({ u, r }), in a cookie that
-// can be shared with the marketing site. It is only there when PostHog is not blocked.
-const readPostHogFirstTouch = (): TFirstTouch | undefined => {
-  try {
-    const info = getPostHog()?.get_property("$initial_person_info") as
-      | { u?: unknown; r?: unknown }
-      | undefined;
-    if (typeof info?.u !== "string") return undefined;
-    const referrer = typeof info.r === "string" && info.r !== "$direct" ? info.r : undefined;
-    return buildFirstTouch(info.u, referrer);
-  } catch {
-    return undefined;
-  }
-};
-
 const writeCookie = (firstTouch: TFirstTouch) => {
   const value = encodeURIComponent(JSON.stringify({ v: FIRST_TOUCH_VERSION, ...firstTouch }));
   if (value.length > MAX_COOKIE_LENGTH) return;
   document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=${value}; domain=.infisical.com; path=/; max-age=${FIRST_TOUCH_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax; Secure`;
 };
 
+const clearFirstTouch = () => {
+  // A host-only cookie of the same name would survive deleting the shared one, so both are cleared.
+  document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=; domain=.infisical.com; path=/; max-age=0; SameSite=Lax; Secure`;
+  document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax; Secure`;
+  localStorage.removeItem(FIRST_TOUCH_STORAGE_KEY);
+};
+
 /**
- * Records where this visitor first came from, once, in a cookie shared with every infisical.com site. An existing
- * cookie is never overwritten, so the first visit wins. Infisical Cloud with telemetry on only.
+ * Keeps the first-touch cookie, shared with every infisical.com site, in line with the visitor's consent. With
+ * marketing consent it records where the visitor first came from, once, from a public entry page; an existing cookie is
+ * never overwritten, so the first visit wins. A rejection deletes it. Without an answer nothing new is recorded, since
+ * the marketing site already records visitors the banner does not ask. Infisical Cloud with telemetry on only.
  */
 export const captureFirstTouch = (): void => {
   try {
-    if (!isAttributionEnabled() || readCookie()) return;
+    if (!isAttributionEnabled()) return;
+
+    const consent = readMarketingConsent();
+    if (consent === "denied") {
+      clearFirstTouch();
+      return;
+    }
+    if (readCookie()) return;
 
     // A return from OAuth can find the cookie cleared; the copy saved before the redirect is the real first touch.
+    // That copy was made from a cookie that already existed, so restoring it needs no new consent.
     const firstTouch =
       readStoredFirstTouch() ??
-      readPostHogFirstTouch() ??
-      buildFirstTouch(window.location.href, document.referrer || undefined);
+      (consent === "granted" && isAppAttributionPath(window.location.pathname)
+        ? buildFirstTouch(window.location.href, document.referrer || undefined)
+        : undefined);
     if (firstTouch) writeCookie(firstTouch);
   } catch {
     // attribution must never break the app
@@ -225,13 +251,13 @@ export const captureFirstTouch = (): void => {
 };
 
 /**
- * Returns the first-touch data to send with a signup, falling back to the copy saved before an OAuth redirect
- * and then to PostHog. Infisical Cloud with telemetry on only.
+ * Returns the first-touch data to send with a signup, falling back to the copy saved before an OAuth redirect.
+ * Infisical Cloud with telemetry on, and no marketing rejection, only.
  */
 export const getFirstTouch = (): TFirstTouch | undefined => {
   try {
-    if (!isAttributionEnabled()) return undefined;
-    return readCookie() ?? readStoredFirstTouch() ?? readPostHogFirstTouch();
+    if (!isAttributionEnabled() || readMarketingConsent() === "denied") return undefined;
+    return readCookie() ?? readStoredFirstTouch();
   } catch {
     return undefined;
   }
@@ -243,7 +269,8 @@ export const getFirstTouch = (): TFirstTouch | undefined => {
  */
 export const preserveFirstTouch = (): void => {
   try {
-    const firstTouch = isAttributionEnabled() ? readCookie() : undefined;
+    if (!isAttributionEnabled() || readMarketingConsent() === "denied") return;
+    const firstTouch = readCookie();
     if (firstTouch) {
       localStorage.setItem(
         FIRST_TOUCH_STORAGE_KEY,
@@ -255,6 +282,11 @@ export const preserveFirstTouch = (): void => {
   }
 };
 
-/** The current page, reduced to what is safe to send as the signup page. Infisical Cloud with telemetry on only. */
+/**
+ * The current page, reduced to what is safe to send as the signup page. Infisical Cloud with telemetry on, and no
+ * marketing rejection, only.
+ */
 export const getSignupPageUri = (): string | undefined =>
-  isAttributionEnabled() ? sanitizeAttributionUrl(window.location.href, true) : undefined;
+  isAttributionEnabled() && readMarketingConsent() !== "denied"
+    ? sanitizeAttributionUrl(window.location.href, true)
+    : undefined;

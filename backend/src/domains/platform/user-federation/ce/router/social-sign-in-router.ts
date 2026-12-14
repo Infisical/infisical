@@ -29,8 +29,10 @@ import { SsoProvider } from "@app/lib/types";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import {
+  CONSENT_COOKIE_NAME,
   FIRST_TOUCH_COOKIE_NAME,
   parseFirstTouchCookie,
+  parseMarketingConsent,
   sanitizeAttributionUrl
 } from "@app/services/telemetry/signup-attribution";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
@@ -586,7 +588,8 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
             hubspotUtk: typeof req.cookies?.hubspotutk === "string" ? req.cookies.hubspotutk.slice(0, 512) : undefined,
             firstTouch: parseFirstTouchCookie(req.cookies?.[FIRST_TOUCH_COOKIE_NAME]),
             signupPageUri,
-            ipAddress: req.realIp
+            ipAddress: req.realIp,
+            marketingConsent: parseMarketingConsent(req.cookies?.[CONSENT_COOKIE_NAME])
           });
         }
         void deps.telemetry.sendPostHogEvents({

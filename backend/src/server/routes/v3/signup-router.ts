@@ -8,7 +8,12 @@ import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { CompleteAccountType } from "@app/services/auth/auth-signup-type";
-import { AttributionUrlSchema, SignupFirstTouchSchema } from "@app/services/telemetry/signup-attribution";
+import {
+  AttributionUrlSchema,
+  CONSENT_COOKIE_NAME,
+  parseMarketingConsent,
+  SignupFirstTouchSchema
+} from "@app/services/telemetry/signup-attribution";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
@@ -74,7 +79,8 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
           hubspotUtk: req.body.hubspotUtk,
           firstTouch: req.body.firstTouch,
           signupPageUri: req.body.signupPageUri,
-          ipAddress: req.realIp
+          ipAddress: req.realIp,
+          marketingConsent: parseMarketingConsent(req.cookies?.[CONSENT_COOKIE_NAME])
         });
       }
 
