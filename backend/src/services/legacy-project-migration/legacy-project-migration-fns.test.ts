@@ -10,6 +10,7 @@ import {
   findSecretKeyConflicts,
   findSecretsMissingCurrentVersion,
   findUpgradeProblems,
+  firstIntegrationCredentialCiphertext,
   fitsSecretReferenceColumns,
   getProjectKeyFromBot,
   hasLegacyIntegrationCredentials,
@@ -349,6 +350,27 @@ describe("legacy project migration fns", () => {
 
       // Assert
       expect(results).toEqual([true, false, false, false]);
+    });
+  });
+
+  describe("firstIntegrationCredentialCiphertext", () => {
+    test("should pick the first credential that is fully stored, or nothing", () => {
+      // Setup
+      const refreshOnly = {
+        accessCiphertext: "partial",
+        accessIV: null,
+        accessTag: null,
+        refreshCiphertext: "r",
+        refreshIV: "ri",
+        refreshTag: "rt"
+      } as unknown as TIntegrationAuths;
+      const none = {} as TIntegrationAuths;
+
+      // Action
+      const results = [firstIntegrationCredentialCiphertext(refreshOnly), firstIntegrationCredentialCiphertext(none)];
+
+      // Assert
+      expect(results).toEqual([{ ciphertext: "r", iv: "ri", tag: "rt" }, undefined]);
     });
   });
 });

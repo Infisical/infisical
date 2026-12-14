@@ -21,7 +21,7 @@ import {
   TLegacyRowStamps
 } from "./legacy-project-migration-types";
 
-type TLegacyCiphertext = { ciphertext: string; iv: string; tag: string };
+export type TLegacyCiphertext = { ciphertext: string; iv: string; tag: string };
 
 // Fixed, so the check can find the version row an upgrade adds for a secret.
 const CURRENT_VERSION_ID_NAMESPACE = "5e9620b4-9654-498d-b661-ce12b7b06599";
@@ -324,3 +324,23 @@ export const fitsSecretReferenceColumns = ({
   [...environment].length <= MAX_REFERENCE_ENVIRONMENT_LENGTH &&
   [...secretPath].length <= MAX_REFERENCE_PATH_LENGTH &&
   [...secretKey].length <= MAX_SECRET_KEY_LENGTH;
+
+export const secretKeyCiphertext = (
+  secret: Pick<TSecrets, "secretKeyCiphertext" | "secretKeyIV" | "secretKeyTag">
+) => ({
+  ciphertext: secret.secretKeyCiphertext,
+  iv: secret.secretKeyIV,
+  tag: secret.secretKeyTag
+});
+
+// The first credential an integration holds, to test a candidate project key against.
+export const firstIntegrationCredentialCiphertext = (auth: TIntegrationAuths): TLegacyCiphertext | undefined => {
+  const candidates = [
+    { ciphertext: auth.accessCiphertext, iv: auth.accessIV, tag: auth.accessTag },
+    { ciphertext: auth.accessIdCiphertext, iv: auth.accessIdIV, tag: auth.accessIdTag },
+    { ciphertext: auth.refreshCiphertext, iv: auth.refreshIV, tag: auth.refreshTag },
+    { ciphertext: auth.awsAssumeIamRoleArnCipherText, iv: auth.awsAssumeIamRoleArnIV, tag: auth.awsAssumeIamRoleArnTag }
+  ];
+  const found = candidates.find(({ ciphertext, iv, tag }) => ciphertext && iv && tag);
+  return found ? { ciphertext: found.ciphertext!, iv: found.iv!, tag: found.tag! } : undefined;
+};

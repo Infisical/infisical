@@ -36,11 +36,14 @@ import {
   findSecretKeyConflicts,
   findSecretsMissingCurrentVersion,
   findUpgradeProblems,
+  firstIntegrationCredentialCiphertext,
   fitsSecretReferenceColumns,
   getProjectKeyFromBot,
-  toComparableSecretFields,
   getProjectKeyFromServerHeldMemberKey,
   hasLegacyIntegrationCredentials,
+  secretKeyCiphertext,
+  TLegacyCiphertext,
+  toComparableSecretFields,
   toLegacyRowStamps
 } from "./legacy-project-migration-fns";
 import {
@@ -88,12 +91,9 @@ export type TLegacyProjectMigrationServiceFactory = ReturnType<typeof legacyProj
 
 class DryRunRollback extends Error {}
 
-const canDecrypt = (sample: TSecrets, projectKey: string) => {
+const canDecrypt = (sample: TLegacyCiphertext, projectKey: string) => {
   try {
-    decryptWithLegacyProjectKey(
-      { ciphertext: sample.secretKeyCiphertext, iv: sample.secretKeyIV, tag: sample.secretKeyTag },
-      projectKey
-    );
+    decryptWithLegacyProjectKey(sample, projectKey);
     return true;
   } catch {
     return false;
@@ -112,9 +112,9 @@ export const legacyProjectMigrationServiceFactory = ({
   integrationAuthDAL,
   kmsDataKeyService
 }: TLegacyProjectMigrationServiceFactoryDep) => {
-  // Tries every key the server can open by itself and keeps the first that decrypts the project's secrets: a bot or a
-  // member key can unwrap cleanly and still be stale.
-  const $getKeyHeldByServer = async (project: TProjects, sample: TSecrets) => {
+  // Tries every key the server can open by itself and keeps the first that decrypts the sample: a bot or a member key
+  // can unwrap cleanly and still be stale.
+  const $getKeyHeldByServer = async (project: TProjects, sample: TLegacyCiphertext) => {
     const attempts: { source: LegacyProjectKeySource; unwrap: () => string | undefined }[] = [];
 
     const bot = await projectBotDAL.findOne({ projectId: project.id });
@@ -187,6 +187,58 @@ export const legacyProjectMigrationServiceFactory = ({
         message: `Project '${project.name}' can't be upgraded because some of its secret names, or names in their history, are longer than 500 characters, which isn't allowed after the upgrade${examples}.`
       });
     }
+  };
+
+  // A project's secrets need its key, tested against one of them. A project without secrets moves without one, but
+  // its integration credentials can only be carried over with it, so the key is still looked for, tested against a
+  // credential.
+  const $findProjectKey = (project: TProjects, secrets: TSecrets[], legacyIntegrationAuths: TIntegrationAuths[]) => {
+    const sample = secrets.length
+      ? secretKeyCiphertext(secrets[0])
+      : legacyIntegrationAuths.map(firstIntegrationCredentialCiphertext).find(Boolean);
+    return sample ? $getKeyHeldByServer(project, sample) : Promise.resolve(undefined);
+  };
+
+  // For a project without secrets, where losing a credential costs less than keeping the project legacy: one that
+  // doesn't open with the key stays unreadable, as it would with no key at all.
+  const $decryptIntegrationCredentials = (projectId: string, auths: TIntegrationAuths[], projectKey: string) =>
+    auths.flatMap((row) => {
+      try {
+        return [{ row, ...decryptLegacyIntegrationCredentials(row, projectKey) }];
+      } catch (error) {
+        logger.warn(
+          { err: error },
+          `LegacyProjectMigration: an integration credential did not open with the project key [projectId=${projectId}] [integrationAuthId=${row.id}]`
+        );
+        return [];
+      }
+    });
+
+  // The legacy data an upgrade carries over, decrypted; undefined when the project has secrets and no key the server
+  // can open. Without secrets, versions (all of deleted secrets) are dropped rather than block the move, since no key
+  // may open them.
+  const $decryptForUpgrade = async (
+    project: TProjects,
+    {
+      secrets,
+      versions,
+      integrationAuths
+    }: { secrets: TSecrets[]; versions: TSecretVersions[]; integrationAuths: TIntegrationAuths[] }
+  ) => {
+    const legacyIntegrationAuths = integrationAuths.filter(hasLegacyIntegrationCredentials);
+    const serverKey = await $findProjectKey(project, secrets, legacyIntegrationAuths);
+    if (secrets.length && !serverKey) return { serverKey, decrypted: undefined, legacyIntegrationAuths };
+    if (!serverKey) {
+      return { serverKey, decrypted: { secrets: [], versions: [], integrationAuths: [] }, legacyIntegrationAuths };
+    }
+    const decrypted = secrets.length
+      ? $decryptProject(project, serverKey.projectKey, { secrets, versions, integrationAuths })
+      : {
+          secrets: [],
+          versions: [],
+          integrationAuths: $decryptIntegrationCredentials(project.id, legacyIntegrationAuths, serverKey.projectKey)
+        };
+    return { serverKey, decrypted, legacyIntegrationAuths };
   };
 
   const $encryptForV3 = async (
@@ -288,23 +340,17 @@ export const legacyProjectMigrationServiceFactory = ({
       integrationAuths
     });
 
-    // A project with no secrets needs no key: the versions left are of deleted secrets, which no current member
-    // can necessarily decrypt, so they are dropped rather than block the move.
-    let projectKey: string | undefined;
-    let keySource = LegacyProjectKeySource.None;
-    if (secrets.length) {
-      const serverKey = await $getKeyHeldByServer(project, secrets[0]);
-      if (!serverKey) {
-        throw new BadRequestError({
-          message: `Project '${project.name}' can't be unlocked by the server. A member who holds its key has to recover it with their password.`
-        });
-      }
-      ({ projectKey, keySource } = serverKey);
+    const { serverKey, decrypted, legacyIntegrationAuths } = await $decryptForUpgrade(project, {
+      secrets,
+      versions,
+      integrationAuths
+    });
+    if (!decrypted) {
+      throw new BadRequestError({
+        message: `Project '${project.name}' can't be unlocked by the server. A member who holds its key has to recover it with their password.`
+      });
     }
-
-    const decrypted = projectKey
-      ? $decryptProject(project, projectKey, { secrets, versions, integrationAuths })
-      : { secrets: [], versions: [], integrationAuths: [] };
+    const keySource = serverKey?.keySource ?? LegacyProjectKeySource.None;
     $assertSecretKeysFit(project, decrypted);
 
     const secretsMissingCurrentVersion = findSecretsMissingCurrentVersion(secrets, versions);
@@ -343,7 +389,7 @@ export const legacyProjectMigrationServiceFactory = ({
       addedCurrentVersions: secretsMissingCurrentVersion.length,
       droppedSecretVersions: versions.length - (versionRows.length - secretsMissingCurrentVersion.length),
       integrationAuths: integrationAuthRows.length,
-      skippedIntegrationAuths: projectKey ? 0 : integrationAuths.filter(hasLegacyIntegrationCredentials).length
+      skippedIntegrationAuths: legacyIntegrationAuths.length - integrationAuthRows.length
     };
 
     const $writeInTransaction = async (tx: Knex) => {
@@ -448,17 +494,12 @@ export const legacyProjectMigrationServiceFactory = ({
       legacyProjectMigrationDAL.findUpgradedSecretVersions(folderIds)
     ]);
 
-    // A project without secrets moved without a key: its version history was dropped and its integration
-    // credentials stayed unreadable, so there is nothing legacy to compare against.
-    let expected: ReturnType<typeof $decryptProject> = { secrets: [], versions: [], integrationAuths: [] };
-    if (secrets.length) {
-      const serverKey = await $getKeyHeldByServer(project, secrets[0]);
-      if (!serverKey) {
-        throw new BadRequestError({
-          message: `Project '${project.name}' can't be unlocked by the server, so its upgraded secrets can't be compared with the legacy ones`
-        });
-      }
-      expected = $decryptProject(project, serverKey.projectKey, { secrets, versions, integrationAuths });
+    // Decrypted the way the upgrade did, so the check expects exactly what it carried over.
+    const { decrypted: expected } = await $decryptForUpgrade(project, { secrets, versions, integrationAuths });
+    if (!expected) {
+      throw new BadRequestError({
+        message: `Project '${project.name}' can't be unlocked by the server, so its upgraded secrets can't be compared with the legacy ones`
+      });
     }
 
     const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
@@ -491,7 +532,8 @@ export const legacyProjectMigrationServiceFactory = ({
       comment: decrypt(row.encryptedComment),
       ...toComparableSecretFields(row)
     });
-    const upgradedAuths = secrets.length ? integrationAuths.filter(hasLegacyIntegrationCredentials) : [];
+    const carriedOverAuthIds = new Set(expected.integrationAuths.map(({ row }) => row.id));
+    const upgradedAuths = integrationAuths.filter(({ id }) => carriedOverAuthIds.has(id));
 
     const secretIdsMissingCurrentVersion = new Set(
       findSecretsMissingCurrentVersion(secrets, versions).map(({ id }) => id)

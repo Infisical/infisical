@@ -272,6 +272,34 @@ describe("Legacy project migration", () => {
     expect(project).toMatchObject({ version: ProjectVersion.V3, upgradeStatus: null });
   });
 
+  test("carries over a secret-less project's integration credentials when the server holds its key", async () => {
+    const withKey = await newLegacyProject("bot");
+    const authId = await withKey.addIntegrationAuth({ access: "gho_token", refresh: "gho_refresh" });
+    const withoutKey = await newLegacyProject("none");
+    await withoutKey.addIntegrationAuth({ access: "unreadable" });
+
+    const carried = await migration().migrateProject({ projectId: withKey.projectId, dryRun: false });
+    const skipped = await migration().migrateProject({ projectId: withoutKey.projectId, dryRun: false });
+
+    expect(carried).toMatchObject({
+      keySource: LegacyProjectKeySource.ProjectBot,
+      integrationAuths: 1,
+      skippedIntegrationAuths: 0
+    });
+    const auth = await testDb(TableName.IntegrationAuth).where({ id: authId }).first();
+    expect(auth?.encryptedAccess).toBeTruthy();
+    expect(auth?.encryptedRefresh).toBeTruthy();
+    expect(await migration().verifyMigratedProject(withKey.projectId)).toMatchObject({
+      integrationAuths: 1,
+      problems: []
+    });
+    expect(skipped).toMatchObject({
+      keySource: LegacyProjectKeySource.None,
+      integrationAuths: 0,
+      skippedIntegrationAuths: 1
+    });
+  });
+
   test("a project that was already upgraded is refused", async () => {
     const legacy = await newLegacyProject("bot");
     await legacy.addSecret({ key: "API_KEY", values: ["abc"] });
