@@ -77,6 +77,27 @@ describe("toAsciiSans", () => {
       BadRequestError
     );
   });
+
+  it("writes IP addresses in their standard spelling", () => {
+    expect(
+      toAsciiSans([
+        san(CertSubjectAlternativeNameType.IP_ADDRESS, "010.000.000.001"),
+        san(CertSubjectAlternativeNameType.IP_ADDRESS, "2001:db8::99.0.0.1"),
+        san(CertSubjectAlternativeNameType.IP_ADDRESS, "2001:DB8:0:0:0:0:1.2.3.4")
+      ])
+    ).toEqual([
+      san(CertSubjectAlternativeNameType.IP_ADDRESS, "10.0.0.1"),
+      san(CertSubjectAlternativeNameType.IP_ADDRESS, "2001:db8::6300:1"),
+      san(CertSubjectAlternativeNameType.IP_ADDRESS, "2001:db8::102:304")
+    ]);
+  });
+
+  it.each(["2001:db8::99zz", "2001:db8::0x99", "fe80::1%eth0", "300.0.0.1", "10.0.0.0/8", "example.com"])(
+    "refuses the IP address SAN %j",
+    (value) => {
+      expect(() => toAsciiSans([san(CertSubjectAlternativeNameType.IP_ADDRESS, value)])).toThrow(BadRequestError);
+    }
+  );
 });
 
 describe("toAsciiDomainComponents", () => {

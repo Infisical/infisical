@@ -164,10 +164,15 @@ export const toValidMicrosoftCaCommonName = (commonName: string): string => {
   return trimmedCN;
 };
 
-// The common name DigiCert and GoDaddy order with: the request's, or the first DNS SAN.
+const firstSanOfType = (altNames: TAltNameEntry[], type: CertSubjectAlternativeNameType): string | undefined =>
+  altNames.find((san) => san.type === type && san.value.trim())?.value.trim();
+
+// The common name DigiCert and GoDaddy order with: the request's, else the first DNS SAN, else the first
+// IP SAN, so an IP-only DigiCert Private SSL order still has one.
 export const getOrderCommonName = (commonName: string | undefined, altNames: TAltNameEntry[]): string =>
   commonName?.trim() ||
-  altNames.find((san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && san.value.trim())?.value.trim() ||
+  firstSanOfType(altNames, CertSubjectAlternativeNameType.DNS_NAME) ||
+  firstSanOfType(altNames, CertSubjectAlternativeNameType.IP_ADDRESS) ||
   "";
 
 const DOMAIN_COMPONENT_RDN_KEYS = new Set(["DC", "0.9.2342.19200300.100.1.25"]);

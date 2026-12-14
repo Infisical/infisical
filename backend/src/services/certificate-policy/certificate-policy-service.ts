@@ -39,7 +39,6 @@ import {
   TCustomExtensionRule,
   validateCustomExtensionValue
 } from "../certificate-common/certificate-extension-fns";
-import { toAsciiSanPattern } from "../certificate-common/certificate-idn-fns";
 import { assertPkiResourceInActorOrg } from "../certificate-common/pki-org-scope-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TCertificatePolicyDALFactory } from "./certificate-policy-dal";
@@ -55,11 +54,8 @@ import {
   quotePolicyValues,
   isDomainComponentRule,
   isWildcardPattern,
-  matchesIpSanPattern,
-  matchesNamePattern,
   matchesNormalizedPattern,
   matchesSanRuleValue,
-  normalizeUriForComparison,
   parsePolicyTtl,
   RequestReference,
   validateDomainComponentsAgainstRule
@@ -495,22 +491,8 @@ export const certificatePolicyServiceFactory = ({
         const requestSanValues = (requestSansByType[sanPolicy.type] ?? []).map((san) => san.value);
         const checkedSanValues = (checkedSansByType[sanPolicy.type] ?? []).map((san) => san.value);
 
-        const isUriSan = sanPolicy.type === CertSubjectAlternativeNameType.URI;
-        const normalizeSanForMatch = (input: string) =>
-          isUriSan ? normalizeUriForComparison(input) : input.toLowerCase();
-        // SANs are checked in punycode, so the common name they are compared with is too.
-        const referenceCommonName = request.commonName && toAsciiSanPattern(sanPolicy.type, request.commonName);
         const matchesRuleValue = (sanValue: string, ruleValue: string) =>
-          matchesSanRuleValue({
-            sanType: sanPolicy.type,
-            sanValue,
-            ruleValue,
-            commonName: referenceCommonName,
-            matchesPattern: (value, pattern) =>
-              sanPolicy.type === CertSubjectAlternativeNameType.IP_ADDRESS
-                ? matchesIpSanPattern(value, pattern)
-                : matchesNamePattern({ type: sanPolicy.type, value, pattern, normalize: normalizeSanForMatch })
-          });
+          matchesSanRuleValue({ sanType: sanPolicy.type, sanValue, ruleValue, commonName: request.commonName });
 
         // Check REQUIRED values - at least one SAN must match each required pattern
         if (!options?.skipRequired && sanPolicy.required && sanPolicy.required.length > 0) {

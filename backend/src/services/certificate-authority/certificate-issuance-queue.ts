@@ -95,7 +95,11 @@ import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { awsTransientCaError, isAwsTransientError } from "./certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "./certificate-authority-fns";
-import { assertCaSupportsCustomExtensions, caIssuanceRequiresQueuedTtl } from "./certificate-authority-maps";
+import {
+  assertCaSupportsCustomExtensions,
+  caGeneratesCsrWithSans,
+  caIssuanceRequiresQueuedTtl
+} from "./certificate-authority-maps";
 import {
   DigiCertCertificateAuthorityFns,
   TDigiCertBeforeOrderHook
@@ -160,16 +164,6 @@ const extractProfileTemplate = async (
   }
   return undefined;
 };
-
-// CAs whose modules write the request's SANs into a CSR Infisical generates.
-const CSR_GENERATING_CA_TYPES = new Set([
-  CaType.ACME,
-  CaType.ADCS,
-  CaType.AZURE_AD_CS,
-  CaType.AWS_PCA,
-  CaType.DIGICERT,
-  CaType.VENAFI_TPP
-]);
 
 const isCertificateRequestNoLongerPending = (status: string) =>
   status !== CertificateRequestStatus.PENDING && status !== CertificateRequestStatus.PENDING_VALIDATION;
@@ -638,7 +632,7 @@ export const certificateIssuanceQueueFactory = ({
         !csr &&
         !resumesSubmittedOrder &&
         !digicertDcvResume &&
-        CSR_GENERATING_CA_TYPES.has(ca.externalCa?.type as CaType)
+        caGeneratesCsrWithSans(ca.externalCa?.type as CaType | undefined)
       ) {
         toAltNameMappings(altNameEntries);
       }

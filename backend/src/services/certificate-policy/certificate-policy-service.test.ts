@@ -436,6 +436,20 @@ describe("CertificatePolicyService", () => {
         buildSubjectAlternativeNamesFromTemplate(request("fd00::1"), ipRule({ allowed: ["*"], denied: ["fd00:*"] }))
       ).toThrow(BadRequestError);
     });
+
+    it("builds a URI SAN with the policy check's case rules: only the scheme and host ignore case", () => {
+      const uriRule = [{ type: CertSubjectAlternativeNameType.URI, denied: ["https://app.example.com/api"] }];
+      const request = (value: string) => ({
+        subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value }]
+      });
+
+      expect(buildSubjectAlternativeNamesFromTemplate(request("https://app.example.com/API"), uriRule)).toBe(
+        "https://app.example.com/API"
+      );
+      expect(() => buildSubjectAlternativeNamesFromTemplate(request("HTTPS://APP.example.com/api"), uriRule)).toThrow(
+        BadRequestError
+      );
+    });
   });
 
   describe("wildcard certificates", () => {
@@ -768,6 +782,100 @@ describe("CertificatePolicyService", () => {
       expect(
         service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::2")] }).isValid
       ).toBe(true);
+    });
+
+    it("reads an IPv6 address with an IPv4 tail as the address it spells", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8::6300:1"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::99.0.0.1")] }).isValid
+      ).toBe(false);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::99")] }).isValid
+      ).toBe(true);
+    });
+
+    it("matches an IPv6 rule written with an IPv4 tail against the same address", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["::ffff:192.0.2.1"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("::ffff:c000:201")] }).isValid
+      ).toBe(false);
+    });
+
+    it("keeps a wildcard inside an IPv6 group as written", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8::1*"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8:0:0:0:0:0:1a")] }).isValid
+      ).toBe(false);
+    });
+
+    it("matches wildcard IP rules against every spelling of the address", () => {
+      const policy = policyWith({
+        sans: [
+          {
+            type: CertSubjectAlternativeNameType.IP_ADDRESS,
+            allowed: ["*"],
+            denied: ["010.0.0.*", "2001:0db8:*", "fd00:0:0:0:*"]
+          }
+        ]
+      });
+
+      for (const value of ["10.0.0.1", "2001:db8::1", "fd00::5"]) {
+        expect(
+          service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip(value)] }).isValid,
+          value
+        ).toBe(false);
+      }
+      expect(service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("fd00:1::5")] }).isValid).toBe(
+        true
+      );
+    });
+
+    it("allows an address under a wildcard rule that spells out its zero groups", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["2001:db8:0:0:*"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::1")] }).isValid
+      ).toBe(true);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8:1::1")] }).isValid
+      ).toBe(false);
+    });
+
+    it("keeps a wildcard inside an IPv6 group from matching the compressed zeros", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8:1*"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::1")] }).isValid
+      ).toBe(true);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8:1::1")] }).isValid
+      ).toBe(false);
+    });
+
+    it("refuses an IP SAN under a stored CIDR rule without failing", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["10.0.0.0/8", "2001:db8::/32"] }]
+      });
+
+      for (const value of ["10.0.0.1", "2001:db8::1"]) {
+        expect(
+          service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip(value)] }).isValid,
+          value
+        ).toBe(false);
+      }
     });
 
     it("matches IPv4 rules against zero-padded spellings of the address", () => {

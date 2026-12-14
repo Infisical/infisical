@@ -483,15 +483,14 @@ export const internalCertificateAuthorityServiceFactory = ({
       assertCaValidityDates(notAfter, notBefore);
     }
 
-    const subjectName = createDistinguishedName({
+    const dn = createDistinguishedName({
       commonName,
       organization,
       ou,
       country,
       province,
       locality
-    });
-    const dn = subjectName.toString();
+    }).toString();
 
     // The composed DN is persisted in a varchar(255) column, so bounding each subject attribute on its
     // own is not enough — the escaped RFC 4514 string has to fit too.
@@ -576,9 +575,10 @@ export const internalCertificateAuthorityServiceFactory = ({
 
       let rootCertMaterial: { encryptedCertificate: Buffer; encryptedCertificateChain: Buffer } | undefined;
       if (type === InternalCaType.ROOT && notAfter) {
+        // Signed from the stored DN text, as renewal and the other CA paths sign it, so they all agree.
         const cert = await caSigner.createCertificate({
-          subject: subjectName,
-          issuer: subjectName,
+          subject: dn,
+          issuer: dn,
           serialNumber,
           notBefore: notBeforeDate,
           notAfter: notAfterDate,
@@ -606,7 +606,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
       const crlNumber = nextCrlNumber(0);
       const crlParams = await buildCaCrlParams({
-        issuer: subjectName,
+        issuer: dn,
         caPublicKey: caSigner.caPublicKey,
         crlNumber,
         crlValidityDays: resolvedCrlValidityDays,

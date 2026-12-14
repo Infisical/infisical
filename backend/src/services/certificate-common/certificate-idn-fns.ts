@@ -1,3 +1,4 @@
+import { isIPv6 } from "node:net";
 import { domainToASCII, domainToUnicode } from "node:url";
 
 import RE2 from "re2";
@@ -82,6 +83,36 @@ const toAsciiUri = (uri: string, toAsciiHost = toAsciiDomain): string => {
   return `${scheme}${percentEncodeNonAscii(uri, userInfo)}${toAsciiHost(host)}${percentEncodeNonAscii(uri, port)}${percentEncodeNonAscii(uri, rest)}`;
 };
 
+const ZERO_PADDED_IPV4_REGEX = new RE2(/^\d{1,3}(\.\d{1,3}){3}$/);
+
+/**
+ * The standard spelling of an IP address, or undefined when the value isn't one. The SAN encoder signs
+ * malformed or unusual spellings as some other address (`2001:db8::99zz` and `2001:db8::99.0.0.1` both as
+ * `2001:db8::99`), while CAs that receive the text read them differently, so requests carry this spelling
+ * instead. Zero-padded IPv4 octets are read as decimal, as the encoder does.
+ */
+export const toStandardIpAddress = (value: string): string | undefined => {
+  if (ZERO_PADDED_IPV4_REGEX.test(value)) {
+    const octets = value.split(".").map(Number);
+    return octets.every((octet) => octet <= 255) ? octets.join(".") : undefined;
+  }
+  if (!isIPv6(value)) return undefined;
+  try {
+    return new URL(`http://[${value}]`).hostname.slice(1, -1);
+  } catch {
+    // A zone ID (`fe80::1%eth0`) is valid IPv6 text but has no place in a certificate.
+    return undefined;
+  }
+};
+
+const toStandardIpSan = (value: string): string => {
+  const standard = toStandardIpAddress(value);
+  if (standard === undefined) {
+    throw new BadRequestError({ message: `The IP address SAN '${value}' isn't a valid IPv4 or IPv6 address.` });
+  }
+  return standard;
+};
+
 const asciiFormOf = (convert: () => string): string | undefined => {
   try {
     return convert();
@@ -90,7 +121,10 @@ const asciiFormOf = (convert: () => string): string | undefined => {
   }
 };
 
-/** The form Infisical writes a SAN in: internationalized names converted to ASCII, everything else as given. */
+/**
+ * The form Infisical writes a SAN in: internationalized names converted to ASCII, IP addresses in their
+ * standard spelling, everything else as given.
+ */
 const toAsciiSanValue = (type: CertSubjectAlternativeNameType, value: string): string => {
   switch (type) {
     case CertSubjectAlternativeNameType.DNS_NAME:
@@ -99,6 +133,8 @@ const toAsciiSanValue = (type: CertSubjectAlternativeNameType, value: string): s
       return toAsciiEmail(value);
     case CertSubjectAlternativeNameType.URI:
       return toAsciiUri(value);
+    case CertSubjectAlternativeNameType.IP_ADDRESS:
+      return toStandardIpSan(value);
     default:
       return value;
   }

@@ -12,6 +12,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto as appCrypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { ExecutionError, ResourceLockedError } from "@app/lib/red-lock";
+import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
@@ -28,6 +29,7 @@ import {
   extractDnParts,
   getActiveCaCertificate,
   getCrlNumber,
+  getOrderCommonName,
   keyAlgorithmToAlgCfg,
   keyAlgorithmToDefaultSignatureAlgorithm,
   normalizeSubjectValue,
@@ -1276,4 +1278,32 @@ describe("createSerialNumber", () => {
       randomBytesSpy.mockRestore();
     }
   );
+});
+
+describe("getOrderCommonName", () => {
+  const san = (type: CertSubjectAlternativeNameType, value: string) => ({ type, value });
+
+  it("orders with the first DNS SAN, else the first IP SAN, when the request has no common name", () => {
+    expect(
+      getOrderCommonName(undefined, [
+        san(CertSubjectAlternativeNameType.IP_ADDRESS, "10.0.0.5"),
+        san(CertSubjectAlternativeNameType.DNS_NAME, "app.example.com")
+      ])
+    ).toBe("app.example.com");
+    expect(
+      getOrderCommonName(undefined, [
+        san(CertSubjectAlternativeNameType.EMAIL, "ops@example.com"),
+        san(CertSubjectAlternativeNameType.IP_ADDRESS, "10.0.0.5")
+      ])
+    ).toBe("10.0.0.5");
+  });
+
+  it("never orders with an email or URI SAN", () => {
+    expect(
+      getOrderCommonName("", [
+        san(CertSubjectAlternativeNameType.EMAIL, "ops@example.com"),
+        san(CertSubjectAlternativeNameType.URI, "spiffe://example.com/app")
+      ])
+    ).toBe("");
+  });
 });

@@ -668,7 +668,7 @@ export const DigiCertCertificateAuthorityFns = ({
     const effectiveCommonName = getOrderCommonName(commonName, altNames);
     if (!effectiveCommonName) {
       throw new BadRequestError({
-        message: `DigiCert requires a common name or at least one DNS SAN [caId=${caId}]`
+        message: `DigiCert requires a common name or at least one DNS or IP SAN [caId=${caId}]`
       });
     }
 
