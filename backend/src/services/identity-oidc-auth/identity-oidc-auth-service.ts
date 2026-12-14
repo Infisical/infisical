@@ -51,11 +51,7 @@ import { recordIdentityLastLoginDebounced } from "../membership-identity/members
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 import { TIdentityOidcAuthDALFactory } from "./identity-oidc-auth-dal";
-import {
-  claimOidcTokenUse,
-  doesAudValueMatchOidcPolicy,
-  doesFieldValueMatchOidcPolicy
-} from "./identity-oidc-auth-fns";
+import { doesAudValueMatchOidcPolicy, doesFieldValueMatchOidcPolicy } from "./identity-oidc-auth-fns";
 import {
   TAttachOidcAuthDTO,
   TGetOidcAuthDTO,
@@ -69,7 +65,7 @@ type TIdentityOidcAuthServiceFactoryDep = {
   identityOidcAuthDAL: TIdentityOidcAuthDALFactory;
   identityAuthTemplateDAL: Pick<TIdentityAuthTemplateDALFactory, "findByIdAndOrgId" | "findByIdForShare">;
   membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "findOne" | "update" | "getIdentityById">;
-  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX" | "deleteItem">;
+  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
   identityAccessTokenDAL: Pick<TIdentityAccessTokenDALFactory, "delete">;
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
@@ -511,84 +507,38 @@ export const identityOidcAuthServiceFactory = ({
         }
       }
 
+      await recordIdentityLastLoginDebounced({
+        keyStore,
+        membershipIdentityDAL,
+        identity,
+        lastLoginAuthMethod: IdentityAuthMethod.OIDC_AUTH
+      });
+
       const subOrgDetails =
         subOrganizationId && subOrganizationId !== org.id ? await orgDAL.findById(subOrganizationId) : null;
       const tokenScopeOrg = subOrgDetails ?? org;
       const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
       const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
-      // Last check, after every read that can fail, so a login that is refused earlier does not use up the token.
-      const tokenClaim = await claimOidcTokenUse({
-        keyStore,
-        rootOrgId: org.rootOrgId ?? org.id,
-        issuer: identityOidcAuth.boundIssuer,
-        tokenData: verifiedTokenData
-      });
-      if (tokenClaim.status === "expired") {
-        throw new UnauthorizedError({
-          message: "Access denied: jwt expired",
-          detail: {
-            reasonCode: "jwt_verification_failed",
-            identityId: identity.id,
-            orgId: identity.orgId,
-            identityName: identity.name
+      const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+        identityId: identityOidcAuth.identityId,
+        identityName: identity.name,
+        authMethod: IdentityAuthMethod.OIDC_AUTH,
+        orgId: tokenScopeOrg.id,
+        rootOrgId: tokenRootOrgId,
+        parentOrgId: tokenParentOrgId,
+        subOrganizationId,
+        accessTokenTTL: Number(identityOidcAuth.accessTokenTTL),
+        accessTokenMaxTTL: Number(identityOidcAuth.accessTokenMaxTTL),
+        accessTokenNumUsesLimit: Number(identityOidcAuth.accessTokenNumUsesLimit),
+        accessTokenPeriod: Number(identityOidcAuth.accessTokenPeriod) || 0,
+        accessTokenTrustedIps: identityOidcAuth.accessTokenTrustedIps as TIp[],
+        identityAuth: {
+          oidc: {
+            claims: filteredClaims
           }
-        });
-      }
-      if (tokenClaim.status === "already-used") {
-        throw new UnauthorizedError({
-          message:
-            "Access denied: This OIDC token was already used to log in, and Infisical accepts each token one time. Request a new token from your identity provider, or reuse the access token from the first login.",
-          detail: {
-            reasonCode: "token_already_used",
-            identityId: identity.id,
-            orgId: identity.orgId,
-            identityName: identity.name
-          }
-        });
-      }
-
-      let issued: Awaited<ReturnType<typeof identityAccessTokenService.issueIdentityAccessToken>>;
-      try {
-        await recordIdentityLastLoginDebounced({
-          keyStore,
-          membershipIdentityDAL,
-          identity,
-          lastLoginAuthMethod: IdentityAuthMethod.OIDC_AUTH
-        });
-
-        issued = await identityAccessTokenService.issueIdentityAccessToken({
-          identityId: identityOidcAuth.identityId,
-          identityName: identity.name,
-          authMethod: IdentityAuthMethod.OIDC_AUTH,
-          orgId: tokenScopeOrg.id,
-          rootOrgId: tokenRootOrgId,
-          parentOrgId: tokenParentOrgId,
-          subOrganizationId,
-          accessTokenTTL: Number(identityOidcAuth.accessTokenTTL),
-          accessTokenMaxTTL: Number(identityOidcAuth.accessTokenMaxTTL),
-          accessTokenNumUsesLimit: Number(identityOidcAuth.accessTokenNumUsesLimit),
-          accessTokenPeriod: Number(identityOidcAuth.accessTokenPeriod) || 0,
-          accessTokenTrustedIps: identityOidcAuth.accessTokenTrustedIps as TIp[],
-          identityAuth: {
-            oidc: {
-              claims: filteredClaims
-            }
-          }
-        });
-      } catch (error) {
-        // No access token left the server, so the caller must be able to log in again with the same OIDC token.
-        if (tokenClaim.replayKey) {
-          await keyStore.deleteItem(tokenClaim.replayKey).catch((releaseError) => {
-            logger.error(
-              releaseError,
-              `Failed to release a claimed OIDC token after a failed login [identityId=${identity.id}]`
-            );
-          });
         }
-        throw error;
-      }
-      const { accessToken, identityAccessToken } = issued;
+      });
 
       if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
         authAttemptCounter.add(1, {
