@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TTerraformCloudConnection } from "../../models/providers/terraform-cloud/terraform-cloud-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listTerraformCloudOrganizations as getTerraformCloudOrganizations } from "./terraform-cloud-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TTerraformCloudConnection>;
-
 export class TerraformCloudConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listOrganizations(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.TerraformCloud, connectionId, actor);
+    const appConnection = await this.getAppConnection<TTerraformCloudConnection>(
+      AppConnectionProvider.TerraformCloud,
+      connectionId,
+      actor
+    );
     try {
       const organizations = await getTerraformCloudOrganizations(appConnection);
       return organizations;

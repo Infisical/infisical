@@ -3,17 +3,12 @@ import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TKempLoadMasterConnection } from "../../models/providers/kemp-loadmaster/kemp-loadmaster-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listKempVirtualServices } from "./kemp-loadmaster-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TKempLoadMasterConnection>;
 
 export class KempLoadMasterConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -22,7 +17,11 @@ export class KempLoadMasterConnectionService {
   ) {}
 
   async listVirtualServices(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.KempLoadMaster, connectionId, actor);
+    const appConnection = await this.getAppConnection<TKempLoadMasterConnection>(
+      AppConnectionProvider.KempLoadMaster,
+      connectionId,
+      actor
+    );
 
     const gatewayId = await this.gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: appConnection.gatewayId,

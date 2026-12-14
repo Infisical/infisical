@@ -8,9 +8,9 @@ import { TAppConnectionStore } from "../services/dependencies";
 
 export type TAppConnectionStoreHarness = {
   store: TAppConnectionStore;
-  // Runs the work on a store bound to one transaction, which the locks and the delete need.
+  // Locks and delete need a store bound to one tx.
   transaction: <T>(work: (store: TAppConnectionStore) => Promise<T>) => Promise<T>;
-  // Postgres needs real organization and project rows behind these ids.
+  // Postgres needs real org and project rows behind these ids.
   newOrg: () => Promise<string>;
   newProject: (orgId: string) => Promise<string>;
 };

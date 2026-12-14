@@ -3,6 +3,7 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TDopplerConnection } from "../../models/providers/doppler/doppler-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   getDopplerSecrets,
   listDopplerConfigs,
@@ -10,17 +11,15 @@ import {
   listDopplerProjects
 } from "./doppler-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TDopplerConnection>;
-
 export class DopplerConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Doppler, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDopplerConnection>(
+      AppConnectionProvider.Doppler,
+      connectionId,
+      actor
+    );
     try {
       return await listDopplerProjects(appConnection);
     } catch (error) {
@@ -30,7 +29,11 @@ export class DopplerConnectionService {
   }
 
   async listEnvironments(connectionId: string, projectSlug: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Doppler, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDopplerConnection>(
+      AppConnectionProvider.Doppler,
+      connectionId,
+      actor
+    );
     try {
       return await listDopplerEnvironments(appConnection, projectSlug);
     } catch (error) {
@@ -40,7 +43,11 @@ export class DopplerConnectionService {
   }
 
   async listConfigs(connectionId: string, projectSlug: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Doppler, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDopplerConnection>(
+      AppConnectionProvider.Doppler,
+      connectionId,
+      actor
+    );
     try {
       return await listDopplerConfigs(appConnection, projectSlug);
     } catch (error) {
@@ -50,7 +57,11 @@ export class DopplerConnectionService {
   }
 
   async getSecrets(connectionId: string, projectSlug: string, environmentSlug: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Doppler, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDopplerConnection>(
+      AppConnectionProvider.Doppler,
+      connectionId,
+      actor
+    );
     return getDopplerSecrets(appConnection, projectSlug, environmentSlug);
   }
 }

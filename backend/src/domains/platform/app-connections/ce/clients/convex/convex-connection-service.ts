@@ -4,19 +4,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TConvexConnection } from "../../models/providers/convex/convex-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { getConvexErrorMessage, listConvexDeployments } from "./convex-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TConvexConnection>;
-
 export class ConvexConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listDeployments(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Convex, connectionId, actor);
+    const appConnection = await this.getAppConnection<TConvexConnection>(
+      AppConnectionProvider.Convex,
+      connectionId,
+      actor
+    );
 
     try {
       return await listConvexDeployments(appConnection);

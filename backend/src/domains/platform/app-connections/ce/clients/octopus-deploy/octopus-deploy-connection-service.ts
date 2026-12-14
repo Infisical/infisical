@@ -3,23 +3,22 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TOctopusDeployConnection } from "../../models/providers/octopus-deploy/octopus-deploy-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   getOctopusDeployProjects,
   getOctopusDeployScopeValues,
   getOctopusDeploySpaces
 } from "./octopus-deploy-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TOctopusDeployConnection>;
-
 export class OctopusDeployConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listSpaces(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OctopusDeploy, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOctopusDeployConnection>(
+      AppConnectionProvider.OctopusDeploy,
+      connectionId,
+      actor
+    );
     try {
       const spaces = await getOctopusDeploySpaces(appConnection);
 
@@ -31,7 +30,11 @@ export class OctopusDeployConnectionService {
   }
 
   async listProjects(connectionId: string, spaceId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OctopusDeploy, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOctopusDeployConnection>(
+      AppConnectionProvider.OctopusDeploy,
+      connectionId,
+      actor
+    );
 
     try {
       const projects = await getOctopusDeployProjects(appConnection, spaceId);
@@ -47,7 +50,11 @@ export class OctopusDeployConnectionService {
   }
 
   async getScopeValues(connectionId: string, spaceId: string, projectId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OctopusDeploy, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOctopusDeployConnection>(
+      AppConnectionProvider.OctopusDeploy,
+      connectionId,
+      actor
+    );
 
     try {
       const scopeValues = await getOctopusDeployScopeValues(appConnection, spaceId, projectId);

@@ -8,14 +8,8 @@ import {
   TAuth0ListClient,
   TAuth0ListClientsResponse
 } from "../../models/providers/auth0/auth0-connection-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { getAuth0ConnectionAccessToken } from "./auth0-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TAuth0Connection>;
 
 const listAuth0Clients = async (
   appConnection: TAuth0Connection,
@@ -57,13 +51,17 @@ const listAuth0Clients = async (
 
 export class Auth0ConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly connectionAccessService: TRefreshedCredentialsWriter,
     private readonly kmsDataKeyService: TKmsDataKeyService
   ) {}
 
   async listClients(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Auth0, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAuth0Connection>(
+      AppConnectionProvider.Auth0,
+      connectionId,
+      actor
+    );
 
     const clients = await listAuth0Clients(appConnection, this.connectionAccessService, this.kmsDataKeyService);
 

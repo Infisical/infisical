@@ -2,19 +2,18 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TOpenAIConnection } from "../../models/providers/openai/openai-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listOpenAIProjects } from "./openai-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TOpenAIConnection>;
-
 export class OpenaiConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OpenAI, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOpenAIConnection>(
+      AppConnectionProvider.OpenAI,
+      connectionId,
+      actor
+    );
     return listOpenAIProjects(appConnection);
   }
 }

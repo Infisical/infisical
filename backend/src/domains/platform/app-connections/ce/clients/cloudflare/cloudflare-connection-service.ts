@@ -4,6 +4,7 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TCloudflareConnection } from "../../models/providers/cloudflare/cloudflare-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   getCloudflareErrorMessage,
   listCloudflarePagesProjects,
@@ -15,17 +16,15 @@ import {
   listCloudflareZones
 } from "./cloudflare-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TCloudflareConnection>;
-
 export class CloudflareConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listPagesProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Cloudflare, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
     try {
       const projects = await listCloudflarePagesProjects(appConnection);
       return projects;
@@ -39,7 +38,11 @@ export class CloudflareConnectionService {
   }
 
   async listWorkersScripts(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Cloudflare, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
     try {
       const scripts = await listCloudflareWorkersScripts(appConnection);
       return scripts;
@@ -53,7 +56,11 @@ export class CloudflareConnectionService {
   }
 
   async listWorkersPreviews(connectionId: string, scriptId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Cloudflare, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
     try {
       const previews = await listCloudflareWorkersPreviews(appConnection, scriptId);
       return previews;
@@ -67,7 +74,11 @@ export class CloudflareConnectionService {
   }
 
   async listSecretsStores(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Cloudflare, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
     try {
       const stores = await listCloudflareSecretsStores(appConnection);
       return stores;
@@ -83,7 +94,11 @@ export class CloudflareConnectionService {
   }
 
   async listZones(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Cloudflare, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
     try {
       const zones = await listCloudflareZones(appConnection);
       return zones;
@@ -94,7 +109,11 @@ export class CloudflareConnectionService {
   }
 
   async listPermissionGroups(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Cloudflare, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
     try {
       const permissionGroups = await listCloudflarePermissionGroups(appConnection);
       return permissionGroups;
@@ -108,7 +127,11 @@ export class CloudflareConnectionService {
   }
 
   async listR2Buckets(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Cloudflare, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
     try {
       const buckets = await listCloudflareR2Buckets(appConnection);
       return buckets;

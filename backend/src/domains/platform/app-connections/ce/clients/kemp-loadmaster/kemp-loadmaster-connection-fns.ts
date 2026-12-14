@@ -222,7 +222,7 @@ export const validateKempLoadMasterConnectionCredentials = async (
       }
     );
   } catch (error: unknown) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (isBadRequestError(error)) {
       throw error;
     }
 

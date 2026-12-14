@@ -7,6 +7,7 @@ import {
   TGcpConnection,
   TGetGCPProjectLocationsDTO
 } from "../../models/providers/gcp/gcp-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { TGcpConnectionAuthDeps } from "./gcp-connection-auth-deps";
 import {
   getGcpCertificateManagerLocations,
@@ -18,20 +19,14 @@ import {
   getGcpSecretManagerProjects
 } from "./gcp-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TGcpConnection>;
-
 export class GcpConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly authDeps: TGcpConnectionAuthDeps
   ) {}
 
   async listSecretManagerProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GCP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGcpConnection>(AppConnectionProvider.GCP, connectionId, actor);
 
     try {
       const projects = await getGcpSecretManagerProjects(appConnection, this.authDeps);
@@ -47,7 +42,7 @@ export class GcpConnectionService {
     { connectionId, projectId }: TGetGCPProjectLocationsDTO,
     actor: TActorContext
   ) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GCP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGcpConnection>(AppConnectionProvider.GCP, connectionId, actor);
 
     try {
       const locations = await getGcpSecretManagerProjectLocations(projectId, appConnection, this.authDeps);
@@ -59,7 +54,7 @@ export class GcpConnectionService {
   }
 
   async listCertificateManagerProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GCP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGcpConnection>(AppConnectionProvider.GCP, connectionId, actor);
 
     try {
       return await getGcpCertificateManagerProjects(appConnection, this.authDeps);
@@ -73,7 +68,7 @@ export class GcpConnectionService {
     { connectionId, gcpProjectId }: TGcpCertificateManagerProjectScopedDTO,
     actor: TActorContext
   ) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GCP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGcpConnection>(AppConnectionProvider.GCP, connectionId, actor);
 
     try {
       return await getGcpCertificateManagerLocations(gcpProjectId, appConnection, this.authDeps);
@@ -87,7 +82,7 @@ export class GcpConnectionService {
     { connectionId, gcpProjectId }: TGcpCertificateManagerProjectScopedDTO,
     actor: TActorContext
   ) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GCP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGcpConnection>(AppConnectionProvider.GCP, connectionId, actor);
 
     try {
       return await getGcpCertificateMaps(gcpProjectId, appConnection, this.authDeps);
@@ -98,7 +93,7 @@ export class GcpConnectionService {
   }
 
   async listCloudDnsProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GCP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGcpConnection>(AppConnectionProvider.GCP, connectionId, actor);
 
     try {
       return await getGcpCloudDnsProjects(appConnection, this.authDeps);
@@ -112,7 +107,7 @@ export class GcpConnectionService {
     { connectionId, gcpProjectId }: TGcpCertificateManagerProjectScopedDTO,
     actor: TActorContext
   ) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GCP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGcpConnection>(AppConnectionProvider.GCP, connectionId, actor);
 
     try {
       return await getGcpCloudDnsZones(gcpProjectId, appConnection, this.authDeps);

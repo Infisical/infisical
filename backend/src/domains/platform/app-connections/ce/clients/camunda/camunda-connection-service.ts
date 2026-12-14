@@ -8,14 +8,8 @@ import {
   TCamundaConnection,
   TCamundaListClustersResponse
 } from "../../models/providers/camunda/camunda-connection-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { getCamundaConnectionAccessToken } from "./camunda-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TCamundaConnection>;
 
 const listCamundaClusters = async (
   appConnection: TCamundaConnection,
@@ -36,13 +30,17 @@ const listCamundaClusters = async (
 
 export class CamundaConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly connectionAccessService: TRefreshedCredentialsWriter,
     private readonly kmsDataKeyService: TKmsDataKeyService
   ) {}
 
   async listClusters(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Camunda, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCamundaConnection>(
+      AppConnectionProvider.Camunda,
+      connectionId,
+      actor
+    );
 
     const clusters = await listCamundaClusters(appConnection, this.connectionAccessService, this.kmsDataKeyService);
 

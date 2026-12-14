@@ -172,7 +172,7 @@ export const executeAdcsGatewayOperation = async <T>(
         ...(isKerberos ? ADCS_KERBEROS_GATEWAY_POOL_FILTER : {})
       });
     } catch (error) {
-      // The pool reports a missing Kerberos-capable member through our unavailableMessage as a plain BadRequestError.
+      // No Kerberos-capable pool member comes back as a plain RuleViolationError with our unavailableMessage.
       if (isKerberos && isBadRequestError(error)) {
         throw new AdcsSignInError({ message: error.message });
       }
@@ -260,7 +260,7 @@ export const executeAdcsGatewayOperation = async <T>(
  * Confirms the certificate authority name is correct and reachable by listing its templates over
  * the gateway. AD CS rejects an unknown authority name with E_INVALIDARG, so a successful listing
  * proves both that the gateway/credentials work and that the name matches a CA published on the
- * host. Throws an actionable BadRequestError otherwise.
+ * host. Throws an actionable RuleViolationError otherwise.
  */
 const assertAdcsCaIsReachable = async (
   caName: string,

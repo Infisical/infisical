@@ -9,14 +9,8 @@ import {
   TDatabricksListSecretScopesResponse,
   TDatabricksListServicePrincipalsResponse
 } from "../../models/providers/databricks/databricks-connection-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { databricksRequest, getDatabricksConnectionAccessToken } from "./databricks-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TDatabricksConnection>;
 
 const listDatabricksSecretScopes = async (
   appConnection: TDatabricksConnection,
@@ -104,7 +98,7 @@ const listDatabricksServicePrincipals = async (
 
 export class DatabricksConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly connectionAccessService: TRefreshedCredentialsWriter,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly gatewayConnectionService?: Pick<
@@ -115,7 +109,11 @@ export class DatabricksConnectionService {
   ) {}
 
   async listSecretScopes(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Databricks, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDatabricksConnection>(
+      AppConnectionProvider.Databricks,
+      connectionId,
+      actor
+    );
 
     const secretScopes = await listDatabricksSecretScopes(
       appConnection,
@@ -131,7 +129,11 @@ export class DatabricksConnectionService {
   }
 
   async listServicePrincipals(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Databricks, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDatabricksConnection>(
+      AppConnectionProvider.Databricks,
+      connectionId,
+      actor
+    );
 
     const servicePrincipals = await listDatabricksServicePrincipals(
       appConnection,

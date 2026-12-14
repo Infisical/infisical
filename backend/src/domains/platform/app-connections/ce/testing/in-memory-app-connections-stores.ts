@@ -17,10 +17,7 @@ import {
 
 type TGatewayTarget = { gatewayId: string } | { gatewayPoolId: string };
 
-/**
- * App connections and their rotation schedules in one place, so a rolled-back run restores both. `calls` records
- * the writes and locks in order, for tests that assert a guard runs under the row lock.
- */
+/** Connections and rotations live together so a rollback restores both. `calls` logs writes and locks in order. */
 export class InMemoryAppConnectionsState implements TSnapshotState {
   connections = new Map<string, TAppConnectionRecord>();
 
@@ -30,7 +27,7 @@ export class InMemoryAppConnectionsState implements TSnapshotState {
 
   calls: string[] = [];
 
-  // Runs when a connection row is locked, to stand in for a write that committed just before the lock was granted.
+  // Fakes a write that committed right before the row lock was granted.
   beforeLock?: () => void;
 
   seed(record: Partial<TAppConnectionRecord> & Pick<TAppConnectionRecord, "app" | "orgId">) {
@@ -192,7 +189,7 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
   }
 }
 
-/** What uses a connection lives in other products' tables, so tests state it directly. */
+/** Usage lives in other products' tables, so tests just set it. */
 export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
   usage: TConnectionUsageRows | null = null;
 

@@ -134,7 +134,7 @@ export const validateRedfishConnectionCredentials = async (
     const tlsErrorMessage = getRedfishTlsErrorMessage(error, hostname);
     if (tlsErrorMessage) throw new RuleViolationError({ message: `Unable to validate connection: ${tlsErrorMessage}` });
 
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     if (isAxiosError(error)) {
       if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {

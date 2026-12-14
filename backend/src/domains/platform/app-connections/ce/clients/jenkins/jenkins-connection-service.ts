@@ -3,17 +3,12 @@ import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TJenkinsConnection } from "../../models/providers/jenkins/jenkins-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listJenkinsFolders } from "./jenkins-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TJenkinsConnection>;
 
 export class JenkinsConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService?: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -22,7 +17,11 @@ export class JenkinsConnectionService {
   ) {}
 
   async listFolders(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Jenkins, connectionId, actor);
+    const appConnection = await this.getAppConnection<TJenkinsConnection>(
+      AppConnectionProvider.Jenkins,
+      connectionId,
+      actor
+    );
 
     return listJenkinsFolders(appConnection, {
       gatewayConnectionService: this.gatewayConnectionService,

@@ -5,22 +5,21 @@ import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TAzureDnsConnection } from "../../models/providers/azure-dns/azure-dns-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listAzureDnsZones } from "./azure-dns-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TAzureDnsConnection>;
 
 export class AzureDnsConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
   ) {}
 
   async listZones(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.AzureDNS, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAzureDnsConnection>(
+      AppConnectionProvider.AzureDNS,
+      connectionId,
+      actor
+    );
     try {
       const zones = await listAzureDnsZones(appConnection, this.oidcIssuerService);
       return zones;

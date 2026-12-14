@@ -25,13 +25,8 @@ import {
 } from "../../models/app-connection-types";
 import { AwsLoadBalancerType } from "../../models/providers/aws/aws-connection-enums";
 import { TAwsConnection } from "../../models/providers/aws/aws-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { getAwsConnectionConfig } from "./aws-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TAwsConnection>;
 
 const listAwsKmsKeys = async (
   appConnection: TAwsConnection,
@@ -232,12 +227,12 @@ const listAwsListeners = async (
 
 export class AwsConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly instanceConfigService: TInstanceConfigService
   ) {}
 
   async listKmsKeys({ connectionId, region, destination }: TListAwsConnectionKmsKeys, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.AWS, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAwsConnection>(AppConnectionProvider.AWS, connectionId, actor);
 
     const kmsKeys = await listAwsKmsKeys(appConnection, { region, destination }, this.instanceConfigService);
 
@@ -245,7 +240,7 @@ export class AwsConnectionService {
   }
 
   async listIamUsers({ connectionId }: TListAwsConnectionIamUsers, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.AWS, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAwsConnection>(AppConnectionProvider.AWS, connectionId, actor);
 
     const iamUsers = await listAwsIamUsers(appConnection, this.instanceConfigService);
 
@@ -253,7 +248,7 @@ export class AwsConnectionService {
   }
 
   async listLoadBalancers({ connectionId, region }: TListAwsConnectionLoadBalancers, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.AWS, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAwsConnection>(AppConnectionProvider.AWS, connectionId, actor);
 
     const loadBalancers = await listAwsLoadBalancers(appConnection, { region }, this.instanceConfigService);
 
@@ -261,7 +256,7 @@ export class AwsConnectionService {
   }
 
   async listListeners({ connectionId, region, loadBalancerArn }: TListAwsConnectionListeners, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.AWS, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAwsConnection>(AppConnectionProvider.AWS, connectionId, actor);
 
     const listeners = await listAwsListeners(appConnection, { region, loadBalancerArn }, this.instanceConfigService);
 

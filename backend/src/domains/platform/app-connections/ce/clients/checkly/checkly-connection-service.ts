@@ -3,20 +3,19 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TChecklyConnection } from "../../models/providers/checkly/checkly-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { ChecklyPublicAPI } from "./checkly-connection-public-client";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TChecklyConnection>;
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class ChecklyConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listAccounts(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Checkly, connectionId, actor);
+    const appConnection = await this.getAppConnection<TChecklyConnection>(
+      AppConnectionProvider.Checkly,
+      connectionId,
+      actor
+    );
     try {
       const accounts = await ChecklyPublicAPI.getChecklyAccounts(appConnection);
       return accounts!;
@@ -27,7 +26,11 @@ export class ChecklyConnectionService {
   }
 
   async listGroups(connectionId: string, accountId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Checkly, connectionId, actor);
+    const appConnection = await this.getAppConnection<TChecklyConnection>(
+      AppConnectionProvider.Checkly,
+      connectionId,
+      actor
+    );
     try {
       const groups = await ChecklyPublicAPI.getCheckGroups(appConnection, accountId);
       return groups!;

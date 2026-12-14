@@ -359,7 +359,7 @@ describe("ZeroSSL error handling and pending message", () => {
 
 describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
   const buildFns = () => {
-    const validateAppConnectionUsageById = vi
+    const connectForProject = vi
       .fn()
       .mockImplementation(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
         id: connectionId,
@@ -425,7 +425,7 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
       connectionAccessService: {
         findById: appConnectionFindById,
         within: () => ({ lockExistingForKeyShare: findExistingIdsForKeyShare }),
-        connectForProject: validateAppConnectionUsageById
+        connectForProject
       },
       certificateAuthorityDAL: {
         create: caCreate,
@@ -477,7 +477,7 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
 
     return {
       fns,
-      connectForProject: validateAppConnectionUsageById,
+      connectForProject,
       certificateDALCreate,
       externalCaCreate,
       externalCaUpdate,

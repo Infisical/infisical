@@ -162,7 +162,7 @@ export const startStandaloneKmsCore = async ({
   return kmsCore;
 };
 
-// EE routers are re-exported here: code outside a domain never imports ee/.
+// Code outside a domain never imports ee/ directly, so EE stuff goes through here.
 export * from "./platform/app-connections/ee/module";
 export { registerEmailDomainRouter } from "./platform/organizations/ee/module";
 export type { TEmailDomainService } from "./platform/organizations/ee/module";

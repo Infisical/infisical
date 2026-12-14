@@ -45,14 +45,11 @@ const BUILT_IN_PROVIDERS: TProductConnectionProviders = {
   [ProjectType.AgentVault]: [AppConnectionProvider.AWS]
 };
 
-// Products whose allowed providers are also enforced on create. Other products only use them to filter the picker.
-// Add a product only once nothing creates other connection types in it through the API.
+// Enforced on create too, the rest only filter the picker. Only add a product once nothing creates other
+// connection types in it through the API.
 const PRODUCTS_ENFORCED_ON_CREATE: readonly ProjectType[] = [ProjectType.AgentVault];
 
-/**
- * Which providers each product can use. A product that integrates with connections declares its providers when
- * the domain is wired, so this domain never imports a product. A product with no entry allows every provider.
- */
+/** Products declare their providers at wiring time so this domain never imports them. No entry = any provider. */
 export class ProductConnectionCatalog {
   private constructor(
     private readonly providersByProduct: ReadonlyMap<ProjectType, ReadonlySet<AppConnectionProvider>>

@@ -6,17 +6,12 @@ import {
   TNutanixPrismCentralConnection,
   TNutanixPrismCentralConnectionConfig
 } from "../../models/providers/nutanix-prism-central/nutanix-prism-central-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listNutanixClusters } from "./nutanix-prism-central-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TNutanixPrismCentralConnection>;
 
 export class NutanixPrismCentralConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService?: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -28,7 +23,11 @@ export class NutanixPrismCentralConnectionService {
     { connectionId }: { connectionId: string },
     actor: TActorContext
   ): Promise<{ id: string; name: string }[]> {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.NutanixPrismCentral, connectionId, actor);
+    const appConnection = await this.getAppConnection<TNutanixPrismCentralConnection>(
+      AppConnectionProvider.NutanixPrismCentral,
+      connectionId,
+      actor
+    );
     const effectiveGatewayId = this.gatewayRoutingService
       ? await this.gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: appConnection.gatewayId,

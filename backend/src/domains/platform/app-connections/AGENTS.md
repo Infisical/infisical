@@ -6,7 +6,8 @@ catalog, and the code that talks to each provider.
 
 ## Rules for code outside this domain
 
-- Import from `@app/domains/platform/app-connections/ce/module` only. It exports the module class and every provider
+- Import from `@app/domains/platform/app-connections/ce/module` only, and the Chef, OCI and OracleDB providers from
+  `@app/domains/domains`, which re-exports `ee/module`. `ce/module` exports the module class and every provider
   enum, schema, type and function, so a consumer never names a file inside the domain.
 - Take `connectionAccessService: Pick<TConnectionAccessService, ...>` to use a connection. `connect` and
   `connectForProject` check the actor's Connect permission and return it decrypted; `findById` and `findByIds` return
@@ -16,9 +17,10 @@ catalog, and the code that talks to each provider.
   `saveRefreshedCredentials` and `lockExistingForKeyShare` on that transaction and nothing else.
 - Everything here, provider functions included, throws domain errors (`RuleViolationError`, `EntityNotFoundError`,
   `PermissionDeniedError`, `ExternalSystemError`), which reach HTTP with the same status and message as the HTTP
-  classes did. A caller that branches on an error from this domain uses the guards in `@app/lib/errors/guards`
-  (`isBadRequestError`, `isNotFoundError`, ...), which match both families, and reads the wrapped error with
-  `causeOf(error)`. `instanceof BadRequestError` no longer matches, and `error.name` is the domain class name.
+  classes did. `instanceof BadRequestError` (and each other HTTP class) still matches the domain error it is answered
+  as, but not the reverse, so code inside a domain, where the HTTP classes are refused, branches with the guards in
+  `@app/lib/errors/guards` (`isBadRequestError`, `isNotFoundError`, ...), which match both families. Read the wrapped
+  error with `causeOf(error)`: it is on `cause`, not `error`, and `error.name` is the domain class name.
 - Anything that stores a connection id without a foreign key (inside a JSON column, for example) needs a guard in
   `AppConnectionsService.deleteAppConnection`, run under the row lock, with its query in `ConnectionUsageStore`.
 - A product declares which providers it accepts in the `productConnectionCatalog` passed to `registerLegacyPorts`

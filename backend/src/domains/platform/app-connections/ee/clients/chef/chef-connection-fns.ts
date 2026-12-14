@@ -237,7 +237,7 @@ export const validateChefConnectionCredentials = async (
   } catch (error: unknown) {
     // gatewayConnectionService.withProxy re-throws callback failures as BadRequestError, so wrap
     // both error types to preserve the Chef operation context in the message
-    if (error instanceof AxiosError || isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (error instanceof AxiosError || isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Failed to validate Chef credentials: ${error.message || "Unknown error"}`
       });
@@ -280,7 +280,7 @@ export const listChefDataBags = async (
       name
     }));
   } catch (error) {
-    if (error instanceof AxiosError || isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (error instanceof AxiosError || isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Failed to list Chef data bags: ${error.message || "Unknown error"}`
       });
@@ -322,7 +322,7 @@ export const listChefDataBagItems = async (
       name
     }));
   } catch (error) {
-    if (error instanceof AxiosError || isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (error instanceof AxiosError || isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Failed to list Chef data bag items: ${error.message || "Unknown error"}`
       });
@@ -356,7 +356,7 @@ export const getChefDataBagItem = async (
 
     return res.data;
   } catch (error) {
-    if (error instanceof AxiosError || isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (error instanceof AxiosError || isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Failed to get Chef data bag item: ${error.message || "Unknown error"}`
       });
@@ -397,7 +397,7 @@ export const createChefDataBagItem = async (
       headers
     });
   } catch (error) {
-    if (error instanceof AxiosError || isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (error instanceof AxiosError || isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Failed to create Chef data bag item: ${error.message || "Unknown error"}`
       });
@@ -430,7 +430,7 @@ export const updateChefDataBagItem = async (
       headers
     });
   } catch (error) {
-    if (error instanceof AxiosError || isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (error instanceof AxiosError || isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Failed to update Chef data bag item: ${error.message || "Unknown error"}`
       });
@@ -470,7 +470,7 @@ export const removeChefDataBagItem = async (
       headers
     });
   } catch (error) {
-    if (error instanceof AxiosError || isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (error instanceof AxiosError || isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Failed to remove Chef data bag item: ${error.message || "Unknown error"}`
       });

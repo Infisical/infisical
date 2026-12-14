@@ -32,8 +32,7 @@ type TMutableField =
   | "encryptedConfiguration"
   | "gatewayId"
   | "gatewayPoolId"
-  | "isPlatformManagedCredentials"
-  | "isAutoRotationEnabled";
+  | "isPlatformManagedCredentials";
 
 export type TAppConnectionChanges = Partial<Pick<TAppConnectionRecord, TMutableField>>;
 
@@ -53,10 +52,7 @@ type TCreateAppConnection = {
   isAutoRotationEnabled?: boolean;
 };
 
-/**
- * Stored credentials for one external service, owned by an organization or one of its projects. The credentials
- * and configuration are held encrypted; `ConnectionAccessService` hands out the decrypted form.
- */
+/** Always encrypted here. `ConnectionAccessService` is what hands out the decrypted form. */
 export class AppConnection {
   private readonly changedFields = new Set<TMutableField>();
 
@@ -75,7 +71,6 @@ export class AppConnection {
       version: CURRENT_VERSION,
       orgId: input.scope.orgId,
       projectId: input.scope.projectId,
-      // A pool takes the place of a single gateway.
       gatewayId: input.route.gatewayPoolId ? null : input.route.gatewayId,
       gatewayPoolId: input.route.gatewayPoolId,
       isPlatformManagedCredentials: input.isPlatformManagedCredentials ?? false,
@@ -121,19 +116,11 @@ export class AppConnection {
     return this.record.encryptedCredentials;
   }
 
-  get isPlatformManagedCredentials() {
-    return Boolean(this.record.isPlatformManagedCredentials);
-  }
-
-  get scope() {
-    return ConnectionScope.of(this.record);
-  }
-
   get route() {
     return GatewayRoute.of(this.record);
   }
 
-  /** A connection outside the caller's organization, or outside the project a route is scoped to, reads as missing. */
+  /** Outside the caller's org or the route's project reads as missing. */
   isVisibleIn(orgId: string, projectScope?: { projectId: string }) {
     if (this.record.orgId !== orgId) return false;
     return !projectScope || this.record.projectId === projectScope.projectId;
@@ -147,7 +134,7 @@ export class AppConnection {
     }
   }
 
-  /** Platform managed credentials are known only to Infisical, so a caller can neither replace nor take them over. */
+  /** Only Infisical knows platform managed creds, so nobody can replace or take them over. */
   assertCredentialsEditable(request: { hasCredentials: boolean; isPlatformManagedCredentials?: boolean }) {
     if (
       this.record.isPlatformManagedCredentials &&
@@ -175,26 +162,14 @@ export class AppConnection {
     this.set("encryptedConfiguration", encryptedConfiguration);
   }
 
-  /** Writes only the targets the request named, so an untouched one keeps whatever another writer stored. */
+  /** Only writes what changed, so an untouched target keeps whatever another writer stored. */
   reroute(requested: { gatewayId?: string | null; gatewayPoolId?: string | null }) {
-    const { gatewayId, gatewayPoolId } = requested;
-    if (gatewayId !== undefined && gatewayPoolId !== undefined) {
-      this.set("gatewayId", gatewayId);
-      this.set("gatewayPoolId", gatewayPoolId);
-    } else if (gatewayId !== undefined) {
-      this.set("gatewayId", gatewayId);
-      if (gatewayId !== null) this.set("gatewayPoolId", null);
-    } else if (gatewayPoolId !== undefined) {
-      this.set("gatewayPoolId", gatewayPoolId);
-      if (gatewayPoolId !== null) this.set("gatewayId", null);
-    }
+    const next = this.route.withRequested(requested);
+    if (next.gatewayId !== this.route.gatewayId) this.set("gatewayId", next.gatewayId);
+    if (next.gatewayPoolId !== this.route.gatewayPoolId) this.set("gatewayPoolId", next.gatewayPoolId);
   }
 
-  enableAutoRotation() {
-    this.set("isAutoRotationEnabled", true);
-  }
-
-  /** The fields changed since the connection was loaded. The store writes only these. */
+  /** The store writes only these. */
   pendingChanges(): TAppConnectionChanges {
     const changes: TAppConnectionChanges = {};
     this.changedFields.forEach((field) => {

@@ -6,18 +6,12 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TGitLabConnection } from "../../models/providers/gitlab/gitlab-connection-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { listGitLabGroups, listGitLabGroupServiceAccounts, listGitLabProjects } from "./gitlab-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TGitLabConnection>;
 
 export class GitlabConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly connectionAccessService: TRefreshedCredentialsWriter,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly instanceConfigService: TInstanceConfigService
@@ -25,7 +19,11 @@ export class GitlabConnectionService {
 
   async listProjects(connectionId: string, actor: TActorContext, search?: string, limit?: number) {
     try {
-      const appConnection = await this.getAppConnection(AppConnectionProvider.GitLab, connectionId, actor);
+      const appConnection = await this.getAppConnection<TGitLabConnection>(
+        AppConnectionProvider.GitLab,
+        connectionId,
+        actor
+      );
       const projects = await listGitLabProjects({
         appConnection,
         connectionAccessService: this.connectionAccessService,
@@ -44,7 +42,11 @@ export class GitlabConnectionService {
 
   async listGroups(connectionId: string, actor: TActorContext, search?: string, limit?: number) {
     try {
-      const appConnection = await this.getAppConnection(AppConnectionProvider.GitLab, connectionId, actor);
+      const appConnection = await this.getAppConnection<TGitLabConnection>(
+        AppConnectionProvider.GitLab,
+        connectionId,
+        actor
+      );
       const groups = await listGitLabGroups({
         appConnection,
         connectionAccessService: this.connectionAccessService,
@@ -62,7 +64,11 @@ export class GitlabConnectionService {
   }
 
   async listGroupServiceAccounts(connectionId: string, groupId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GitLab, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGitLabConnection>(
+      AppConnectionProvider.GitLab,
+      connectionId,
+      actor
+    );
 
     return listGitLabGroupServiceAccounts({
       appConnection,

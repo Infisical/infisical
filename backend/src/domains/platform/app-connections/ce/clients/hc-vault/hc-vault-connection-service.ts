@@ -5,17 +5,12 @@ import { KvVersion } from "@app/services/external-migration/external-migration-t
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { THCVaultConnection } from "../../models/providers/hc-vault/hc-vault-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listHCVaultMounts } from "./hc-vault-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<THCVaultConnection>;
 
 export class HcVaultConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -24,7 +19,11 @@ export class HcVaultConnectionService {
   ) {}
 
   async listMounts(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.HCVault, connectionId, actor);
+    const appConnection = await this.getAppConnection<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
+      connectionId,
+      actor
+    );
     const effectiveGatewayId = await this.gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: appConnection.gatewayId,
       gatewayPoolId: appConnection.gatewayPoolId

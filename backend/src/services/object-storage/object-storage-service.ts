@@ -1,6 +1,5 @@
 import { STSServiceException } from "@aws-sdk/client-sts";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
@@ -124,7 +123,7 @@ export const objectStorageServiceFactory = ({
       throw fail(ObjectStorageErrorReason.ConnectionInvalid, {
         connectionName: raw.name,
         cause:
-          err instanceof STSServiceException || isBadRequestError(err) || err instanceof RuleViolationError
+          err instanceof STSServiceException || isBadRequestError(err)
             ? err.message
             : "Infisical could not load its credentials"
       });

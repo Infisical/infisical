@@ -1,11 +1,10 @@
+/* eslint-disable no-continue, no-await-in-loop */
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
 import { createAdcsHttpClient } from "@app/domains/platform/app-connections/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError } from "@app/lib/errors";
-/* eslint-disable no-continue, no-await-in-loop */
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 
@@ -237,7 +236,7 @@ export const submitCsrToAdcs = async (params: {
       const certificateChain = await fetchAdcsCaChain(adcsClient);
       return { certificate: pemCert, certificateChain };
     } catch (error) {
-      if (isBadRequestError(error) || error instanceof RuleViolationError) {
+      if (isBadRequestError(error)) {
         throw error;
       }
       // Continue polling on transient errors

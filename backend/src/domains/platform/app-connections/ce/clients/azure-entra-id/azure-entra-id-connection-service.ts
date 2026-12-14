@@ -6,14 +6,8 @@ import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TAppConnection } from "../../models/app-connection-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { getAzureEntraIdConnectionAccessToken, graphApiRequest } from "./azure-entra-id-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TAppConnection>;
 
 type TAzureSyncJob = {
   templateId: string;
@@ -41,14 +35,18 @@ const SCIM_SERVICE_PRINCIPALS_LIMIT = 5;
 
 export class AzureEntraIdConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly connectionAccessService: TRefreshedCredentialsWriter,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
   ) {}
 
   async listScimServicePrincipals(connectionId: string, actor: TActorContext, search?: string) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.AzureEntraId, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAppConnection>(
+      AppConnectionProvider.AzureEntraId,
+      connectionId,
+      actor
+    );
     const accessToken = await getAzureEntraIdConnectionAccessToken(
       appConnection.id,
       this.connectionAccessService,

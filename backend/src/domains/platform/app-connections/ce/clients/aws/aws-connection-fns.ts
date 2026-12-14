@@ -220,8 +220,7 @@ export const validateAwsConnectionCredentials = async (
   } catch (error: unknown) {
     logger.error(error, "Error validating AWS connection credentials");
 
-    // v3 SDK throws on non-2xx responses (v2 resolved and required manual status check).
-    // Preserve the original InternalServerError for AWS-level failures.
+    // The SDK throws on non-2xx, so AWS-level failures land here.
     if (error instanceof STSServiceException) {
       throw new ExternalSystemError({
         message: `Unable to validate credentials: ${

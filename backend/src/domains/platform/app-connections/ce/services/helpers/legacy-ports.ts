@@ -1,9 +1,6 @@
 import { TAppConnectionsLegacyPorts } from "../dependencies";
 
-/**
- * Holds what the module is handed after construction. The services that need it are built before the code that
- * provides it, so they read it per call.
- */
+/** Filled in after construction since those services get built later, so read it per call. */
 export class LegacyPorts {
   private ports?: TAppConnectionsLegacyPorts;
 

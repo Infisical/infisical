@@ -9,7 +9,7 @@ import { AzureKeyVaultConnectionMethod } from "./providers/azure-key-vault/azure
 import { GcpConnectionMethod } from "./providers/gcp/gcp-connection-enums";
 import { TGcpConnectionFederatedCredential } from "./providers/gcp/gcp-connection-types";
 
-// What an admin registers with Entra ID so it trusts tokens Infisical signs for the connection.
+// What an admin registers in Entra ID so it trusts tokens we sign for the connection.
 export type TAzureConnectionFederatedCredential = {
   issuerUrl: string | null;
   subjectIdentifier: string;
@@ -38,7 +38,7 @@ type TGcpWorkloadIdentityFederationConnection = Extract<
   { app: AppConnectionProvider.GCP; method: GcpConnectionMethod.WorkloadIdentityFederation }
 >;
 
-/** A connection as it is returned to a user: a federated one carries the values to register with its provider. */
+/** Federated connections come back with the values to register with the provider. */
 export type TAppConnectionWithFederatedCredential =
   | Exclude<TAppConnection, TAzureManagedIdentityConnection | TGcpWorkloadIdentityFederationConnection>
   | TAzureManagedIdentityConnectionWithFederatedCredential

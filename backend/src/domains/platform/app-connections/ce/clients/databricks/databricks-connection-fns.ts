@@ -191,7 +191,7 @@ export const validateDatabricksConnectionCredentials = async (
       expiresAt
     };
   } catch (e: unknown) {
-    if (isBadRequestError(e) || e instanceof RuleViolationError) throw e;
+    if (isBadRequestError(e)) throw e;
 
     throw new RuleViolationError({
       message: `Unable to validate connection: ${

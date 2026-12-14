@@ -857,7 +857,7 @@ export const externalMigrationServiceFactory = ({
 
   // ─── Doppler In-Platform Migration ──────────────────────────────────────────
 
-  // CASL is enforced inside connectionAccessService.connect for project- or org-scoped connections.
+  // connectionAccessService.connect does the permission check.
   const getDopplerConnection = (connectionId: string, actor: TActorContext) =>
     connectionAccessService.connect<TDopplerConnection>(AppConnectionProvider.Doppler, connectionId, actor);
 

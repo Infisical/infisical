@@ -5,11 +5,7 @@ import { Cluster, Redis } from "ioredis";
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService, TLdapLoginConfig } from "@app/domains/domains";
-import {
-  TProviderConnectionServices,
-  TAppConnectionServiceFactory,
-  TAppConnectionCredentialRotationServiceFactory
-} from "@app/domains/platform/app-connections/ce/module";
+import { TProviderConnectionServices } from "@app/domains/platform/app-connections/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -383,7 +379,7 @@ declare module "fastify" {
     secretChangeRequest: TSecretChangeRequestServiceFactory;
     scimUserChange: TScimUserChangeServiceFactory;
     auditLog: TAuditLogServiceFactory;
-    // For legacy routers only: the App Connections routers get their services passed in.
+    // Legacy routers only. App Connections routers get their services passed in.
     appConnectionProviders: TProviderConnectionServices;
     auditLogAiFilter: TAuditLogAiFilterServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;

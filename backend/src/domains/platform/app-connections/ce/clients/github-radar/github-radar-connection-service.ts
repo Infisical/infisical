@@ -3,22 +3,21 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TGitHubRadarConnection } from "../../models/providers/github-radar/github-radar-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listGitHubRadarRepositories } from "./github-radar-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TGitHubRadarConnection>;
 
 export class GithubRadarConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly instanceConfigService: TInstanceConfigService
   ) {}
 
   async listRepositories(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GitHubRadar, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGitHubRadarConnection>(
+      AppConnectionProvider.GitHubRadar,
+      connectionId,
+      actor
+    );
 
     const repositories = await listGitHubRadarRepositories(appConnection, this.instanceConfigService);
 

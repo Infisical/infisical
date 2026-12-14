@@ -202,7 +202,7 @@ export const validateVenafiTppConnectionCredentials = async (
       "Venafi TPP: Credential validation successful"
     );
   } catch (error: unknown) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (isBadRequestError(error)) {
       throw error;
     }
     if (error instanceof AxiosError) {

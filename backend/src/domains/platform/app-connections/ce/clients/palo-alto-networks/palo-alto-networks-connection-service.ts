@@ -4,6 +4,7 @@ import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TPaloAltoNetworksConnection } from "../../models/providers/palo-alto-networks/palo-alto-networks-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   describePanOsError,
   isPanorama,
@@ -14,15 +15,9 @@ import {
   withPanOsClient
 } from "./palo-alto-networks-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TPaloAltoNetworksConnection>;
-
 export class PaloAltoNetworksConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService?: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -36,7 +31,11 @@ export class PaloAltoNetworksConnectionService {
     resourceLabel: string,
     operation: (client: TPanOsClient) => Promise<T>
   ): Promise<T> {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.PaloAltoNetworks, connectionId, actor);
+    const appConnection = await this.getAppConnection<TPaloAltoNetworksConnection>(
+      AppConnectionProvider.PaloAltoNetworks,
+      connectionId,
+      actor
+    );
     try {
       return await withPanOsClient(
         appConnection,

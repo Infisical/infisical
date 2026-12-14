@@ -34,7 +34,7 @@ export type TConnectionListingFilter = ({ projectId: string } | { orgId: string 
   provider?: AppConnectionProvider;
 };
 
-/** A connection as the list endpoints return it: with its project and its rotation schedule, still encrypted. */
+/** What the list endpoints return: with project and rotation schedule, still encrypted. */
 export type TAppConnectionListing = TAppConnectionRecord & {
   rotation?: {
     rotationInterval: number;
@@ -63,7 +63,7 @@ export type TAppConnectionStore = {
     filter?: { orgId?: string; provider?: AppConnectionProvider },
     options?: TReadOptions
   ): Promise<AppConnection[]>;
-  // With a project, matches by project alone; otherwise matches the organization's own connections.
+  // With a project, match by project only. Otherwise the org's own connections.
   findByName(
     query: { name: string; orgId: string; projectId?: string },
     options?: TReadOptions
@@ -72,17 +72,17 @@ export type TAppConnectionStore = {
     filter: { provider: AppConnectionProvider } & ({ projectId: string } | { orgId: string }),
     options?: TReadOptions
   ): Promise<AppConnection[]>;
-  // Leaves out connections whose project is being deleted.
+  // Skips connections whose project is being deleted.
   listWithDetails(filter: TConnectionListingFilter, options?: TReadOptions): Promise<TAppConnectionListing[]>;
-  // Both return the stored row, since the database sets the timestamps.
+  // Both return the stored row since the DB sets the timestamps.
   insert(connection: AppConnection): Promise<AppConnection>;
   save(connection: AppConnection): Promise<AppConnection | null>;
-  // `ifCurrent` writes only while the stored credentials are still the ones the caller read.
+  // `ifCurrent` only writes if the stored creds are still the ones the caller read.
   replaceCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;
   setAutoRotation(id: string, isAutoRotationEnabled: boolean): Promise<void>;
-  // Checks deferred foreign keys right away, so a connection still in use fails here. Only inside a transaction.
+  // Checks deferred FKs right away so an in-use connection fails here. Tx only.
   delete(connection: AppConnection): Promise<AppConnection | null>;
-  // Row locks. Only inside a transaction.
+  // Tx only.
   lockForUpdate(id: string): Promise<void>;
   lockExistingForKeyShare(ids: string[]): Promise<string[]>;
   linkGitHubApp(connectionId: string, gitHubAppId: string | null): Promise<void>;
@@ -93,7 +93,7 @@ export type TAppConnectionStore = {
 export type TConnectionUsageStore = {
   findUsage(connectionId: string, options?: TReadOptions): Promise<TConnectionUsageRows>;
   findDevicePostureTemplateNames(connectionId: string, options?: TReadOptions): Promise<string[]>;
-  // Both read the primary, under the lock the delete holds. Only inside a transaction.
+  // Both read the primary under the delete's lock. Tx only.
   hasExternalCaValidatingThrough(connectionId: string): Promise<boolean>;
   findPendingCertificateRequestIdsValidatingThrough(connectionId: string, limit: number): Promise<string[]>;
 };
@@ -112,7 +112,7 @@ export type TCredentialRotationWithConnection = TCredentialRotationRecord & {
 export type TCredentialRotationStore = {
   findByConnectionId(connectionId: string, options?: TReadOptions): Promise<TCredentialRotationRecord | null>;
   findByIdWithConnection(id: string, options?: TReadOptions): Promise<TCredentialRotationWithConnection | null>;
-  // Rotations of connections that still rotate automatically and are due by `rotateBy`.
+  // Only connections that still auto rotate.
   listDue(rotateBy: Date, options?: TReadOptions): Promise<(TCredentialRotationRecord & { orgId: string })[]>;
   insert(rotation: TAppConnectionCredentialRotationsInsert): Promise<TCredentialRotationRecord>;
   update(id: string, changes: TAppConnectionCredentialRotationsUpdate): Promise<void>;
@@ -125,7 +125,7 @@ export type TAppConnectionsStores = {
   locks: TStoreLocks;
 };
 
-/** What this domain uses from the Gateway domain. None of it checks permissions: the caller does, before attaching. */
+/** None of these check permissions, the caller does before attaching. */
 export type TGatewayServices = {
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
@@ -141,15 +141,12 @@ export type TGatewayServices = {
 
 export type TRotationFailureRecipients = { emails: string[]; userIds: string[]; projectName?: string };
 
-/**
- * What this domain still takes from code outside the domains. Each is a declared exception (see ../../AGENTS.md)
- * and arrives through `AppConnectionsModule.registerLegacyPorts`, because those services are built after the domains.
- */
+/** Declared exceptions (see ../../AGENTS.md). Handed in via `registerLegacyPorts` since they're built after the domains. */
 export type TAppConnectionsLegacyPorts = {
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
-  // The admins of the connection's project, or of its organization when it has no project.
+  // Project admins, or org admins when there's no project.
   findRotationFailureRecipients(scope: {
     orgId: string;
     projectId?: string | null;
@@ -157,42 +154,38 @@ export type TAppConnectionsLegacyPorts = {
   productConnectionCatalog: ProductConnectionCatalog;
 };
 
-/**
- * What the core services ask of the providers, whichever provider the connection is for.
- * `clients/connection-provider-registry.ts` implements it.
- */
+/** Implemented by `clients/connection-provider-registry.ts`. */
 export type TConnectionProviderRegistry = {
   listOptions(projectType?: ProjectType): Promise<{ name: string; app: AppConnectionProvider }[]>;
-  // Signs in to the provider with the credentials and returns them in the form to store.
+  // Signs in with the creds and returns them in the shape we store.
   validateCredentials(config: TAppConnectionConfig, actorId: string): Promise<TAppConnection["credentials"]>;
-  // Narrows a gateway pool to the members that can serve the connection's method. Undefined when any member can.
+  // Undefined when any pool member can serve the method.
   gatewayPoolFilter(
     provider: AppConnectionProvider,
     method: TAppConnection["method"]
   ): { filter: TGatewayPoolMemberFilter; unavailableMessage: string } | undefined;
-  // Has the provider replace the credentials with ones only Infisical knows, and stores those through `save`.
+  // Swaps the creds for ones only Infisical knows and stores them via `save`.
   transitionCredentialsToPlatform(
     config: TAppConnectionConfig,
     save: (credentials: TAppConnection["credentials"]) => Promise<TAppConnectionRecord>
   ): Promise<TAppConnectionRecord>;
-  // Adds the values an admin registers with the provider to trust a federated connection. They are never stored.
+  // Adds the values an admin registers to trust a federated connection. Never stored.
   withFederatedCredential(connection: TAppConnection): TAppConnectionWithFederatedCredential;
 };
 
-/** The code that rotates a credential at its provider, one per strategy. */
 export type TCredentialRotationProviders = Record<
   AppConnectionCredentialRotationStrategy,
   TCredentialRotationProviderFactory
 >;
 
-/** Decrypts a connection for an actor allowed to connect with it. Provider clients take it instead of a service. */
+/** Provider clients take this instead of a whole service. */
 export type TConnectAppConnection = <T extends TAppConnection>(
   app: AppConnectionProvider | AppConnectionProvider[],
   connectionId: string,
   actor: TActorContext
 ) => Promise<T>;
 
-/** Stores credentials a provider refreshed (an OAuth token, a rotated secret) on a connection that already exists. */
+/** For creds a provider refreshed, like an OAuth token or rotated secret. */
 export type TRefreshedCredentialsWriter = {
   findById(id: string, options?: TReadOptions): Promise<TAppConnectionRecord | undefined>;
   saveRefreshedCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;

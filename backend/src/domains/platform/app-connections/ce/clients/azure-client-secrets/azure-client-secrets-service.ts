@@ -10,14 +10,8 @@ import {
   TAzureClientSecretsListRegisteredAppsResponse,
   TAzureClientSecretsRegisteredApp
 } from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { getAzureClientSecretsConnectionAccessToken } from "./azure-client-secrets-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TAzureClientSecretsConnection>;
 
 const listAzureRegisteredApps = async (
   appConnection: TAzureClientSecretsConnection,
@@ -56,14 +50,18 @@ const listAzureRegisteredApps = async (
 };
 
 export const azureClientSecretsConnectionService = (
-  getAppConnection: TGetAppConnectionFunc,
+  getAppConnection: TConnectAppConnection,
   connectionAccessService: TRefreshedCredentialsWriter,
   kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService,
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
 ) => {
   const listApps = async (connectionId: string, actor: TActorContext) => {
-    const appConnection = await getAppConnection(AppConnectionProvider.AzureClientSecrets, connectionId, actor);
+    const appConnection = await getAppConnection<TAzureClientSecretsConnection>(
+      AppConnectionProvider.AzureClientSecrets,
+      connectionId,
+      actor
+    );
 
     const apps = await listAzureRegisteredApps(
       appConnection,

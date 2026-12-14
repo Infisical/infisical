@@ -4,14 +4,9 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../../ce/models/app-connection-enums";
+import { TConnectAppConnection } from "../../../ce/services/dependencies";
 import { TOCIConnection } from "../../models/providers/oci/oci-connection-types";
 import { listOCICompartments, listOCIVaultKeys, listOCIVaults } from "./oci-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TOCIConnection>;
 
 type TListOCIVaultsDTO = {
   connectionId: string;
@@ -36,14 +31,14 @@ const checkPlan = async (licenseService: TLicenseService, orgId: string) => {
 
 export class OciConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly licenseService: TLicenseService
   ) {}
 
   async listCompartments(connectionId: string, actor: TActorContext) {
     await checkPlan(this.licenseService, actor.org.id);
 
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OCI, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOCIConnection>(AppConnectionProvider.OCI, connectionId, actor);
 
     try {
       const compartments = await listOCICompartments(appConnection);
@@ -57,7 +52,7 @@ export class OciConnectionService {
   async listVaults({ connectionId, compartmentOcid }: TListOCIVaultsDTO, actor: TActorContext) {
     await checkPlan(this.licenseService, actor.org.id);
 
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OCI, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOCIConnection>(AppConnectionProvider.OCI, connectionId, actor);
 
     try {
       const vaults = await listOCIVaults(appConnection, compartmentOcid);
@@ -71,7 +66,7 @@ export class OciConnectionService {
   async listVaultKeys({ connectionId, compartmentOcid, vaultOcid }: TListOCIVaultKeysDTO, actor: TActorContext) {
     await checkPlan(this.licenseService, actor.org.id);
 
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OCI, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOCIConnection>(AppConnectionProvider.OCI, connectionId, actor);
 
     try {
       const keys = await listOCIVaultKeys(appConnection, compartmentOcid, vaultOcid);

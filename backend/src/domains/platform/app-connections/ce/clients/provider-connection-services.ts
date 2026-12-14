@@ -97,7 +97,7 @@ type TProviderConnectionServicesDeps = {
 
 export type TProviderConnectionServices = ReturnType<typeof buildProviderConnectionServices>;
 
-/** The per-provider lookups behind `/app-connections/<provider>/:connectionId/...` (repositories, projects, zones). */
+/** Per-provider lookups behind `/app-connections/<provider>/:connectionId/...`. */
 export const buildProviderConnectionServices = ({
   connect,
   connectionAccessService,

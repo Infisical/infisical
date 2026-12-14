@@ -3,17 +3,12 @@ import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TPortainerConnection } from "../../models/providers/portainer/portainer-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listPortainerEnvironments, listPortainerStacks } from "./portainer-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TPortainerConnection>;
 
 export class PortainerConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService?: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -22,7 +17,11 @@ export class PortainerConnectionService {
   ) {}
 
   async listEnvironments(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Portainer, connectionId, actor);
+    const appConnection = await this.getAppConnection<TPortainerConnection>(
+      AppConnectionProvider.Portainer,
+      connectionId,
+      actor
+    );
 
     return listPortainerEnvironments(appConnection, {
       gatewayConnectionService: this.gatewayConnectionService,
@@ -31,7 +30,11 @@ export class PortainerConnectionService {
   }
 
   async listStacks(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Portainer, connectionId, actor);
+    const appConnection = await this.getAppConnection<TPortainerConnection>(
+      AppConnectionProvider.Portainer,
+      connectionId,
+      actor
+    );
 
     return listPortainerStacks(appConnection, {
       gatewayConnectionService: this.gatewayConnectionService,

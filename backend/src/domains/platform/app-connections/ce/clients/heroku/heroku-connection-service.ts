@@ -5,25 +5,23 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { THerokuConnection } from "../../models/providers/heroku/heroku-connection-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { listHerokuApps as getHerokuApps } from "./heroku-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<THerokuConnection>;
 
 export class HerokuConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly connectionAccessService: TRefreshedCredentialsWriter,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly instanceConfigService: TInstanceConfigService
   ) {}
 
   async listApps(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Heroku, connectionId, actor);
+    const appConnection = await this.getAppConnection<THerokuConnection>(
+      AppConnectionProvider.Heroku,
+      connectionId,
+      actor
+    );
     try {
       const apps = await getHerokuApps({
         appConnection,

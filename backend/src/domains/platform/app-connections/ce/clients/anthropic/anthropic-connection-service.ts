@@ -4,19 +4,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TAnthropicConnection } from "../../models/providers/anthropic/anthropic-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { getAnthropicErrorMessage, listAnthropicModels } from "./anthropic-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TAnthropicConnection>;
-
 export class AnthropicConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listModels(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Anthropic, connectionId, actor);
+    const appConnection = await this.getAppConnection<TAnthropicConnection>(
+      AppConnectionProvider.Anthropic,
+      connectionId,
+      actor
+    );
     try {
       return await listAnthropicModels(appConnection);
     } catch (error) {

@@ -13,14 +13,8 @@ import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { AzureDevOpsConnectionMethod } from "../../models/providers/azure-devops/azure-devops-enums";
 import { TAzureDevOpsConnection } from "../../models/providers/azure-devops/azure-devops-types";
-import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { getAzureDevopsConnection } from "./azure-devops-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TAzureDevOpsConnection>;
 
 type TAzureDevOpsProject = {
   id: string;
@@ -113,14 +107,18 @@ const listAzureDevOpsProjects = async (
 };
 
 export const azureDevOpsConnectionService = (
-  getAppConnection: TGetAppConnectionFunc,
+  getAppConnection: TConnectAppConnection,
   connectionAccessService: TRefreshedCredentialsWriter,
   kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService,
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
 ) => {
   const listProjects = async (connectionId: string, actor: TActorContext) => {
-    const appConnection = await getAppConnection(AppConnectionProvider.AzureDevOps, connectionId, actor);
+    const appConnection = await getAppConnection<TAzureDevOpsConnection>(
+      AppConnectionProvider.AzureDevOps,
+      connectionId,
+      actor
+    );
 
     const projects = await listAzureDevOpsProjects(
       appConnection,

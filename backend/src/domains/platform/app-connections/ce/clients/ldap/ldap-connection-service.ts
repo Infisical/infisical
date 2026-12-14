@@ -6,6 +6,7 @@ import { withCache } from "@app/lib/cache/with-cache";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TLdapConnection, TLdapConnectionConfig } from "../../models/providers/ldap/ldap-connection-types";
 import { DIRECTORY_MACHINE_LIST_DEFAULT_LIMIT } from "../../models/providers/ldap/ldap-directory-limits";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   assertLdapProviderIsSupported,
   listDirectoryMachines,
@@ -14,15 +15,9 @@ import {
   withActiveDirectoryErrors
 } from "./ldap-directory-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TLdapConnection>;
-
 export class LdapConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -36,7 +31,7 @@ export class LdapConnectionService {
     { search, limit }: { search?: string; limit?: number },
     actor: TActorContext
   ): Promise<TDirectoryMachine[]> {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.LDAP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TLdapConnection>(AppConnectionProvider.LDAP, connectionId, actor);
 
     return withCache({
       keyStore: this.keyStore,
@@ -59,7 +54,7 @@ export class LdapConnectionService {
   }
 
   async listGroups(connectionId: string, { search }: { search?: string }, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.LDAP, connectionId, actor);
+    const appConnection = await this.getAppConnection<TLdapConnection>(AppConnectionProvider.LDAP, connectionId, actor);
     assertLdapProviderIsSupported(
       appConnection.credentials.provider,
       appConnection.name,

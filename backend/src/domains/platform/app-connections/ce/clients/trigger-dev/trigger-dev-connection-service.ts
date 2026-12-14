@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TTriggerDevConnection } from "../../models/providers/trigger-dev/trigger-dev-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listTriggerDevEnvironments, listTriggerDevProjects } from "./trigger-dev-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TTriggerDevConnection>;
-
 export class TriggerDevConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.TriggerDev, connectionId, actor);
+    const appConnection = await this.getAppConnection<TTriggerDevConnection>(
+      AppConnectionProvider.TriggerDev,
+      connectionId,
+      actor
+    );
 
     try {
       const projects = await listTriggerDevProjects(appConnection);
@@ -27,7 +26,11 @@ export class TriggerDevConnectionService {
   }
 
   async listEnvironments(connectionId: string, projectRef: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.TriggerDev, connectionId, actor);
+    const appConnection = await this.getAppConnection<TTriggerDevConnection>(
+      AppConnectionProvider.TriggerDev,
+      connectionId,
+      actor
+    );
 
     try {
       const environments = await listTriggerDevEnvironments(appConnection, projectRef);

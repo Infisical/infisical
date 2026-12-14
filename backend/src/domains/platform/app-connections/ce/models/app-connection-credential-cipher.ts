@@ -1,6 +1,7 @@
-import { KmsDataKey, TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
 
 import { TAppConnection, TAppConnectionConfiguration } from "./app-connection-types";
+import { ConnectionScope } from "./connection-scope";
 
 export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
 
@@ -16,15 +17,7 @@ export const encryptAppConnectionCredentials = async ({
   projectId: string | null | undefined;
 }) => {
   const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    projectId
-      ? {
-          type: KmsDataKey.SecretManager,
-          projectId
-        }
-      : {
-          type: KmsDataKey.Organization,
-          orgId
-        }
+    ConnectionScope.of({ orgId, projectId }).dataKey()
   );
 
   const { cipherTextBlob: encryptedCredentialsBlob } = encryptor({
@@ -46,12 +39,7 @@ export const decryptAppConnectionCredentials = async ({
   projectId: string | null | undefined;
 }) => {
   const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    projectId
-      ? { type: KmsDataKey.SecretManager, projectId }
-      : {
-          type: KmsDataKey.Organization,
-          orgId
-        }
+    ConnectionScope.of({ orgId, projectId }).dataKey()
   );
 
   const decryptedPlainTextBlob = decryptor({
@@ -75,15 +63,7 @@ export const encryptAppConnectionConfiguration = async ({
   if (!configuration) return null;
 
   const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    projectId
-      ? {
-          type: KmsDataKey.SecretManager,
-          projectId
-        }
-      : {
-          type: KmsDataKey.Organization,
-          orgId
-        }
+    ConnectionScope.of({ orgId, projectId }).dataKey()
   );
 
   const { cipherTextBlob: encryptedConfigurationBlob } = encryptor({
@@ -107,12 +87,7 @@ export const decryptAppConnectionConfiguration = async ({
   if (!encryptedConfiguration) return undefined;
 
   const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    projectId
-      ? { type: KmsDataKey.SecretManager, projectId }
-      : {
-          type: KmsDataKey.Organization,
-          orgId
-        }
+    ConnectionScope.of({ orgId, projectId }).dataKey()
   );
 
   const decryptedPlainTextBlob = decryptor({

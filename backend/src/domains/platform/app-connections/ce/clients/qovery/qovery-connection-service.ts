@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TQoveryConnection } from "../../models/providers/qovery/qovery-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listQoveryEnvironments, listQoveryOrganizations, listQoveryProjects } from "./qovery-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TQoveryConnection>;
-
 export class QoveryConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listOrganizations(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Qovery, connectionId, actor);
+    const appConnection = await this.getAppConnection<TQoveryConnection>(
+      AppConnectionProvider.Qovery,
+      connectionId,
+      actor
+    );
     try {
       return await listQoveryOrganizations(appConnection);
     } catch (error) {
@@ -25,7 +24,11 @@ export class QoveryConnectionService {
   }
 
   async listProjects(connectionId: string, organizationId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Qovery, connectionId, actor);
+    const appConnection = await this.getAppConnection<TQoveryConnection>(
+      AppConnectionProvider.Qovery,
+      connectionId,
+      actor
+    );
     try {
       return await listQoveryProjects(appConnection, organizationId);
     } catch (error) {
@@ -35,7 +38,11 @@ export class QoveryConnectionService {
   }
 
   async listEnvironments(connectionId: string, projectId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Qovery, connectionId, actor);
+    const appConnection = await this.getAppConnection<TQoveryConnection>(
+      AppConnectionProvider.Qovery,
+      connectionId,
+      actor
+    );
     try {
       return await listQoveryEnvironments(appConnection, projectId);
     } catch (error) {

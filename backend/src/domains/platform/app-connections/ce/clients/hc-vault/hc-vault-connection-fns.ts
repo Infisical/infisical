@@ -305,7 +305,7 @@ export const validateHCVaultConnectionCredentials = async (
       });
     }
 
-    if (isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (isBadRequestError(error)) {
       throw error;
     }
 
@@ -1083,7 +1083,7 @@ const fetchVaultSecretAtPath = async ({
       });
     }
 
-    if (isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (isBadRequestError(error)) {
       throw error;
     }
 

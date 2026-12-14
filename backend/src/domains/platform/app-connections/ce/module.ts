@@ -140,6 +140,7 @@ export * from "./models/providers/zerossl/zerossl-connection-constants";
 export * from "./models/app-connection-maps";
 export * from "./models/app-connection-api-docs";
 export * from "./models/product-connection-catalog";
+export * from "./models/connection-scope";
 export * from "./models/app-connection-credential-cipher";
 export * from "./models/app-connection-credential-schema-map";
 export * from "./models/app-connection-federated-credential";
@@ -151,7 +152,6 @@ export * from "./models/providers/shared-azure/azure-managed-identity-schemas";
 export * from "./models/providers/shared-sql/sql-connection-schemas";
 export * from "./models/providers/shared-sql/sql-connection-types";
 export * from "./models/app-connection";
-export * from "./models/connection-scope";
 export * from "./models/connection-usage";
 export * from "./models/credential-rotation/app-connection-credential-rotation-schemas";
 export * from "./models/credential-rotation/app-connection-credential-rotation-types";
@@ -779,8 +779,8 @@ export class AppConnectionsModule {
     );
   }
 
-  // The GitHub App, identity and OIDC issuer services are built after the domains, so
-  // server/routes/index.ts hands them in here, once. start() refuses to run without it.
+  // GitHub App, identity and OIDC services get built after the domains, so routes/index.ts hands them in once.
+  // start() refuses to run without it.
   registerLegacyPorts(ports: TAppConnectionsLegacyPorts): void {
     this.legacyPorts.register(ports);
     this.providerServices = buildProviderConnectionServices({
@@ -800,7 +800,6 @@ export class AppConnectionsModule {
     return this.providerServices;
   }
 
-  // Call once at boot.
   start(): void {
     this.legacyPorts.assertRegistered();
     const { queueService, cronJob } = this.deps;

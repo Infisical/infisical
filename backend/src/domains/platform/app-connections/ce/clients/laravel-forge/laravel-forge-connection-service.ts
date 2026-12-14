@@ -8,23 +8,22 @@ import {
   TLaravelForgeServer,
   TLaravelForgeSite
 } from "../../models/providers/laravel-forge/laravel-forge-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   listLaravelForgeOrganizations,
   listLaravelForgeServers,
   listLaravelForgeSites
 } from "./laravel-forge-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TLaravelForgeConnection>;
-
 export class LaravelForgeConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listOrganizations(connectionId: string, actor: TActorContext): Promise<TLaravelForgeOrganization[]> {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.LaravelForge, connectionId, actor);
+    const appConnection = await this.getAppConnection<TLaravelForgeConnection>(
+      AppConnectionProvider.LaravelForge,
+      connectionId,
+      actor
+    );
     try {
       const organizations = await listLaravelForgeOrganizations(appConnection);
       return organizations;
@@ -39,7 +38,11 @@ export class LaravelForgeConnectionService {
     actor: TActorContext,
     organizationSlug: string
   ): Promise<TLaravelForgeServer[]> {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.LaravelForge, connectionId, actor);
+    const appConnection = await this.getAppConnection<TLaravelForgeConnection>(
+      AppConnectionProvider.LaravelForge,
+      connectionId,
+      actor
+    );
     try {
       const servers = await listLaravelForgeServers(appConnection, organizationSlug);
       return servers;
@@ -55,7 +58,11 @@ export class LaravelForgeConnectionService {
     organizationSlug: string,
     serverId: string
   ): Promise<TLaravelForgeSite[]> {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.LaravelForge, connectionId, actor);
+    const appConnection = await this.getAppConnection<TLaravelForgeConnection>(
+      AppConnectionProvider.LaravelForge,
+      connectionId,
+      actor
+    );
     try {
       const sites = await listLaravelForgeSites(appConnection, organizationSlug, serverId);
       return sites;

@@ -56,12 +56,9 @@ export default defineConfig({
     //
     // Entries match the *import specifier*, which is what keeps this surgical rather than
     // sweeping: "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns" is imported only by
-    // secret-rotation-v2-service.ts. The AWS connection functions live in the App Connections domain,
-    // which everything else reaches through its ce/module.ts, so the entries cover the three specifiers
-    // used inside the domain: "./clients/aws/aws-connection-fns" (module.ts),
-    // "./aws/aws-connection-fns" (the provider registry in clients/) and "./aws-connection-fns" (its
-    // AWS client files). secret-sync-maps.ts is the caller that matters here: it calls getAwsAccountId on every
-    // sync creation, which would otherwise be a real STS request that fails slowly and silently.
+    // secret-rotation-v2-service.ts. The AWS connection fns get three entries, one per specifier the domain
+    // uses for them. Mostly for secret-sync-maps.ts, which calls getAwsAccountId on every sync create and would
+    // otherwise hit real STS and fail slowly and silently.
     //
     // An ordered array rather than an object so the exact @app/… entry is matched before the
     // generic "@app" prefix alias in resolve.alias below.

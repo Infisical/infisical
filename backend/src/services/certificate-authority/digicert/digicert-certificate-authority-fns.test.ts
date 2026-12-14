@@ -582,7 +582,7 @@ describe("DigiCert CA DNS zones", () => {
   let replicaMissingConnectionIds = new Set<string>();
   let lockedAccountInTx = { appConnectionId: "digicert-connection", organizationId: 777 };
 
-  const validateAppConnectionUsageById = vi.fn();
+  const connectForProject = vi.fn();
 
   const buildZoneFns = () => {
     const externalCertificateAuthorityDAL = {
@@ -632,7 +632,7 @@ describe("DigiCert CA DNS zones", () => {
             return ids.filter((id) => !deletedConnectionIds.has(id));
           })
         }),
-        connectForProject: validateAppConnectionUsageById
+        connectForProject
       },
       certificateAuthorityDAL,
       externalCertificateAuthorityDAL
@@ -664,21 +664,17 @@ describe("DigiCert CA DNS zones", () => {
     lockedConnectionIds = [];
     connectionRowsLockedForShare = false;
     deletedConnectionIds = new Set();
-    validateAppConnectionUsageById.mockReset();
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => ({
-        id: connectionId.toLowerCase()
-      })
-    );
+    connectForProject.mockReset();
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => ({
+      id: connectionId.toLowerCase()
+    }));
   });
 
   test("checks the actor can still use each kept zone's DNS connection when the DigiCert account changes", async () => {
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return {};
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return {};
+    });
     const { fns, externalCertificateAuthorityDAL } = buildZoneFns();
 
     await expect(update(fns, { organizationId: 888 })).rejects.toThrow("no access");
@@ -690,7 +686,7 @@ describe("DigiCert CA DNS zones", () => {
     storedDnsZonesInTx = [];
     const { fns, storedDnsZones } = buildZoneFns();
     await update(fns, { organizationId: 888 });
-    expect(validateAppConnectionUsageById).toHaveBeenCalledWith(
+    expect(connectForProject).toHaveBeenCalledWith(
       AppConnectionProvider.Cloudflare,
       { connectionId: "cf-connection", projectId: "project-1" },
       actor
@@ -737,12 +733,10 @@ describe("DigiCert CA DNS zones", () => {
 
   test("checks a kept zone's connection even when the replica can't see it", async () => {
     replicaMissingConnectionIds = new Set(["cf-connection"]);
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return { id: connectionId };
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return { id: connectionId };
+    });
     const { fns } = buildZoneFns();
     await expect(update(fns, { organizationId: 888 })).rejects.toThrow("no access");
   });
@@ -766,24 +760,20 @@ describe("DigiCert CA DNS zones", () => {
   });
 
   test("doesn't treat a differently cased DigiCert connection ID as an account switch", async () => {
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return { id: connectionId.toLowerCase() };
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return { id: connectionId.toLowerCase() };
+    });
     const { fns, storedDnsZones } = buildZoneFns();
     await update(fns, { appConnectionId: "DIGICERT-CONNECTION" });
     expect(storedDnsZones()).toEqual([storedZone]);
   });
 
   test("keeps the linked zones without checking their DNS connections when the DigiCert account stays the same", async () => {
-    validateAppConnectionUsageById.mockImplementation(
-      async (_app: string, { connectionId }: { connectionId: string }) => {
-        if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
-        return {};
-      }
-    );
+    connectForProject.mockImplementation(async (_app: string, { connectionId }: { connectionId: string }) => {
+      if (connectionId === "cf-connection") throw new ForbiddenRequestError({ message: "no access" });
+      return {};
+    });
     const { fns, storedDnsZones } = buildZoneFns();
 
     await update(fns, {});

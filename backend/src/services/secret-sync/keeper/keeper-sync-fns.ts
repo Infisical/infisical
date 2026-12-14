@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop */
 import {
   executeKeeperCommand,
   isAddressableKeeperUid,
@@ -6,7 +7,6 @@ import {
   syncDownKeeperVault,
   TKeeperCredentials
 } from "@app/domains/platform/app-connections/ce/module";
-/* eslint-disable no-await-in-loop */
 import { logger } from "@app/lib/logger";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";

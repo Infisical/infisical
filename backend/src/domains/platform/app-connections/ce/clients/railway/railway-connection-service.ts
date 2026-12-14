@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TRailwayConnection } from "../../models/providers/railway/railway-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listRailwayProjects as getRailwayProjects } from "./railway-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TRailwayConnection>;
-
 export class RailwayConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Railway, connectionId, actor);
+    const appConnection = await this.getAppConnection<TRailwayConnection>(
+      AppConnectionProvider.Railway,
+      connectionId,
+      actor
+    );
     try {
       const projects = await getRailwayProjects(appConnection);
 

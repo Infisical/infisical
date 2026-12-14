@@ -187,13 +187,7 @@ export const jiraRequest = async <T>(
 export const isJiraNotFoundError = (error: unknown) => isAxiosError(error) && error.response?.status === 404;
 
 export const getJiraErrorMessage = (error: unknown) => {
-  if (
-    isBadRequestError(error) ||
-    error instanceof RuleViolationError ||
-    isNotFoundError(error) ||
-    error instanceof EntityNotFoundError
-  )
-    return error.message;
+  if (isBadRequestError(error) || isNotFoundError(error) || error instanceof EntityNotFoundError) return error.message;
 
   if (isAxiosError(error)) {
     if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
@@ -250,7 +244,7 @@ export const validateJiraConnectionCredentials = async (
     logJiraError(error, "validate-credentials");
 
     // A failure past the gateway arrives as a bare message, such as "socket hang up"
-    if (isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (isBadRequestError(error)) {
       throw new RuleViolationError({
         message: `Unable to validate connection: ${config.gatewayId ? "couldn't reach Jira through the gateway: " : ""}${error.message}`
       });

@@ -6,22 +6,21 @@ import {
   TNorthflankConnection,
   TNorthflankSecretGroup
 } from "../../models/providers/northflank/northflank-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   listNorthflankProjects as getNorthflankProjects,
   listSecretGroups as getNorthflankSecretGroups
 } from "./northflank-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TNorthflankConnection>;
-
 export class NorthflankConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Northflank, connectionId, actor);
+    const appConnection = await this.getAppConnection<TNorthflankConnection>(
+      AppConnectionProvider.Northflank,
+      connectionId,
+      actor
+    );
     try {
       const projects = await getNorthflankProjects(appConnection);
 
@@ -40,7 +39,11 @@ export class NorthflankConnectionService {
     projectId: string,
     actor: TActorContext
   ): Promise<TNorthflankSecretGroup[]> {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Northflank, connectionId, actor);
+    const appConnection = await this.getAppConnection<TNorthflankConnection>(
+      AppConnectionProvider.Northflank,
+      connectionId,
+      actor
+    );
     try {
       const secretGroups = await getNorthflankSecretGroups(appConnection, projectId);
 

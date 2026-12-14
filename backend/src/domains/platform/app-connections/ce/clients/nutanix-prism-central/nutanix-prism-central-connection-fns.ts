@@ -161,7 +161,7 @@ export const validateNutanixPrismCentralConnectionCredentials = async (
       }
     );
   } catch (error: unknown) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
     throw new RuleViolationError({
       message: `Unable to validate Nutanix Prism Central connection: ${error instanceof Error ? error.message : "verify credentials and that Prism Central is reachable"}`
     });
@@ -208,7 +208,7 @@ export const listNutanixClusters = async (
       }
     );
   } catch (error: unknown) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
     throw new RuleViolationError({
       message: `Failed to fetch Nutanix clusters: ${error instanceof Error ? error.message : "verify credentials and that Prism Central is reachable"}`
     });

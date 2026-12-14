@@ -6,17 +6,12 @@ import {
   TPowerDnsConnection,
   TPowerDnsConnectionConfig
 } from "../../models/providers/powerdns/powerdns-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listPowerDnsZones } from "./powerdns-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TPowerDnsConnection>;
 
 export class PowerDnsConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService?: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -25,7 +20,11 @@ export class PowerDnsConnectionService {
   ) {}
 
   async listZones(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.PowerDns, connectionId, actor);
+    const appConnection = await this.getAppConnection<TPowerDnsConnection>(
+      AppConnectionProvider.PowerDns,
+      connectionId,
+      actor
+    );
 
     return listPowerDnsZones({ ...appConnection, orgId: actor.org.id } as TPowerDnsConnectionConfig, {
       gatewayConnectionService: this.gatewayConnectionService,

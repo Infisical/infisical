@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 import RE2 from "re2";
@@ -16,7 +17,6 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
-/* eslint-disable no-await-in-loop */
 import { isInternalServerError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";

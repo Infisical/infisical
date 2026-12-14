@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TVercelConnection } from "../../models/providers/vercel/vercel-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listVercelProjects as getVercelProjects } from "./vercel-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TVercelConnection>;
-
 export class VercelConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listProjects(connectionId: string, actor: TActorContext, projectSearch?: string) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Vercel, connectionId, actor);
+    const appConnection = await this.getAppConnection<TVercelConnection>(
+      AppConnectionProvider.Vercel,
+      connectionId,
+      actor
+    );
     try {
       const projects = await getVercelProjects(appConnection, projectSearch);
       return projects;

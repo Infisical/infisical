@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { THumanitecConnection } from "../../models/providers/humanitec/humanitec-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listHumanitecOrganizations as getHumanitecOrganizations } from "./humanitec-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<THumanitecConnection>;
-
 export class HumanitecConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listOrganizations(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Humanitec, connectionId, actor);
+    const appConnection = await this.getAppConnection<THumanitecConnection>(
+      AppConnectionProvider.Humanitec,
+      connectionId,
+      actor
+    );
     try {
       const organizations = await getHumanitecOrganizations(appConnection);
       return organizations;

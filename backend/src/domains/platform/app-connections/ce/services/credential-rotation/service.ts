@@ -100,8 +100,8 @@ const CREDENTIAL_ROTATION_CREDENTIALS_SCHEMA_MAP: Record<
   [AppConnectionCredentialRotationStrategy.LdapPassword]: LdapCredentialRotationCredentialsSchema
 };
 
-// Don't rename: pods of the previous release share these queues during a rolling deploy. Cast, not imported,
-// because a domain takes the queue module as a type only.
+// Don't rename: old pods share these queues during a rolling deploy. Cast instead of imported since domains only
+// take the queue module as a type.
 export const CredentialRotationQueues = {
   schedule: "app-connection-credential-rotation" as QueueName.AppConnectionCredentialRotation,
   rotate: "app-connection-credential-rotation-rotate" as QueueName.AppConnectionCredentialRotationRotate,
@@ -123,10 +123,7 @@ export type TCredentialRotationService = Pick<
   "createRotation" | "updateRotation" | "getRotationByConnectionId" | "triggerRotation" | "rotateCredentials"
 >;
 
-/**
- * Rotates the credentials a connection signs in with. Permission checks are the caller's: only
- * `AppConnectionsService` and the rotation worker call it.
- */
+/** No permission checks here: only `AppConnectionsService` and the rotation worker call this. */
 export class CredentialRotationService {
   constructor(
     private readonly stores: Omit<TAppConnectionsStores, "locks">,
@@ -182,7 +179,7 @@ export class CredentialRotationService {
    * Create credential rotation for a connection, inside the caller's transaction: the connection row is written
    * first, so a rejected row fails before the provider is touched, and any later failure rolls back with it.
    * The caller runs the returned postCommitCallback, which revokes the replaced credential, once that
-   * transaction has committed. Permission checks are handled by the caller (app-connection-endpoints).
+   * transaction has committed. Permission checks are handled by the caller.
    */
   async createRotation(dto: TCreateAppConnectionCredentialRotationDTO, tx: TTransaction) {
     const { connectionId, rotationInterval, rotateAtUtc } = dto;
@@ -288,7 +285,6 @@ export class CredentialRotationService {
       return;
     }
 
-    // If re-enabling auto rotation, recalculate nextRotationAt
     if (isAutoRotationEnabled === true && !existingRotation.nextRotationAt) {
       const resolvedRotateAtUtc = rotateAtUtc || (existingRotation.rotateAtUtc as { hours: number; minutes: number });
       const resolvedInterval = rotationInterval ?? existingRotation.rotationInterval;
@@ -312,7 +308,6 @@ export class CredentialRotationService {
       return;
     }
 
-    // Build update payload
     const updateData: Record<string, unknown> = {};
 
     if (rotationInterval !== undefined) {
@@ -323,7 +318,6 @@ export class CredentialRotationService {
       updateData.rotateAtUtc = JSON.stringify(rotateAtUtc);
     }
 
-    // Recalculate nextRotationAt if schedule changed
     if (rotationInterval !== undefined || rotateAtUtc !== undefined) {
       const resolvedRotateAtUtc = rotateAtUtc || (existingRotation.rotateAtUtc as { hours: number; minutes: number });
       const resolvedInterval = rotationInterval ?? existingRotation.rotationInterval;
@@ -433,7 +427,6 @@ export class CredentialRotationService {
 
     let connection: TAppConnectionRecord | undefined;
     try {
-      // Acquire lock to prevent concurrent rotations
       const lockKey = `credential-rotation-lock-${rotationId}`;
       const lock = await this.keyStore.acquireLock([lockKey], 60_000);
 
@@ -444,7 +437,6 @@ export class CredentialRotationService {
 
         const credentials = await this.getConnectionClientCredentials(connection, kmsDataKeyService);
 
-        // Decrypt strategy config and generated credentials
         const config = await decryptStrategyConfig<TAppConnectionCredentialRotationStrategyConfig>({
           orgId,
           projectId: connection.projectId,

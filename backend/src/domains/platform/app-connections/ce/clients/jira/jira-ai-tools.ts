@@ -121,7 +121,7 @@ export const JIRA_AI_TOOLS = {
       try {
         approvals = await listJiraIssueApprovals(conn, key, deps);
       } catch (error) {
-        if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+        if (isBadRequestError(error)) throw error;
         if (isJiraNotFoundError(error)) {
           throw new RuleViolationError({
             message: `${key} isn't a Jira Service Management request, doesn't exist, or the Jira connection can't see it`

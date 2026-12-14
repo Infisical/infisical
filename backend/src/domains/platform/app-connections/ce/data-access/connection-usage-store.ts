@@ -8,10 +8,7 @@ import { CertificateRequestStatus } from "@app/services/certificate-request/cert
 import { TConnectionUsageRows } from "../models/connection-usage";
 import { TConnectionUsageStore } from "../services/dependencies";
 
-/**
- * Reads the tables of the products that reference a connection. They are read here, rather than through each
- * product, because none of them offers the lookup; move a query out when its product does.
- */
+/** Reads other products' tables directly since none of them offers this lookup yet. Move a query out once one does. */
 export class ConnectionUsageStore implements TConnectionUsageStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -84,7 +81,7 @@ export class ConnectionUsageStore implements TConnectionUsageStore {
     }
   }
 
-  // Device posture keeps connection IDs in JSON, so no foreign key stops a delete.
+  // Device posture keeps connection IDs in JSON, so no FK blocks a delete.
   async findDevicePostureTemplateNames(connectionId: string, options?: TReadOptions): Promise<string[]> {
     try {
       const templates = await this.connection
@@ -97,7 +94,7 @@ export class ConnectionUsageStore implements TConnectionUsageStore {
     }
   }
 
-  // DNS zones are kept in the certificate authority's JSON configuration, so no foreign key stops a delete.
+  // DNS zones live in the CA's JSON config, so no FK blocks a delete.
   async hasExternalCaValidatingThrough(connectionId: string): Promise<boolean> {
     try {
       const candidates = await this.connection

@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
 import { createDbtError, getDbtUrl, retrieveDbtAccount } from "@app/domains/platform/app-connections/ce/module";
@@ -10,7 +11,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-/* eslint-disable no-await-in-loop */
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";

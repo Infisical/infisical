@@ -264,7 +264,7 @@ scan over a cap still completes and records what it skipped in the run's `skippe
 
 `pam-account-rotation/`: scheduled + on-demand SQL password rotation (Postgres/MySQL/MSSQL). Rotation
 config lives on the template; `rotationAccountId` (self or delegated) is per-account. Per-dialect SQL facts
-are reused from `app-connection/shared/sql`, and rotation is brokered through the gateway.
+are reused from `domains/platform/app-connections/ce/clients/shared-sql`, and rotation is brokered through the gateway.
 
 ## Sessions
 

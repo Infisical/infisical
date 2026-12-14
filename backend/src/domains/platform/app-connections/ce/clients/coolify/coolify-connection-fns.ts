@@ -239,7 +239,7 @@ export const validateCoolifyConnectionCredentials = async (
       deps
     );
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), "Failed to validate Coolify connection credentials");
     throw new RuleViolationError({
@@ -320,7 +320,7 @@ export const listCoolifyResources = async (
       })
       .sort((a, b) => a.name.localeCompare(b.name));
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), `Failed to list Coolify resources [appConnectionId=${appConnection.id}]`);
     throw new RuleViolationError({

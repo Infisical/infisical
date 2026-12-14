@@ -25,7 +25,6 @@ type TRotateJob = {
   opts: { attempts?: number };
 };
 
-/** The queue side of credential rotation: runs one rotation, queues the ones that are due, and reports failures. */
 export class CredentialRotationWorkerService {
   constructor(
     private readonly credentialRotationStore: Pick<TCredentialRotationStore, "findByIdWithConnection" | "listDue">,

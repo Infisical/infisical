@@ -26,39 +26,39 @@ import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 
 type TGatewayTarget = { gatewayId: string } | { gatewayPoolId: string };
 
-/** What another domain's transaction may do with connections. */
+/** All another domain's tx gets to do with connections. */
 export type TConnectionAccessTransaction = {
   findById(id: string): Promise<TAppConnectionRecord | undefined>;
   saveRefreshedCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;
-  // Returns the ids that still exist, each locked against deletion until the transaction ends.
+  // Returns the ids that still exist, locked against deletion until the tx ends.
   lockExistingForKeyShare(ids: string[]): Promise<string[]>;
 };
 
 export type TConnectionAccessService = {
-  // No permission check: for code that already decided the caller may use the connection. Still encrypted.
+  // No permission check, for callers that already checked. Still encrypted.
   findById(id: string, options?: TReadOptions): Promise<TAppConnectionRecord | undefined>;
   findByIds(
     ids: string[],
     filter?: { orgId?: string; provider?: AppConnectionProvider },
     options?: TReadOptions
   ): Promise<TAppConnectionRecord[]>;
-  // Stores credentials a provider refreshed. `ifCurrent` writes only while the stored ones are still those read.
+  // `ifCurrent` only writes if the stored creds are still the ones we read.
   saveRefreshedCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;
   listByGateway(target: TGatewayTarget): Promise<TGatewayConnectionSummary[]>;
   countByGateway(target: TGatewayTarget): Promise<number>;
-  // Decrypts a connection of one of the given providers for an actor who holds Connect on it.
+  // Needs Connect permission. Returns it decrypted.
   connect<T extends TAppConnection>(
     provider: AppConnectionProvider | AppConnectionProvider[],
     connectionId: string,
     actor: TActorContext
   ): Promise<T>;
-  // As `connect`, and refuses a connection that belongs to another project.
+  // Same as `connect`, but refuses a connection from another project.
   connectForProject<T extends TAppConnection = TAppConnection>(
     provider: AppConnectionProvider | AppConnectionProvider[],
     usage: TValidateAppConnectionUsageByIdDTO,
     actor: TActorContext
   ): Promise<T>;
-  // The organization's and the project's connections of a provider the actor may connect with. Still encrypted.
+  // Org and project connections the actor can connect with. Still encrypted.
   listAvailable(
     provider: AppConnectionProvider,
     actor: TActorContext,
@@ -135,7 +135,9 @@ export class ConnectionAccessService implements TConnectionAccessService {
       "Failed to connect app due to plan restriction. Upgrade plan to access enterprise app connections."
     );
 
-    const projectType = connection.projectId ? await this.getProjectType(connection.projectId) : undefined;
+    const projectType = connection.projectId
+      ? (await this.projectsService.findProject(connection.projectId))?.type
+      : undefined;
     const decrypted = await decryptAppConnection(connection.toJSON(), this.kmsDataKeyService);
 
     return { ...decrypted, projectType } as unknown as T;
@@ -162,7 +164,8 @@ export class ConnectionAccessService implements TConnectionAccessService {
 
     let projectConnections: AppConnection[] = [];
     if (projectId) {
-      await this.getProjectType(projectId);
+      const project = await this.projectsService.findProject(projectId);
+      if (!project) throw new RuleViolationError({ message: `Could not find project with ID ${projectId}` });
 
       const projectPermission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
       projectPermission.assert({
@@ -223,11 +226,5 @@ export class ConnectionAccessService implements TConnectionAccessService {
       subject: OrgPermissionSubjects.AppConnections,
       fields: { connectionId: connection.id }
     });
-  }
-
-  private async getProjectType(projectId: string) {
-    const project = await this.projectsService.findProject(projectId);
-    if (!project) throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
-    return project.type;
   }
 }

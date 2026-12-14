@@ -651,7 +651,7 @@ describe("gateway changed without revalidating", () => {
       credentials: KERBEROS_CREDENTIALS
     } as unknown as TADCSConnection;
     const service = new AdcsConnectionService(
-      async () => connection,
+      async <T>() => connection as T,
       deps.gatewayConnectionService,
       deps.gatewayReadService,
       deps.gatewayRoutingService

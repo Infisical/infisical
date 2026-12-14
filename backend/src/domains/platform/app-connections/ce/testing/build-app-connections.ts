@@ -22,16 +22,17 @@ import {
   InMemoryCredentialRotationStore
 } from "./in-memory-app-connections-stores";
 
-/** Thrown by the permission stand-ins when a test grants nothing, to show a call got as far as the check. */
+/** Thrown by the fake permission services when a test grants nothing, so you know the call reached the check. */
 export class PermissionCheckReached extends Error {}
 
 type TBuildOptions = {
-  // What the permission services answer with, such as `Permission.fromRules(...)`. Left out, the lookup throws.
+  // e.g. `Permission.fromRules(...)`. Leave it out and the lookup throws.
   orgPermission?: object;
   projectPermission?: object;
   gateway?: Partial<TGatewayServices>;
   licenseService?: FakeLicenseService;
   providers?: Partial<TConnectionProviderRegistry>;
+  projectExists?: boolean;
 };
 
 const unused = <T extends object>(name: string) =>
@@ -41,13 +42,14 @@ const unused = <T extends object>(name: string) =>
     }
   });
 
-// The real services on in-memory stores. Credentials are stored as plain JSON, and other domains are stand-ins.
+// Real services on in-memory stores. Creds are plain JSON and other domains are fakes.
 export const buildAppConnections = ({
   orgPermission,
   projectPermission,
   gateway,
   licenseService = new FakeLicenseService(),
-  providers
+  providers,
+  projectExists = true
 }: TBuildOptions = {}) => {
   const state = new InMemoryAppConnectionsState();
   const stores = {
@@ -73,7 +75,7 @@ export const buildAppConnections = ({
     }
   } as unknown as TProjectPermissionService;
   const projectsService = {
-    findProject: async (id: string) => ({ id, type: "cert-manager" })
+    findProject: async (id: string) => (projectExists ? { id, type: "cert-manager" } : null)
   } as unknown as Pick<TProjectsService, "findProject">;
   const cipherPairSource = {
     createCipherPairWithDataKey: async () => ({
@@ -116,7 +118,7 @@ export const buildAppConnections = ({
     gateway: gatewayServices,
     legacyPorts
   });
-  // The real registry, with any method a test replaces.
+  // Real registry, with whatever methods a test overrides.
   const providerRegistry: TConnectionProviderRegistry = {
     listOptions: (projectType) => registry.listOptions(projectType),
     validateCredentials: (config, actorId) => registry.validateCredentials(config, actorId),

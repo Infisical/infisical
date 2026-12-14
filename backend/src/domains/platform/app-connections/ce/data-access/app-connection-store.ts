@@ -170,7 +170,7 @@ export class AppConnectionStore implements TAppConnectionStore {
 
   async insert(connection: AppConnection): Promise<AppConnection> {
     try {
-      // The database sets the timestamps, so they follow its clock and not this pod's.
+      // DB sets the timestamps so they follow its clock, not the pod's.
       const { createdAt, updatedAt, ...columns } = connection.toJSON();
       const [row] = await this.connection.writer()(TableName.AppConnection).insert(columns).returning("*");
       return toModel(row);
@@ -181,7 +181,7 @@ export class AppConnectionStore implements TAppConnectionStore {
 
   async save(connection: AppConnection): Promise<AppConnection | null> {
     try {
-      // orgId is always written, so a save with nothing changed still moves updatedAt.
+      // Always write orgId so even a no-op save bumps updatedAt.
       const [row] = await this.connection
         .writer()(TableName.AppConnection)
         .where({ id: connection.id })
@@ -218,8 +218,7 @@ export class AppConnectionStore implements TAppConnectionStore {
   async delete(connection: AppConnection): Promise<AppConnection | null> {
     try {
       const knex = this.connection.writer();
-      // Deferred foreign keys are checked here, so a connection still in use is refused by this statement and
-      // the caller can name what uses it.
+      // Check deferred FKs now, so an in-use connection fails here and the caller can say what's using it.
       await knex.raw("SET CONSTRAINTS ALL IMMEDIATE");
       const [row] = await knex(TableName.AppConnection).where({ id: connection.id }).delete().returning("*");
       return row ? toModel(row) : null;
@@ -290,9 +289,8 @@ export class AppConnectionStore implements TAppConnectionStore {
     }
   }
 
-  // Which GitHub App a connection uses is mirrored from its encrypted credentials, so usage can be counted and a
-  // delete of the app blocked without decrypting, and so the foreign key rejects a create racing that delete.
-  // A null app means the connection uses the instance's shared app, which has no link row.
+  // Mirrors the GitHub App out of the encrypted credentials so we can count usage and block app deletes without
+  // decrypting, and so the FK catches a create racing that delete. Null = the instance's shared app (no link row).
   async linkGitHubApp(connectionId: string, gitHubAppId: string | null): Promise<void> {
     try {
       const knex = this.connection.writer();

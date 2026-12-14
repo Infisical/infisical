@@ -164,7 +164,7 @@ export const validateClickHouseConnectionCredentials = async (
 
     return config.credentials;
   } catch (err) {
-    if (isBadRequestError(err) || err instanceof RuleViolationError) {
+    if (isBadRequestError(err)) {
       throw err;
     }
     throw new RuleViolationError({

@@ -138,7 +138,7 @@ export const validateF5BigIpConnectionCredentials = async (
       }
     });
   } catch (error: unknown) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) {
+    if (isBadRequestError(error)) {
       throw error;
     }
     throw new RuleViolationError({

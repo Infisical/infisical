@@ -9,17 +9,12 @@ import {
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { ADCSConnectionMethod } from "../../models/providers/adcs/adcs-connection-enums";
 import { TADCSConnection, TADCSConnectionTarget } from "../../models/providers/adcs/adcs-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { executeAdcsGatewayOperation, resolveAdcsCaName } from "./adcs-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TADCSConnection>;
 
 const targetFor = (appConnection: TADCSConnection): TADCSConnectionTarget => {
   const { gatewayId, gatewayPoolId } = appConnection;
-  // Two identical-looking branches, because each one narrows the credentials to its own method.
+  // Looks duplicated, but each branch narrows the credentials to its own method.
   if (appConnection.method === ADCSConnectionMethod.Kerberos) {
     return { gatewayId, gatewayPoolId, method: appConnection.method, credentials: appConnection.credentials };
   }
@@ -28,7 +23,7 @@ const targetFor = (appConnection: TADCSConnection): TADCSConnectionTarget => {
 
 export class AdcsConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
@@ -38,7 +33,7 @@ export class AdcsConnectionService {
   ) {}
 
   async listCertificateTemplates(connectionId: string, caName: string | undefined, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.ADCS, connectionId, actor);
+    const appConnection = await this.getAppConnection<TADCSConnection>(AppConnectionProvider.ADCS, connectionId, actor);
     const result = await executeAdcsGatewayOperation<AdcsTemplatesResult>(
       {
         ...targetFor(appConnection),

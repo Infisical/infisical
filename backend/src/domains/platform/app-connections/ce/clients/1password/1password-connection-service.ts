@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TOnePassConnection } from "../../models/providers/1password/1password-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listOnePassVaults } from "./1password-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TOnePassConnection>;
-
 export class OnePassConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listVaults(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.OnePass, connectionId, actor);
+    const appConnection = await this.getAppConnection<TOnePassConnection>(
+      AppConnectionProvider.OnePass,
+      connectionId,
+      actor
+    );
 
     try {
       const vaults = await listOnePassVaults(appConnection);

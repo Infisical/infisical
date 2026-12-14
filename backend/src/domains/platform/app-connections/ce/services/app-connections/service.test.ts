@@ -166,7 +166,7 @@ describe("pool validation runs only on members that support the connection's met
     password: "s3cret-pass",
     realm: "CORP.EXAMPLE.COM"
   };
-  // Stands in for the gateway call, so a test can stop once validation has picked its pool filter.
+  // Lets a test stop once validation has picked its pool filter.
   const validationReached = new Error("validation reached");
 
   const buildOnPool = (connection: Record<string, unknown> = {}) => {
@@ -384,7 +384,7 @@ describe("a connection that authenticates as its gateway", () => {
   test("validates a different gateway even when no credentials are sent", async () => {
     const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetes();
 
-    // The stand-in gateway service knows no gateway, so reaching it is what shows validation ran.
+    // The fake gateway service knows no gateways, so hitting it proves validation ran.
     await expect(
       service.updateAppConnection(
         AppConnectionProvider.Kubernetes,
@@ -411,7 +411,7 @@ describe("a connection that authenticates as its gateway", () => {
 
 describe("a connection whose credentials go to its gateway", () => {
   const NEW_CREDENTIALS = { url: "https://k8s.example.com:6443", token: "new-token" };
-  // The provider accepts whatever it is sent. A test sets the hook to change the stored row while it "validates".
+  // Accepts anything. Set the hook to change the stored row mid "validation".
   const validation: { whileValidating?: () => void } = {};
 
   const buildToken = () => {
@@ -556,5 +556,30 @@ describe("a connection whose credentials go to its gateway", () => {
       "Kubernetes Connection 'staging-cluster' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it."
     );
     expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+  });
+});
+
+describe("a project that does not exist", () => {
+  const PROJECT_ID = "9a3e6c1b-7d24-4f8a-b5e0-2c4d8f1a6b37";
+
+  test("createAppConnection refuses it as a bad request", async () => {
+    const { appConnectionsService } = buildAppConnections({ orgPermission: orgAbility(), projectExists: false });
+
+    const result = appConnectionsService.createAppConnection(
+      { app: AppConnectionProvider.AWS, method: "access-key", name: "aws", projectId: PROJECT_ID } as never,
+      actor
+    );
+
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toThrow(`Could not find project with ID ${PROJECT_ID}`);
+  });
+
+  test("listAvailable refuses it as a bad request", async () => {
+    const { connectionAccessService } = buildAppConnections({ orgPermission: orgAbility(), projectExists: false });
+
+    const result = connectionAccessService.listAvailable(AppConnectionProvider.AWS, actor, PROJECT_ID);
+
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toThrow(`Could not find project with ID ${PROJECT_ID}`);
   });
 });

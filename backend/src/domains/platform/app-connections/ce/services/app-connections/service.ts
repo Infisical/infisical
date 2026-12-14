@@ -77,7 +77,7 @@ const gitHubAppIdOf = (credentials: unknown) => (credentials as { gitHubAppId?: 
 const usesGitHubApp = (provider: AppConnectionProvider, method: string) =>
   provider === AppConnectionProvider.GitHub && method === GitHubConnectionMethod.App;
 
-// The foreign keys that stop a delete, and what an admin has to change to release each.
+// FKs that block a delete, and what the admin has to change to unblock it.
 const DELETE_BLOCKERS: Record<string, string> = {
   approval_policy_auto_approval_inputs_connectionid_foreign:
     "Cannot delete this App Connection because one or more approval policies use it in their auto-approval rules. Remove it from those rules first.",
@@ -105,7 +105,6 @@ export type TAppConnectionsService = Pick<
   | "triggerCredentialRotation"
 >;
 
-/** Manages the connections themselves: who may create, change and delete them, and what a change has to prove. */
 export class AppConnectionsService {
   constructor(
     private readonly stores: Omit<TAppConnectionsStores, "locks">,
@@ -209,7 +208,7 @@ export class AppConnectionsService {
     }
 
     const orgPermission = await this.orgPermissionService.getOrgPermission({ actor });
-    const projectType = projectId ? await this.getProjectType(projectId) : undefined;
+    const projectType = projectId ? await this.requireProjectType(projectId) : undefined;
 
     if (projectId) {
       const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
@@ -268,11 +267,11 @@ export class AppConnectionsService {
       actor
     );
 
-    // Revokes the credential the new rotation replaced, so it only runs after commit.
+    // Revokes what the new rotation replaced. Run only after commit.
     let revokeReplacedCredential: (() => Promise<void>) | undefined;
 
-    // A project or org's first use of its data key creates it under advisory locks. Inside the create transaction
-    // those locks would be held through the rotation's call to the provider, so create the key first, on its own.
+    // First use of a data key creates it under advisory locks. Do it up front so we don't hold them through the
+    // rotation's provider call inside the create tx.
     if (isAutoRotationEnabled && rotation) {
       await this.kmsDataKeyService.createCipherPairWithDataKey(scope.dataKey());
     }
@@ -425,7 +424,7 @@ export class AppConnectionsService {
     }
 
     let credentialsInput = credentials;
-    // The gateway is this connection's credential, so a different one has to pass validation like new credentials.
+    // The gateway is this connection's credential, so a new one gets validated like new creds.
     if (isGatewayAuthenticatedConnectionMethod(app, method) && !credentialsInput && isGatewayChanging) {
       credentialsInput = {} as TUpdateAppConnectionDTO["credentials"];
     }
@@ -440,8 +439,7 @@ export class AppConnectionsService {
     let validationGatewayId: string | null | undefined = route.gatewayId;
 
     if (credentialsInput) {
-      // Only checked when the caller explicitly selects an app: merged-in existing credentials
-      // (gitHubAppId undefined) keep already-configured connections editable.
+      // Only when an app is explicitly picked, so existing connections (gitHubAppId undefined) stay editable.
       if (usesGitHubApp(app, method) && connection.projectId) {
         const requestedGitHubAppId = gitHubAppIdOf(credentials);
         if (requestedGitHubAppId) await this.assertMayUseGitHubApp(requestedGitHubAppId, actor.org.id, orgPermission);
@@ -465,7 +463,9 @@ export class AppConnectionsService {
         });
       }
 
-      const projectType = connection.projectId ? await this.getProjectType(connection.projectId) : undefined;
+      const projectType = connection.projectId
+        ? (await this.projectsService.findProject(connection.projectId))?.type
+        : undefined;
 
       const validated = await this.validate(
         {
@@ -492,12 +492,12 @@ export class AppConnectionsService {
     }
 
     try {
-      // Revokes the credential the new rotation replaced, so it only runs after commit.
+      // Revokes what the new rotation replaced. Run only after commit.
       let revokeReplacedCredential: (() => Promise<void>) | undefined;
 
       const existingRotation = await this.credentialRotationService.getRotationByConnectionId(connectionId);
 
-      // Platform management needs the credentials confirmed again in the same request.
+      // Going platform managed needs the creds re-confirmed in the same request.
       if (params.isPlatformManagedCredentials && !updatedCredentials) {
         throw new RuleViolationError({
           message: "Credentials required to transition to platform managed credentials"
@@ -549,7 +549,7 @@ export class AppConnectionsService {
           }
         }
 
-        // New credentials end the rotation that was issuing the old ones, before they are replaced.
+        // New creds end the rotation that issued the old ones, before we replace them.
         if (credentials && existingRotation) {
           await this.credentialRotationService.updateRotation({ connectionId, isAutoRotationEnabled: false }, tx);
         }
@@ -603,8 +603,7 @@ export class AppConnectionsService {
     await this.assertMay("Delete", connection, actor);
     connection.assertProvider(provider);
 
-    // A GitHub App connection leaves its installation and its GitHub App alone: other connections reuse both, and
-    // they are managed on GitHub and under the GitHub Apps settings.
+    // Leave the installation and GitHub App alone: other connections reuse them and they're managed elsewhere.
     try {
       const deleted = await this.transactionRunner.run(async ({ stores }) => {
         await stores.appConnectionStore.lockForUpdate(connectionId);
@@ -618,7 +617,7 @@ export class AppConnectionsService {
           }
         }
 
-        // The stored ID, not the request's spelling of it: these two match the ID as text inside JSON.
+        // Use the stored ID, not the request's spelling: these match it as text inside JSON.
         if (await stores.connectionUsageStore.hasExternalCaValidatingThrough(connection.id)) {
           throw new RuleViolationError({
             message:
@@ -681,8 +680,7 @@ export class AppConnectionsService {
     return this.credentialRotationService.triggerRotation({ connectionId });
   }
 
-  // A connection outside the caller's organization or the route's project reads exactly like a missing one, so
-  // this runs before any permission or provider check.
+  // Runs before any permission or provider check so a connection outside the org/project looks just like a missing one.
   private async getVisible(connectionId: string, actor: TActorContext, scope?: TAppConnectionScope) {
     const connection = await this.stores.appConnectionStore.findById(connectionId);
     if (!connection?.isVisibleIn(actor.org.id, scope)) throw notFound(connectionId);
@@ -751,8 +749,8 @@ export class AppConnectionsService {
     );
   }
 
-  // In a project, an organization's GitHub App may be referenced only by actors who can also connect with the
-  // organization's connections. Everyone else is limited to the project's own apps and the instance's shared app.
+  // In a project, only actors who can connect org connections may use an org GitHub App. Everyone else gets the
+  // project's own apps and the instance's shared one.
   private async assertMayUseGitHubApp(gitHubAppId: string, orgId: string, orgPermission: OrgPermission) {
     const gitHubApp = await this.legacyPorts.get().gitHubAppDAL.findOne({ id: gitHubAppId, orgId });
     if (gitHubApp && !gitHubApp.projectId) {
@@ -768,7 +766,7 @@ export class AppConnectionsService {
     if (!plan.has(PlanFeature.Gateway)) throw new RuleViolationError({ message: GATEWAY_PLAN_MESSAGE });
   }
 
-  // Validation only dials the target and reads back, so retrying it on another pool member is safe.
+  // Validation only dials and reads, so retrying on another pool member is safe.
   private async validate(
     config: TAppConnectionConfig,
     route: { gatewayId?: string | null; gatewayPoolId?: string | null },
@@ -788,14 +786,13 @@ export class AppConnectionsService {
     return { credentials: await runValidation(route.gatewayId), gatewayId: route.gatewayId };
   }
 
-  // Some connections are bound to the external account they were created for, and new credentials must stay in it.
+  // Some connections are tied to the account they were created for, and new creds have to stay in it.
   private async assertSameExternalAccount(
     connection: AppConnection,
     updatedCredentials: TAppConnection["credentials"]
   ) {
-    // Letting a Stripe reconnect point at a different account would strand every key a rotation already generated:
-    // Stripe answers a delete for an unknown key with a 404, which rotation reads as already retired, so the keys
-    // in the original account stay live with no way to revoke them through Infisical.
+    // Switching accounts would strand rotated keys: Stripe 404s a delete for an unknown key, rotation reads that as
+    // already retired, and the old account's keys stay live with no way to revoke them.
     if (connection.provider === AppConnectionProvider.Stripe) {
       const existingAccountId = ((await this.decryptCredentials(connection)) as { accountId?: string }).accountId;
       const updatedAccountId = (updatedCredentials as { accountId?: string }).accountId;
@@ -807,7 +804,7 @@ export class AppConnectionsService {
       }
     }
 
-    // Rules store this workspace's team keys and statuses, so a key from another workspace would quietly stop matching.
+    // Rules store this workspace's team keys and statuses, so another workspace's key would silently stop matching.
     if (connection.provider === AppConnectionProvider.Linear) {
       const existing = (await this.decryptCredentials(connection)) as {
         workspaceId?: string;
@@ -823,7 +820,6 @@ export class AppConnectionsService {
     }
   }
 
-  // Returns the callback that revokes the credential a newly created rotation replaced, to run after commit.
   private async applyRotationChange(
     change: {
       connectionId: string;
@@ -838,7 +834,7 @@ export class AppConnectionsService {
     const { connectionId, hasNewCredentials, isAutoRotationEnabled, rotation, existingRotation } = change;
     const rotations = this.credentialRotationService;
 
-    // New credentials tore the rotation down before the save, so it restarts on the requested or previous schedule.
+    // New creds tore the rotation down before the save, so restart it on the requested or previous schedule.
     const restart = () =>
       rotations.updateRotation(
         {
@@ -856,7 +852,7 @@ export class AppConnectionsService {
     }
 
     if (isAutoRotationEnabled === false) {
-      // Keeps the schedule and stops running it. With new credentials the rotation is already stopped.
+      // Keep the schedule, just stop running it. New creds already stopped it.
       if (!hasNewCredentials && existingRotation) {
         await rotations.updateRotation({ connectionId, isAutoRotationEnabled: false }, tx);
       }
@@ -906,9 +902,9 @@ export class AppConnectionsService {
     );
   }
 
-  private async getProjectType(projectId: string) {
+  private async requireProjectType(projectId: string) {
     const project = await this.projectsService.findProject(projectId);
-    if (!project) throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
+    if (!project) throw new RuleViolationError({ message: `Could not find project with ID ${projectId}` });
     return project.type;
   }
 
@@ -917,7 +913,7 @@ export class AppConnectionsService {
     if (isDatabaseError(error, DatabaseErrorCode.UniqueViolation)) {
       return new RuleViolationError({ message: `An App Connection with the name "${name}" already exists` });
     }
-    // The only foreign key a write can break is the GitHub App link, when that app was deleted meanwhile.
+    // The only FK a write can break is the GitHub App link, if the app got deleted meanwhile.
     if (isDatabaseError(error, DatabaseErrorCode.ForeignKeyViolation)) {
       return new RuleViolationError({ message: "The selected GitHub App no longer exists. Please try again." });
     }

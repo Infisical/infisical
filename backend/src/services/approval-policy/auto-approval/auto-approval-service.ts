@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   AI_CONTEXT_APPS,
@@ -883,7 +883,7 @@ export const autoApprovalServiceFactory = ({
               `${getAppName(connection.app)} didn't respond in time`
             );
           } catch (error) {
-            if (!isBadRequestError(error || error instanceof RuleViolationError)) {
+            if (!isBadRequestError(error)) {
               logger.error(error, `Auto-approval subject resolution failed [connectionId=${target.connectionId}]`);
             }
             return [
@@ -893,10 +893,7 @@ export const autoApprovalServiceFactory = ({
                 label,
                 definition,
                 facts: null,
-                error:
-                  isBadRequestError(error) || error instanceof RuleViolationError
-                    ? error.message
-                    : `Couldn't reach ${getAppName(connection.app)}`
+                error: isBadRequestError(error) ? error.message : `Couldn't reach ${getAppName(connection.app)}`
               }
             ];
           }

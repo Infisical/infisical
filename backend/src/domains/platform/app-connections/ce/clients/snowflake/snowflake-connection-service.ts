@@ -2,29 +2,36 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TSnowflakeConnection } from "../../models/providers/snowflake/snowflake-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listSnowflakeDatabases, listSnowflakeSchemas, listSnowflakeUsers } from "./snowflake-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TSnowflakeConnection>;
-
 export class SnowflakeConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listDatabases(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Snowflake, connectionId, actor);
+    const appConnection = await this.getAppConnection<TSnowflakeConnection>(
+      AppConnectionProvider.Snowflake,
+      connectionId,
+      actor
+    );
     return listSnowflakeDatabases(appConnection.credentials);
   }
 
   async listSchemas(connectionId: string, database: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Snowflake, connectionId, actor);
+    const appConnection = await this.getAppConnection<TSnowflakeConnection>(
+      AppConnectionProvider.Snowflake,
+      connectionId,
+      actor
+    );
     return listSnowflakeSchemas(appConnection.credentials, database);
   }
 
   async listUsers(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Snowflake, connectionId, actor);
+    const appConnection = await this.getAppConnection<TSnowflakeConnection>(
+      AppConnectionProvider.Snowflake,
+      connectionId,
+      actor
+    );
     return listSnowflakeUsers(appConnection.credentials);
   }
 }

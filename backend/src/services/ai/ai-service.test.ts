@@ -15,7 +15,7 @@ const actor = { org: { id: "org-1" } } as never;
 
 describe("generateStructuredOutput", () => {
   test("refuses an actor without Connect on the org's AI connection before calling the model", async () => {
-    const connectAppConnectionById = vi.fn(async () => {
+    const connect = vi.fn(async () => {
       throw new PermissionDeniedError({ message: "denied" });
     });
     const aiService = aiServiceFactory({
@@ -27,7 +27,7 @@ describe("generateStructuredOutput", () => {
           name: "anthropic",
           app: AppConnectionProvider.Anthropic
         })),
-        connect: connectAppConnectionById
+        connect
       },
       orgPermissionService: {},
       kmsDataKeyService: {}
@@ -41,7 +41,7 @@ describe("generateStructuredOutput", () => {
         tool: { name: "answer", description: "Answer", schema: z.object({}) }
       })
     ).rejects.toThrow(PermissionDeniedError);
-    expect(connectAppConnectionById).toHaveBeenCalledWith(AppConnectionProvider.Anthropic, CONNECTION_ID, actor);
+    expect(connect).toHaveBeenCalledWith(AppConnectionProvider.Anthropic, CONNECTION_ID, actor);
     expect(createAnthropicMessage).not.toHaveBeenCalled();
   });
 });

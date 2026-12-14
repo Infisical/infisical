@@ -3,17 +3,12 @@ import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TCoolifyConnection } from "../../models/providers/coolify/coolify-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listCoolifyResources } from "./coolify-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TCoolifyConnection>;
 
 export class CoolifyConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -22,7 +17,11 @@ export class CoolifyConnectionService {
   ) {}
 
   async listResources(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Coolify, connectionId, actor);
+    const appConnection = await this.getAppConnection<TCoolifyConnection>(
+      AppConnectionProvider.Coolify,
+      connectionId,
+      actor
+    );
 
     return listCoolifyResources(appConnection, this.gatewayConnectionService, this.gatewayRoutingService);
   }

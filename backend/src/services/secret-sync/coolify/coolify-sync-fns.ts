@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop */
 import { isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
@@ -11,7 +12,6 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { GatewayTransportError } from "@app/lib/errors";
-/* eslint-disable no-await-in-loop */
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { chunkArray } from "@app/lib/fn";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";

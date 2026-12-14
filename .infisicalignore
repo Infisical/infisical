@@ -52,7 +52,7 @@ docs/integrations/app-connections/railway.mdx:generic-api-key:156
 .github/workflows/validate-db-schemas.yml:generic-api-key:21
 k8-operator/config/samples/universalAuthIdentitySecret.yaml:generic-api-key:8
 docs/integrations/app-connections/redis.mdx:generic-api-key:80
-backend/src/ee/services/app-connections/chef/chef-connection-fns.ts:private-key:42
+backend/src/domains/platform/app-connections/ee/clients/chef/chef-connection-fns.ts:private-key:42
 docs/documentation/platform/pki/enrollment-methods/api.mdx:generic-api-key:93
 docs/documentation/platform/pki/enrollment-methods/api.mdx:private-key:139
 docs/documentation/platform/pki/certificate-syncs/aws-secrets-manager.mdx:private-key:62
@@ -82,7 +82,7 @@ frontend/src/pages/organization/BillingPage/billing-offline-usage.ts:generic-api
 tests/suites/sso/scim/tokens_test.go:jwt:342
 frontend/src/hooks/api/appConnections/types/app-options.ts:atlassian-api-token:386
 backend/src/ee/services/dynamic-secret/providers/sap-ase.test.ts:generic-password:18
-backend/src/services/app-connection/servicenow/servicenow-connection-fns.test.ts:generic-password:29
+backend/src/domains/platform/app-connections/ce/clients/servicenow/servicenow-connection-fns.test.ts:generic-password:29
 tests/fakes/oauth/google_signon.go:private-key:18
 backend/src/ee/services/dynamic-secret/providers/sql-database.test.ts:generic-password:44
 backend/src/ee/services/agent-vault/agent-vault-service-type-fns.test.ts:private-key:351

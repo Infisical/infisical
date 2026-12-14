@@ -3,18 +3,13 @@ import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TGitHubConnection } from "../../models/providers/github/github-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   getGitHubEnvironments,
   getGitHubOrganizations,
   getGitHubRepositories,
   TGitHubAppCredentialResolverDeps
 } from "./github-connection-fns";
-
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TGitHubConnection>;
 
 type TListGitHubEnvironmentsDTO = {
   connectionId: string;
@@ -24,7 +19,7 @@ type TListGitHubEnvironmentsDTO = {
 
 export class GithubConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly gatewayConnectionService: Pick<
       TGatewayConnectionService,
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
@@ -34,7 +29,11 @@ export class GithubConnectionService {
   ) {}
 
   async listRepositories(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GitHub, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGitHubConnection>(
+      AppConnectionProvider.GitHub,
+      connectionId,
+      actor
+    );
 
     const repositories = await getGitHubRepositories(
       appConnection,
@@ -47,7 +46,11 @@ export class GithubConnectionService {
   }
 
   async listOrganizations(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GitHub, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGitHubConnection>(
+      AppConnectionProvider.GitHub,
+      connectionId,
+      actor
+    );
 
     const organizations = await getGitHubOrganizations(
       appConnection,
@@ -60,7 +63,11 @@ export class GithubConnectionService {
   }
 
   async listEnvironments({ connectionId, repo, owner }: TListGitHubEnvironmentsDTO, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.GitHub, connectionId, actor);
+    const appConnection = await this.getAppConnection<TGitHubConnection>(
+      AppConnectionProvider.GitHub,
+      connectionId,
+      actor
+    );
 
     const environments = await getGitHubEnvironments(
       appConnection,

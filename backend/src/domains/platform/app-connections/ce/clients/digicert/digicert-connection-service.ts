@@ -4,6 +4,7 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TDigiCertConnection } from "../../models/providers/digicert/digicert-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   DIGICERT_CS_PRODUCT_NAME_IDS,
   getDigiCertOrgValidation,
@@ -20,17 +21,15 @@ const assertCodeSigningProduct = (productNameId: string) => {
   }
 };
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TDigiCertConnection>;
-
 export class DigicertConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listOrganizations(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.DigiCert, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDigiCertConnection>(
+      AppConnectionProvider.DigiCert,
+      connectionId,
+      actor
+    );
     try {
       return await listDigiCertOrganizations(appConnection);
     } catch (error) {
@@ -40,7 +39,11 @@ export class DigicertConnectionService {
   }
 
   async listProducts(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.DigiCert, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDigiCertConnection>(
+      AppConnectionProvider.DigiCert,
+      connectionId,
+      actor
+    );
     try {
       return await listDigiCertProducts(appConnection);
     } catch (error) {
@@ -51,7 +54,11 @@ export class DigicertConnectionService {
 
   async getOrgValidation(connectionId: string, organizationId: number, productNameId: string, actor: TActorContext) {
     assertCodeSigningProduct(productNameId);
-    const appConnection = await this.getAppConnection(AppConnectionProvider.DigiCert, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDigiCertConnection>(
+      AppConnectionProvider.DigiCert,
+      connectionId,
+      actor
+    );
     try {
       return await getDigiCertOrgValidation(appConnection, organizationId, productNameId);
     } catch (error) {
@@ -61,7 +68,11 @@ export class DigicertConnectionService {
   }
 
   async listOrders(connectionId: string, organizationId: number, productNameId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.DigiCert, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDigiCertConnection>(
+      AppConnectionProvider.DigiCert,
+      connectionId,
+      actor
+    );
     return listDigiCertOrders(appConnection, organizationId, productNameId);
   }
 }

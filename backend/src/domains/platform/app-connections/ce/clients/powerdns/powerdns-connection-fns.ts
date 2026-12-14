@@ -191,7 +191,7 @@ export const listPowerDnsZones = async (
 
     return zones.filter((zone) => zone.id && zone.name).map((zone) => ({ id: zone.id, name: zone.name }));
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), "Failed to list PowerDNS zones");
     throw new RuleViolationError({
@@ -218,7 +218,7 @@ export const getPowerDnsZoneRrset = async (
 
     return zone.rrsets?.find((rrset) => rrset.name === name && rrset.type === type);
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), `Failed to read PowerDNS zone [zoneId=${zoneId}] [name=${name}]`);
     throw new Error(`Failed to read PowerDNS zone '${zoneId}': ${getPowerDnsErrorMessage(error, "unknown error")}`);
@@ -237,7 +237,7 @@ export const patchPowerDnsZoneRrsets = async (
       deps
     );
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), `Failed to update PowerDNS records [zoneId=${zoneId}]`);
     throw new Error(
@@ -253,7 +253,7 @@ export const validatePowerDnsConnectionCredentials = async (
   try {
     await powerDnsRequest(config, { method: "GET", path: "/zones" }, { gatewayConnectionService });
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), "Failed to validate PowerDNS connection credentials");
     throw new RuleViolationError({

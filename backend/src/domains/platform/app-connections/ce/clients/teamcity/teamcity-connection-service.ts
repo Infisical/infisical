@@ -2,19 +2,18 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TTeamCityConnection } from "../../models/providers/teamcity/teamcity-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listTeamCityProjects } from "./teamcity-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TTeamCityConnection>;
-
 export class TeamcityConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listProjects(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.TeamCity, connectionId, actor);
+    const appConnection = await this.getAppConnection<TTeamCityConnection>(
+      AppConnectionProvider.TeamCity,
+      connectionId,
+      actor
+    );
 
     try {
       const projects = await listTeamCityProjects(appConnection);

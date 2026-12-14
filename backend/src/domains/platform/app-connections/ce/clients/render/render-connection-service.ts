@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TRenderConnection } from "../../models/providers/render/render-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listRenderEnvironmentGroups, listRenderServices } from "./render-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TRenderConnection>;
-
 export class RenderConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listServices(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Render, connectionId, actor);
+    const appConnection = await this.getAppConnection<TRenderConnection>(
+      AppConnectionProvider.Render,
+      connectionId,
+      actor
+    );
     try {
       const services = await listRenderServices(appConnection);
 
@@ -27,7 +26,11 @@ export class RenderConnectionService {
   }
 
   async listEnvironmentGroups(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Render, connectionId, actor);
+    const appConnection = await this.getAppConnection<TRenderConnection>(
+      AppConnectionProvider.Render,
+      connectionId,
+      actor
+    );
     try {
       const groups = await listRenderEnvironmentGroups(appConnection);
 

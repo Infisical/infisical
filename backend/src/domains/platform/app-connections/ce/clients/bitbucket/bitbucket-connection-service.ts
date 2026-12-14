@@ -6,23 +6,22 @@ import {
   TGetBitbucketEnvironmentsDTO,
   TGetBitbucketRepositoriesDTO
 } from "../../models/providers/bitbucket/bitbucket-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import {
   listBitbucketEnvironments,
   listBitbucketRepositories,
   listBitbucketWorkspaces
 } from "./bitbucket-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TBitbucketConnection>;
-
 export class BitbucketConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listWorkspaces(connectionId: string, actor: TActorContext, search?: string) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Bitbucket, connectionId, actor);
+    const appConnection = await this.getAppConnection<TBitbucketConnection>(
+      AppConnectionProvider.Bitbucket,
+      connectionId,
+      actor
+    );
     const workspaces = await listBitbucketWorkspaces(appConnection, search);
     return workspaces;
   }
@@ -32,7 +31,11 @@ export class BitbucketConnectionService {
     actor: TActorContext,
     search?: string
   ) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Bitbucket, connectionId, actor);
+    const appConnection = await this.getAppConnection<TBitbucketConnection>(
+      AppConnectionProvider.Bitbucket,
+      connectionId,
+      actor
+    );
     const repositories = await listBitbucketRepositories(appConnection, workspaceSlug, search);
     return repositories;
   }
@@ -41,7 +44,11 @@ export class BitbucketConnectionService {
     { connectionId, workspaceSlug, repositorySlug }: TGetBitbucketEnvironmentsDTO,
     actor: TActorContext
   ) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Bitbucket, connectionId, actor);
+    const appConnection = await this.getAppConnection<TBitbucketConnection>(
+      AppConnectionProvider.Bitbucket,
+      connectionId,
+      actor
+    );
     const environments = await listBitbucketEnvironments(appConnection, workspaceSlug, repositorySlug);
     return environments;
   }

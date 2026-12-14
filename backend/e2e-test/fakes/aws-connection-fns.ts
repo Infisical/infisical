@@ -12,10 +12,8 @@ import { AWSRegion } from "../../src/domains/platform/app-connections/ce/models/
 // AWS itself is not under test in the secret sync specs, so the whole provider is replaced.
 // Wired up by test.alias in vitest.e2e.config.mts. Nothing under src/ references this file.
 //
-// The two pure exports and the region enum come from the real files through these relative paths
-// deliberately: the aliases key on the specifiers the domain itself uses for aws-connection-fns, so
-// this path is not aliased and does not resolve back to this file, and it does not load the domain's
-// module while that module is still loading this fake.
+// Relative paths on purpose: the aliases only match the domain's own specifiers, so these don't loop back
+// into this fake or load the domain module while it's still loading us.
 export {
   buildAwsConnectionConfig,
   getAwsConnectionListItem

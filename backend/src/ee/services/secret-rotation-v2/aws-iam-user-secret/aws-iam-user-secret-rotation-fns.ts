@@ -31,7 +31,7 @@ export const awsIamUserSecretRotationFactory: TRotationFactory<
   TAwsIamUserSecretRotationGeneratedCredentials
 > = (
   secretRotation,
-  _appConnectionDAL,
+  _connectionAccessService,
   _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,

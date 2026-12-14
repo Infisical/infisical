@@ -3,7 +3,7 @@ import isEqual from "lodash.isequal";
 
 import { SecretType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { StateConflictError } from "@app/domains/lib/errors";
 import { TConnectionAccessService, decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
@@ -809,7 +809,7 @@ export const secretRotationV2ServiceFactory = ({
         throw err;
       }
 
-      if (isBadRequestError(err) || err instanceof RuleViolationError || err instanceof StateConflictError) throw err;
+      if (isBadRequestError(err) || err instanceof StateConflictError) throw err;
 
       throw new BadRequestError({
         message: parseRotationErrorMessage(err)

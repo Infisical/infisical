@@ -4,19 +4,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TDNSMadeEasyConnection } from "../../models/providers/dns-made-easy/dns-made-easy-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { listDNSMadeEasyZones } from "./dns-made-easy-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TDNSMadeEasyConnection>;
-
 export class DnsMadeEasyConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listZones(connectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.DNSMadeEasy, connectionId, actor);
+    const appConnection = await this.getAppConnection<TDNSMadeEasyConnection>(
+      AppConnectionProvider.DNSMadeEasy,
+      connectionId,
+      actor
+    );
     try {
       const zones = await listDNSMadeEasyZones(appConnection);
       return zones;

@@ -1,6 +1,5 @@
 import { isAxiosError } from "axios";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   getPortainerErrorMessage,
   isPortainerGitStack,
@@ -114,8 +113,7 @@ const getGatewayDeps = (
 
 const toSyncError = (error: unknown, message: string) => {
   // A gateway that cannot be reached is a configuration problem a retry will not fix
-  if (isBadRequestError(error) || error instanceof RuleViolationError)
-    return new SecretSyncError({ message: error.message, shouldRetry: false });
+  if (isBadRequestError(error)) return new SecretSyncError({ message: error.message, shouldRetry: false });
 
   return new SecretSyncError({ error, message: `${message}: ${getPortainerErrorMessage(error, "unknown error")}` });
 };

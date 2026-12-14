@@ -862,7 +862,7 @@ export const validateGitHubConnectionCredentials = async (
   } catch (e: unknown) {
     logger.error(sanitizeGitHubAxiosError(e), "Unable to verify GitHub connection");
 
-    if (isBadRequestError(e) || e instanceof RuleViolationError) {
+    if (isBadRequestError(e)) {
       throw e;
     }
 

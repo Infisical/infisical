@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
 import { isAxiosError } from "axios";
 import RE2 from "re2";
@@ -14,7 +15,6 @@ import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-co
 import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-/* eslint-disable no-await-in-loop */
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { ms } from "@app/lib/ms";

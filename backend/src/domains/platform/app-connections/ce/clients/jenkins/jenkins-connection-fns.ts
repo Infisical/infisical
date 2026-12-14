@@ -225,7 +225,7 @@ export const validateJenkinsConnectionCredentials = async (
       { gatewayConnectionService }
     );
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), "Failed to validate Jenkins connection credentials");
     throw new RuleViolationError({
@@ -265,7 +265,7 @@ export const listJenkinsFolders = async (
       deps
     );
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), `Failed to list Jenkins folders [appConnectionId=${appConnection.id}]`);
     throw new RuleViolationError({

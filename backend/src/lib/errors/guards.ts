@@ -8,8 +8,8 @@ import {
 
 import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError, UnauthorizedError } from "./index";
 
-// One kind of failure has two classes while code moves into src/domains: a domain throws the domain error, code
-// outside still throws the HTTP class. A caller that sits between the two asks these, so it treats both alike.
+// While code moves into src/domains each failure has two classes (domain vs HTTP). These match both. Mostly
+// needed inside domains, outside them `instanceof <HttpClass>` already matches domain errors too.
 
 export const isBadRequestError = (error: unknown): error is BadRequestError | RuleViolationError =>
   error instanceof BadRequestError || error instanceof RuleViolationError;
@@ -26,7 +26,7 @@ export const isUnauthorizedError = (error: unknown): error is UnauthorizedError 
 export const isInternalServerError = (error: unknown): error is InternalServerError | ExternalSystemError =>
   error instanceof InternalServerError || error instanceof ExternalSystemError;
 
-// What the failure wraps: `error` on an HTTP class, `cause` on a domain error.
+// HTTP classes wrap on `error`, domain errors on `cause`.
 export const causeOf = (error: unknown): unknown => {
   if (typeof error !== "object" || error === null) return undefined;
   if ("error" in error && error.error !== undefined) return error.error;

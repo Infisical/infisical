@@ -32,8 +32,7 @@ const instanceConfigService = new FakeInstanceConfigService({
 
 type TStored = { accountId: string; refreshToken: string };
 
-// Stands in for the connection row: decrypt reads it, and encrypt + saveRefreshedCredentials write it back, so a
-// refresh that follows another sees the token that one stored.
+// Fake connection row, so a second refresh sees the token the first one stored.
 let stored: TStored;
 
 const connectionAccessService = {

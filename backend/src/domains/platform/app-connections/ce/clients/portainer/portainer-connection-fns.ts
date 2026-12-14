@@ -186,7 +186,7 @@ export const validatePortainerConnectionCredentials = async (
   try {
     await portainerRequest(config, { method: "GET", path: "/users/me" }, { gatewayConnectionService });
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), "Failed to validate Portainer connection credentials");
     throw new RuleViolationError({
@@ -211,7 +211,7 @@ export const listPortainerEnvironments = async (
 
     return environments.map((environment) => ({ id: environment.Id, name: environment.Name }));
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), "Failed to list Portainer environments");
     throw new RuleViolationError({
@@ -244,7 +244,7 @@ export const listPortainerStacks = async (
         }))
     );
   } catch (error) {
-    if (isBadRequestError(error) || error instanceof RuleViolationError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     logger.error(toLoggableError(error), "Failed to list Portainer stacks");
     throw new RuleViolationError({

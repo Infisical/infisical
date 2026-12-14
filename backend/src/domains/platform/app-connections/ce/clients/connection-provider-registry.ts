@@ -667,7 +667,7 @@ export const validateAppConnectionCredentials = async (
   );
 };
 
-// Only for connections returned to the user, who copies these values into the cloud provider
+// Only for connections we return to the user, who pastes these values into the cloud provider.
 export const addAppConnectionFederatedCredential = (
   appConnection: TAppConnection
 ): TAppConnectionWithFederatedCredential => {
@@ -695,7 +695,7 @@ export const addAppConnectionFederatedCredential = (
     case AzureDevOpsConnectionMethod.ManagedIdentity:
     case AzureDnsConnectionMethod.ManagedIdentity:
     case AzureEntraIdConnectionMethod.ManagedIdentity:
-      // TS cannot tie the spread credentials back to each connection's method, so the result is asserted
+      // TS can't tie the spread credentials back to the method, so we assert.
       return {
         ...appConnection,
         credentials: {
@@ -830,7 +830,6 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnectionProvider.Kubernetes]: platformManagedCredentialsNotSupported
 };
 
-/** Narrows the pool members a connection's create or update validation may run on. */
 export const getAppConnectionGatewayPoolFilter = (
   app: AppConnectionProvider,
   method: TAppConnection["method"]
@@ -848,7 +847,7 @@ type TConnectionProviderRegistryDeps = {
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
 };
 
-/** The one place the core services reach provider code through. Each method picks the provider by the connection's app. */
+/** The only way core services reach provider code. */
 export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
   constructor(private readonly deps: TConnectionProviderRegistryDeps) {}
 

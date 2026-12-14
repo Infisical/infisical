@@ -3,19 +3,18 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TDigitalOceanConnection } from "../../models/providers/digital-ocean/digital-ocean-connection-types";
+import { TConnectAppConnection } from "../../services/dependencies";
 import { DigitalOceanAppPlatformPublicAPI } from "./digital-ocean-connection-public-client";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TDigitalOceanConnection>;
-
 export class DigitalOceanAppPlatformConnectionService {
-  constructor(private readonly getAppConnection: TGetAppConnectionFunc) {}
+  constructor(private readonly getAppConnection: TConnectAppConnection) {}
 
   async listApps(connectionId: string, actor: TActorContext) {
-    const connection = await this.getAppConnection(AppConnectionProvider.DigitalOcean, connectionId, actor);
+    const connection = await this.getAppConnection<TDigitalOceanConnection>(
+      AppConnectionProvider.DigitalOcean,
+      connectionId,
+      actor
+    );
     try {
       const apps = await DigitalOceanAppPlatformPublicAPI.getApps(connection);
       return apps;

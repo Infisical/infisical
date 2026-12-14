@@ -34,7 +34,6 @@ export type TConnectionProjectUsage = {
   };
 };
 
-/** Groups the resources that reference a connection by the project they live in. */
 export const groupConnectionUsageByProject = (data: TConnectionUsageRows): TConnectionProjectUsage[] => {
   const projectMap = new Map<string, TConnectionProjectUsage>();
 

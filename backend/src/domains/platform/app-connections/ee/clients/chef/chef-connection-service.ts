@@ -4,16 +4,10 @@ import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { AppConnectionProvider } from "../../../ce/models/app-connection-enums";
+import { TConnectAppConnection } from "../../../ce/services/dependencies";
 import { TChefConnection } from "../../models/providers/chef/chef-connection-types";
 import { listChefDataBagItems, listChefDataBags } from "./chef-connection-fns";
 
-type TGetAppConnectionFunc = (
-  app: AppConnectionProvider,
-  connectionId: string,
-  actor: TActorContext
-) => Promise<TChefConnection>;
-
-// Enterprise check
 const checkPlan = async (licenseService: TLicenseService, orgId: string) => {
   const plan = await licenseService.getPlan(orgId);
   if (!plan.has(PlanFeature.EnterpriseAppConnections))
@@ -25,7 +19,7 @@ const checkPlan = async (licenseService: TLicenseService, orgId: string) => {
 
 export class ChefConnectionService {
   constructor(
-    private readonly getAppConnection: TGetAppConnectionFunc,
+    private readonly getAppConnection: TConnectAppConnection,
     private readonly licenseService: TLicenseService,
     private readonly gatewayConnectionService: Pick<
       TGatewayConnectionService,
@@ -35,7 +29,11 @@ export class ChefConnectionService {
   ) {}
 
   private async getResolvedConnection(appConnectionId: string, actor: TActorContext) {
-    const appConnection = await this.getAppConnection(AppConnectionProvider.Chef, appConnectionId, actor);
+    const appConnection = await this.getAppConnection<TChefConnection>(
+      AppConnectionProvider.Chef,
+      appConnectionId,
+      actor
+    );
 
     if (!appConnection) {
       throw new PermissionDeniedError({ message: "App connection not found" });

@@ -25,7 +25,7 @@ export type TPamRotationGatewayDeps = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-// Delegates to executeSqlWithPotentialGateway so rotation reuses the one gateway/SSRF path every other SQL path uses.
+// Reuse executeSqlWithPotentialGateway so rotation goes through the same gateway/SSRF path as everything else.
 export const withPamSqlClient = async <T>(
   input: {
     accountType: TSqlRotatableType;
