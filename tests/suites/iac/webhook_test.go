@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/fakes/github"
+	"github.com/Infisical/infisical/tests/fixture"
+	fixturepam "github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/google/uuid"
@@ -37,6 +39,41 @@ func TestIacGitHubWebhook(t *testing.T) {
 		require.Equal(t, github.ArchiveURL(proj.repo, proj.head), source.JSON200.Url)
 		require.Equal(t, 1, proj.gh.Received(t, "GET", "/repos/"+proj.repo+"/tarball/"+proj.head),
 			"the source was not fetched at the pushed commit")
+	})
+
+	t.Run("should queue a run in each project that tracks the pushed repository and watches a changed path", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		track := func(paths []string) *iacProject {
+			other := &iacProject{tn: tn, project: fixture.NewProject(t, tn, fixture.WithProjectType("infra-management"))}
+			gatewayID := iacGateway(t, tn, map[string]any{"iacRuns": true}).ID.String()
+			assigned, err := tn.Admin.API.UpdateIacSettingsWithBodyWithResponse(t.Context(), other.project.ID, "application/json",
+				fixturepam.JSONBody(t, map[string]any{"gatewayId": gatewayID}))
+			require.NoError(t, err)
+			require.Equalf(t, http.StatusOK, assigned.StatusCode(), "choosing the executor: %s", apierr.Body(assigned.Body))
+			saved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), other.project.ID, "application/json",
+				fixturepam.JSONBody(t, map[string]any{
+					"appConnectionId": proj.appConn, "repository": proj.repo, "branch": branch, "triggerPaths": paths,
+				}))
+			require.NoError(t, err)
+			require.Equalf(t, http.StatusOK, saved.StatusCode(), "tracking the repository again: %s", apierr.Body(saved.Body))
+			return other
+		}
+		sibling := track([]string{})
+		elsewhere := track([]string{"envs/staging"})
+
+		// Action
+		res := proj.deliver(t, "push", "", proj.pushPayload(proj.head))
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Len(t, res.JSON200.RunIds, 2)
+		require.Equal(t, 1, proj.runCount(t))
+		require.Equal(t, 1, sibling.runCount(t))
+		require.Zero(t, elsewhere.runCount(t), "a project that watches no changed path ran")
 	})
 
 	t.Run("should refuse a push whose signature does not match", func(t *testing.T) {
