@@ -728,7 +728,7 @@ export const agentVaultLive: AgentVaultAdapter = {
         params ?? { clientId: "", redirectUri: "", resource: "" }
       ),
       enabled: Boolean(params),
-      // Connect sets a service up in another tab, so coming back shows whether it's done.
+      // A service can be set up in another tab too, so coming back shows whether it's done.
       refetchOnWindowFocus: "always"
     }),
   useCreateMcpAuthorization: useCreateAgentVaultMcpAuthorization,

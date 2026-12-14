@@ -19,6 +19,7 @@ import { toSetPersonalFields } from "../agent-vault-proxy/agent-vault-session-se
 import { generateSessionLogKey, wrapSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import {
+  AgentVaultCredentialType,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultServiceType,
@@ -27,7 +28,7 @@ import {
 } from "../agent-vault/agent-vault-enums";
 import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
-import { getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
+import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
 import { fromMcpResource, toMcpResource } from "./agent-vault-mcp-endpoint-fns";
 
 export enum AgentVaultMcpAuthorizationRefusal {
@@ -168,6 +169,8 @@ export const agentVaultMcpEndpointServiceFactory = ({
         name: row.name,
         type: row.type as AgentVaultServiceType,
         hostPattern: row.hostPattern,
+        credentialType: row.credentialType as AgentVaultCredentialType,
+        serverUrl: getServiceServerUrl(row.config),
         needsPersonalSetup: memberFields.length > 0,
         personalValuesSet: memberFields.every((field) => setFields.get(row.id)?.has(field)),
         mcpAvailability

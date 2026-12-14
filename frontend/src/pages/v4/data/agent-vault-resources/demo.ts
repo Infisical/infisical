@@ -1470,6 +1470,12 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       totalCount: rows.length
     };
   }),
+  useService: query("service", (state, _projectId: string, id: string) => {
+    const service = state.services.find((seed) => seed.id === id);
+    return (service ? projectService(state, service) : undefined) as NonNullable<
+      ReturnType<typeof projectService>
+    >;
+  }),
   useAllServicesRequiringSetup: query("all-services-requiring-setup", (state) =>
     state.services.filter(needsSetup).map((service) => projectService(state, service))
   ),

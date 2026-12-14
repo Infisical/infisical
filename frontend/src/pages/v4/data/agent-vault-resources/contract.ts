@@ -43,6 +43,7 @@ import type {
   useGetAgentVaultAccessBundle,
   useGetAgentVaultHook,
   useGetAgentVaultOauthAuthorization,
+  useGetAgentVaultService,
   useGetAgentVaultSkill,
   useGetAgentVaultSkillVersion,
   useListAgentVaultAccessBundles,
@@ -100,6 +101,7 @@ export type AgentVaultResourcesAdapter = {
   useRevokeGrants: ProjectMutationOf<typeof useRevokeAgentVaultGrants>;
 
   useServices: QueryOf<typeof useListAgentVaultServices>;
+  useService: QueryOf<typeof useGetAgentVaultService>;
   useHooks: QueryOf<typeof useListAgentVaultHooks>;
   useHook: QueryOf<typeof useGetAgentVaultHook>;
   useCreateHook: ProjectMutationOf<typeof useCreateAgentVaultHook>;

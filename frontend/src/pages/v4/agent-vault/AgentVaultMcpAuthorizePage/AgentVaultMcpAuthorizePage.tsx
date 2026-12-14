@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -22,6 +22,7 @@ import { isAxiosError } from "axios";
 import { addSeconds, formatISO } from "date-fns";
 
 import { MCP_APP_UNAVAILABLE_REASONS } from "@app/components/agent-vault/mcpAppAvailability";
+import { hostOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { SessionStorageKeys } from "@app/const";
 import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import {
@@ -30,6 +31,7 @@ import {
   type TMcpAuthorizeOauth
 } from "@app/helpers/agentVaultMcpAuthorize";
 import {
+  AgentVaultCredentialType,
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability
 } from "@app/hooks/api/agentVault/enums";
@@ -42,14 +44,16 @@ import type {
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
-import { failed } from "../../access/toast";
+import { failed, saved } from "../../access/toast";
 import { AuthPage } from "../../auth/components/AuthPage";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { liveQueryClient } from "../../data/live-query-client";
-import { orgHref, v4Path } from "../../links";
+import { v4Path } from "../../links";
 import { productOf } from "../../shell/navigation";
 import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
+import { useOAuthAuthorize } from "../resources/oauth";
+import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceIcon } from "../resources/shared";
 
 const ROUTE = v4Path("/agent-vault/mcp/authorize");
@@ -96,15 +100,24 @@ const Exchange = ({ request }: { request?: TAgentVaultMcpAuthorizationRequest })
   </Inline>
 );
 
+type TConnectState = "idle" | "loading" | "waiting" | "saving";
+
 const ServiceRow = ({
   service,
-  setupHref
+  connectState,
+  problem,
+  onConnect,
+  onCancel
 }: {
   service: TAgentVaultMcpAuthorizationService;
-  setupHref?: string;
+  connectState: TConnectState;
+  problem: string | null;
+  onConnect: () => void;
+  onCancel: () => void;
 }) => {
   const isUnavailable = service.mcpAvailability !== AgentVaultMcpAvailability.Available;
   let meta: ReactNode;
+  let actions: ReactNode;
   if (isUnavailable) {
     meta = (
       <Badge
@@ -118,18 +131,40 @@ const ServiceRow = ({
         Not available to apps
       </Badge>
     );
+  } else if (needsMemberSetup(service) && connectState === "waiting") {
+    actions = (
+      <Inline gap={4} wrap={false}>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          loading
+          loadingLabel="Waiting for sign-in"
+        >
+          Connect
+        </Button>
+        <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
+          Cancel
+        </Button>
+      </Inline>
+    );
   } else if (needsMemberSetup(service)) {
-    // The setup dialog needs a project route, which this page doesn't have, so it opens Services in a new tab.
-    meta = setupHref ? (
-      <Badge tone="warn" icon="alert" asChild>
-        <a href={setupHref} target="_blank" rel="noopener noreferrer">
-          Requires setup
-        </a>
-      </Badge>
-    ) : (
-      <Badge tone="warn" icon="alert">
-        Requires setup
-      </Badge>
+    actions = (
+      <Button
+        type="button"
+        variant="primary"
+        size="xs"
+        loading={connectState === "loading" || connectState === "saving"}
+        onClick={onConnect}
+      >
+        Connect
+      </Button>
+    );
+  } else if (service.needsPersonalSetup && service.personalValuesSet) {
+    meta = (
+      <StatusText tone="ok" icon="check-c">
+        Connected
+      </StatusText>
     );
   }
   return (
@@ -138,7 +173,9 @@ const ServiceRow = ({
       label={service.name}
       media={<ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />}
       title={isUnavailable ? <Meta mono={false}>{service.name}</Meta> : service.name}
+      description={problem ? <StatusText tone="bad">{problem}</StatusText> : undefined}
       meta={meta}
+      actions={actions}
     />
   );
 };
@@ -158,6 +195,63 @@ const McpAuthorize = () => {
   const denyAuthorization = agentVault.useDenyMcpAuthorization();
   const [redirectingTo, setRedirectingTo] = useState<"allow" | "deny" | null>(null);
   const [showsAllServices, setShowsAllServices] = useState(false);
+  const resources = useV4Adapter("agentVaultResources");
+  const projectId = (params ? request.data?.project?.id : undefined) ?? "";
+
+  // The values dialog opens once the service it edits has loaded.
+  const [setupServiceId, setSetupServiceId] = useState<string | null>(null);
+  const setupService = resources.useService(projectId, setupServiceId ?? "");
+  const isSetupServiceLoaded = Boolean(setupServiceId) && setupService.data?.id === setupServiceId;
+  useEffect(() => {
+    if (!setupServiceId || isSetupServiceLoaded || setupService.isPending) return;
+    failed("Couldn't load this service's setup. Try again.", setupService.error ?? undefined);
+    setSetupServiceId(null);
+  }, [setupServiceId, isSetupServiceLoaded, setupService.isPending, setupService.error]);
+
+  // One sign-in window at a time, so one row at a time waits on it and shows its failure.
+  const connectOauth = resources.useConnectPersonalOauth(projectId);
+  const [oauthService, setOauthService] = useState<TAgentVaultMcpAuthorizationService | null>(null);
+  const saveOauthConnection = async (authorizationId: string) => {
+    if (!oauthService) return;
+    const host = hostOf(oauthService.serverUrl ?? "");
+    try {
+      await connectOauth.mutateAsync({
+        serviceId: oauthService.id,
+        credentialType: AgentVaultCredentialType.OAuth,
+        authorizationId
+      });
+      saved(`Connected your ${host} account for ${oauthService.name}`);
+      await request.refetch();
+    } catch (error) {
+      failed(`Failed to connect your ${host} account`, error);
+    }
+  };
+  const oauthAuthorize = useOAuthAuthorize({
+    onAuthorized: (authorization) => {
+      saveOauthConnection(authorization.id).catch(() => undefined);
+    }
+  });
+
+  const handleConnect = (service: TAgentVaultMcpAuthorizationService) => {
+    if (service.credentialType !== AgentVaultCredentialType.OAuth) {
+      setSetupServiceId(service.id);
+      return;
+    }
+    setOauthService(service);
+    oauthAuthorize.authorize({
+      projectId,
+      serverUrl: service.serverUrl ?? "",
+      serviceId: service.id,
+      personal: true
+    });
+  };
+
+  const connectStateOf = (service: TAgentVaultMcpAuthorizationService): TConnectState => {
+    if (setupServiceId === service.id && !isSetupServiceLoaded) return "loading";
+    if (oauthService?.id !== service.id) return "idle";
+    if (oauthAuthorize.isWaiting) return "waiting";
+    return connectOauth.isPending ? "saving" : "idle";
+  };
 
   const data = params ? request.data : undefined;
   const refusal = data?.refusal ?? null;
@@ -298,10 +392,6 @@ const McpAuthorize = () => {
     );
     const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
     const servicesNeedingSetup = services.filter(needsMemberSetup);
-    const setupHref =
-      mode === "live" && data.organization && data.project
-        ? orgHref(data.organization.id, `/projects/agent-vault/${data.project.id}/services`)
-        : undefined;
 
     return (
       <>
@@ -370,7 +460,18 @@ const McpAuthorize = () => {
                 }
               >
                 {visibleServices.map((service) => (
-                  <ServiceRow key={service.id} service={service} setupHref={setupHref} />
+                  <ServiceRow
+                    key={service.id}
+                    service={service}
+                    connectState={connectStateOf(service)}
+                    problem={
+                      oauthService?.id === service.id && oauthAuthorize.state.status === "failed"
+                        ? oauthAuthorize.state.message
+                        : null
+                    }
+                    onConnect={() => handleConnect(service)}
+                    onCancel={oauthAuthorize.cancel}
+                  />
                 ))}
               </List>
             ) : (
@@ -382,8 +483,8 @@ const McpAuthorize = () => {
             {servicesNeedingSetup.length > 0 && (
               <Meta mono={false}>
                 {servicesNeedingSetup.length === 1
-                  ? `You can allow now. ${appName} can use ${servicesNeedingSetup[0].name} once you set it up.`
-                  : `You can allow now. ${appName} can use these services once you set them up.`}
+                  ? `Connect ${servicesNeedingSetup[0].name} to use it in ${appName}.`
+                  : `Connect these services to use them in ${appName}.`}
               </Meta>
             )}
             {services.length > 0 && (
@@ -456,6 +557,15 @@ const McpAuthorize = () => {
           )}
         </Inline>
       </Stack>
+      <PersonalValuesDialog
+        projectId={projectId}
+        service={isSetupServiceLoaded ? setupService.data : undefined}
+        onOpenChange={(open) => {
+          if (open) return;
+          setSetupServiceId(null);
+          request.refetch();
+        }}
+      />
     </AuthPage>
   );
 };

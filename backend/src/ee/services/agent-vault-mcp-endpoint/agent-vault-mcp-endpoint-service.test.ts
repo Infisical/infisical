@@ -126,8 +126,18 @@ describe("authorization request", () => {
     const result = await endpoint.getAuthorizationRequest(request());
     expect(result).toMatchObject({
       services: [
-        { id: "passthrough", mcpAvailability: "available" },
-        { id: "legacy", mcpAvailability: "unsupportedTransport" }
+        {
+          id: "passthrough",
+          credentialType: "passthrough",
+          serverUrl: "https://mcp.vendor.com/mcp",
+          mcpAvailability: "available"
+        },
+        {
+          id: "legacy",
+          credentialType: "bearer",
+          serverUrl: "https://mcp.vendor.com/sse",
+          mcpAvailability: "unsupportedTransport"
+        }
       ]
     });
   });

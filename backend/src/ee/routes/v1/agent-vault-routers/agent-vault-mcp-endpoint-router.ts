@@ -5,7 +5,11 @@ import {
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability
 } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
-import { AgentVaultServiceType, AgentVaultSessionSource } from "@app/ee/services/agent-vault/agent-vault-enums";
+import {
+  AgentVaultCredentialType,
+  AgentVaultServiceType,
+  AgentVaultSessionSource
+} from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -46,6 +50,8 @@ const AuthorizationRequestSchema = z.object({
       name: z.string(),
       type: z.nativeEnum(AgentVaultServiceType),
       hostPattern: z.string().nullable(),
+      credentialType: z.nativeEnum(AgentVaultCredentialType),
+      serverUrl: z.string().nullable(),
       needsPersonalSetup: z.boolean(),
       personalValuesSet: z.boolean(),
       mcpAvailability: z.nativeEnum(AgentVaultMcpAvailability)

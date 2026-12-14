@@ -5,9 +5,9 @@ import { addSeconds, formatISO } from "date-fns";
 import {
   ArrowLeftRightIcon,
   CheckCircle2,
+  CheckIcon,
   Loader2,
   ShieldAlertIcon,
-  TriangleAlertIcon,
   XCircleIcon
 } from "lucide-react";
 
@@ -17,6 +17,8 @@ import {
   MCP_APP_UNAVAILABLE_REASONS
 } from "@app/components/agent-vault/mcpAppAvailability";
 import { PersonalValuesDialog } from "@app/components/agent-vault/PersonalValuesDialog";
+import { hostOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { useOAuthAuthorize } from "@app/components/agent-vault/service-sheet/useOAuthAuthorize";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
@@ -31,6 +33,7 @@ import {
   OrgIcon,
   ProjectIcon,
   Skeleton,
+  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -44,8 +47,10 @@ import {
   readMcpAuthorizeOauth
 } from "@app/helpers/agentVaultMcpAuthorize";
 import {
+  AgentVaultCredentialType,
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability,
+  useConnectAgentVaultPersonalOauth,
   useCreateAgentVaultMcpAuthorization,
   useDenyAgentVaultMcpAuthorization,
   useGetAgentVaultMcpAuthorizationRequest,
@@ -90,19 +95,24 @@ const needsMemberSetup = (service: TAgentVaultMcpAuthorizationService) =>
   service.needsPersonalSetup &&
   !service.personalValuesSet;
 
+type TConnectState = "idle" | "loading" | "waiting" | "saving";
+
 const ServiceRow = ({
   service,
   canConnect,
-  isConnecting,
-  onConnect
+  connectState,
+  problem,
+  onConnect,
+  onCancel
 }: {
   service: TAgentVaultMcpAuthorizationService;
   canConnect: boolean;
-  isConnecting: boolean;
+  connectState: TConnectState;
+  problem: string | null;
   onConnect: () => void;
+  onCancel: () => void;
 }) => {
   const isUnavailable = service.mcpAvailability !== AgentVaultMcpAvailability.Available;
-  const needsSetup = service.needsPersonalSetup && !service.personalValuesSet;
 
   let action: ReactNode = null;
   if (isUnavailable) {
@@ -120,29 +130,47 @@ const ServiceRow = ({
         </TooltipContent>
       </Tooltip>
     );
-  } else if (needsSetup && canConnect) {
+  } else if (needsMemberSetup(service) && connectState === "waiting") {
     action = (
-      <Badge variant="warning" asChild>
-        <button type="button" disabled={isConnecting} onClick={onConnect}>
-          {isConnecting ? <Loader2 className="animate-spin" /> : <TriangleAlertIcon />}
-          Requires Setup
-        </button>
-      </Badge>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button type="button" variant="outline" size="xs" isDisabled>
+          <Spinner size="xs" variant="av" />
+          Waiting for sign-in...
+        </Button>
+        <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     );
-  } else if (needsSetup) {
+  } else if (needsMemberSetup(service)) {
     action = (
-      <Badge variant="warning">
-        <TriangleAlertIcon />
-        Requires Setup
-      </Badge>
+      <Button
+        type="button"
+        variant="av"
+        size="xs"
+        className="shrink-0"
+        isPending={connectState === "loading" || connectState === "saving"}
+        isDisabled={!canConnect}
+        onClick={onConnect}
+      >
+        Connect
+      </Button>
+    );
+  } else if (service.needsPersonalSetup && service.personalValuesSet) {
+    action = (
+      <span className="flex shrink-0 items-center gap-1 text-xs text-success">
+        <CheckIcon className="size-3.5" />
+        Connected
+      </span>
     );
   }
 
   return (
     <li className="flex min-h-10 items-center gap-2.5 px-3.5 py-1.5 text-sm">
       <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
-      <span className={cn("min-w-0 flex-1 truncate", isUnavailable && "text-muted")}>
-        {service.name}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={cn("truncate", isUnavailable && "text-muted")}>{service.name}</span>
+        {problem && <span className="text-xs text-danger">{problem}</span>}
       </span>
       {action}
     </li>
@@ -187,6 +215,53 @@ export const AgentVaultMcpAuthorizePage = () => {
     invalidatedForProjectId.current = projectId;
     router.invalidate();
   }, [projectId, canConnect, router]);
+  const connectOauth = useConnectAgentVaultPersonalOauth(projectId);
+  // One sign-in window at a time, so one row at a time waits on it and shows its failure.
+  const [oauthService, setOauthService] = useState<TAgentVaultMcpAuthorizationService | null>(null);
+  const saveOauthConnection = async (authorizationId: string) => {
+    if (!oauthService) return;
+    try {
+      await connectOauth.mutateAsync({
+        serviceId: oauthService.id,
+        credentialType: AgentVaultCredentialType.OAuth,
+        authorizationId
+      });
+      createNotification({
+        text: `Connected your ${hostOf(oauthService.serverUrl ?? "")} account for ${oauthService.name}`,
+        type: "success"
+      });
+      await refetchRequest();
+    } catch {
+      // A refused save is reported by the request's error toast.
+    }
+  };
+  const oauthAuthorize = useOAuthAuthorize({
+    onAuthorized: (authorization) => saveOauthConnection(authorization.id)
+  });
+  const isOauthWaiting =
+    oauthAuthorize.state.status === "starting" || oauthAuthorize.state.status === "pending";
+
+  const handleConnect = (service: TAgentVaultMcpAuthorizationService) => {
+    if (service.credentialType !== AgentVaultCredentialType.OAuth) {
+      setServiceIdToConnect(service.id);
+      return;
+    }
+    setOauthService(service);
+    oauthAuthorize.authorize({
+      projectId,
+      serverUrl: service.serverUrl ?? "",
+      serviceId: service.id,
+      personal: true
+    });
+  };
+
+  const connectStateOf = (service: TAgentVaultMcpAuthorizationService): TConnectState => {
+    if (serviceIdToConnect === service.id) return "loading";
+    if (oauthService?.id !== service.id) return "idle";
+    if (isOauthWaiting) return "waiting";
+    return connectOauth.isPending ? "saving" : "idle";
+  };
+
   const { data: serviceToConnect, isError: isServiceLoadFailed } = useGetAgentVaultService(
     canConnect ? projectId : "",
     canConnect ? (serviceIdToConnect ?? "") : ""
@@ -475,9 +550,20 @@ export const AgentVaultMcpAuthorizePage = () => {
                   <ServiceRow
                     key={service.id}
                     service={service}
-                    canConnect={canConnect}
-                    isConnecting={serviceIdToConnect === service.id}
-                    onConnect={() => setServiceIdToConnect(service.id)}
+                    // A sign-in needs only the project; the values dialog also reads it from route context.
+                    canConnect={
+                      service.credentialType === AgentVaultCredentialType.OAuth
+                        ? Boolean(projectId)
+                        : canConnect
+                    }
+                    connectState={connectStateOf(service)}
+                    problem={
+                      oauthService?.id === service.id && oauthAuthorize.state.status === "failed"
+                        ? oauthAuthorize.state.message
+                        : null
+                    }
+                    onConnect={() => handleConnect(service)}
+                    onCancel={oauthAuthorize.cancel}
                   />
                 ))}
                 {services.length > visibleServices.length && (
@@ -500,8 +586,8 @@ export const AgentVaultMcpAuthorizePage = () => {
             {servicesNeedingSetup.length > 0 && (
               <p className="text-xs text-accent">
                 {servicesNeedingSetup.length === 1
-                  ? `You can allow now. ${appName} can use ${servicesNeedingSetup[0].name} once you set it up.`
-                  : `You can allow now. ${appName} can use these services once you set them up.`}
+                  ? `Connect ${servicesNeedingSetup[0].name} to use it in ${appName}.`
+                  : `Connect these services to use them in ${appName}.`}
               </p>
             )}
             {services.length > 0 && (

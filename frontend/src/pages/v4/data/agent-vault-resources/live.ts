@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useMatches, useParams } from "@tanstack/react-router";
 import axios from "axios";
 
 import { apiRequest } from "@app/config/request";
@@ -83,7 +83,18 @@ import type { AgentVaultResourcesAdapter } from "./contract";
 
 // Main's hooks read the org from its own layout's route context, which v4 doesn't mount, so these are main's
 // hooks with the org taken from the v4 route instead. Keys match main's, so both apps share one cache.
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+// The MCP gateway's approval page has no $orgId in its URL, so it falls back to the org its route context names.
+export const useOrgId = () => {
+  const { orgId } = useParams({ strict: false });
+  const contextOrgId = useMatches({
+    select: (matches) =>
+      matches.reduce(
+        (found, match) => (match.context as { organizationId?: string }).organizationId ?? found,
+        ""
+      )
+  });
+  return orgId ?? contextOrgId;
+};
 
 type TAgentVaultAccessBundleList = {
   accessBundles: TAgentVaultAccessBundleListItem[];
@@ -444,6 +455,21 @@ const useListAgentVaultServices = (
     },
     placeholderData: keepPreviousInProject(projectId),
     enabled
+  });
+};
+
+const useGetAgentVaultService = (projectId: string, serviceId: string) => {
+  const orgId = useOrgId();
+
+  return useQuery({
+    queryKey: agentVaultKeys.service(orgId, projectId, serviceId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ service: TAgentVaultProjectService }>(
+        `/api/v1/agent-vault/services/${serviceId}`
+      );
+      return data.service;
+    },
+    enabled: Boolean(serviceId)
   });
 };
 
@@ -1352,6 +1378,7 @@ export const agentVaultResourcesLive: AgentVaultResourcesAdapter = {
   useRevokeGrants: useRevokeAgentVaultGrants,
 
   useServices: useListAgentVaultServices,
+  useService: useGetAgentVaultService,
   useAllServicesRequiringSetup: useListAllAgentVaultServicesRequiringSetup,
   useCreateService: useCreateAgentVaultService,
   useUpdateService: useUpdateAgentVaultService,

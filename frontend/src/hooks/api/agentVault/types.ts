@@ -1399,6 +1399,8 @@ export type TAgentVaultMcpAuthorizationService = {
   name: string;
   type: AgentVaultServiceType;
   hostPattern: string | null;
+  credentialType: AgentVaultCredentialType;
+  serverUrl: string | null;
   needsPersonalSetup: boolean;
   personalValuesSet: boolean;
   mcpAvailability: AgentVaultMcpAvailability;

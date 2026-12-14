@@ -1018,6 +1018,8 @@ const mcpService = (
   name,
   type: AgentVaultServiceType.Mcp,
   hostPattern,
+  credentialType: AgentVaultCredentialType.Bearer,
+  serverUrl: `https://${hostPattern.replace(/:443$/, "")}/mcp`,
   needsPersonalSetup: false,
   personalValuesSet: false,
   mcpAvailability: AgentVaultMcpAvailability.Available,
@@ -1026,16 +1028,20 @@ const mcpService = (
 
 const DEMO_MCP_SERVICES = [
   mcpService(1, "linear-mcp", "mcp.linear.app:443"),
-  mcpService(2, "notion-mcp", "mcp.notion.com:443", { needsPersonalSetup: true }),
+  mcpService(2, "notion-mcp", "mcp.notion.com:443", {
+    credentialType: AgentVaultCredentialType.OAuth,
+    needsPersonalSetup: true
+  }),
   mcpService(3, "atlassian-mcp", "mcp.atlassian.com:443", {
     mcpAvailability: AgentVaultMcpAvailability.UnsupportedTransport
   }),
   mcpService(4, "sentry-mcp", "mcp.sentry.dev:443"),
   mcpService(5, "github-mcp", "api.githubcopilot.com:443", {
+    credentialType: AgentVaultCredentialType.OAuth,
     needsPersonalSetup: true,
     personalValuesSet: true
   }),
-  mcpService(6, "stripe-mcp", "mcp.stripe.com:443"),
+  mcpService(6, "stripe-mcp", "mcp.stripe.com:443", { needsPersonalSetup: true }),
   mcpService(7, "zendesk-mcp", "mcp.zendesk.com:443")
 ];
 
