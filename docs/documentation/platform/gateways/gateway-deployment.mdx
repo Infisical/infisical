@@ -468,16 +468,25 @@ Browser-based PAM access works in either mode, because the platform brokers that
 </Accordion>
 
 <Accordion title="How do I test network connectivity from the gateway?">
-Test relay connectivity and outbound API access from the gateway:
+Run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host:
 
-1. Test SSH port to relay:
-  ```bash
-  nc -zv <relay-ip> 2222
-  ```
-2. Test outbound API access (replace with your Infisical domain if different):
-  ```bash
-  curl -I https://app.infisical.com
-  ```
+```bash
+sudo infisical gateway doctor <gateway-name>
+```
+
+For a gateway in Kubernetes or Docker, run it inside the gateway's container:
+
+```bash
+kubectl exec <gateway-pod> -- infisical gateway doctor <gateway-name>
+```
+
+It checks each hop to Infisical and to the relay (DNS, TCP, TLS and the relay's SSH handshake) and the host's clock. Each failed check prints a suggested fix. If the gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid.
+
+If no gateway is running on the host, pass the Infisical domain and the relay host:
+
+```bash
+infisical gateway doctor --domain=https://app.infisical.com --relay-host=<relay-ip>
+```
 </Accordion>
 
 <Accordion title="How do I troubleshoot relay connectivity issues?">
@@ -486,10 +495,7 @@ If the gateway can't connect to the relay:
 1. Verify the relay server is running and accessible
 2. Check firewall rules allow outbound connections on port 2222
 3. Confirm the relay name matches exactly
-4. Test SSH port to relay:
-  ```bash
-  nc -zv <relay-ip> 2222
-  ```
+4. Run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host to test each hop to the relay
 </Accordion>
 
 <Accordion title="How do I troubleshoot direct listen connectivity issues?">
@@ -522,6 +528,8 @@ Check gateway logs for detailed error information:
   sudo journalctl -u <gateway-name> -f
   ```
 - **Local installation:** Logs appear in the terminal where you started the gateway
+
+To collect the logs for Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) on the gateway's host while the gateway runs. It writes a zip file with the gateway's recent logs, the doctor results and host details, with tokens, keys and passwords removed. Before you send the zip, review `MANIFEST.txt` in it, which describes each file. If the gateway keeps stopping, the zip has no logs, so attach the `journalctl` output as well.
 </Accordion>
 
 <Accordion title="What happens if my enrollment token expires?">

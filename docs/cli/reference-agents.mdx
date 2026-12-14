@@ -1371,6 +1371,62 @@ infisical gateway
 
 Run an Infisical [gateway](/documentation/platform/gateways/overview), which lets Infisical reach resources in a private network, such as a database in a private subnet. A gateway either connects out to a relay, so it needs no inbound firewall rules, or listens for Infisical to connect to it directly. Run it in the foreground with [infisical gateway start](#gateway-start), or as a systemd service with [infisical gateway systemd install](#gateway-systemd-install).
 
+## `gateway diagnostics`
+
+```text
+infisical gateway diagnostics [name] [flags]
+```
+
+Write a zip file with the results of [infisical gateway doctor](#gateway-doctor), the running gateway's recent logs and its view of each connection, host details, and the command's own environment variables that a gateway reads. Tokens, keys, passwords, credentials, and the queries and commands run against resources are removed, and `MANIFEST.txt` in the zip describes each file. Nothing is uploaded. Run it on the gateway's host, or inside its container. If no gateway is running, the zip has no logs, so also attach the gateway's service logs.
+
+### Arguments
+
+- `name` (optional): The gateway to collect from. Required if more than one gateway runs on the host.
+
+### Flags
+
+- `--output-file <string>`: The path of the zip file to write. Defaults to `infisical-gateway-diagnostics-<name>-<time>.zip` in the current directory.
+- `--relay-host <string>`: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+
+### Examples
+
+Collect diagnostics from a running gateway
+
+```bash
+sudo infisical gateway diagnostics my-gateway
+```
+
+## `gateway doctor`
+
+```text
+infisical gateway doctor [name] [flags]
+```
+
+Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. If you name a gateway that isn't running, the check fails. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
+
+### Arguments
+
+- `name` (optional): The gateway to check. Required if more than one gateway runs on the host.
+
+### Flags
+
+- `--output <string>` (`-o`): The output format: `text` or `json`. Defaults to `text`.
+- `--relay-host <string>`: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+
+### Examples
+
+Check a running gateway
+
+```bash
+sudo infisical gateway doctor my-gateway
+```
+
+Check a host before you start a gateway
+
+```bash
+infisical gateway doctor --domain=https://infisical.example.com --relay-host=relay.example.com
+```
+
 ## `gateway start`
 
 ```text
@@ -1464,7 +1520,7 @@ Install and enable a systemd service that runs the gateway. The service is named
 - `--gateway-id <string>`: The gateway's ID from Infisical. Required with `--enroll-method=aws` or `--enroll-method=gcp`.
 - `--gcp-auth-type <string>`: How the gateway proves its GCP identity with `--enroll-method=gcp`: `gce` or `iam`. Defaults to `gce`.
 - `--listen-address <string>`: The stable `host:port` the gateway advertises so Infisical can connect to it directly instead of through a relay.
-- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. Without it, logs aren't written to a file.
+- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. The file is appended to and never rotated, so set up rotation for it. Without it, logs aren't written to a file.
 - `--name <string>` (deprecated): Deprecated: pass the name as an argument instead, as in `infisical gateway systemd install <name>`.
 - `--pkcs11-module <string>`: The absolute path to a PKCS#11 driver. The service starts the gateway with the driver loaded for HSM operations.
 - `--relay <string>` (deprecated): Deprecated: use `--target-relay-name` instead.
@@ -2491,7 +2547,7 @@ Install and enable a systemd service that runs the relay. Run the command as roo
 - `--domain <string>`: The Infisical instance to connect to.
 - `--enroll-method <string>`: How the relay authenticates: `token` for a one-time enrollment token, or `aws`.
 - `--host <string>`: The IP address or hostname gateways use to reach the relay. Required with `--type=instance`.
-- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/relay.log`.
+- `--log-file <string>`: A file to write the service's logs to, such as `/var/log/infisical/relay.log`. The file is appended to and never rotated, so set up rotation for it.
 - `--relay-auth-secret <string>`: The secret an instance relay authenticates with. Required with `--type=instance`.
 - `--relay-id <string>`: The relay's ID from Infisical. Required with `--enroll-method=aws`.
 - `--token <string>`: The one-time enrollment token, for `--enroll-method=token`.

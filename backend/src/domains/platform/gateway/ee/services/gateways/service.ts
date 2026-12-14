@@ -1,4 +1,5 @@
 import * as x509 from "@peculiar/x509";
+import { z } from "zod";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
@@ -37,6 +38,15 @@ import {
   TGatewayWithOrgName
 } from "../../../ce/services/dependencies";
 import { Gateway } from "../../models/gateway";
+import {
+  buildProbeFailure,
+  describeProbeFailures,
+  GatewayProbeStatusSchema,
+  GatewayReportedStatusSchema,
+  TGatewayProbeResult,
+  TGatewayProbeStatus,
+  TGatewayReportedStatus
+} from "../../models/gateway-health";
 import { Relay } from "../../models/relay";
 import {
   TGatewayListItem,
@@ -116,10 +126,7 @@ export type TGatewayService = {
   listGateways(input: { actor: TActorContext }): Promise<(TGatewayListItem & { connectedResourcesCount: number })[]>;
   getConnectedResources(input: { actor: TActorContext; gatewayId: string }): Promise<TGatewayConnectedResources>;
   // The v3 detail view.
-  getGatewayById(input: {
-    actor: TActorContext;
-    gatewayId: string;
-  }): Promise<TGatewayWithOrgName & { canRevoke: boolean; authMethod: TAuthMethodView }>;
+  getGatewayById(input: { actor: TActorContext; gatewayId: string }): Promise<TGatewayDetail>;
   // Legacy v2 connect: a gateway agent, or a machine identity that upserts its gateway.
   registerGateway(
     input: TAgentConnectInput & { actor: TActorContext; name?: string }
@@ -128,7 +135,12 @@ export type TGatewayService = {
   connectGateway(
     input: TAgentConnectInput & { orgId: string; actorId: string; actorType: ActorType }
   ): Promise<TGatewayAgentCredentials>;
-  heartbeat(input: { actor: TActorContext; userAgent?: string; capabilities?: TGatewayCapabilities }): Promise<void>;
+  heartbeat(input: {
+    actor: TActorContext;
+    userAgent?: string;
+    capabilities?: TGatewayCapabilities;
+    status?: unknown;
+  }): Promise<void>;
   triggerHeartbeat(input: { actor: TActorContext; id: string }): Promise<void>;
   reportMetrics(input: {
     actor: TActorContext;
@@ -143,6 +155,36 @@ export type TGatewayService = {
 const cliVersionFields = (userAgent?: string) => {
   const { cliVersion, fromCli } = getReportedCliVersion(userAgent);
   return { cliVersion, cliVersionReportedAt: fromCli ? new Date() : null };
+};
+
+export type TGatewayDetail = TGatewayWithOrgName & {
+  canRevoke: boolean;
+  authMethod: TAuthMethodView;
+  reportedStatus: TGatewayReportedStatus | null;
+  reportedStatusAt: Date | null;
+  probeStatus: TGatewayProbeStatus | null;
+  probeStatusAt: Date | null;
+};
+
+// A row written by a later release can hold fields this one doesn't know, so it is read leniently.
+const readStoredStatus = <T>(schema: z.ZodType<T>, value: unknown): T | null => {
+  if (value === null || value === undefined) return null;
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
+
+// A status this version can't read is dropped rather than refused: the heartbeat is the liveness signal.
+const parseReportedStatus = (principalId: string, status: unknown): TGatewayReportedStatus | undefined => {
+  if (status === undefined || status === null) return undefined;
+  const parsed = GatewayReportedStatusSchema.safeParse(status);
+  if (!parsed.success) {
+    logger?.warn(
+      { principalId, issues: parsed.error.issues.slice(0, 5) },
+      "Ignoring an unreadable gateway status report"
+    );
+    return undefined;
+  }
+  return parsed.data;
 };
 
 // New gateways answer the probe with {"status":"ok","heartbeatTTL":N}, old ones with PONG.
@@ -330,13 +372,7 @@ export class GatewayService implements TGatewayService {
     return this.gatewayUsageReader.listForGateway(gatewayId);
   }
 
-  async getGatewayById({
-    actor,
-    gatewayId
-  }: {
-    actor: TActorContext;
-    gatewayId: string;
-  }): Promise<TGatewayWithOrgName & { canRevoke: boolean; authMethod: TAuthMethodView }> {
+  async getGatewayById({ actor, gatewayId }: { actor: TActorContext; gatewayId: string }): Promise<TGatewayDetail> {
     const gateway = await this.gatewayStore.findWithOrgName(gatewayId);
     if (!gateway) throw new EntityNotFoundError({ message: `Gateway ${gatewayId} not found` });
 
@@ -359,7 +395,15 @@ export class GatewayService implements TGatewayService {
       tokenVersion: gateway.tokenVersion,
       legacyIdentityId
     });
-    return { ...gateway, canRevoke, authMethod };
+    return {
+      ...gateway,
+      canRevoke,
+      authMethod,
+      reportedStatus: readStoredStatus(GatewayReportedStatusSchema, gateway.reportedStatus),
+      reportedStatusAt: gateway.reportedStatusAt ?? null,
+      probeStatus: readStoredStatus(GatewayProbeStatusSchema, gateway.probeStatus),
+      probeStatusAt: gateway.probeStatusAt ?? null
+    };
   }
 
   async registerGateway({
@@ -440,13 +484,19 @@ export class GatewayService implements TGatewayService {
   async heartbeat({
     actor,
     capabilities,
-    userAgent
+    userAgent,
+    status
   }: {
     actor: TActorContext;
     userAgent?: string;
     capabilities?: TGatewayCapabilities;
+    status?: unknown;
   }): Promise<void> {
-    const report = { capabilities: capabilities ?? {}, ...cliVersionFields(userAgent) };
+    const report = {
+      capabilities: capabilities ?? {},
+      ...cliVersionFields(userAgent),
+      reportedStatus: parseReportedStatus(actor.principal.id, status)
+    };
 
     if (actor.principal.type === ActorType.GATEWAY) {
       const gateway = await this.gatewayStore.findById(actor.principal.id);
@@ -475,7 +525,15 @@ export class GatewayService implements TGatewayService {
 
     await this.assertOrgPermission(actor, OrgPermissionGatewayActions.ListGateways, gateway.orgId);
 
-    await this.probeAllTransports(gateway.id);
+    let probeResults: TGatewayProbeResult[] | undefined;
+    try {
+      await this.probeAllTransports(gateway.id, (results) => {
+        probeResults = results;
+      });
+    } catch (error) {
+      if (!probeResults) throw error;
+      throw new RuleViolationError({ message: describeProbeFailures({ transports: probeResults }) });
+    }
   }
 
   async reportMetrics({
@@ -729,14 +787,16 @@ export class GatewayService implements TGatewayService {
     const reply = await this.gatewayProbeClient.probe(connectionDetails);
     if (!reply) throw new RuleViolationError({ message: `Gateway ${gatewayId} is not reachable` });
 
+    const at = new Date();
     await this.gatewayStore.recordProbe(gatewayId, {
       transport: transport === GatewayTransport.Direct ? "direct" : "relay",
-      at: new Date(),
+      at,
       heartbeatTTL: parseHeartbeatTtl(gatewayId, reply)
     });
+    return at;
   }
 
-  private async probeAllTransports(gatewayId: string) {
+  private async probeAllTransports(gatewayId: string, onResults?: (results: TGatewayProbeResult[]) => void) {
     const gateway = await this.gatewayStore.findById(gatewayId);
     if (!gateway) throw new EntityNotFoundError({ message: `Gateway ${gatewayId} not found` });
 
@@ -747,15 +807,24 @@ export class GatewayService implements TGatewayService {
 
     const results = await Promise.allSettled(transports.map((transport) => this.probeTransport(gatewayId, transport)));
 
-    // One transport failing raises nothing, so log it or a broken direct path stays invisible.
-    results.forEach((result, index) => {
-      if (result.status !== "rejected") return;
+    // One transport failing raises nothing, so log it and store it, or a broken direct path stays invisible.
+    const probedAt = new Date();
+    const probeResults: TGatewayProbeResult[] = results.map((result, index) => {
+      const transport = transports[index] === GatewayTransport.Direct ? "direct" : "relay";
+      if (result.status === "fulfilled") return { transport, ok: true, at: result.value.toISOString() };
       const err = result.reason instanceof Error ? result.reason : new Error(String(result.reason));
       logger?.warn(
         { gatewayId, transport: transports[index], err },
         `Gateway ${gatewayId} health probe failed on its ${transports[index]} transport`
       );
+      return buildProbeFailure(transport, probedAt, err);
     });
+    onResults?.(probeResults);
+    try {
+      await this.gatewayStore.saveProbeStatus(gatewayId, { transports: probeResults }, probedAt);
+    } catch (err) {
+      logger?.warn({ gatewayId, err }, `Unable to store the health probe result of gateway ${gatewayId}`);
+    }
 
     if (results.every((result) => result.status === "rejected")) {
       await this.gatewayStore.recordProbe(gatewayId, { transport: "none", at: new Date(), heartbeatTTL: 0 });

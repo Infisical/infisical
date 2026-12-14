@@ -5178,7 +5178,13 @@ export const GATEWAYS = {
     cliVersion:
       "Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.",
     cliVersionReportedAt:
-      "When the gateway last sent a connect or heartbeat request as the Infisical CLI. Set while cliVersion is null when the gateway runs a CLI older than v0.43.131, which doesn't report a version. Null when no such request has been recorded. Like cliVersion, it depends on what the gateway reports and is not verified."
+      "When the gateway last sent a connect or heartbeat request as the Infisical CLI. Set while cliVersion is null when the gateway runs a CLI older than v0.43.131, which doesn't report a version. Null when no such request has been recorded. Like cliVersion, it depends on what the gateway reports and is not verified.",
+    reportedStatus:
+      "The gateway's own view of its connections in its most recent heartbeat: for each of api (Infisical), relay and direct, whether it is connected and its last error with a failure kind. Also its uptime, operating system, deployment mode and clock skew against Infisical. Null for gateways older than the release that added it, and cleared when the gateway logs in again or is revoked.",
+    reportedStatusAt: "When Infisical last received reportedStatus. Null when it never has.",
+    probeStatus:
+      "The result of Infisical's last health check of the gateway, one entry per transport (relay or direct). A failed entry names the hop that broke (infisical_to_relay, relay_to_gateway or infisical_to_gateway), a failure kind and the error message.",
+    probeStatusAt: "When Infisical last checked the gateway's health. Null when it never has."
   },
   METRICS_REPORT: {
     activeChannels:

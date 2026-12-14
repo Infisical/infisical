@@ -80,6 +80,7 @@ import { TGatewayPool } from "@app/hooks/api/gateway-pools/types";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways";
 import { useDeleteGatewayV2ById, useTriggerGatewayV2Heartbeat } from "@app/hooks/api/gateways-v2";
 import { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
+import { getGatewayHealthCheckError } from "@app/hooks/api/gateways-v2/utils";
 
 import { RenameGatewayModal } from "../RenameGatewayModal";
 import { CreateGatewayPoolModal } from "./components/CreateGatewayPoolModal";
@@ -150,8 +151,11 @@ export const GatewayTab = withPermission(
           type: "success",
           text: "Health check successful - gateway is healthy"
         });
-      } catch {
-        createNotification({ type: "error", text: "Health check failed - gateway is unreachable" });
+      } catch (error) {
+        createNotification({
+          type: "error",
+          ...getGatewayHealthCheckError(error)
+        });
       }
     };
 

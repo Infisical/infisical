@@ -26,7 +26,11 @@ export const GatewaysV2Schema = z.object({
   directAddress: z.string().nullable().optional(),
   directHeartbeat: z.date().nullable().optional(),
   cliVersion: z.string().nullable().optional(),
-  cliVersionReportedAt: z.date().nullable().optional()
+  cliVersionReportedAt: z.date().nullable().optional(),
+  reportedStatus: z.unknown().nullable().optional(),
+  reportedStatusAt: z.date().nullable().optional(),
+  probeStatus: z.unknown().nullable().optional(),
+  probeStatusAt: z.date().nullable().optional()
 });
 
 export type TGatewaysV2 = z.infer<typeof GatewaysV2Schema>;

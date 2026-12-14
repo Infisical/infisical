@@ -40,6 +40,7 @@ import {
   useTriggerGatewayV2Heartbeat
 } from "@app/hooks/api/gateways-v2";
 import { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
+import { getGatewayHealthCheckError } from "@app/hooks/api/gateways-v2/utils";
 
 import { RenameGatewayModal } from "../../../components/RenameGatewayModal";
 
@@ -79,8 +80,11 @@ export const GatewayPageHeader = ({ gateway, orgId }: { gateway: TGatewayV2; org
     try {
       await triggerHeartbeat(gateway.id);
       createNotification({ type: "success", text: "Health check successful — gateway is healthy" });
-    } catch {
-      createNotification({ type: "error", text: "Health check failed — gateway is unreachable" });
+    } catch (error) {
+      createNotification({
+        type: "error",
+        ...getGatewayHealthCheckError(error)
+      });
     }
   };
 

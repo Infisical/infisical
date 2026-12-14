@@ -5,6 +5,7 @@ import type {
   TGatewayConnectedResources,
   TGatewayV2WithAuthMethod
 } from "@app/hooks/api/gateways-v2/types";
+import { GatewayFailureKind, GatewayProbeHop } from "@app/hooks/api/gateways-v2/types";
 import type { TRelayConnectedGateway } from "@app/hooks/api/relays/queries";
 import type { TRelayAuthMethodView, TRelayWithAuthMethod } from "@app/hooks/api/relays/types";
 import type { SubscriptionPlan } from "@app/hooks/api/types";
@@ -109,6 +110,39 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     heartbeatTTL: 180,
     canRevoke: true,
     connectedResourcesCount: 1,
+    reportedStatusAt: minutesAgo(46),
+    reportedStatus: {
+      startedAt: daysAgo(2),
+      uptimeSeconds: 172800,
+      os: "linux",
+      arch: "amd64",
+      deployMode: "systemd",
+      clockSkewSeconds: 0,
+      transports: {
+        api: { connected: true, lastConnectedAt: minutesAgo(46) },
+        direct: {
+          connected: false,
+          lastError: {
+            kind: GatewayFailureKind.Unknown,
+            message: "listen tcp :8443: bind: address already in use",
+            at: minutesAgo(47)
+          }
+        }
+      }
+    },
+    probeStatusAt: minutesAgo(1),
+    probeStatus: {
+      transports: [
+        {
+          transport: "direct",
+          ok: false,
+          at: minutesAgo(1),
+          hop: GatewayProbeHop.InfisicalToGateway,
+          kind: GatewayFailureKind.TcpTimeout,
+          message: "Gateway connection timeout"
+        }
+      ]
+    },
     authMethod: authConfig({
       method: "gcp",
       type: "gce",
@@ -312,7 +346,7 @@ export const networkingDemo: NetworkingAdapter = {
       window.setTimeout(resolve, 1500);
     });
     const gw = gateways.get().find((entry) => entry.id === gatewayId);
-    if (!gw || !healthy(gw)) throw new Error("Gateway is unreachable");
+    if (!gw || !healthy(gw)) throw new Error("The gateway did not answer the health check.");
   }),
   useMintGatewayToken: fixtureMutation(() => enrollment()),
   useRevokeGateway: fixtureMutation(({ gatewayId }) => {

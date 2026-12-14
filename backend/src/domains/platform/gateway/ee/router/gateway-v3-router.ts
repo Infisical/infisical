@@ -30,6 +30,7 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { GatewayTransports } from "../../ce/models/gateway-transport";
+import { GatewayProbeStatusSchema, GatewayReportedStatusSchema } from "../models/gateway-health";
 import { TGatewayV3RouterDeps } from "./types";
 
 const loginRateLimit = { windowMs: 60 * 1000, max: 10 };
@@ -53,6 +54,13 @@ const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({
 
 const GatewayWithAuthMethodSchema = SanitizedGatewayV2Schema.extend({
   authMethod: AuthMethodViewSchema
+});
+
+const GatewayDetailSchema = GatewayWithAuthMethodSchema.extend({
+  reportedStatus: GatewayReportedStatusSchema.nullable().describe(GATEWAYS.RESPONSE.reportedStatus),
+  reportedStatusAt: GatewaysV2Schema.shape.reportedStatusAt.describe(GATEWAYS.RESPONSE.reportedStatusAt),
+  probeStatus: GatewayProbeStatusSchema.nullable().describe(GATEWAYS.RESPONSE.probeStatus),
+  probeStatusAt: GatewaysV2Schema.shape.probeStatusAt.describe(GATEWAYS.RESPONSE.probeStatusAt)
 });
 
 const AwsAuthMethodInputSchema = z
@@ -337,7 +345,7 @@ export const registerGatewayV3Router = async (
       operationId: "getGateway",
       tags: [ApiDocsTags.GatewaysV3],
       params: z.object({ gatewayId: z.string().trim().uuid() }),
-      response: { 200: GatewayWithAuthMethodSchema }
+      response: { 200: GatewayDetailSchema }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {

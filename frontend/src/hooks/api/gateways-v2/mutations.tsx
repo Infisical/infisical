@@ -41,6 +41,7 @@ export const useTriggerGatewayV2Heartbeat = () => {
     mutationFn: (id: string) => {
       return apiRequest.post(`/api/v2/gateways/${id}/heartbeat`);
     },
+    meta: { skipErrorToast: true },
     onSettled: (_, __, id) => invalidateGatewayQueries(queryClient, id)
   });
 };

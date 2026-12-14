@@ -45,7 +45,7 @@ import { usePopUp } from "@app/hooks";
 import { useAddGatewayToPool, useRemoveGatewayFromPool } from "@app/hooks/api/gateway-pools";
 import { TGatewayPool } from "@app/hooks/api/gateway-pools/types";
 import { useTriggerGatewayV2Heartbeat } from "@app/hooks/api/gateways-v2";
-import { isGatewayHealthy } from "@app/hooks/api/gateways-v2/utils";
+import { getGatewayHealthCheckError, isGatewayHealthy } from "@app/hooks/api/gateways-v2/utils";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
 
 import { PoolHealthBadge } from "./PoolHealthBadge";
@@ -125,8 +125,11 @@ export const PoolDetailSheet = ({ isOpen, onOpenChange, pool }: Props) => {
     try {
       await triggerHealthCheck.mutateAsync(gatewayId);
       createNotification({ type: "success", text: "Health check successful" });
-    } catch {
-      createNotification({ type: "error", text: "Health check failed - gateway is unreachable" });
+    } catch (error) {
+      createNotification({
+        type: "error",
+        ...getGatewayHealthCheckError(error)
+      });
     }
   };
 

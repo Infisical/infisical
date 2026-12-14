@@ -32,6 +32,10 @@ export class Gateway {
     private readonly directHeartbeatValue: Date | null,
     private readonly cliVersionValue: string | null,
     private readonly cliVersionReportedAtValue: Date | null,
+    private readonly reportedStatusValue: unknown,
+    private readonly reportedStatusAtValue: Date | null,
+    private readonly probeStatusValue: unknown,
+    private readonly probeStatusAtValue: Date | null,
     private readonly createdAtValue: Date,
     private readonly updatedAtValue: Date
   ) {}
@@ -75,6 +79,10 @@ export class Gateway {
       null,
       cliVersion,
       cliVersionReportedAt,
+      null,
+      null,
+      null,
+      null,
       now,
       now
     );
@@ -96,6 +104,10 @@ export class Gateway {
     directHeartbeat,
     cliVersion,
     cliVersionReportedAt,
+    reportedStatus,
+    reportedStatusAt,
+    probeStatus,
+    probeStatusAt,
     createdAt,
     updatedAt
   }: TGatewayRecord): Gateway {
@@ -115,6 +127,10 @@ export class Gateway {
       directHeartbeat ?? null,
       cliVersion ?? null,
       cliVersionReportedAt ?? null,
+      reportedStatus ?? null,
+      reportedStatusAt ?? null,
+      probeStatus ?? null,
+      probeStatusAt ?? null,
       createdAt,
       updatedAt
     );
@@ -256,6 +272,10 @@ export class Gateway {
       directHeartbeat: this.directHeartbeatValue,
       cliVersion: this.cliVersionValue,
       cliVersionReportedAt: this.cliVersionReportedAtValue,
+      reportedStatus: this.reportedStatusValue,
+      reportedStatusAt: this.reportedStatusAtValue,
+      probeStatus: this.probeStatusValue,
+      probeStatusAt: this.probeStatusAtValue,
       createdAt: this.createdAtValue,
       updatedAt: this.updatedAtValue
     };

@@ -3,6 +3,7 @@ import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { TGatewayWithOrgName } from "../../ce/services/dependencies";
 import { Gateway, TGatewayRecord } from "../models/gateway";
+import { TGatewayProbeStatus, TGatewayReportedStatus } from "../models/gateway-health";
 import {
   TGatewayListItem,
   TGatewayOfflineClaim,
@@ -170,13 +171,27 @@ export class InMemoryGatewayStore implements TGatewayStore {
 
   async saveAgentReport(
     id: string,
-    report: { capabilities: unknown; cliVersion: string | null; cliVersionReportedAt: Date | null }
+    report: {
+      capabilities: unknown;
+      cliVersion: string | null;
+      cliVersionReportedAt: Date | null;
+      reportedStatus?: TGatewayReportedStatus;
+    }
   ): Promise<void> {
-    this.update(id, {
+    const columns: Partial<TGatewayRecord> = {
       capabilities: report.capabilities,
       cliVersion: report.cliVersion,
       cliVersionReportedAt: report.cliVersionReportedAt
-    });
+    };
+    if (report.reportedStatus) {
+      columns.reportedStatus = report.reportedStatus;
+      columns.reportedStatusAt = new Date();
+    }
+    this.update(id, columns);
+  }
+
+  async saveProbeStatus(id: string, probeStatus: TGatewayProbeStatus, at: Date): Promise<void> {
+    this.update(id, { probeStatus, probeStatusAt: at });
   }
 
   async recordProbe(
@@ -196,13 +211,24 @@ export class InMemoryGatewayStore implements TGatewayStore {
       tokenVersion: row.tokenVersion + 1,
       heartbeat: null,
       directHeartbeat: null,
-      heartbeatTTL: null
+      heartbeatTTL: null,
+      reportedStatus: null,
+      reportedStatusAt: null,
+      probeStatus: null,
+      probeStatusAt: null
     });
     return updated ? updated.tokenVersion : null;
   }
 
   async clearTransports(id: string): Promise<void> {
-    this.update(id, { relayId: null, directAddress: null });
+    this.update(id, {
+      relayId: null,
+      directAddress: null,
+      reportedStatus: null,
+      reportedStatusAt: null,
+      probeStatus: null,
+      probeStatusAt: null
+    });
   }
 
   async saveEncryptedPamSessionKey(id: string, encryptedPamSessionKey: Buffer): Promise<void> {

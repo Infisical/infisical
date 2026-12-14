@@ -6,6 +6,11 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
 - **Owns** `gateways_v2`, `gateway_pools`, `gateway_pool_memberships`, `relays`, `org_gateway_config_v2`,
   `org_relay_config` and `instance_relay_config`. `tokenVersion` on `gateways_v2` and `relays` is owned here: Gateway
   bumps it on login, token enrollment and revoke (clearing the heartbeats), and the auth plugin checks it per request.
+- **Health status.** `reportedStatus` is JSON the gateway writes about itself and `probeStatus` is Infisical's last probe
+  result, both cleared with the heartbeats. Parse `reportedStatus` with `GatewayReportedStatusSchema` on write and read
+  both through `readStoredStatus`, because a newer gateway can send fields this release doesn't know. Probe failures are
+  sorted into hops by `classifyProbeFailure` from the tunnel client's error messages, so a change to those messages
+  needs its tests updated (`models/gateway-health.test.ts`).
 - **Login is split with Resource Auth.** Gateway authorizes the caller, loads its row, asks Resource Auth to verify the
   credential, bumps the version and asks Resource Auth to sign. Resource Auth never reads these tables.
 - **Consumers** take the `ce/module` services: `TGatewayConnectionService` for tunnel credentials,

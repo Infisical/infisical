@@ -28,6 +28,7 @@ import {
 import type { TGatewayV2WithAuthMethod } from "@app/hooks/api/gateways-v2/types";
 import {
   formatGatewayCliVersion,
+  getGatewayHealthCheckError,
   getGatewayTransportHealth,
   getLastSeenHeartbeat
 } from "@app/hooks/api/gateways-v2/utils";
@@ -49,6 +50,7 @@ import { NameDialog } from "../../networking/name-dialog";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { useOrgPageScope } from "../../shell/page-scope";
 import { GatewayDeployCard } from "./deploy";
+import { GatewayHealthDiagnosisCard } from "./health";
 import { ConnectedResourcesCard } from "./resources";
 
 const backHref = (orgId: string) => orgHref(orgId, "/networking?selectedTab=gateways");
@@ -201,8 +203,9 @@ export const GatewayDetailsByIDPage = () => {
     try {
       await heartbeat.mutateAsync(gateway.id);
       toast({ tone: "ok", title: "Health check successful, gateway is healthy" });
-    } catch {
-      toast({ tone: "bad", title: "Health check failed, gateway is unreachable" });
+    } catch (error) {
+      const { title, text } = getGatewayHealthCheckError(error);
+      toast({ tone: "bad", title, description: text });
     }
   };
 
@@ -307,6 +310,7 @@ export const GatewayDetailsByIDPage = () => {
         }
       >
         <Stack gap={24}>
+          <GatewayHealthDiagnosisCard gateway={gateway} />
           <GatewayDeployCard gateway={gateway} />
           <ConnectedResourcesCard gatewayId={gateway.id} />
           <AuthenticationCard gateway={gateway} canEdit={canEdit} />
