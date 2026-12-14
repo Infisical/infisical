@@ -88,7 +88,7 @@ export const legacyProjectMigrationQueueFactory = ({
         nextStats.succeeded += 1;
         logger.info(
           result,
-          `LegacyProjectMigration: project upgraded [runId=${runId}] [projectId=${result.projectId}] [orgId=${result.orgId}] [fromVersion=${result.fromVersion}] [keySource=${result.keySource}] [secrets=${result.secrets}] [secretVersions=${result.secretVersions}] [droppedSecretVersions=${result.droppedSecretVersions}]`
+          `LegacyProjectMigration: project upgraded [runId=${runId}] [projectId=${result.projectId}] [orgId=${result.orgId}] [fromVersion=${result.fromVersion}] [keySource=${result.keySource}] [secrets=${result.secrets}] [secretVersions=${result.secretVersions}] [addedCurrentVersions=${result.addedCurrentVersions}] [droppedSecretVersions=${result.droppedSecretVersions}]`
         );
       } catch (error) {
         nextStats.failed += 1;

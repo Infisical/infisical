@@ -6,9 +6,14 @@ import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
 import {
   areLegacyRowStampsEqual,
   decryptLegacySecretFields,
+  currentVersionRowId,
+  findSecretKeyConflicts,
+  findSecretsMissingCurrentVersion,
   findUpgradeProblems,
+  fitsSecretReferenceColumns,
   getProjectKeyFromBot,
   hasLegacyIntegrationCredentials,
+  toComparableSecretFields,
   unwrapLegacyProjectKey
 } from "./legacy-project-migration-fns";
 import { LegacyProjectVerificationReason, LegacyProjectVerificationTable } from "./legacy-project-migration-types";
@@ -228,6 +233,122 @@ describe("legacy project migration fns", () => {
           fields: ["value"]
         }
       ]);
+    });
+  });
+
+  describe("findSecretsMissingCurrentVersion", () => {
+    test("should find secrets with no version row for their current version", () => {
+      // Setup
+      const secrets = [
+        { id: "complete", version: 2 },
+        { id: "no-history", version: 1 },
+        { id: "ahead", version: 3 }
+      ];
+      const versions = [
+        { secretId: "complete", version: 1 },
+        { secretId: "complete", version: 2 },
+        { secretId: "ahead", version: 1 },
+        { secretId: "ahead", version: 2 }
+      ];
+
+      // Action
+      const missing = findSecretsMissingCurrentVersion(secrets, versions);
+
+      // Assert
+      expect(missing.map(({ id }) => id)).toEqual(["no-history", "ahead"]);
+    });
+
+    test("should give the added version row the same id every time", () => {
+      // Action
+      const ids = [
+        currentVersionRowId("secret", 3),
+        currentVersionRowId("secret", 3),
+        currentVersionRowId("secret", 4)
+      ];
+
+      // Assert
+      expect(ids[0]).toBe(ids[1]);
+      expect(ids[0]).not.toBe(ids[2]);
+    });
+  });
+
+  describe("findSecretKeyConflicts", () => {
+    const secret = (id: string, folderId: string, key: string, type = "shared") => ({
+      row: { id, folderId, type },
+      key
+    });
+
+    test("should report shared names used twice in a folder, but not across folders or for personal overrides", () => {
+      // Setup
+      const secrets = [
+        secret("1", "root", "DUP"),
+        secret("2", "root", "DUP"),
+        secret("3", "other", "DUP"),
+        secret("4", "root", "DUP", "personal"),
+        secret("5", "root", "UNIQUE")
+      ];
+
+      // Action
+      const conflicts = findSecretKeyConflicts({ secrets, versions: [] });
+
+      // Assert
+      expect(conflicts.duplicateKeys).toEqual([{ folderId: "root", key: "DUP", count: 2 }]);
+      expect(conflicts.tooLongSecretIds).toEqual([]);
+    });
+
+    test("should report names longer than 500 characters in secrets and in their history", () => {
+      // Setup
+      const longKey = "K".repeat(501);
+
+      // Action
+      const inSecrets = findSecretKeyConflicts({ secrets: [secret("1", "root", longKey)], versions: [] });
+      const inHistory = findSecretKeyConflicts({
+        secrets: [secret("2", "root", "K".repeat(500))],
+        versions: [{ key: longKey }]
+      });
+
+      // Assert
+      expect(inSecrets.tooLongSecretIds).toEqual(["1"]);
+      expect(inHistory).toMatchObject({ tooLongSecretIds: [], hasTooLongVersionKeys: true });
+    });
+  });
+
+  describe("toComparableSecretFields", () => {
+    test("should treat missing optional fields the same however they are empty", () => {
+      // Setup
+      const base = { version: 1, type: "shared", folderId: "f" };
+
+      // Action
+      const fromNulls = toComparableSecretFields({
+        ...base,
+        userId: null,
+        skipMultilineEncoding: null,
+        reminderNote: null,
+        reminderRepeatDays: null,
+        metadata: null
+      });
+      const fromUndefined = toComparableSecretFields({ ...base, skipMultilineEncoding: false });
+
+      // Assert
+      expect(fromNulls).toEqual(fromUndefined);
+    });
+  });
+
+  describe("fitsSecretReferenceColumns", () => {
+    test("should leave out references longer than the reference columns hold", () => {
+      // Setup
+      const reference = { environment: "dev", secretPath: "/app", secretKey: "KEY" };
+
+      // Action
+      const results = [
+        fitsSecretReferenceColumns(reference),
+        fitsSecretReferenceColumns({ ...reference, environment: "e".repeat(256) }),
+        fitsSecretReferenceColumns({ ...reference, secretPath: `/${"p".repeat(255)}` }),
+        fitsSecretReferenceColumns({ ...reference, secretKey: "K".repeat(501) })
+      ];
+
+      // Assert
+      expect(results).toEqual([true, false, false, false]);
     });
   });
 });

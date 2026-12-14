@@ -84,6 +84,7 @@ const giveMemberAKey = async (dto: {
 const giveBotTheKey = async (dto: {
   projectId: string;
   projectKey: string;
+  isActive?: boolean;
   sender: Awaited<ReturnType<typeof createKeySender>>;
 }) => {
   const botKeys = await crypto.encryption().asymmetric().generateKeyPair();
@@ -92,7 +93,7 @@ const giveBotTheKey = async (dto: {
   await testDb(TableName.ProjectBot).insert({
     name: "Infisical Bot",
     projectId: dto.projectId,
-    isActive: true,
+    isActive: dto.isActive ?? true,
     publicKey: botKeys.publicKey,
     encryptedPrivateKey: wrappedPrivateKey.ciphertext,
     iv: wrappedPrivateKey.iv,
@@ -131,6 +132,7 @@ export const createLegacyProject = async (dto: {
   const [folder] = await testDb(TableName.SecretFolder)
     .insert({ name: "root", envId: env.id, parentId: null })
     .returning("*");
+  const envIdByFolderId = new Map<string, string>([[folder.id as string, env.id as string]]);
 
   await addUserMembership({
     userId: dto.readerUserId,
@@ -155,8 +157,21 @@ export const createLegacyProject = async (dto: {
     createdUserIds.push(keyHolder.userId);
   }
 
-  // Writes the secret and one version per value, oldest first; the secret holds the last value.
-  const addSecret = async (secret: { key: string; values: string[]; comment?: string; tagIds?: string[] }) => {
+  // Writes the secret and one version per value, oldest first; the secret holds the last value. Without a folder it
+  // goes in the dev root; with a user it is that user's personal override.
+  const addSecret = async (secret: {
+    key: string;
+    values: string[];
+    comment?: string;
+    tagIds?: string[];
+    folderId?: string;
+    userId?: string;
+    // No version rows at all, like a value an old integration wrote.
+    withoutVersions?: boolean;
+  }) => {
+    const folderId = secret.folderId ?? (folder.id as string);
+    const envId = envIdByFolderId.get(folderId);
+    const owner = secret.userId ? { type: "personal", userId: secret.userId } : { type: "shared", userId: null };
     const key = encryptForProject(secret.key, projectKey);
     const comment = secret.comment ? encryptForProject(secret.comment, projectKey) : undefined;
     const encryptedFields = (value: string) => {
@@ -176,28 +191,34 @@ export const createLegacyProject = async (dto: {
 
     const [inserted] = await testDb(TableName.Secret)
       .insert({
-        folderId: folder.id,
+        folderId,
         version: secret.values.length,
+        ...owner,
         ...encryptedFields(secret.values[secret.values.length - 1])
       })
       .returning("id");
     const secretId = (inserted as { id: string }).id;
-    const versions = await testDb(TableName.SecretVersion)
-      .insert(
-        secret.values.map((value, i) => ({
-          secretId,
-          folderId: folder.id,
-          envId: env.id,
-          version: i + 1,
-          ...encryptedFields(value)
-        }))
-      )
-      .returning("id");
+    const versions = secret.withoutVersions
+      ? []
+      : await testDb(TableName.SecretVersion)
+          .insert(
+            secret.values.map((value, i) => ({
+              secretId,
+              folderId,
+              envId,
+              version: i + 1,
+              ...owner,
+              ...encryptedFields(value)
+            }))
+          )
+          .returning("id");
 
     if (secret.tagIds?.length) {
       await testDb(TableName.JnSecretTag).insert(
         secret.tagIds.map((tagId) => ({ secretsId: secretId, secret_tagsId: tagId }))
       );
+    }
+    if (secret.tagIds?.length && versions.length) {
       await testDb(TableName.SecretVersionTag).insert(
         versions.flatMap(({ id }: { id: string }) =>
           (secret.tagIds ?? []).map((tagId) => ({ secret_versionsId: id, secret_tagsId: tagId }))
@@ -225,6 +246,70 @@ export const createLegacyProject = async (dto: {
     });
   };
 
+  // A new environment; returns its root folder.
+  const addEnvironment = async (envSlug: string) => {
+    const [newEnv] = await testDb(TableName.Environment)
+      .insert({ name: envSlug, slug: envSlug, projectId: project.id, position: envIdByFolderId.size + 1 })
+      .returning("*");
+    const [root] = await testDb(TableName.SecretFolder)
+      .insert({ name: "root", envId: newEnv.id, parentId: null })
+      .returning("*");
+    envIdByFolderId.set(root.id as string, newEnv.id as string);
+    return root.id as string;
+  };
+
+  const addFolder = async (name: string, parentFolderId: string = folder.id as string) => {
+    const envId = envIdByFolderId.get(parentFolderId);
+    if (!envId) throw new Error(`Folder ${parentFolderId} is not part of this legacy project`);
+    const [child] = await testDb(TableName.SecretFolder)
+      .insert({ name, envId, parentId: parentFolderId })
+      .returning("*");
+    envIdByFolderId.set(child.id as string, envId);
+    return child.id as string;
+  };
+
+  // Credentials of an integration created before V3, encrypted with the project key like the old server did.
+  const addIntegrationAuth = async (credentials: { access?: string; accessId?: string; refresh?: string }) => {
+    const encrypted = (prefix: "access" | "accessId" | "refresh", value?: string) => {
+      if (!value) return {};
+      const { ciphertext, iv, tag } = encryptForProject(value, projectKey);
+      return { [`${prefix}Ciphertext`]: ciphertext, [`${prefix}IV`]: iv, [`${prefix}Tag`]: tag };
+    };
+    const [auth] = await testDb(TableName.IntegrationAuth)
+      .insert({
+        projectId: project.id,
+        integration: "github",
+        algorithm: "aes-256-gcm",
+        keyEncoding: "utf8",
+        ...encrypted("access", credentials.access),
+        ...encrypted("accessId", credentials.accessId),
+        ...encrypted("refresh", credentials.refresh)
+      })
+      .returning("id");
+    return (auth as { id: string }).id;
+  };
+
+  // Another key holder, for projects whose bot or members disagree. A different projectKey makes a stale copy.
+  const addBot = async (options: { projectKey?: string; isActive?: boolean } = {}) =>
+    giveBotTheKey({
+      projectId: project.id,
+      projectKey: options.projectKey ?? projectKey,
+      sender,
+      isActive: options.isActive
+    });
+
+  const addMember = async (options: { serverHeld: boolean; projectKey?: string }) => {
+    const member = await giveMemberAKey({
+      projectId: project.id,
+      orgId: dto.orgId,
+      projectKey: options.projectKey ?? projectKey,
+      sender,
+      serverHeld: options.serverHeld
+    });
+    createdUserIds.push(member.userId);
+    return member.userId;
+  };
+
   const addTag = async (tagSlug: string) => {
     const [tag] = await testDb(TableName.SecretTag)
       .insert({ projectId: project.id, slug: tagSlug, color: "#000000" })
@@ -235,9 +320,18 @@ export const createLegacyProject = async (dto: {
   return {
     projectId: project.id as string,
     folderId: folder.id as string,
+    // For rows a spec builds by hand, such as one encrypted with another key.
+    projectKey,
+    senderUserId: sender.userId,
+    encryptForProject: (plaintext: string) => encryptForProject(plaintext, projectKey),
     createdUserIds,
     addSecret,
     addVersionOfDeletedSecret,
+    addEnvironment,
+    addFolder,
+    addIntegrationAuth,
+    addBot,
+    addMember,
     addTag
   };
 };

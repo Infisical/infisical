@@ -2,7 +2,6 @@ import { Knex } from "knex";
 
 import {
   ProjectType,
-  ProjectUpgradeStatus,
   ProjectVersion,
   TIntegrationAuths,
   TIntegrationAuthsInsert,
@@ -30,11 +29,16 @@ import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-ciph
 import { TLegacyProjectMigrationDALFactory } from "./legacy-project-migration-dal";
 import {
   areLegacyRowStampsEqual,
+  currentVersionRowId,
   decryptLegacyIntegrationCredentials,
   decryptLegacySecretFields,
   decryptWithLegacyProjectKey,
+  findSecretKeyConflicts,
+  findSecretsMissingCurrentVersion,
   findUpgradeProblems,
+  fitsSecretReferenceColumns,
   getProjectKeyFromBot,
+  toComparableSecretFields,
   getProjectKeyFromServerHeldMemberKey,
   hasLegacyIntegrationCredentials,
   toLegacyRowStamps
@@ -165,9 +169,30 @@ export const legacyProjectMigrationServiceFactory = ({
     }
   };
 
+  // Refused before anything is written, with the names an operator needs to fix them.
+  const $assertSecretKeysFit = (project: TProjects, decrypted: ReturnType<typeof $decryptProject>) => {
+    const { duplicateKeys, tooLongSecretIds, hasTooLongVersionKeys } = findSecretKeyConflicts(decrypted);
+    if (duplicateKeys.length) {
+      const examples = duplicateKeys
+        .slice(0, 5)
+        .map(({ folderId, key, count }) => `'${key}' (${count} secrets in folder ${folderId})`)
+        .join(", ");
+      throw new BadRequestError({
+        message: `Project '${project.name}' can't be upgraded because ${duplicateKeys.length} of its secret names are used by more than one shared secret in the same folder, which isn't allowed after the upgrade: ${examples}. Keep one secret per name, then upgrade again.`
+      });
+    }
+    if (tooLongSecretIds.length || hasTooLongVersionKeys) {
+      const examples = tooLongSecretIds.length ? `: secret IDs ${tooLongSecretIds.slice(0, 5).join(", ")}` : "";
+      throw new BadRequestError({
+        message: `Project '${project.name}' can't be upgraded because some of its secret names, or names in their history, are longer than 500 characters, which isn't allowed after the upgrade${examples}.`
+      });
+    }
+  };
+
   const $encryptForV3 = async (
     decrypted: ReturnType<typeof $decryptProject>,
-    ciphers: TSecretWriteCiphers
+    ciphers: TSecretWriteCiphers,
+    secretIdsMissingCurrentVersion: Set<string>
   ): Promise<TV3Rows> => {
     const encrypt = (text: string) => ciphers.secretManager.encryptor({ plainText: Buffer.from(text) }).cipherTextBlob;
     const sharedFields = ({ row, key, value, comment }: { row: TSecrets | TSecretVersions } & TDecryptedFields) => ({
@@ -180,7 +205,8 @@ export const legacyProjectMigrationServiceFactory = ({
       reminderNote: row.secretReminderNote,
       reminderRepeatDays: row.secretReminderRepeatDays,
       skipMultilineEncoding: row.skipMultilineEncoding,
-      metadata: row.metadata,
+      // Knex sends a JS array as a Postgres array literal, which jsonb refuses, and a bare string as text.
+      metadata: row.metadata == null ? row.metadata : JSON.stringify(row.metadata),
       userId: row.userId,
       folderId: row.folderId,
       createdAt: row.createdAt,
@@ -204,13 +230,23 @@ export const legacyProjectMigrationServiceFactory = ({
       secrets,
       references: decrypted.secrets.map(({ row, value }) => ({
         secretId: row.id,
-        references: getAllSecretReferences(value).nestedReferences
+        references: getAllSecretReferences(value).nestedReferences.filter(fitsSecretReferenceColumns)
       })),
-      versions: decrypted.versions.map((version) => ({
-        ...sharedFields(version),
-        secretId: version.row.secretId,
-        isRedacted: false
-      })),
+      versions: [
+        ...decrypted.versions.map((version) => ({
+          ...sharedFields(version),
+          secretId: version.row.secretId,
+          isRedacted: false
+        })),
+        ...decrypted.secrets
+          .filter(({ row }) => secretIdsMissingCurrentVersion.has(row.id))
+          .map((secret) => ({
+            ...sharedFields(secret),
+            id: currentVersionRowId(secret.row.id, secret.row.version),
+            secretId: secret.row.id,
+            isRedacted: false
+          }))
+      ],
       integrationAuths: decrypted.integrationAuths.map(({ row, access, accessId, refresh, awsAssumeIamRoleArn }) => ({
         ...row,
         encryptedAccess: access ? encrypt(access) : null,
@@ -234,9 +270,6 @@ export const legacyProjectMigrationServiceFactory = ({
     }
     if (project.version === ProjectVersion.V3) {
       throw new BadRequestError({ message: `Project '${project.name}' has already been upgraded` });
-    }
-    if (project.upgradeStatus === ProjectUpgradeStatus.InProgress) {
-      throw new ConflictError({ message: `Project '${project.name}' is already being upgraded. Try again later.` });
     }
 
     const folders = await legacyProjectMigrationDAL.findProjectFolders(projectId);
@@ -272,19 +305,32 @@ export const legacyProjectMigrationServiceFactory = ({
     const decrypted = projectKey
       ? $decryptProject(project, projectKey, { secrets, versions, integrationAuths })
       : { secrets: [], versions: [], integrationAuths: [] };
+    $assertSecretKeysFit(project, decrypted);
+
+    const secretsMissingCurrentVersion = findSecretsMissingCurrentVersion(secrets, versions);
     const ciphers = await prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: project.orgId });
     const {
       secrets: secretRows,
       references,
       versions: versionRows,
       integrationAuths: integrationAuthRows
-    } = await $encryptForV3(decrypted, ciphers);
+    } = await $encryptForV3(decrypted, ciphers, new Set(secretsMissingCurrentVersion.map(({ id }) => id)));
 
     const migratedVersionIds = new Set(versionRows.map(({ id }) => id));
     const secretTagRows = secretTags.map((tag) => ({ secrets_v2Id: tag.secretsId, secret_tagsId: tag.secret_tagsId }));
-    const versionTagRows = versionTags
-      .filter((tag) => migratedVersionIds.has(tag.secret_versionsId))
-      .map((tag) => ({ secret_versions_v2Id: tag.secret_versionsId, secret_tagsId: tag.secret_tagsId }));
+    const versionTagRows = [
+      ...versionTags
+        .filter((tag) => migratedVersionIds.has(tag.secret_versionsId))
+        .map((tag) => ({ secret_versions_v2Id: tag.secret_versionsId, secret_tagsId: tag.secret_tagsId })),
+      ...secretsMissingCurrentVersion.flatMap((secret) =>
+        secretTags
+          .filter((tag) => tag.secretsId === secret.id)
+          .map((tag) => ({
+            secret_versions_v2Id: currentVersionRowId(secret.id, secret.version),
+            secret_tagsId: tag.secret_tagsId
+          }))
+      )
+    ];
 
     const result: TLegacyProjectMigrationResult = {
       projectId,
@@ -294,7 +340,8 @@ export const legacyProjectMigrationServiceFactory = ({
       keySource,
       secrets: secretRows.length,
       secretVersions: versionRows.length,
-      droppedSecretVersions: versions.length - versionRows.length,
+      addedCurrentVersions: secretsMissingCurrentVersion.length,
+      droppedSecretVersions: versions.length - (versionRows.length - secretsMissingCurrentVersion.length),
       integrationAuths: integrationAuthRows.length,
       skippedIntegrationAuths: projectKey ? 0 : integrationAuths.filter(hasLegacyIntegrationCredentials).length
     };
@@ -420,29 +467,54 @@ export const legacyProjectMigrationServiceFactory = ({
     });
     const decrypt = (cipherTextBlob?: Buffer | null) =>
       cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "";
-    const secretFields = ({ row, key, value, comment }: { row: { id: string } } & TDecryptedFields) => ({
-      id: row.id,
-      fields: { key, value, comment }
+    const legacyFields = (row: TSecrets | TSecretVersions, { key, value, comment }: TDecryptedFields) => ({
+      key,
+      value,
+      comment,
+      ...toComparableSecretFields({
+        ...row,
+        reminderNote: row.secretReminderNote,
+        reminderRepeatDays: row.secretReminderRepeatDays
+      })
     });
-    const readUpgradedSecret = (row: (typeof upgradedSecrets)[number]) => ({
+    const secretFields = ({ row, ...fields }: { row: TSecrets } & TDecryptedFields) => ({
+      id: row.id,
+      fields: legacyFields(row, fields)
+    });
+    const versionFields = ({ row, ...fields }: { row: TSecretVersions } & TDecryptedFields) => ({
+      id: row.id,
+      fields: { ...legacyFields(row, fields), secretId: row.secretId }
+    });
+    const readUpgraded = (row: (typeof upgradedSecrets)[number]) => ({
       key: row.key,
       value: decrypt(row.encryptedValue),
-      comment: decrypt(row.encryptedComment)
+      comment: decrypt(row.encryptedComment),
+      ...toComparableSecretFields(row)
     });
     const upgradedAuths = secrets.length ? integrationAuths.filter(hasLegacyIntegrationCredentials) : [];
+
+    const secretIdsMissingCurrentVersion = new Set(
+      findSecretsMissingCurrentVersion(secrets, versions).map(({ id }) => id)
+    );
+    const addedCurrentVersions = expected.secrets
+      .filter(({ row }) => secretIdsMissingCurrentVersion.has(row.id))
+      .map(({ row, ...fields }) => ({
+        id: currentVersionRowId(row.id, row.version),
+        fields: { ...legacyFields(row, fields), secretId: row.id }
+      }));
 
     const problems = [
       ...findUpgradeProblems({
         table: LegacyProjectVerificationTable.Secrets,
         expected: expected.secrets.map(secretFields),
         upgraded: upgradedSecrets,
-        read: readUpgradedSecret
+        read: readUpgraded
       }),
       ...findUpgradeProblems({
         table: LegacyProjectVerificationTable.SecretVersions,
-        expected: expected.versions.map(secretFields),
+        expected: [...expected.versions.map(versionFields), ...addedCurrentVersions],
         upgraded: upgradedVersions,
-        read: readUpgradedSecret
+        read: (row) => ({ ...readUpgraded(row), secretId: row.secretId })
       }),
       ...findUpgradeProblems({
         table: LegacyProjectVerificationTable.IntegrationAuths,

@@ -20,6 +20,8 @@ export type TLegacyProjectMigrationResult = {
   keySource: LegacyProjectKeySource;
   secrets: number;
   secretVersions: number;
+  // Version rows written for secrets whose current version had none, included in secretVersions.
+  addedCurrentVersions: number;
   // Versions of deleted secrets in a project with no secrets left, which move without their history.
   droppedSecretVersions: number;
   integrationAuths: number;

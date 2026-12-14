@@ -10,6 +10,7 @@ type TRawSecret = {
   secretValue: string;
   secretComment?: string;
   version: number;
+  type?: string;
 };
 
 const parseSecret = (res: LightMyRequestResponse) => {

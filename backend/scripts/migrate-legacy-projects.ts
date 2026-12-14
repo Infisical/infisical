@@ -57,6 +57,8 @@ type TProjectOutcome = {
   projectId: string;
   orgId: string;
   fromVersion: number;
+  // The upgrade alone, without the check: how long the project kept its folders locked, at most.
+  durationMs?: number;
   result?: TLegacyProjectMigrationResult;
   verification?: TLegacyProjectVerificationResult;
   error?: TErrorSummary;
@@ -154,11 +156,14 @@ const main = async () => {
         orgId: candidate.orgId,
         fromVersion: candidate.version
       };
+      const projectStartedAt = Date.now();
       try {
         outcome.result = await legacyProjectMigrationService.migrateProject({ projectId: candidate.id, dryRun });
       } catch (error) {
         outcome.error = summarizeError(error);
         return outcome;
+      } finally {
+        outcome.durationMs = Date.now() - projectStartedAt;
       }
       if (dryRun) return outcome;
 
@@ -212,7 +217,7 @@ const main = async () => {
         else if (outcome.verification?.problems.length) {
           status = `upgraded, CHECK FOUND ${outcome.verification.problems.length} PROBLEM(S)`;
         }
-        console.log(`[${outcomes.length}] ${candidate.id}: ${status}`);
+        console.log(`[${outcomes.length}] ${candidate.id}: ${status} (${outcome.durationMs}ms)`);
       }
     }
 

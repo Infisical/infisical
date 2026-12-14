@@ -2,9 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import {
-  AccessScope,
   ProjectType,
-  ProjectUpgradeStatus,
   ProjectVersion,
   TableName,
   TIntegrationAuths,
@@ -37,7 +35,21 @@ export type TServerHeldMemberKey = {
   serverEncryptedPrivateKeyEncoding: string;
 };
 
-type TUpgradedSecretFields = "id" | "key" | "encryptedValue" | "encryptedComment";
+const UPGRADED_SECRET_FIELDS = [
+  "id",
+  "key",
+  "encryptedValue",
+  "encryptedComment",
+  "version",
+  "type",
+  "userId",
+  "folderId",
+  "skipMultilineEncoding",
+  "reminderNote",
+  "reminderRepeatDays",
+  "metadata"
+] as const;
+type TUpgradedSecretFields = (typeof UPGRADED_SECRET_FIELDS)[number];
 
 // Reads go to the primary: the migration compares what it decrypted against the rows it locks, and a lagging replica
 // would only turn into a retry.
@@ -162,7 +174,7 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     try {
       return await db(TableName.SecretV2)
         .whereIn("folderId", folderIds)
-        .select("id", "key", "encryptedValue", "encryptedComment");
+        .select(...UPGRADED_SECRET_FIELDS);
     } catch (error) {
       throw new DatabaseError({ error, name: "FindUpgradedSecrets" });
     }
@@ -170,12 +182,12 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
 
   const findUpgradedSecretVersions = async (
     folderIds: string[]
-  ): Promise<Pick<TSecretVersionsV2, TUpgradedSecretFields>[]> => {
+  ): Promise<Pick<TSecretVersionsV2, TUpgradedSecretFields | "secretId">[]> => {
     if (!folderIds.length) return [];
     try {
       return await db(TableName.SecretVersionV2)
         .whereIn("folderId", folderIds)
-        .select("id", "key", "encryptedValue", "encryptedComment");
+        .select(...UPGRADED_SECRET_FIELDS, "secretId");
     } catch (error) {
       throw new DatabaseError({ error, name: "FindUpgradedSecretVersions" });
     }
@@ -194,24 +206,20 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Current, non-ghost members whose private key the server stored at login, newest key first.
+  // Every copy of the project key whose holder's private key the server stored at login and whose sender's public
+  // key still exists, newest first. Holders need not be direct members: a group grants its users a copy too, and any
+  // copy opens the same key (each is checked against a secret before use).
   const findServerHeldMemberKeys = async (projectId: string): Promise<TServerHeldMemberKey[]> => {
     try {
-      const rows = await db(TableName.Membership)
-        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-        .join(TableName.ProjectKeys, (qb) => {
-          void qb
-            .on(`${TableName.ProjectKeys}.receiverId`, `${TableName.Users}.id`)
-            .andOn(`${TableName.ProjectKeys}.projectId`, `${TableName.Membership}.scopeProjectId`);
-        })
+      const rows = await db(TableName.ProjectKeys)
+        .join(TableName.Users, `${TableName.ProjectKeys}.receiverId`, `${TableName.Users}.id`)
         .join(TableName.UserEncryptionKey, `${TableName.UserEncryptionKey}.userId`, `${TableName.Users}.id`)
         .join(
           db(TableName.UserEncryptionKey).as("senderKeys"),
           `${TableName.ProjectKeys}.senderId`,
           "senderKeys.userId"
         )
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where(`${TableName.ProjectKeys}.projectId`, projectId)
         .where(`${TableName.Users}.isGhost`, false)
         .whereNotNull(`${TableName.UserEncryptionKey}.serverEncryptedPrivateKey`)
         .whereNotNull(`${TableName.UserEncryptionKey}.serverEncryptedPrivateKeyIV`)
@@ -236,8 +244,10 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
   };
 
   // Legacy projects the server can move by itself (scenario C), in id order after the cursor. A project with no
-  // secrets needs no key; any other needs an active bot holding the project key or a current member whose private
-  // key the server stored. A project an older upgrade is still running on is left alone.
+  // secrets needs no key; any other needs a bot or a user holding the project key in a form the server can open:
+  // a stored private key and a sender whose public key still exists. Every upgrade status is included: the old job
+  // left IN_PROGRESS behind whenever its worker died, and if it really is running, its inserts and ours use the same
+  // row ids, so only one of them can commit.
   const findAutoMigrationCandidates = async ({
     hasSecrets,
     afterId,
@@ -258,11 +268,6 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
         .whereIn(`${TableName.Project}.version`, LEGACY_PROJECT_VERSIONS)
         .where(`${TableName.Project}.type`, ProjectType.SecretManager)
         .whereNull(`${TableName.Project}.deleteAfter`)
-        .where((qb) => {
-          void qb
-            .whereNull(`${TableName.Project}.upgradeStatus`)
-            .orWhere(`${TableName.Project}.upgradeStatus`, ProjectUpgradeStatus.Failed);
-        })
         .select(
           db.ref("id").withSchema(TableName.Project),
           db.ref("orgId").withSchema(TableName.Project),
@@ -282,25 +287,30 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
         void qb
           .whereExists(
             db(TableName.ProjectBot)
+              .join(
+                TableName.UserEncryptionKey,
+                `${TableName.ProjectBot}.senderId`,
+                `${TableName.UserEncryptionKey}.userId`
+              )
               .whereRaw(`"${TableName.ProjectBot}"."projectId" = "${TableName.Project}"."id"`)
-              .where(`${TableName.ProjectBot}.isActive`, true)
               .whereNotNull(`${TableName.ProjectBot}.encryptedProjectKey`)
               .whereNotNull(`${TableName.ProjectBot}.encryptedProjectKeyNonce`)
+              .whereNotNull(`${TableName.UserEncryptionKey}.publicKey`)
               .select(db.raw("1"))
           )
           .orWhereExists(
-            db(TableName.Membership)
-              .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-              .join(TableName.ProjectKeys, (jq) => {
-                void jq
-                  .on(`${TableName.ProjectKeys}.receiverId`, `${TableName.Users}.id`)
-                  .andOn(`${TableName.ProjectKeys}.projectId`, `${TableName.Membership}.scopeProjectId`);
-              })
+            db(TableName.ProjectKeys)
+              .join(TableName.Users, `${TableName.ProjectKeys}.receiverId`, `${TableName.Users}.id`)
               .join(TableName.UserEncryptionKey, `${TableName.UserEncryptionKey}.userId`, `${TableName.Users}.id`)
-              .where(`${TableName.Membership}.scope`, AccessScope.Project)
-              .whereRaw(`"${TableName.Membership}"."scopeProjectId" = "${TableName.Project}"."id"`)
+              .join(
+                db(TableName.UserEncryptionKey).as("senderKeys"),
+                `${TableName.ProjectKeys}.senderId`,
+                "senderKeys.userId"
+              )
+              .whereRaw(`"${TableName.ProjectKeys}"."projectId" = "${TableName.Project}"."id"`)
               .where(`${TableName.Users}.isGhost`, false)
               .whereNotNull(`${TableName.UserEncryptionKey}.serverEncryptedPrivateKey`)
+              .whereNotNull("senderKeys.publicKey")
               .select(db.raw("1"))
           );
       });

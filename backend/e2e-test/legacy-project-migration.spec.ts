@@ -1,4 +1,4 @@
-import { ProjectVersion, TableName } from "@app/db/schemas";
+import { ProjectUpgradeStatus, ProjectVersion, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { initEnvConfig } from "@app/lib/config/env";
@@ -97,6 +97,66 @@ describe("Legacy project migration", () => {
     });
   });
 
+  test("upgrades a project spread over environments and folders, so references, overrides and metadata still work", async () => {
+    const legacy = await newLegacyProject("bot");
+    const staging = await legacy.addEnvironment("staging");
+    const backend = await legacy.addFolder("backend");
+    await legacy.addSecret({ key: "API_URL", values: ["https://staging.example.com"], folderId: staging });
+    await legacy.addSecret({ key: "HOST", values: ["db.internal"], folderId: backend });
+    const password = await legacy.addSecret({ key: "DB_PASSWORD", values: ["first", "second"] });
+    await legacy.addSecret({ key: "DB_PASSWORD", values: ["mine"], userId: seedData1.id });
+    // eslint-disable-next-line no-template-curly-in-string -- Infisical secret references, not JS templates
+    await legacy.addSecret({ key: "REFS", values: ["${DB_PASSWORD}|${staging.API_URL}|${dev.backend.HOST}"] });
+    await legacy.addSecret({ key: "EMPTY", values: [""] });
+    await testDb(TableName.Secret)
+      .where({ id: password })
+      .update({ metadata: JSON.stringify([{ key: "owner", value: "team-a" }]), secretReminderNote: "rotate it" });
+
+    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    expect(result).toMatchObject({ secrets: 6, addedCurrentVersions: 0 });
+    const { secrets } = await getSecretsV2({
+      workspaceId: legacy.projectId,
+      environmentSlug: "dev",
+      secretPath: "/",
+      authToken: org.authToken
+    });
+    const byKeyAndType = Object.fromEntries(secrets.map((s) => [`${s.secretKey}:${s.type}`, s.secretValue]));
+    expect(byKeyAndType).toMatchObject({
+      "DB_PASSWORD:shared": "second",
+      "DB_PASSWORD:personal": "mine",
+      "REFS:shared": "second|https://staging.example.com|db.internal",
+      "EMPTY:shared": ""
+    });
+    const upgraded = await testDb(TableName.SecretV2).where({ id: password }).first();
+    expect(upgraded).toMatchObject({ metadata: [{ key: "owner", value: "team-a" }], reminderNote: "rotate it" });
+    expect((await migration().verifyMigratedProject(legacy.projectId)).problems).toEqual([]);
+  });
+
+  test("gives a secret with no history a version row for its current value", async () => {
+    const legacy = await newLegacyProject("bot");
+    const pulled = await legacy.addSecret({ key: "FROM_INTEGRATION", values: ["pulled"], withoutVersions: true });
+
+    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    expect(result).toMatchObject({ secrets: 1, secretVersions: 1, addedCurrentVersions: 1 });
+    const versions = await testDb(TableName.SecretVersionV2).where({ secretId: pulled });
+    expect(versions).toHaveLength(1);
+    expect(versions[0].version).toBe(1);
+    expect((await migration().verifyMigratedProject(legacy.projectId)).problems).toEqual([]);
+  });
+
+  test("refuses a project with two shared secrets of the same name in one folder, naming them", async () => {
+    const legacy = await newLegacyProject("bot");
+    await legacy.addSecret({ key: "TWICE", values: ["one"] });
+    await legacy.addSecret({ key: "TWICE", values: ["two"] });
+
+    await expect(migration().migrateProject({ projectId: legacy.projectId, dryRun: false })).rejects.toThrow(
+      /'TWICE' \(2 secrets in folder/
+    );
+    expect((await readProject(legacy.projectId, legacy.folderId)).version).toBe(ProjectVersion.V1);
+  });
+
   test("upgrades a V2 project through a member's key the server stored", async () => {
     const legacy = await newLegacyProject("server-held-member", ProjectVersion.V2);
     await legacy.addSecret({ key: "API_KEY", values: ["abc"] });
@@ -173,6 +233,43 @@ describe("Legacy project migration", () => {
         reason: LegacyProjectVerificationReason.Missing
       }
     ]);
+  });
+
+  test("unlocks a project through an inactive bot that kept its key, or a key held only through a group", async () => {
+    const throughInactiveBot = await newLegacyProject("none");
+    await throughInactiveBot.addBot({ isActive: false });
+    await throughInactiveBot.addSecret({ key: "A", values: ["a"] });
+    const throughGroup = await newLegacyProject("none");
+    const holder = await throughGroup.addMember({ serverHeld: true });
+    await throughGroup.addSecret({ key: "A", values: ["a"] });
+    await testDb(TableName.Membership).where({ actorUserId: holder, scopeProjectId: throughGroup.projectId }).delete();
+
+    const candidates = (
+      await legacyProjectMigrationJob.findAutoMigrationCandidates({ hasSecrets: true, limit: 10_000 })
+    ).map(({ id }) => id);
+    expect(candidates).toEqual(expect.arrayContaining([throughInactiveBot.projectId, throughGroup.projectId]));
+
+    const viaBot = await migration().migrateProject({ projectId: throughInactiveBot.projectId, dryRun: false });
+    const viaGroup = await migration().migrateProject({ projectId: throughGroup.projectId, dryRun: false });
+
+    expect(viaBot.keySource).toBe(LegacyProjectKeySource.ProjectBot);
+    expect(viaGroup.keySource).toBe(LegacyProjectKeySource.ServerHeldMemberKey);
+  });
+
+  test("picks up a project an old upgrade left in progress", async () => {
+    const legacy = await newLegacyProject("bot");
+    await legacy.addSecret({ key: "A", values: ["a"] });
+    await testDb(TableName.Project)
+      .where({ id: legacy.projectId })
+      .update({ upgradeStatus: ProjectUpgradeStatus.InProgress });
+
+    const candidates = await legacyProjectMigrationJob.findAutoMigrationCandidates({ hasSecrets: true, limit: 10_000 });
+    expect(candidates.map(({ id }) => id)).toContain(legacy.projectId);
+
+    await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    const project = await testDb(TableName.Project).where({ id: legacy.projectId }).first();
+    expect(project).toMatchObject({ version: ProjectVersion.V3, upgradeStatus: null });
   });
 
   test("a project that was already upgraded is refused", async () => {
