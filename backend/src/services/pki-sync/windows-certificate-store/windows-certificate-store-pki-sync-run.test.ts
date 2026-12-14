@@ -1727,6 +1727,58 @@ describe("Windows Server Certificate Store sync run", () => {
 
       expect(run.savedRecord()).toEqual({
         server: one,
+        imported: [expect.objectContaining({ thumbprint: newCert.thumbprint, store: "My", certificateId: "c1" })]
+      });
+    });
+
+    test("clears its own planned import when Windows reports imported: false on a preflight failure", async () => {
+      const run = harness({
+        bindings: [shop],
+        rows: [{ id: "row-1", certificateId: "c1" }],
+        record: { server: one, imported: [] },
+        keyResult: { server: one, present: false },
+        installExit: {
+          stderr: "Site 'Shop' was not found in IIS.",
+          report: { server: one, imported: false }
+        }
+      });
+
+      await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+
+      expect(run.savedRecord()).toEqual({
+        server: one,
+        imported: []
+      });
+    });
+
+    test("a run that reports imported: false does not erase a copy an overlapping run imported", async () => {
+      let installs = 0;
+      const run = harness({
+        bindings: [shop],
+        rows: [{ id: "row-1", certificateId: "c1" }],
+        record: { server: one, imported: [] },
+        keyResult: { server: one, present: false },
+        installResult: () => {
+          installs += 1;
+          return { server: one, imported: installs === 2 };
+        }
+      });
+      const waiting: (() => void)[] = [];
+      const readRow = run.pkiSyncDAL.findById.getMockImplementation()!;
+      run.pkiSyncDAL.findById.mockImplementation(async () => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        waiting.push(resolve);
+        if (waiting.length === 2) waiting.splice(0).forEach((release) => release());
+        await promise;
+        return { ...(await readRow()) };
+      });
+      const map = asMap({ shop: { issued: newCert, certificateId: "c1" } });
+      await Promise.all([
+        run.factory.syncCertificates(run.pkiSync, map),
+        run.factory.syncCertificates(run.pkiSync, map)
+      ]);
+      expect(run.savedRecord()).toEqual({
+        server: one,
         imported: [{ thumbprint: newCert.thumbprint, store: "My", certificateId: "c1" }]
       });
     });

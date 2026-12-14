@@ -267,7 +267,12 @@ export const WindowsCertificateStoreDestinationStateSchema = z
     // another server starts a new record, and leaves every copy this one names on the server it describes.
     server: z.string().optional(),
     imported: z
-      .object({ thumbprint: z.string(), store: z.string(), certificateId: z.string().optional() })
+      .object({
+        thumbprint: z.string(),
+        store: z.string(),
+        certificateId: z.string().optional(),
+        pendingBy: z.string().optional()
+      })
       .passthrough()
       .array()
       .default([])

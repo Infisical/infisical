@@ -294,15 +294,24 @@ const computerName = (server: string) => server.slice(server.lastIndexOf("|") + 
 export const mergeOverlappingRecord = ({
   read,
   stored,
-  next
+  next,
+  clearPendingBy
 }: {
   read: TWindowsCertificateStoreDestinationState;
   stored: TWindowsCertificateStoreDestinationState;
   next: TWindowsCertificateStoreDestinationState;
+  clearPendingBy?: string;
 }): TWindowsCertificateStoreDestinationState => {
   if (stored.server && next.server && stored.server !== next.server) return next;
-  const known = new Set([...(read.server === stored.server ? read.imported : []), ...next.imported].map(refKey));
-  return { ...next, imported: [...next.imported, ...stored.imported.filter((entry) => !known.has(refKey(entry)))] };
+  const storedByKey = new Map(stored.imported.map((entry) => [refKey(entry), entry]));
+  const resolvedNext = next.imported.map((entry) =>
+    entry.pendingBy && storedByKey.has(refKey(entry)) ? storedByKey.get(refKey(entry))! : entry
+  );
+  const known = new Set([...(read.server === stored.server ? read.imported : []), ...resolvedNext].map(refKey));
+  const preserved = stored.imported.filter(
+    (entry) => !known.has(refKey(entry)) && (!clearPendingBy || entry.pendingBy !== clearPendingBy)
+  );
+  return { ...next, imported: [...resolvedNext, ...preserved] };
 };
 
 // An HTTP.sys entry that still serves a copy, whether IIS set it, and the IIS bindings it serves.
@@ -600,12 +609,13 @@ export const windowsCertificateStorePkiSyncFactory = ({
   const saveDestinationState = (
     pkiSync: TPkiSyncWithCredentials,
     state: TWindowsCertificateStoreDestinationState,
-    read: TWindowsCertificateStoreDestinationState
+    read: TWindowsCertificateStoreDestinationState,
+    clearPendingBy?: string
   ) =>
     pkiSyncDAL.updateDestinationState(pkiSync.id, (raw) => {
       const stored = readDestinationState(raw);
       if (!stored) throw new PkiSyncError({ shouldRetry: false, message: UNREADABLE_RECORD_MESSAGE });
-      const next = mergeOverlappingRecord({ read, stored, next: state });
+      const next = mergeOverlappingRecord({ read, stored, next: state, clearPendingBy });
       return { ...stored, ...next, imported: uniqueInstalled(next.imported) };
     });
 
@@ -810,6 +820,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
       entries.map(([, data]) => data.certificateId).filter((id): id is string => typeof id === "string")
     );
     const { state, records } = await loadDestinationState(pkiSync);
+    const runId = crypto.randomBytes(8).toString("hex");
     let lastSavedState = state;
     const keepCopiesReplacedBy = (certificateId: unknown) =>
       keptForFailedInstall({
@@ -916,7 +927,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
             lastSavedState.server && nextServer && lastSavedState.server !== nextServer ? [] : lastSavedState.imported;
           const planned: TWindowsCertificateStoreDestinationState = {
             server: nextServer,
-            imported: uniqueInstalled([{ thumbprint, store, certificateId }, ...baseImported])
+            imported: uniqueInstalled([{ thumbprint, store, certificateId, pendingBy: runId }, ...baseImported])
           };
           await saveDestinationState(pkiSync, planned, lastSavedState);
           lastSavedState = planned;
@@ -1073,7 +1084,12 @@ export const windowsCertificateStorePkiSyncFactory = ({
       }
     }
 
-    await saveDestinationState(pkiSync, { server: reportedServer ?? state.server, imported: nextInstalled }, state);
+    await saveDestinationState(
+      pkiSync,
+      { server: reportedServer ?? state.server, imported: nextInstalled },
+      state,
+      runId
+    );
 
     if (postSyncPlanError) throw postSyncPlanError;
 
