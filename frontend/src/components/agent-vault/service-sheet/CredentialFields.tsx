@@ -330,7 +330,7 @@ export const CredentialFields = ({
   onSignInChange
 }: Props) => {
   const { projectId } = useProject();
-  const { control, watch, setValue, clearErrors } = useFormContext<TServiceForm>();
+  const { control, watch, setValue, getValues, clearErrors } = useFormContext<TServiceForm>();
   const { storedKeys } = useServiceVariables();
   const credentialType = watch("credentialType");
   const secret = watch("secret");
@@ -393,7 +393,13 @@ export const CredentialFields = ({
       }
       return;
     }
-    setValue("memberProvidedFields", storedMemberFields);
+    // An OAuth variable's sign-in is shared, so the stored member sign-in doesn't come back while one is chosen.
+    setValue(
+      "memberProvidedFields",
+      credentialType === AgentVaultCredentialType.OAuth && getValues("oauthUsesVariable")
+        ? []
+        : storedMemberFields
+    );
     if (!storedMemberFields.includes(secretCredentialField)) setValue("secret", UNCHANGED_SECRET);
     if (
       (credentialType === AgentVaultCredentialType.Basic &&
@@ -402,7 +408,7 @@ export const CredentialFields = ({
     ) {
       setValue("username", UNCHANGED_SECRET);
     }
-  }, [credentialType, storedType, storedMemberFields, secretCredentialField, setValue]);
+  }, [credentialType, storedType, storedMemberFields, secretCredentialField, setValue, getValues]);
 
   // Handing a field to members drops what was typed for it. Taking it back restores what is stored, if anything.
   const setMemberProvided = (field: TAgentVaultMemberProvidedField, isOn: boolean) => {
