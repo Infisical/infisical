@@ -149,12 +149,6 @@ export const honeyTokenAwsProviderHooksFactory = ({
       };
     },
     prepareCreate: async ({ config, orgId, getAppConnection }) => {
-      if (config.connectionId || config.openaiProjectId) {
-        throw new BadRequestError({
-          message:
-            "AWS honey tokens use the AWS account chosen with `managedBy`, so `connectionId` and `openaiProjectId` cannot be set."
-        });
-      }
       if (config.managedBy === HoneyTokenManagedBy.Instance) {
         const managedUnavailableReason = getManagedHoneyTokenUnavailableReason();
         if (managedUnavailableReason) {

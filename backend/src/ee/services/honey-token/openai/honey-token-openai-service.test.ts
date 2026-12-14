@@ -1,11 +1,11 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { vi } from "vitest";
 
-import { BadRequestError } from "@app/lib/errors";
 import { QueueJobs, QueueName } from "@app/queue";
 
 import { HoneyTokenManagedBy } from "../honey-token-enums";
 import { honeyTokenOpenAIProviderHooksFactory } from "./honey-token-openai-service";
+import { OpenAIHoneyTokenCreateConfigSchema } from "./honey-token-openai-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -43,24 +43,17 @@ beforeEach(() => {
 });
 
 describe("OpenAI honey token create", () => {
-  test("refuses an Infisical-managed token", async () => {
-    await expect(
-      hooks.prepareCreate({
-        config: { managedBy: HoneyTokenManagedBy.Instance },
-        orgId: "org-1",
-        getAppConnection: vi.fn()
-      })
-    ).rejects.toBeInstanceOf(BadRequestError);
-  });
+  test("the create config needs the connection and the project, and refuses an Infisical-managed token", () => {
+    const config = { connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID };
 
-  test("needs the connection and the project", async () => {
-    await expect(
-      hooks.prepareCreate({
-        config: { managedBy: HoneyTokenManagedBy.Organization, connectionId: CONNECTION_ID },
-        orgId: "org-1",
-        getAppConnection: vi.fn()
-      })
-    ).rejects.toThrow("openaiProjectId");
+    expect(OpenAIHoneyTokenCreateConfigSchema.parse(config)).toEqual({
+      ...config,
+      managedBy: HoneyTokenManagedBy.Organization
+    });
+    expect(OpenAIHoneyTokenCreateConfigSchema.safeParse({ connectionId: CONNECTION_ID }).success).toBe(false);
+    expect(
+      OpenAIHoneyTokenCreateConfigSchema.safeParse({ ...config, managedBy: HoneyTokenManagedBy.Instance }).success
+    ).toBe(false);
   });
 
   test("records the connection and project the token is created in", async () => {

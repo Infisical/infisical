@@ -14,7 +14,10 @@ import {
   isOpenAIProjectArchivedError,
   listOpenAIProjectApiKeys
 } from "./honey-token-openai-fns";
-import { OpenAIHoneyTokenDecryptedCredentialsSchema } from "./honey-token-openai-types";
+import {
+  OpenAIHoneyTokenCreateConfigSchema,
+  OpenAIHoneyTokenDecryptedCredentialsSchema
+} from "./honey-token-openai-types";
 
 const parseCredentials = (value: unknown) => {
   const result = OpenAIHoneyTokenDecryptedCredentialsSchema.safeParse(value);
@@ -50,28 +53,16 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
   queueService
 }: THoneyTokenProviderHooksDep): THoneyTokenProviderHooks => ({
   prepareCreate: async ({ config, getAppConnection }) => {
-    if (config.managedBy !== HoneyTokenManagedBy.Organization) {
-      throw new BadRequestError({
-        message:
-          "OpenAI honey tokens can only be created in your organization's own OpenAI account. Create it with `managedBy` set to `organization`."
-      });
-    }
-    if (!config.connectionId || !config.openaiProjectId) {
-      throw new BadRequestError({
-        message:
-          "OpenAI honey tokens need `connectionId` (an organization-level OpenAI connection) and `openaiProjectId` (an OpenAI project nothing else uses)."
-      });
-    }
-
-    const appConnection = await getAppConnection(config.connectionId);
+    const { connectionId, openaiProjectId } = OpenAIHoneyTokenCreateConfigSchema.parse(config);
+    const appConnection = await getAppConnection(connectionId);
 
     return {
       target: { managedBy: HoneyTokenManagedBy.Organization, appConnection },
       orgConnection: null,
       rowConfig: {
         managedBy: HoneyTokenManagedBy.Organization,
-        connectionId: config.connectionId,
-        openaiProjectId: config.openaiProjectId
+        connectionId,
+        openaiProjectId
       }
     };
   },

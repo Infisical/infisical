@@ -1,14 +1,19 @@
 import { OrderByDirection } from "@app/lib/types";
 
-import { TAwsHoneyTokenCredentials } from "./aws/honey-token-aws-types";
-import { HoneyTokenManagedBy, HoneyTokenType } from "./honey-token-enums";
+import { TAwsHoneyTokenCreateConfig, TAwsHoneyTokenCredentials } from "./aws/honey-token-aws-types";
+import { HoneyTokenType } from "./honey-token-enums";
 import { TAwsHoneyTokenConfig } from "./honey-token-types";
-import { TOpenAIHoneyTokenCredentials } from "./openai/honey-token-openai-types";
+import { TOpenAIHoneyTokenCreateConfig, TOpenAIHoneyTokenCredentials } from "./openai/honey-token-openai-types";
+
+export type THoneyTokenCreateConfigByType = {
+  [HoneyTokenType.AWS]: TAwsHoneyTokenCreateConfig;
+  [HoneyTokenType.OpenAI]: TOpenAIHoneyTokenCreateConfig;
+};
 
 export type THoneyTokenCreateInput = {
+  [T in HoneyTokenType]: { type: T; config: THoneyTokenCreateConfigByType[T] };
+}[HoneyTokenType] & {
   projectId: string;
-  type: HoneyTokenType;
-  config: { managedBy: HoneyTokenManagedBy; connectionId?: string; openaiProjectId?: string };
   name: string;
   description?: string | null;
   secretsMapping: Record<string, string>;

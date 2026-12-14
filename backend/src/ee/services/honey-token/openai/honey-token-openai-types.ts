@@ -1,11 +1,26 @@
 import { z } from "zod";
 
+import { HONEY_TOKENS } from "@app/lib/api-docs";
+
+import { HoneyTokenManagedBy } from "../honey-token-enums";
+
 export const OpenAIProjectIdSchema = z
   .string()
   .trim()
   .min(1)
   .max(128)
   .regex(/^[A-Za-z0-9_-]+$/, "OpenAI project ID can only contain letters, numbers, '_' and '-'");
+
+export const OpenAIHoneyTokenCreateConfigSchema = z.object({
+  managedBy: z
+    .literal(HoneyTokenManagedBy.Organization)
+    .default(HoneyTokenManagedBy.Organization)
+    .describe(HONEY_TOKENS.CONFIG.managedBy),
+  connectionId: z.string().uuid().describe(HONEY_TOKENS.CONFIG.connectionId),
+  openaiProjectId: OpenAIProjectIdSchema.describe(HONEY_TOKENS.CONFIG.openaiProjectId)
+});
+
+export type TOpenAIHoneyTokenCreateConfig = z.infer<typeof OpenAIHoneyTokenCreateConfigSchema>;
 
 export const OpenAIHoneyTokenCredentialsSchema = z.object({
   apiKey: z.string()

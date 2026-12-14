@@ -2,13 +2,14 @@ import { z } from "zod";
 
 import { HoneyTokensSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
+import { AwsHoneyTokenCreateConfigSchema } from "@app/ee/services/honey-token/aws/honey-token-aws-types";
+import { HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import {
   HONEY_TOKEN_CREDENTIALS_RESPONSE_SCHEMA_MAP,
   HONEY_TOKEN_REGISTER_ROUTER_MAP
 } from "@app/ee/services/honey-token/honey-token-provider-fns";
 import { HoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
-import { OpenAIProjectIdSchema } from "@app/ee/services/honey-token/openai/honey-token-openai-types";
+import { OpenAIHoneyTokenCreateConfigSchema } from "@app/ee/services/honey-token/openai/honey-token-openai-types";
 import { HONEY_TOKENS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -16,6 +17,15 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+
+const CreateHoneyTokenBaseSchema = z.object({
+  projectId: z.string().trim(),
+  name: slugSchema({ field: "name" }),
+  description: z.string().trim().max(256).nullish(),
+  secretsMapping: z.record(z.string(), z.string().min(1)),
+  environment: z.string().trim(),
+  secretPath: z.string().trim().min(1)
+});
 
 const HoneyTokenResponseSchema = HoneyTokensSchema.pick({
   id: true,
@@ -113,28 +123,16 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
       operationId: "createHoneyToken",
-      body: z.object({
-        projectId: z.string().trim(),
-        type: z.nativeEnum(HoneyTokenType),
-        // Defaults to the organization's own account because that is how every token was created before
-        // instance-managed tokens existed, so callers that do not send it keep the same behaviour.
-        config: z
-          .object({
-            managedBy: z
-              .nativeEnum(HoneyTokenManagedBy)
-              .default(HoneyTokenManagedBy.Organization)
-              .describe(HONEY_TOKENS.CONFIG.managedBy),
-            connectionId: z.string().uuid().optional().describe(HONEY_TOKENS.CONFIG.connectionId),
-            openaiProjectId: OpenAIProjectIdSchema.optional().describe(HONEY_TOKENS.CONFIG.openaiProjectId)
-          })
-          .default({})
-          .describe(HONEY_TOKENS.CONFIG.config),
-        name: slugSchema({ field: "name" }),
-        description: z.string().trim().max(256).nullish(),
-        secretsMapping: z.record(z.string(), z.string().min(1)),
-        environment: z.string().trim(),
-        secretPath: z.string().trim().min(1)
-      }),
+      body: z.discriminatedUnion("type", [
+        CreateHoneyTokenBaseSchema.extend({
+          type: z.literal(HoneyTokenType.AWS),
+          config: AwsHoneyTokenCreateConfigSchema.describe(HONEY_TOKENS.CONFIG.config)
+        }),
+        CreateHoneyTokenBaseSchema.extend({
+          type: z.literal(HoneyTokenType.OpenAI),
+          config: OpenAIHoneyTokenCreateConfigSchema.describe(HONEY_TOKENS.CONFIG.config)
+        })
+      ]),
       response: {
         200: z.object({
           honeyToken: HoneyTokenResponseSchema,
