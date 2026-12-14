@@ -149,6 +149,9 @@ export type TAgentVaultOauthAuthorization = {
   // `authorizedAt` of the service's tokens when a `serviceWrite` sign-in started, null when it had none, so the tokens
   // of a sign-in, import or save that connected it since are never overwritten by this older one.
   serviceAuthorizedAt?: string | null;
+  // Whether a `serviceWrite` sign-in was started with a client secret of its own, which it keeps. One that used the
+  // service's saved secret takes whatever secret is saved when it finishes, so a secret changed meanwhile stays.
+  serviceClientSecretSent?: boolean;
   // Who started it. Records written before identities could start one hold only `actorUserId`, and read as that user.
   actor?: TAgentVaultOauthAuthorizationActor;
   actorUserId?: string;

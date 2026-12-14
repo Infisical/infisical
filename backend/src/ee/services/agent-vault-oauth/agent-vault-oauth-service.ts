@@ -1332,6 +1332,23 @@ export const agentVaultOauthServiceFactory = ({
    * (checked on the locked row), or the tokens could belong to one an edit has since replaced. Nothing here calls the
    * provider.
    */
+  // The settings are unchanged since the sign-in started, so the saved secret belongs to the same client, and its tokens
+  // don't depend on which of the client's secrets exchanged the code.
+  const withSavedClientSecret = (
+    cipher: TProjectCipher,
+    record: TAgentVaultOauthAuthorization,
+    saved: Buffer | null | undefined
+  ): TAgentVaultOauthAuthorization => {
+    const savedSecret = saved ? openWith<{ clientSecret?: string }>(cipher, saved).clientSecret : undefined;
+    if (!savedSecret) return record;
+    const secret = openWith<TAgentVaultOauthSecret>(cipher, Buffer.from(record.sealedCredential!, "base64"));
+    if (secret.clientSecret === savedSecret) return record;
+    return {
+      ...record,
+      sealedCredential: sealWith(cipher, { ...secret, clientSecret: savedSecret }).toString("base64")
+    };
+  };
+
   const writeServiceSignIn = async (
     record: TAgentVaultOauthAuthorization,
     ctx: TCompleteAuthorizationDTO["ctx"]
@@ -1351,6 +1368,11 @@ export const agentVaultOauthServiceFactory = ({
         message: "You can no longer edit services in this project, so this sign-in wasn't saved."
       });
     }
+    // Fetched before the row lock, so the lock never waits on the KMS.
+    const cipher =
+      record.registration === AgentVaultOauthRegistration.Manual && !record.serviceClientSecretSent
+        ? await getProjectCipher(record.projectId)
+        : null;
 
     return agentVaultServiceDAL.transaction(async (tx) => {
       const locked = await agentVaultServiceDAL.lockByIdInProject({ id: serviceId, projectId: record.projectId }, tx);
@@ -1391,9 +1413,10 @@ export const agentVaultOauthServiceFactory = ({
       if (oauthServiceSignInFingerprintOf(settings, locked) !== record.serviceSettingsFingerprint) {
         throw new ConflictError({ message: AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE });
       }
-      const { config, encryptedCredential } = buildCredentialFromAuthorization(record, {
-        previousRequiredScopes: previous?.issuer === record.issuer ? previous.requiredScopes : []
-      });
+      const { config, encryptedCredential } = buildCredentialFromAuthorization(
+        cipher ? withSavedClientSecret(cipher, record, locked.encryptedCredential) : record,
+        { previousRequiredScopes: previous?.issuer === record.issuer ? previous.requiredScopes : [] }
+      );
       const method = previous
         ? AgentVaultOauthVariableConnectMethod.Reconnect
         : AgentVaultOauthVariableConnectMethod.SignIn;
@@ -1894,6 +1917,7 @@ export const agentVaultOauthServiceFactory = ({
       serviceWrite: true,
       serviceSettingsFingerprint: oauthServiceSignInFingerprintOf(settings, service),
       serviceAuthorizedAt: stored.connection?.authorizedAt ?? null,
+      serviceClientSecretSent: Boolean(clientSecret),
       serverUrl: getServiceServerUrl(service.config) ?? prepared.record.serverUrl
     };
     await saveAuthorization(record);

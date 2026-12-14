@@ -3748,6 +3748,43 @@ describe("a saved service's own sign-in", () => {
     });
   });
 
+  test("a client secret saved while the sign-in was open is the one it keeps", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, {
+      ...notConnectedService({ redirectUri: API_REDIRECT_URI, clientId: "my-app" }),
+      encryptedCredential: sealBytes({ clientSecret: "old-secret" })
+    });
+    const { authorization } = await startServiceSignIn(env);
+    env.rows.get(SERVICE_ID)!.encryptedCredential = sealBytes({ clientSecret: "new-secret" });
+
+    await completeServiceSignIn(env, stateOf(authorization!.authorizeUrl));
+    expect(openBytes<TAgentVaultOauthSecret>(env.rows.get(SERVICE_ID)!.encryptedCredential!)).toEqual({
+      accessToken: "at-1",
+      refreshToken: "rt-1",
+      clientSecret: "new-secret"
+    });
+  });
+
+  test("a client secret sent with the sign-in is the one it keeps", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, {
+      ...notConnectedService({ redirectUri: API_REDIRECT_URI, clientId: "my-app" }),
+      encryptedCredential: sealBytes({ clientSecret: "old-secret" })
+    });
+    const { authorization } = await env.service.startServiceAuthorization({
+      projectId: PROJECT_ID,
+      ctx: identityCtx,
+      serviceId: SERVICE_ID,
+      clientSecret: "sent-secret"
+    });
+
+    await completeServiceSignIn(env, stateOf(authorization!.authorizeUrl));
+    expect(openBytes<TAgentVaultOauthSecret>(env.rows.get(SERVICE_ID)!.encryptedCredential!)).toMatchObject({
+      accessToken: "at-1",
+      clientSecret: "sent-secret"
+    });
+  });
+
   describe("the dashboard's sign-in from a service's form", () => {
     const realm = (name: string) => `https://sso.example.com/realms/${name}`;
     const realmMetadata = (name: string) => ({

@@ -173,6 +173,7 @@ export const useOAuthAuthorize = ({
         const start = await createAuthorization.mutateAsync(params);
         if (attemptRef.current !== attempt) return null;
         setRedirectUri(start.redirectUri);
+        setIsOAuthAdvertised(start.oauthAdvertised);
         if (!start.authorization) {
           onNotReady({
             authorization: null,

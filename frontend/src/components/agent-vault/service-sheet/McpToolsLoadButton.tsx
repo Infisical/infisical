@@ -23,11 +23,17 @@ import {
 } from "@app/components/v3";
 import { AgentVaultCredentialType, AgentVaultServiceType } from "@app/hooks/api/agentVault";
 import {
+  TAgentVaultOauthVariableSignInStart,
   TAgentVaultService,
   TCreateAgentVaultOauthAuthorizationDTO
 } from "@app/hooks/api/agentVault/types";
 
-import { buildOAuthVariableSettings, isOAuthVariableSignInChanged } from "../oauthVariableForm";
+import {
+  applySignInPrefill,
+  buildOAuthVariableSettings,
+  isOAuthVariableSignInChanged,
+  TOAuthVariableFormValues
+} from "../oauthVariableForm";
 import { TMcpToolsOwnCredential } from "./serviceRequest";
 import { hostOf, serverUrlOf, storedMemberOAuthSettings, TServiceForm } from "./serviceSchema";
 import { useOAuthAuthorize } from "./useOAuthAuthorize";
@@ -60,7 +66,7 @@ export const McpToolsLoadButton = ({
   onGoToOwnApp,
   onSignInChange
 }: Props) => {
-  const { control } = useFormContext<TServiceForm>();
+  const { control, getValues, setValue } = useFormContext<TServiceForm>();
   const [credentialType, serverUrl, oauthSettings] = useWatch({
     control,
     name: ["credentialType", "serverUrl", "oauthSettings"]
@@ -73,6 +79,7 @@ export const McpToolsLoadButton = ({
   const [isOpen, setIsOpen] = useState(false);
   const [token, setToken] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [setupNeeded, setSetupNeeded] = useState<"client" | "endpoints" | null>(null);
 
   const load = async (own: TMcpToolsOwnCredential) => {
     setLoadError(null);
@@ -85,7 +92,7 @@ export const McpToolsLoadButton = ({
     setIsOpen(false);
   };
 
-  const { state, isClientRequired, isOAuthAdvertised, authorize, cancel } = useOAuthAuthorize({
+  const { state, isOAuthAdvertised, authorizeWithSettings, cancel } = useOAuthAuthorize({
     onAuthorized: (authorization) => {
       load({ authorizationId: authorization.id }).catch(() => undefined);
     }
@@ -124,9 +131,27 @@ export const McpToolsLoadButton = ({
     };
   };
 
+  // Endpoints Infisical couldn't confirm come back filled in, for the admin to check on the Credential step.
+  const applyNotReady = (start: TAgentVaultOauthVariableSignInStart) => {
+    if (!start.manualSetupRequired) {
+      setSetupNeeded("client");
+      return;
+    }
+    if (start.prefill) {
+      Object.entries(applySignInPrefill(getValues("oauthSettings"), start.prefill)).forEach(
+        ([field, value]) =>
+          setValue(`oauthSettings.${field as keyof TOAuthVariableFormValues}`, value, {
+            shouldDirty: true
+          })
+      );
+    }
+    setSetupNeeded("endpoints");
+  };
+
   const signIn = () => {
     setLoadError(null);
-    authorize(signInParams());
+    setSetupNeeded(null);
+    authorizeWithSettings(signInParams(), applyNotReady);
   };
 
   const loadWithToken = () => {
@@ -138,6 +163,7 @@ export const McpToolsLoadButton = ({
     setIsOpen(nextOpen);
     setToken("");
     setLoadError(null);
+    setSetupNeeded(null);
   };
 
   const isBusy = isLoading || isWaiting;
@@ -163,6 +189,14 @@ export const McpToolsLoadButton = ({
         {state.status === "failed" || loadError ? "Try Again" : "Sign In"}
       </Button>
     );
+  }
+
+  const hasClientId = Boolean(typedSettings.clientId.trim());
+  let credentialStepMessage: string | undefined;
+  if (!isOAuthAdvertised) {
+    credentialStepMessage = `${host} doesn't look like it uses OAuth. If the server does use OAuth, enter your OAuth app's client ID and secret above, then go back to the Tools step and load the tools again.`;
+  } else if (setupNeeded === "endpoints") {
+    credentialStepMessage = `Infisical couldn't confirm ${host}'s sign-in endpoints, so they are filled in under Advanced OAuth Options for you to check.${hasClientId ? "" : " Enter your OAuth app's client ID too."} Then go back to the Tools step and load the tools again.`;
   }
 
   const signInProblem = state.status === "failed" ? state.message : loadError;
@@ -210,7 +244,7 @@ export const McpToolsLoadButton = ({
                 </ItemContent>
                 <ItemActions>{signInAction}</ItemActions>
               </Item>
-              {isSecretNeededAgain && !isClientRequired && !isWaiting && (
+              {isSecretNeededAgain && !setupNeeded && !isWaiting && (
                 <div className="flex flex-col items-start gap-2 text-xs text-muted">
                   The server URL changed, so the saved client secret won&apos;t be sent to it. If
                   your OAuth app has a client secret, enter it again on the Credential step, then
@@ -230,15 +264,24 @@ export const McpToolsLoadButton = ({
                   </Button>
                 </div>
               )}
-              {isClientRequired && !isWaiting && (
+              {setupNeeded && !isWaiting && (
                 <div className="flex flex-col items-start gap-2 text-xs text-muted">
-                  {isOAuthAdvertised ? (
+                  {isOAuthAdvertised && setupNeeded === "endpoints" && (
+                    <>
+                      Infisical couldn&apos;t confirm {host}&apos;s sign-in endpoints, so they are
+                      filled in under Advanced OAuth Options on the Credential step for you to
+                      check.{hasClientId ? "" : " Enter your OAuth app's client ID there too."} Then
+                      load the tools again.
+                    </>
+                  )}
+                  {isOAuthAdvertised && setupNeeded === "client" && (
                     <>
                       {host} doesn&apos;t let Infisical register a client for the sign-in. Enter
                       your OAuth app&apos;s client ID on the Credential step, then load the tools
                       again.
                     </>
-                  ) : (
+                  )}
+                  {!isOAuthAdvertised && (
                     <>
                       {host} doesn&apos;t look like it uses OAuth. Check the server URL on the
                       Details step. If the server does use OAuth, enter your OAuth app&apos;s client
@@ -265,11 +308,7 @@ export const McpToolsLoadButton = ({
                       size="xs"
                       onClick={() => {
                         changeOpen(false);
-                        onGoToOwnApp(
-                          isOAuthAdvertised
-                            ? undefined
-                            : `${host} doesn't look like it uses OAuth. If the server does use OAuth, enter your OAuth app's client ID and secret above, then go back to the Tools step and load the tools again.`
-                        );
+                        onGoToOwnApp(credentialStepMessage);
                       }}
                     >
                       Go to Credential Step

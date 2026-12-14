@@ -1013,7 +1013,9 @@ variable (see [OAuth variables](#oauth-variables)), or leave the sign-in to memb
   state and the settings are re-checked under the bundle lock (`sameServiceOauthSettings` in
   `reconcileWithLockedRow`), so a concurrent sign-in or edit 409s rather than being overwritten. A sign-in started on
   the service's own route also 409s when another sign-in, import or save connected the service after it started
-  (`serviceAuthorizedAt`), so an older one never replaces newer tokens.
+  (`serviceAuthorizedAt`), so an older one never replaces newer tokens. When it completes, it keeps the client secret
+  saved on the service at that moment rather than the one it started with (`withSavedClientSecret`), unless it was
+  started with a secret of its own, so a secret changed while it was open is never put back.
 - **Imported tokens need a provider set up by hand** (`describeServiceOauthImportProblem`), since refresh needs a token
   endpoint, a client and an issuer that only a sign-in would otherwise supply.
 
