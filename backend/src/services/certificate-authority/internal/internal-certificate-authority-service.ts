@@ -21,6 +21,7 @@ import { TCertificateAuthorityCrossSignedCertDALFactory } from "@app/ee/services
 import { assertCrossSignedCertsAllowSubCa } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-fns";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
+import { createSerialNumber, keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import {
@@ -118,7 +119,6 @@ import {
   buildCrlDistributionPointUrls,
   buildOcspResponderUrl,
   createDistinguishedName,
-  createSerialNumber,
   deleteCaAndReleaseExternalKey,
   expandInternalCa,
   extractDnParts,
@@ -128,7 +128,6 @@ import {
   getInternalCaExpiredAt,
   getIssuedCaCertChain,
   isCaCrlAllowed,
-  keyAlgorithmToAlgCfg,
   nextCrlNumber,
   rebuildCaCrlAfterChange,
   signatureAlgorithmToAlgCfg,

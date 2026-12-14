@@ -1,6 +1,6 @@
 import { TDbClient } from "@app/db";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
-import { buildGatewayReachableSql } from "@app/ee/services/gateway-v2/gateway-v2-transport-fns";
+import { buildGatewayReachableSql } from "@app/domains/platform/gateway/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 

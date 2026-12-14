@@ -8,6 +8,7 @@ import forge from "node-forge";
 import * as pkijs from "pkijs";
 import RE2 from "re2";
 
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
 import { pqcOidToName } from "@app/lib/crypto/pqc/pqc-utils";
@@ -157,12 +158,6 @@ export const normalizePemText = (pemText: string) => {
 
   const beginMarkerCount = (cleaned.match(/-----BEGIN /g) ?? []).length;
   return blocks.length && blocks.length === beginMarkerCount ? blocks.join("\n") : pemText.trim();
-};
-
-export const splitPemChain = (pemText: string) => {
-  const re2Pattern = new RE2("-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----", "g");
-
-  return re2Pattern.match(pemText) || [];
 };
 
 export const parsePemCertificateChain = (chainPem: string): x509.X509Certificate[] | null => {

@@ -40,7 +40,7 @@ const escapeIdentifier = (identifier: string) => identifier.replaceAll("\\", "\\
 export const clickhouseCredentialsRotationFactory: TRotationFactory<
   TClickHouseCredentialsRotationWithConnection,
   TClickHouseCredentialsRotationGeneratedCredentials
-> = (secretRotation, _appConnectionDAL, _dataKeyService, gatewayV2Service, gatewayPoolService) => {
+> = (secretRotation, _appConnectionDAL, _dataKeyService, gatewayConnectionService, gatewayRoutingService) => {
   const {
     connection,
     parameters: { username1, username2 },
@@ -62,7 +62,7 @@ export const clickhouseCredentialsRotationFactory: TRotationFactory<
     });
   }
 
-  const gatewayDeps = { gatewayV2Service, gatewayPoolService };
+  const gatewayDeps = { gatewayConnectionService, gatewayRoutingService };
 
   const $setPasswords = async (credentialsSet: TClickHouseCredentialsRotationGeneratedCredentials) => {
     try {

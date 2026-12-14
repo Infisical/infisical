@@ -1,3 +1,5 @@
+import { isPkcs11Error, Pkcs11ErrorCode } from "@app/domains/platform/gateway/ce/module";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import {
   buildCompositePublicKeySpki,
@@ -10,7 +12,6 @@ import {
 import { bufferToArrayBuffer, ecdsaRawRsToDer, Pkcs11Mechanism } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
-import { isPkcs11Error, Pkcs11ErrorCode } from "@app/lib/gateway-v2/pkcs11-rpc";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
@@ -25,7 +26,6 @@ import {
   caKeyAlgorithmToHsmShape,
   createEphemeralKeyCache
 } from "../ca-signer";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCaKeyInput, TExternalCaKeyProvider } from "./ca-key-source-types";
 
 type THsmCaKeySourceDep = {

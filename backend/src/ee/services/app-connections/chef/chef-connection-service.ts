@@ -1,10 +1,9 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 
 import { AppConnection } from "../../../../services/app-connection/app-connection-enums";
-import { TGatewayPoolServiceFactory } from "../../gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
 import { listChefDataBagItems, listChefDataBags } from "./chef-connection-fns";
 import { TChefConnection } from "./chef-connection-types";
 
@@ -27,8 +26,8 @@ export const checkPlan = async (licenseService: TLicenseService, orgId: string) 
 export const chefConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
   licenseService: TLicenseService,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const $getResolvedConnection = async (appConnectionId: string, actor: TActorContext) => {
     const appConnection = await getAppConnection(AppConnection.Chef, appConnectionId, actor);
@@ -37,7 +36,7 @@ export const chefConnectionService = (
       throw new ForbiddenRequestError({ message: "App connection not found" });
     }
 
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: appConnection.gatewayId,
       gatewayPoolId: appConnection.gatewayPoolId
     });
@@ -50,7 +49,7 @@ export const chefConnectionService = (
 
     const appConnection = await $getResolvedConnection(appConnectionId, actor);
 
-    return listChefDataBags(appConnection, gatewayV2Service);
+    return listChefDataBags(appConnection, gatewayConnectionService);
   };
 
   const listDataBagItems = async (appConnectionId: string, dataBagName: string, actor: TActorContext) => {
@@ -58,7 +57,7 @@ export const chefConnectionService = (
 
     const appConnection = await $getResolvedConnection(appConnectionId, actor);
 
-    return listChefDataBagItems(appConnection, dataBagName, gatewayV2Service);
+    return listChefDataBagItems(appConnection, dataBagName, gatewayConnectionService);
   };
 
   return {

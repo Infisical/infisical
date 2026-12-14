@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { SapAseProvider } from "./sap-ase";
 
 vi.mock("odbc", () => ({ default: { connect: vi.fn() } }));
-vi.mock("../dynamic-secret-fns", () => ({ verifyHostInputValidity: vi.fn() }));
+vi.mock("@app/lib/validator/validate-host", () => ({ verifyHostInputValidity: vi.fn() }));
 
 const mockedConnect = vi.mocked(odbc.connect);
 

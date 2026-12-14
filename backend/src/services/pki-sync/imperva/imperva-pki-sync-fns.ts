@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import {
@@ -19,7 +19,6 @@ import { TImpervaConnection } from "@app/services/app-connection/imperva/imperva
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { splitPemChain } from "@app/services/certificate/certificate-fns";
 import { TCertificateMap } from "@app/services/pki-sync/pki-sync-types";
 
 import { isSlotHeldByRetainedCertificate } from "../pki-sync-delivered-files-fns";
@@ -44,8 +43,8 @@ type TImpervaPkiSyncFactoryDeps = {
     | "claimExternalIdentifier"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 type TImpervaSiteCertificate = {
@@ -128,8 +127,8 @@ const IMPERVA_RETAINED_SLOT_REASON =
 export const impervaPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TImpervaPkiSyncFactoryDeps) => {
   const uploadCustomCertificate = async (
     makeRequest: TImpervaRequestFn,
@@ -372,11 +371,11 @@ export const impervaPkiSyncFactory = ({
     const canRemoveCertificates = syncOptions?.canRemoveCertificates ?? true;
     const siteLabel = siteName ? `${siteName} (${siteId})` : siteId;
 
-    const effectiveGatewayId = await resolveEffectiveSyncGatewayId(pkiSync, gatewayPoolService);
+    const effectiveGatewayId = await resolveEffectiveSyncGatewayId(pkiSync, gatewayRoutingService);
 
     return withImpervaOperation(
       { gatewayId: effectiveGatewayId, credentials },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
         const prepared = await prepareCertificate(certificateMap);
@@ -631,12 +630,12 @@ export const impervaPkiSyncFactory = ({
       }
     }
 
-    const effectiveGatewayId = await resolveEffectiveSyncGatewayId(pkiSync, gatewayPoolService);
+    const effectiveGatewayId = await resolveEffectiveSyncGatewayId(pkiSync, gatewayRoutingService);
 
     try {
       await withImpervaOperation(
         { gatewayId: effectiveGatewayId, credentials },
-        gatewayV2Service,
+        gatewayConnectionService,
         async (makeRequest) => {
           for (const [externalIdentifier, certificateIds] of slotsToRemove) {
             const { siteId: recordSiteId, authType } = parseImpervaExternalIdentifier(externalIdentifier);

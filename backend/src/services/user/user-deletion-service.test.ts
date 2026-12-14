@@ -64,7 +64,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     usageMeteringService,
     alertChannelRecipientDAL,
     pamSessionDAL: { findLiveByOrgAndUserIds: vi.fn().mockResolvedValue([]) },
-    gatewayV2Service: {}
+    gatewayConnectionService: {}
   } as unknown as Parameters<typeof userDeletionServiceFactory>[0]);
 
   return {

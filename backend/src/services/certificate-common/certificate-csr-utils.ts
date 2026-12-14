@@ -2,6 +2,7 @@ import { CertificationRequest } from "@peculiar/asn1-csr";
 import { AsnConvert } from "@peculiar/asn1-schema";
 import * as x509 from "@peculiar/x509";
 
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import {
   COMPOSITE_COMBINATIONS,
@@ -12,11 +13,7 @@ import {
 } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 
-import {
-  createDistinguishedName,
-  extractDnParts,
-  keyAlgorithmToAlgCfg
-} from "../certificate-authority/certificate-authority-fns";
+import { createDistinguishedName, extractDnParts } from "../certificate-authority/certificate-authority-fns";
 import { validateAndMapAltNameType } from "../certificate-authority/certificate-authority-validators";
 import { TCertificateRequest } from "../certificate-policy/certificate-policy-types";
 import {

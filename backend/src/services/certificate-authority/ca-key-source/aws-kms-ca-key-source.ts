@@ -19,6 +19,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import {
   buildCompositePublicKeySpki,
@@ -49,7 +50,6 @@ import {
   buildPqcExternalCaSigner,
   createEphemeralKeyCache
 } from "../ca-signer";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import {
   AWS_KMS_COMPOSITE_CLASSICAL_KEYS,
   AWS_KMS_KEY_SPEC_BY_ALGORITHM,
