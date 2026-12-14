@@ -10,7 +10,6 @@ import {
   tryAdmitAppConnectionConcurrency,
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   APP_CONNECTION_NAME_MAP,
   toSshExecCredentials,
   TSshConnectionConfig
@@ -94,7 +93,10 @@ export type THostScanDeps = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "findByIds" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials"
+  >;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
     "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
@@ -200,12 +202,11 @@ export const resolveScanConnection = async <TCredentials>(
     throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, connection.name) });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: connection.orgId,
-    encryptedCredentials: connection.encryptedCredentials,
-    kmsDataKeyService: deps.kmsDataKeyService,
-    projectId: connection.projectId
-  })) as unknown as TCredentials;
+  const revealed = await deps.connectionAccessService.reveal(connection.id);
+  if (!revealed) {
+    throw new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
+  }
+  const credentials = revealed.credentials as unknown as TCredentials;
 
   const gateway = await selectScanGateway(connection, type, deps);
 

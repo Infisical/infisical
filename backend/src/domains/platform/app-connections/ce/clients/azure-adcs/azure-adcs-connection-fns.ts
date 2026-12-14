@@ -4,12 +4,10 @@ import RE2 from "re2";
 
 /* eslint-disable no-case-declarations, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-var-requires, no-await-in-loop, no-continue */
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 
-import { decryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { AzureADCSConnectionMethod } from "../../models/providers/azure-adcs/azure-adcs-connection-enums";
 import { TAzureADCSConnectionConfig } from "../../models/providers/azure-adcs/azure-adcs-connection-types";
@@ -344,10 +342,9 @@ const createNtlmClient = (
 
 export const getAzureADCSConnectionCredentials = async (
   connectionId: string,
-  connectionAccessService: TRefreshedCredentialsWriter,
-  kmsDataKeyService: TKmsDataKeyService
+  connectionAccessService: TRefreshedCredentialsWriter
 ) => {
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new EntityNotFoundError({ message: `Connection with ID '${connectionId}' not found` });
@@ -357,14 +354,9 @@ export const getAzureADCSConnectionCredentials = async (
     throw new RuleViolationError({ message: `Connection with ID '${connectionId}' is not an Azure ADCS connection` });
   }
 
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AzureADCSConnectionMethod.UsernamePassword:
-      const credentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as {
+      const credentials = appConnection.credentials as {
         username: string;
         password: string;
         adcsUrl: string;

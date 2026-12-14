@@ -10,7 +10,6 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnection,
   APP_CONNECTION_NAME_MAP,
   TAwsConnection,
   TAzureDnsConnection,
@@ -174,7 +173,7 @@ const calculateFinalRenewBeforeDays = (
 type TAcmeCertificateAuthorityFnsDeps = {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
@@ -201,7 +200,7 @@ type TAcmeCertificateAuthorityFnsDeps = {
 };
 
 type TOrderCertificateDeps = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "update">;
   certificateDAL: Pick<TCertificateDALFactory, "create" | "findById" | "transaction" | "updateById">;
@@ -551,13 +550,13 @@ export const executeAcmeOrder = async (
   await blockLocalAndPrivateIpAddresses(acmeCa.configuration.directoryUrl);
   const acmeClient = createAcmeClient(acmeCa, accountKey);
 
-  const appConnection = await connectionAccessService.findById(acmeCa.configuration.dnsAppConnectionId);
+  const appConnection = await connectionAccessService.reveal(acmeCa.configuration.dnsAppConnectionId);
   if (!appConnection) {
     throw new NotFoundError({
       message: `App Connection with ID '${acmeCa.configuration.dnsAppConnectionId}' not found`
     });
   }
-  const connection = await decryptAppConnection(appConnection, kmsDataKeyService);
+  const connection = appConnection;
 
   // DNS Made Easy and Azure DNS name records relative to their zone, so "_acme-challenge.www.example.com" in zone
   // "example.com" is written as "_acme-challenge.www". The DNS Made Easy lookup waits for the first challenge, since
@@ -991,7 +990,7 @@ export const AcmeCertificateAuthorityFns = ({
 
     const { dnsAppConnectionId, directoryUrl, accountEmail, dnsProviderConfig, eabKid, eabHmacKey, dnsResolver } =
       configuration;
-    const appConnection = await connectionAccessService.findById(dnsAppConnectionId);
+    const appConnection = await connectionAccessService.reveal(dnsAppConnectionId);
 
     if (!appConnection) {
       throw caAppConnectionNotFoundError(
@@ -1088,7 +1087,7 @@ export const AcmeCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { dnsAppConnectionId, dnsProviderConfig, dnsResolver } = configuration;
-      const appConnection = await connectionAccessService.findById(dnsAppConnectionId);
+      const appConnection = await connectionAccessService.reveal(dnsAppConnectionId);
 
       if (!appConnection) {
         throw caAppConnectionNotFoundError(

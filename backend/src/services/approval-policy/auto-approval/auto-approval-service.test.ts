@@ -24,10 +24,6 @@ import {
 } from "./auto-approval-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: async (raw: unknown) => raw
-}));
 vi.mock("./auto-approval-providers", () => ({
   AUTO_APPROVAL_APPS: ["jira", "incident-io"],
   AUTO_APPROVAL_FIELD_APPS: ["jira"],
@@ -120,11 +116,10 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
     connectionAccessService: {
-      findById: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
+      reveal: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
       findByIds: vi.fn()
     } as never,
     aiService: aiService as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -254,7 +249,6 @@ describe("autoApprovalService requester checks", () => {
       approvalPolicyAutoApprovalDAL: {} as never,
       connectionAccessService: {} as never,
       aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
-      kmsDataKeyService: {} as never,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {
@@ -440,7 +434,6 @@ describe("autoApprovalService.validateConfig availability", () => {
         })
       } as never,
       aiService: aiService as never,
-      kmsDataKeyService: {} as never,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {} as never,
@@ -616,7 +609,6 @@ describe("autoApprovalService catalog availability", () => {
         })
       } as never,
       aiService: { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() } as never,
-      kmsDataKeyService: {} as never,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {} as never,
@@ -719,7 +711,6 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
     approvalPolicyAutoApprovalDAL: {} as never,
     connectionAccessService: {} as never,
     aiService: {} as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -756,7 +747,6 @@ describe("autoApprovalService.areInputsRequiredTogether", () => {
     approvalPolicyAutoApprovalDAL: {} as never,
     connectionAccessService: {} as never,
     aiService: {} as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -805,7 +795,6 @@ describe("autoApprovalService checks that need another check", () => {
       connectForProject: async () => ({ app: "jira", name: "Jira" })
     } as never,
     aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -847,16 +836,15 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
   const jiraConnection = { id: "connection-1", orgId: "org-1", projectId: null, app: "jira", name: "Jira" };
 
   const setupLoad = () => {
-    const txFindById = vi.fn(async () => jiraConnection);
+    const txReveal = vi.fn(async () => jiraConnection);
     const connectionAccessService = {
-      findById: vi.fn(async () => jiraConnection),
-      within: vi.fn(() => ({ findById: txFindById }))
+      reveal: vi.fn(async () => jiraConnection),
+      within: vi.fn(() => ({ reveal: txReveal }))
     };
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
       connectionAccessService: connectionAccessService as never,
       aiService: {} as never,
-      kmsDataKeyService: {} as never,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {} as never,
@@ -878,7 +866,7 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
         ctx: { requester: { email: "dev@acme.com" } },
         tx: tx as never
       });
-    return { connectionAccessService, txFindById, evaluate };
+    return { connectionAccessService, txReveal, evaluate };
   };
 
   // Secret change requests pass the pool to read the primary; only a transaction can be joined.
@@ -888,17 +876,17 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
     const evidence = await evaluate({});
 
     expect(connectionAccessService.within).not.toHaveBeenCalled();
-    expect(connectionAccessService.findById).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
+    expect(connectionAccessService.reveal).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
     expect(evidence.approvedByRuleId).toBe("rule-1");
   });
 
   test("joins the caller's transaction when handed one", async () => {
-    const { connectionAccessService, txFindById, evaluate } = setupLoad();
+    const { connectionAccessService, txReveal, evaluate } = setupLoad();
 
     const evidence = await evaluate({ isTransaction: true, executionPromise: Promise.resolve() });
 
     expect(connectionAccessService.within).toHaveBeenCalledOnce();
-    expect(txFindById).toHaveBeenCalledWith("connection-1");
+    expect(txReveal).toHaveBeenCalledWith("connection-1");
     expect(evidence.approvedByRuleId).toBe("rule-1");
   });
 });

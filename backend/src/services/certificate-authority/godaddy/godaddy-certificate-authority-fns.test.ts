@@ -16,10 +16,6 @@ const { client } = vi.hoisted(() => ({
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("./godaddy-api-client", () => ({ createGoDaddyApiClient: () => client }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({ apiKey: "key", apiSecret: "secret" })
-}));
 
 const CA_ID = "ca-1";
 const SERIAL_NUMBER = "0a1b";
@@ -32,12 +28,12 @@ const REVOKE_ERROR = new BadRequestError({
 const buildFns = (renewedByCertificateId: string | null = null) =>
   GoDaddyCertificateAuthorityFns({
     connectionAccessService: {
-      findById: vi.fn().mockResolvedValue({
+      reveal: vi.fn().mockResolvedValue({
         id: "connection-1",
         app: AppConnectionProvider.GoDaddy,
         orgId: "org-1",
         projectId: null,
-        encryptedCredentials: Buffer.from("")
+        credentials: { apiKey: "key", apiSecret: "secret" }
       })
     },
     certificateAuthorityDAL: {

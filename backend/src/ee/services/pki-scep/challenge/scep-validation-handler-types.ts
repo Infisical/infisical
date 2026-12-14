@@ -44,7 +44,7 @@ export type IScepValidationHandler = TScepValidationHandlerBase &
 export type TScepValidationHandlerDeps = {
   scepEnrollmentConfigDAL: Pick<TScepEnrollmentConfigDALFactory, "findById">;
   scepDynamicChallengeDAL: Pick<TScepDynamicChallengeDALFactory, "consumeByHash">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   kmsDataKeyService: TKmsDataKeyService;
 };

@@ -1,6 +1,5 @@
 import {
   TConnectionAccessService,
-  decryptAppConnectionCredentials,
   getAzureADCSConnectionCredentials,
   TVenafiConnection
 } from "@app/domains/platform/app-connections/ce/module";
@@ -45,7 +44,7 @@ type TCaAutoRenewalQueueFactoryDep = {
     TInternalCertificateAuthorityServiceFactory,
     "getCaCsr" | "importCertToCa" | "renewCaCert"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
@@ -110,17 +109,12 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const appConnection = await connectionAccessService.findById(signingConfig.appConnectionId);
+    const appConnection = await connectionAccessService.reveal(signingConfig.appConnectionId);
     if (!appConnection) {
       throw new Error(`Venafi app connection ${signingConfig.appConnectionId} not found`);
     }
 
-    const credentials = (await decryptAppConnectionCredentials({
-      orgId: appConnection.orgId,
-      encryptedCredentials: appConnection.encryptedCredentials,
-      kmsDataKeyService,
-      projectId: appConnection.projectId
-    })) as TVenafiConnection["credentials"];
+    const credentials = appConnection.credentials as TVenafiConnection["credentials"];
 
     const { apiKey, region } = credentials;
 
@@ -245,11 +239,7 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const credentials = await getAzureADCSConnectionCredentials(
-      signingConfig.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
-    );
+    const credentials = await getAzureADCSConnectionCredentials(signingConfig.appConnectionId, connectionAccessService);
 
     const { certificate, certificateChain } = await submitCsrToAdcs({
       credentials: {

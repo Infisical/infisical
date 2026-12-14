@@ -13,10 +13,9 @@ import { getCamundaConnectionAccessToken } from "./camunda-connection-fns";
 
 const listCamundaClusters = async (
   appConnection: TCamundaConnection,
-  connectionAccessService: TRefreshedCredentialsWriter,
-  kmsDataKeyService: TKmsDataKeyService
+  connectionAccessService: TRefreshedCredentialsWriter
 ) => {
-  const accessToken = await getCamundaConnectionAccessToken(appConnection, connectionAccessService, kmsDataKeyService);
+  const accessToken = await getCamundaConnectionAccessToken(appConnection, connectionAccessService);
 
   const { data } = await request.get<TCamundaListClustersResponse>(`${IntegrationUrls.CAMUNDA_API_URL}/clusters`, {
     headers: {
@@ -42,7 +41,7 @@ export class CamundaConnectionService {
       actor
     );
 
-    const clusters = await listCamundaClusters(appConnection, this.connectionAccessService, this.kmsDataKeyService);
+    const clusters = await listCamundaClusters(appConnection, this.connectionAccessService);
 
     return clusters;
   }

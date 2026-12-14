@@ -6,7 +6,6 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
-import { encryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { HerokuConnectionMethod } from "../../models/providers/heroku/heroku-connection-enums";
 import {
@@ -65,18 +64,11 @@ export const refreshHerokuToken = async (
     }
   );
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials: {
-      refreshToken,
-      authToken: data.access_token,
-      expiresAt: new Date(Date.now() + data.expires_in * 1000 - 60000)
-    },
-    orgId,
-    kmsDataKeyService,
-    projectId
+  await connectionAccessService.saveRefreshedCredentials(appId, {
+    refreshToken,
+    authToken: data.access_token,
+    expiresAt: new Date(Date.now() + data.expires_in * 1000 - 60000)
   });
-
-  await connectionAccessService.saveRefreshedCredentials(appId, encryptedCredentials);
 
   return data.access_token;
 };

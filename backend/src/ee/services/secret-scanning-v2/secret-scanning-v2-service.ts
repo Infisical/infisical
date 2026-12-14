@@ -4,11 +4,7 @@ import { join } from "path";
 
 import { ProjectType, TSecretScanningDataSourcesInsert } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import {
-  TConnectionAccessService,
-  decryptAppConnection,
-  TAppConnection
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -95,7 +91,7 @@ export type TSecretScanningV2ServiceFactoryDep = {
   secretScanningV2DAL: TSecretScanningV2DALFactory;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "connectForProject" | "saveRefreshedCredentials" | "findById"
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
   >;
   projectPermissionService: TProjectPermissionService;
   licenseService: TLicenseService;
@@ -718,7 +714,7 @@ export const secretScanningV2ServiceFactory = ({
 
     let connection: TAppConnection | null = null;
     if (dataSource.connection) {
-      connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      connection = await connectionAccessService.revealStored(dataSource.connection);
     }
 
     let credentials: TSecretScanningDataSourceCredentials | undefined;
@@ -796,7 +792,7 @@ export const secretScanningV2ServiceFactory = ({
       });
 
     let connection: TAppConnection | null = null;
-    if (dataSource.connection) connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+    if (dataSource.connection) connection = await connectionAccessService.revealStored(dataSource.connection);
 
     let resourceExternalId: string | undefined;
 
@@ -1033,7 +1029,7 @@ export const secretScanningV2ServiceFactory = ({
     // A disconnected data source can't reach the provider, so its hook is left behind rather than blocking removal.
     let webhook: Awaited<ReturnType<typeof prepareResourceWebhooks>>;
     if (dataSource.connection && !dataSource.isDisconnected) {
-      const connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      const connection = await connectionAccessService.revealStored(dataSource.connection);
       const remainingResources = await secretScanningV2DAL.resources.find({ dataSourceId });
 
       webhook = await prepareResourceWebhooks(

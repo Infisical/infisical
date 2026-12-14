@@ -90,7 +90,7 @@ const CRL_REASON_TO_ACM_REVOCATION_REASON_MAP: Record<CrlReason, RevocationReaso
 type TAwsAcmPublicCaCertificateAuthorityFnsDeps = {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
@@ -214,7 +214,6 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         appConnectionId,
         region,
         connectionAccessService,
-        kmsDataKeyService,
         instanceConfigService
       });
       await acmClient.send(new ListCertificatesCommand({ MaxItems: 1 }));
@@ -312,8 +311,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
 
     const dnsConnection = await resolveDnsAwsConnection({
       dnsAppConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     });
     await assertHostedZoneReachableForSetup(dnsConnection, dnsAppConnectionId, hostedZoneId);
 
@@ -390,8 +388,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
 
       const dnsConnection = await resolveDnsAwsConnection({
         dnsAppConnectionId,
-        connectionAccessService,
-        kmsDataKeyService
+        connectionAccessService
       });
       await assertHostedZoneReachableForSetup(dnsConnection, dnsAppConnectionId, hostedZoneId);
     }
@@ -574,7 +571,6 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         appConnectionId,
         region: issuanceRegion,
         connectionAccessService,
-        kmsDataKeyService,
         instanceConfigService
       });
 
@@ -597,8 +593,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         if (mayWrite && detail.DomainValidationOptions) {
           const dnsConnection = await resolveDnsAwsConnection({
             dnsAppConnectionId,
-            connectionAccessService,
-            kmsDataKeyService
+            connectionAccessService
           });
           for (const dv of detail.DomainValidationOptions) {
             if (dv.ResourceRecord?.Name && dv.ResourceRecord?.Value) {
@@ -644,7 +639,6 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         appConnectionId,
         region,
         connectionAccessService,
-        kmsDataKeyService,
         instanceConfigService
       });
 
@@ -681,8 +675,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       if (detail.DomainValidationOptions) {
         const dnsConnection = await resolveDnsAwsConnection({
           dnsAppConnectionId,
-          connectionAccessService,
-          kmsDataKeyService
+          connectionAccessService
         });
         for (const dv of detail.DomainValidationOptions) {
           if (dv.ResourceRecord?.Name && dv.ResourceRecord?.Value) {
@@ -892,7 +885,6 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       appConnectionId,
       region: parsedMetadata.data.region,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
     const revocationReason = CRL_REASON_TO_ACM_REVOCATION_REASON_MAP[reason];

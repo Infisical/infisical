@@ -30,7 +30,6 @@ vi.mock("@app/services/object-storage/object-storage-default-fns", () => ({
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: vi.fn(async (raw: object) => raw),
   getAwsConnectionConfig: vi.fn(async () => ({ credentials: { accessKeyId: "ASIA", secretAccessKey: "s" } }))
 }));
 
@@ -86,8 +85,10 @@ const build = (opts: { connection?: unknown; admit?: (key: string, value: number
       : { id: CONNECTION_ID, orgId: ORG_ID, app: AppConnectionProvider.AWS, name: "prod-logs" };
   const incrementByIfUnderLimitWithFixedExpiry = vi.fn(opts.admit ?? (async (_key: string, value: number) => value));
   const service = objectStorageServiceFactory({
-    connectionAccessService: { findById: vi.fn(async () => connection) } as never,
-    kmsDataKeyService: {} as never,
+    connectionAccessService: {
+      findById: vi.fn(async () => connection),
+      reveal: vi.fn(async () => (connection ? { ...(connection as object), credentials: {} } : null))
+    } as never,
     instanceConfigService: new FakeInstanceConfigService(),
     keyStore: { incrementByIfUnderLimitWithFixedExpiry } as never
   });

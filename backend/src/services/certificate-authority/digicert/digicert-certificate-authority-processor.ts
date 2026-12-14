@@ -2,7 +2,6 @@ import { TCertificateRequests } from "@app/db/schemas";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   getDigiCertApiBaseUrl,
   TDigiCertConnection
 } from "@app/domains/platform/app-connections/ce/module";
@@ -68,7 +67,7 @@ export type TDigiCertOrderMetadata = {
 
 export type TProcessDigiCertRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
@@ -104,18 +103,13 @@ const getOrCreateClient = async (
 
   const ca = await deps.certificateAuthorityDAL.findByIdWithAssociatedCa(request.caId);
   const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
-  const appConnection = await deps.connectionAccessService.findById(digicertCa.configuration.appConnectionId);
+  const appConnection = await deps.connectionAccessService.reveal(digicertCa.configuration.appConnectionId);
   if (!appConnection || appConnection.app !== AppConnectionProvider.DigiCert) {
     throw new Error(
       `DigiCert app connection missing or invalid [certificateRequestId=${request.id}] [caId=${request.caId}]`
     );
   }
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService: deps.kmsDataKeyService
-  })) as TDigiCertConnection["credentials"];
+  const credentials = appConnection.credentials as TDigiCertConnection["credentials"];
 
   const client = createDigiCertApiClient(credentials.apiKey, getDigiCertApiBaseUrl(credentials));
   clientCache?.set(request.caId, client);

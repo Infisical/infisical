@@ -1,7 +1,6 @@
 import ldap, { Client, SearchOptions } from "@infisical/ldapjs";
 
 import {
-  encryptAppConnectionCredentials,
   buildReferralUrl,
   executeLdapWithPotentialGateway,
   extractDomainFromDN,
@@ -153,7 +152,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
   };
 
   const $rotatePassword = async (currentPassword?: string) => {
-    const { credentials, orgId } = connection;
+    const { credentials } = connection;
 
     if (!credentials.url.startsWith("ldaps")) throw new Error("Password Rotation requires an LDAPS connection");
 
@@ -459,14 +458,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
         password
       };
 
-      const encryptedCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedCredentials,
-        orgId,
-        kmsDataKeyService,
-        projectId: connection.projectId
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(connection.id, encryptedCredentials);
+      await connectionAccessService.saveRefreshedCredentials(connection.id, updatedCredentials);
 
       logger.info(
         { ...rotationContext },

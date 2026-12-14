@@ -88,11 +88,6 @@ vi.mock("@app/lib/delay", () => ({
 vi.mock("./zerossl-api-client", () => ({
   createZeroSslApiClient: () => client
 }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({ apiKey: "test-api-key" }),
-  decryptAppConnection: vi.fn().mockResolvedValue({ id: "dns-conn-1", credentials: { apiToken: "tok" } })
-}));
 vi.mock("../dns-providers/dns-txt-records", () => ({
   DNS_TXT_RECORD_PROVIDERS: {
     route53: { getZone: dnsGetZoneMock },
@@ -383,12 +378,12 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
         return {};
       });
     const findExistingIdsForKeyShare = vi.fn().mockResolvedValue([DNS_CONN_ID]);
-    const appConnectionFindById = vi.fn().mockImplementation(async (id: string) => ({
+    const appConnectionReveal = vi.fn().mockImplementation(async (id: string) => ({
       id,
       app: id === CONN_ID ? AppConnectionProvider.ZeroSSL : AppConnectionProvider.Cloudflare,
       orgId: "org-1",
       projectId: null,
-      encryptedCredentials: Buffer.from("")
+      credentials: id === CONN_ID ? { apiKey: "test-api-key" } : { apiToken: "tok" }
     }));
     const caCreate = vi.fn().mockResolvedValue({
       id: CA_ID,
@@ -423,7 +418,7 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
 
     const fns = ZeroSslCertificateAuthorityFns({
       connectionAccessService: {
-        findById: appConnectionFindById,
+        reveal: appConnectionReveal,
         within: () => ({ lockExistingForKeyShare: findExistingIdsForKeyShare }),
         connectForProject
       },
@@ -482,7 +477,7 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
       externalCaCreate,
       externalCaUpdate,
       findExistingIdsForKeyShare,
-      appConnectionFindById,
+      appConnectionReveal,
       caFindByIdWithAssociatedCa
     };
   };
@@ -968,7 +963,11 @@ describe("ZeroSSL DNS CNAME cleanup retry", () => {
     const queueServiceQueue = vi.fn().mockResolvedValue(undefined);
     const fns = ZeroSslCertificateAuthorityFns({
       connectionAccessService: {
-        findById: vi.fn().mockResolvedValue({ id: DNS_CONN_ID, app: AppConnectionProvider.Cloudflare })
+        reveal: vi.fn().mockResolvedValue({
+          id: DNS_CONN_ID,
+          app: AppConnectionProvider.Cloudflare,
+          credentials: { apiToken: "tok" }
+        })
       },
       kmsDataKeyService: {},
       instanceConfigService: {},
@@ -1127,7 +1126,11 @@ describe("ZeroSSL automated DNS CNAME domain validation", () => {
   test("provisionAndVerifyCnameDcv creates CNAME, retries verifyDomains, and rolls back on write error", async () => {
     const dv = zeroSslDomainValidationFactory({
       connectionAccessService: {
-        findById: vi.fn().mockResolvedValue({ id: "cf-conn-1", app: AppConnectionProvider.Cloudflare })
+        reveal: vi.fn().mockResolvedValue({
+          id: "cf-conn-1",
+          app: AppConnectionProvider.Cloudflare,
+          credentials: { apiToken: "tok" }
+        })
       },
       kmsDataKeyService: {},
       instanceConfigService: {},
@@ -1196,7 +1199,11 @@ describe("ZeroSSL automated DNS CNAME domain validation", () => {
   test("ensureDcvRecords stops when cancelled and returns only the records it wrote", async () => {
     const dv = zeroSslDomainValidationFactory({
       connectionAccessService: {
-        findById: vi.fn().mockResolvedValue({ id: "cf-conn-1", app: AppConnectionProvider.Cloudflare })
+        reveal: vi.fn().mockResolvedValue({
+          id: "cf-conn-1",
+          app: AppConnectionProvider.Cloudflare,
+          credentials: { apiToken: "tok" }
+        })
       },
       kmsDataKeyService: {},
       instanceConfigService: {},
@@ -1278,12 +1285,12 @@ describe("processZeroSslPendingValidationRequest", () => {
         })
       },
       connectionAccessService: {
-        findById: vi.fn().mockResolvedValue({
+        reveal: vi.fn().mockResolvedValue({
           id: CONN_ID,
           app: AppConnectionProvider.ZeroSSL,
           orgId: "org-1",
           projectId: null,
-          encryptedCredentials: Buffer.from("")
+          credentials: { apiKey: "test-api-key" }
         })
       },
       kmsDataKeyService: {},

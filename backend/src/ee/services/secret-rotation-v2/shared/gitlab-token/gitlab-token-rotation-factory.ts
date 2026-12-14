@@ -49,7 +49,7 @@ export const gitLabTokenRotationFactory = ({
   connection: TGitLabConnection;
   rotationInterval: number;
   secretsMapping: { tokenId: string; token: string };
-  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   /** a GitLab token collection, e.g. `/groups/:id/access_tokens` */

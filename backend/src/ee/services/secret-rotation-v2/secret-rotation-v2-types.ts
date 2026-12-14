@@ -577,7 +577,10 @@ export type TRotationFactory<
   P extends TSecretRotationV2TemporaryParameters = undefined
 > = (
   secretRotation: T,
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials" | "within">,
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within"
+  >,
   kmsDataKeyService: TKmsDataKeyService,
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,

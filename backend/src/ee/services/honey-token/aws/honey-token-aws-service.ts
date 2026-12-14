@@ -131,7 +131,6 @@ export const honeyTokenAwsProviderHooksFactory = ({
         stackName: config?.stackName ?? "infisical-honey-tokens",
         awsRegion: config?.awsRegion ?? "us-east-1",
         connectionAccessService,
-        kmsDataKeyService,
         instanceConfigService
       });
     },

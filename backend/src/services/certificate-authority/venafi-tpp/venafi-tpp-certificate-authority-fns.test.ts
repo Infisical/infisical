@@ -15,12 +15,6 @@ vi.mock("@app/lib/crypto/cryptography", async () => ({
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({
-    tppUrl: "https://tpp.example.com",
-    clientId: "client-1",
-    username: "svc-pki",
-    password: "example-password"
-  }),
   authenticateVenafiTpp: vi.fn(),
   getVenafiTppHeaders: vi.fn(),
   requestWithVenafiTppGateway: vi.fn(),
@@ -34,11 +28,16 @@ const buildFns = () =>
       encryptWithKmsKey: vi.fn().mockResolvedValue(async () => ({ cipherTextBlob: Buffer.from("encrypted") }))
     },
     connectionAccessService: {
-      findById: vi.fn().mockResolvedValue({
+      reveal: vi.fn().mockResolvedValue({
         id: "connection-1",
         app: AppConnectionProvider.VenafiTpp,
         orgId: "org-1",
-        encryptedCredentials: Buffer.from("encrypted")
+        credentials: {
+          tppUrl: "https://tpp.example.com",
+          clientId: "client-1",
+          username: "svc-pki",
+          password: "example-password"
+        }
       })
     },
     gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn().mockResolvedValue(undefined) },

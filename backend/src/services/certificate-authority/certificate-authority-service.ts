@@ -176,7 +176,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "within" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "connectForProject"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,

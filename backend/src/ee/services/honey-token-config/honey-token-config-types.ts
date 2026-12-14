@@ -24,7 +24,7 @@ export type THoneyTokenConfigServiceFactoryDep = {
   licenseService: TLicenseService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials"
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
   >;
 };
 

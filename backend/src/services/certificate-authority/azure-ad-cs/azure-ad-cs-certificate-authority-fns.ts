@@ -124,7 +124,7 @@ const calculateFinalRenewBeforeDays = (
 type TAzureAdCsCertificateAuthorityFnsDeps = {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
@@ -883,11 +883,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
 
     // Get credentials from the Azure ADCS connection
     const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(
-        azureCa.configuration.azureAdcsConnectionId,
-        connectionAccessService,
-        kmsDataKeyService
-      );
+      await getAzureADCSConnectionCredentials(azureCa.configuration.azureAdcsConnectionId, connectionAccessService);
 
     const credentials: {
       username: string;
@@ -1187,11 +1183,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
     });
 
     const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(
-        azureCa.configuration.azureAdcsConnectionId,
-        connectionAccessService,
-        kmsDataKeyService
-      );
+      await getAzureADCSConnectionCredentials(azureCa.configuration.azureAdcsConnectionId, connectionAccessService);
 
     const credentials: {
       username: string;
@@ -1518,7 +1510,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
 
     // Get credentials from the Azure ADCS connection
     const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(azureAdcsConnectionId, connectionAccessService, kmsDataKeyService);
+      await getAzureADCSConnectionCredentials(azureAdcsConnectionId, connectionAccessService);
 
     const credentials: {
       username: string;

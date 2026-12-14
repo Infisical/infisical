@@ -55,7 +55,7 @@ const isInfisicalManagedCertificate = (certificateName: string, pkiSync: TPkiSyn
 };
 
 type TAzureKeyVaultPkiSyncFactoryDeps = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,

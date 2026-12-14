@@ -21,10 +21,6 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import { AzureKeyVaultConnectionMethod } from "../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
@@ -145,7 +141,7 @@ export const getAzureKeyVaultConnectionAccessToken = async (
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">,
   instanceConfigService: TInstanceConfigService
 ) => {
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new EntityNotFoundError({ message: `Connection with ID '${connectionId}' not found` });
@@ -161,7 +157,7 @@ export const getAzureKeyVaultConnectionAccessToken = async (
 
   const currentTime = Date.now();
 
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AzureKeyVaultConnectionMethod.OAuth:
       const { INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID, INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET } =
         await instanceConfigService.getOverridableEnv();
@@ -171,12 +167,7 @@ export const getAzureKeyVaultConnectionAccessToken = async (
         });
       }
 
-      const oauthCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as TAzureKeyVaultConnectionCredentials;
+      const oauthCredentials = appConnection.credentials as TAzureKeyVaultConnectionCredentials;
 
       const { data } = await request.post<ExchangeCodeAzureKeyVaultResponse>(
         IntegrationUrls.AZURE_TOKEN_URL.replace("common", oauthCredentials.tenantId || "common"),
@@ -196,26 +187,14 @@ export const getAzureKeyVaultConnectionAccessToken = async (
         refreshToken: data.refresh_token
       };
 
-      const encryptedOAuthCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedOAuthCredentials,
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        projectId: appConnection.projectId
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedOAuthCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedOAuthCredentials);
 
       return {
         accessToken: data.access_token
       };
 
     case AzureKeyVaultConnectionMethod.ClientSecret:
-      const clientSecretCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as TAzureKeyVaultConnectionClientSecretCredentials;
+      const clientSecretCredentials = appConnection.credentials as TAzureKeyVaultConnectionClientSecretCredentials;
 
       const { accessToken, expiresAt, clientId, clientSecret, tenantId } = clientSecretCredentials;
 
@@ -239,24 +218,12 @@ export const getAzureKeyVaultConnectionAccessToken = async (
         expiresAt: currentTime + clientData.expires_in * 1000
       };
 
-      const encryptedClientCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedClientCredentials,
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        projectId: appConnection.projectId
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedClientCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
 
       return { accessToken: clientData.access_token };
 
     case AzureKeyVaultConnectionMethod.Certificate:
-      const certificateCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as TAzureKeyVaultConnectionCertificateCredentials;
+      const certificateCredentials = appConnection.credentials as TAzureKeyVaultConnectionCertificateCredentials;
 
       const {
         accessToken: certAccessToken,
@@ -295,14 +262,7 @@ export const getAzureKeyVaultConnectionAccessToken = async (
         expiresAt: currentTime + certificateData.expires_in * 1000
       };
 
-      const encryptedCertificateCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedCertificateCredentials,
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        projectId: appConnection.projectId
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedCertificateCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedCertificateCredentials);
 
       return { accessToken: certificateData.access_token };
 
@@ -316,7 +276,7 @@ export const getAzureKeyVaultConnectionAccessToken = async (
                 ? "https://azconfig.io/.default"
                 : "https://vault.azure.net/.default"
           },
-          { connectionAccessService, kmsDataKeyService, oidcIssuerService }
+          { connectionAccessService, oidcIssuerService }
         )
       };
 

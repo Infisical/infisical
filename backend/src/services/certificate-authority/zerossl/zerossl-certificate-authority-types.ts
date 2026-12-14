@@ -39,7 +39,7 @@ export type TZeroSslCertificateAuthorityFnsDeps = Omit<
 > & {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "within" | "saveRefreshedCredentials" | "connectForProject"
+    "findById" | "within" | "saveRefreshedCredentials" | "connectForProject" | "reveal"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,

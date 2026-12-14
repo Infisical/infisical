@@ -2019,15 +2019,13 @@ export const registerRoutes = async (
   const aiService = aiServiceFactory({
     orgPermissionService,
     orgDAL,
-    connectionAccessService,
-    kmsDataKeyService
+    connectionAccessService
   });
 
   const autoApprovalService = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL,
     connectionAccessService,
     aiService,
-    kmsDataKeyService,
     membershipDAL,
     userDAL,
     groupDAL,
@@ -3095,8 +3093,7 @@ export const registerRoutes = async (
       delegatedApprovalCallbackService,
       approvalRequestDAL,
       projectDAL,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     })
   );
 
@@ -3148,7 +3145,6 @@ export const registerRoutes = async (
     approvalRequestDAL,
     connectionAccessService,
     membershipDAL,
-    kmsDataKeyService,
     auditLogService,
     ...delegatedApprovalDecisionMaps
   });
@@ -3177,7 +3173,6 @@ export const registerRoutes = async (
 
   const objectStorageService = objectStorageServiceFactory({
     connectionAccessService,
-    kmsDataKeyService,
     instanceConfigService,
     keyStore
   });
@@ -3227,7 +3222,6 @@ export const registerRoutes = async (
     hsmConnectorDAL,
     certificateAuthoritySecretDAL,
     connectionAccessService,
-    kmsDataKeyService,
     instanceConfigService,
     projectDAL,
     licenseService
@@ -4066,7 +4060,6 @@ export const registerRoutes = async (
           resourceMetadataDAL,
           certificateDAL,
           connectionAccessService,
-          kmsDataKeyService,
           gatewayConnectionService,
           gatewayRoutingService
         })
@@ -4105,8 +4098,7 @@ export const registerRoutes = async (
     pamPermissionService,
     projectPermissionService,
     approvalPolicyService,
-    connectionAccessService,
-    kmsDataKeyService
+    connectionAccessService
   });
 
   const pamAccessRequestService = pamAccessRequestServiceFactory({

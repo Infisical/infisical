@@ -40,7 +40,6 @@ vi.mock("@app/lib/logger", () => ({
 
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: vi.fn(async (connection: unknown) => connection),
   getAwsConnectionConfig: vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: string) => ({
     credentials: { accessKeyId: "test", secretAccessKey: "test" },
     region
@@ -202,7 +201,7 @@ const opensslVerifySelfSigned = (certificate: x509.X509Certificate) => {
 
 const buildDeps = (plan: Record<string, unknown> = { pkiAwsKmsSigning: true }) => ({
   connectionAccessService: {
-    findById: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })),
+    reveal: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })),
     connectForProject: vi.fn()
   } as never,
   kmsDataKeyService: {} as never,

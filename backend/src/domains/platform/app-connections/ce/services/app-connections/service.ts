@@ -17,7 +17,6 @@ import {
   TProjectPermissionService,
   TProjectsService
 } from "@app/domains/platform/projects/ce/module";
-import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
@@ -51,7 +50,7 @@ import { GatewayRoute } from "../../models/gateway-route";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TCredentialRotationService } from "../credential-rotation/service";
 import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../dependencies";
-import { decryptAppConnection } from "../helpers/decrypt-app-connection";
+import { decryptAppConnection, hashEncryptedCredentials } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 import { LegacyPorts } from "../helpers/legacy-ports";
 
@@ -68,9 +67,6 @@ const isDatabaseError = (error: unknown, code: DatabaseErrorCode): error is Data
 
 const notFound = (connectionId: string) =>
   new EntityNotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
-
-const credentialsHash = (encryptedCredentials: Buffer) =>
-  crypto.nativeCrypto.createHash("sha256").update(encryptedCredentials).digest("hex");
 
 const gitHubAppIdOf = (credentials: unknown) => (credentials as { gitHubAppId?: string | null }).gitHubAppId;
 
@@ -344,7 +340,7 @@ export class AppConnectionsService {
 
       return this.providers.withFederatedCredential({
         ...connection,
-        credentialsHash: credentialsHash(connection.encryptedCredentials),
+        credentialsHash: hashEncryptedCredentials(connection.encryptedCredentials),
         credentials: validatedCredentials,
         configuration
       } as TAppConnection);

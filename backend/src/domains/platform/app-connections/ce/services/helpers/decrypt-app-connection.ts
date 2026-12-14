@@ -10,6 +10,9 @@ import { TAppConnection } from "../../models/app-connection-types";
 import { AppConnectionCredentialRotationStatus } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
 import { decryptRotationMessage } from "../credential-rotation/app-connection-credential-rotation-fns";
 
+export const hashEncryptedCredentials = (encryptedCredentials: Buffer) =>
+  crypto.nativeCrypto.createHash("sha256").update(encryptedCredentials).digest("hex");
+
 export const decryptAppConnection = async (
   appConnection: TAppConnections & {
     rotation?: {
@@ -52,6 +55,6 @@ export const decryptAppConnection = async (
       projectId: appConnection.projectId,
       kmsDataKeyService
     }),
-    credentialsHash: crypto.nativeCrypto.createHash("sha256").update(encryptedCredentials).digest("hex")
+    credentialsHash: hashEncryptedCredentials(encryptedCredentials)
   } as TAppConnection;
 };

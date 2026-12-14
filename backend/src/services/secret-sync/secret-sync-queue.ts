@@ -4,10 +4,7 @@ import { randomUUID } from "crypto";
 import { Knex } from "knex";
 
 import { SecretType, TableName } from "@app/db/schemas";
-import {
-  decryptAppConnectionCredentials,
-  TConnectionAccessService
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -110,7 +107,10 @@ type TSecretSyncQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   cronJob: TCronJobFactory;
   kmsDataKeyService: TKmsDataKeyService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   instanceConfigService: TInstanceConfigService;
@@ -636,16 +636,7 @@ export const secretSyncQueueFactory = ({
     let syncResult: TSyncSecretsResult | undefined;
 
     try {
-      const {
-        connection: { orgId, encryptedCredentials, projectId }
-      } = secretSync;
-
-      const credentials = await decryptAppConnectionCredentials({
-        orgId,
-        encryptedCredentials,
-        kmsDataKeyService,
-        projectId
-      });
+      const { credentials } = await connectionAccessService.revealStored(secretSync.connection);
 
       const secretSyncWithCredentials = {
         ...secretSync,
@@ -840,16 +831,7 @@ export const secretSyncQueueFactory = ({
     const isFinalAttempt = job.attemptsStarted === job.opts.attempts;
 
     try {
-      const {
-        connection: { orgId, encryptedCredentials, projectId }
-      } = secretSync;
-
-      const credentials = await decryptAppConnectionCredentials({
-        orgId,
-        encryptedCredentials,
-        kmsDataKeyService,
-        projectId
-      });
+      const { credentials } = await connectionAccessService.revealStored(secretSync.connection);
 
       importResult = await $importSecrets(
         {
@@ -993,16 +975,7 @@ export const secretSyncQueueFactory = ({
     const isFinalAttempt = job.attemptsStarted === job.opts.attempts;
 
     try {
-      const {
-        connection: { orgId, encryptedCredentials, projectId }
-      } = secretSync;
-
-      const credentials = await decryptAppConnectionCredentials({
-        orgId,
-        encryptedCredentials,
-        kmsDataKeyService,
-        projectId
-      });
+      const { credentials } = await connectionAccessService.revealStored(secretSync.connection);
 
       // Removal only needs names, so a secret that can't be expanded is still removed rather than blocking cleanup.
       const payload = await $getInfisicalSecrets(secretSync, true, true);

@@ -53,7 +53,7 @@ export type TZeroSslCertificateRequestServiceDep = {
 
 export type TProcessZeroSslRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
@@ -93,8 +93,7 @@ const getOrCreateClient = async (
   const { client } = await getZeroSslClientForCa({
     caId: request.caId,
     certificateAuthorityDAL: deps.certificateAuthorityDAL,
-    connectionAccessService: deps.connectionAccessService,
-    kmsDataKeyService: deps.kmsDataKeyService
+    connectionAccessService: deps.connectionAccessService
   });
   clientCache?.set(request.caId, client);
   return client;

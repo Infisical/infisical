@@ -50,7 +50,7 @@ type TDigiCertRevocationSyncQueueFactoryDep = {
     "findActiveDigiCertCertsByOrderIds" | "findActiveDigiCertCertsByCaId" | "updateById" | "findByIdForUpdate"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -266,8 +266,7 @@ export const digicertRevocationSyncQueueFactory = ({
     const ca = castDbEntryToDigiCertCertificateAuthority(caRow);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       ca.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const digicertClient = createDigiCertApiClient(apiKey, baseUrl);
 

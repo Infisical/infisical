@@ -7,11 +7,7 @@ import {
   TSecretScanningResources,
   TSecretScanningResourcesInsert
 } from "@app/db/schemas";
-import {
-  TConnectionAccessService,
-  decryptAppConnection,
-  TAppConnection
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -79,7 +75,10 @@ type TSecretRotationV2QueueServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItemPrimary" | "deleteItem">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -433,7 +432,7 @@ export const secretScanningV2QueueServiceFactory = ({
       }
 
       let connection: TAppConnection | null = null;
-      if (dataSource.connection) connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      if (dataSource.connection) connection = await connectionAccessService.revealStored(dataSource.connection);
 
       const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type as SecretScanningDataSource]({
         kmsDataKeyService,
@@ -847,7 +846,7 @@ export const secretScanningV2QueueServiceFactory = ({
       await report?.start();
 
       let connection: TAppConnection | null = null;
-      if (dataSource.connection) connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      if (dataSource.connection) connection = await connectionAccessService.revealStored(dataSource.connection);
 
       const config = await secretScanningV2DAL.configs.findOne({
         projectId: dataSource.projectId

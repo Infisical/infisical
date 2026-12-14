@@ -15,10 +15,6 @@ import { getAppConnectionOidcSubject, getOidcIssuerUrl } from "@app/services/oid
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TSignOidcIssuerTokenDTO } from "@app/services/oidc-issuer/oidc-issuer-types";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import {
@@ -371,19 +367,14 @@ const GCP_TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 
 const getGcpWorkloadIdentityAccessToken = async (
   connectionId: string,
-  { connectionAccessService, kmsDataKeyService, oidcIssuerService }: TGcpConnectionAuthDeps
+  { connectionAccessService, oidcIssuerService }: TGcpConnectionAuthDeps
 ) => {
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
   if (!appConnection) {
     throw new EntityNotFoundError({ message: `GCP Connection with ID '${connectionId}' not found` });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  })) as TGcpConnectionWorkloadIdentityFederationCredentials;
+  const credentials = appConnection.credentials as TGcpConnectionWorkloadIdentityFederationCredentials;
 
   if (
     credentials.accessToken &&
@@ -407,16 +398,13 @@ const getGcpWorkloadIdentityAccessToken = async (
     oidcIssuerService
   );
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials: { ...credentials, ...token },
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    projectId: appConnection.projectId
-  });
-
-  await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedCredentials, {
-    ifCurrent: appConnection.encryptedCredentials
-  });
+  await connectionAccessService.saveRefreshedCredentials(
+    appConnection.id,
+    { ...credentials, ...token },
+    {
+      ifCurrentHash: appConnection.credentialsHash
+    }
+  );
 
   return token.accessToken;
 };

@@ -17,7 +17,7 @@ import {
 import { TAzureEntraIdScimSyncWithCredentials } from "./azure-entra-id-scim-sync-types";
 
 type TAzureEntraIdScimSyncFactoryDeps = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };

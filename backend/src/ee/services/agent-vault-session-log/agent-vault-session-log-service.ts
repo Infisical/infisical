@@ -90,7 +90,7 @@ type TAgentVaultSessionLogServiceFactoryDep = {
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials"
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
   >;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;

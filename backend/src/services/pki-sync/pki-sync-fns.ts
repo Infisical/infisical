@@ -389,7 +389,7 @@ const findDeliveredPredecessor = async (
 };
 
 type TSyncCertificatesDependencies = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateDAL: TCertificateDALFactory;
   certificateSyncDAL: TCertificateSyncDALFactory;
@@ -582,7 +582,7 @@ export const PkiSyncFns = {
     pkiSync: TPkiSyncWithCredentials,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     dependencies: {
-      connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+      connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
       kmsDataKeyService: TKmsDataKeyService;
       certificateDAL: TCertificateDALFactory;
       certificateSyncDAL: TCertificateSyncDALFactory;
@@ -846,7 +846,7 @@ export const PkiSyncFns = {
     pkiSync: TPkiSyncWithCredentials,
     certificateNames: string[],
     dependencies: {
-      connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+      connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
       kmsDataKeyService: TKmsDataKeyService;
       certificateSyncDAL: TCertificateSyncDALFactory;
       certificateDAL: TCertificateDALFactory;

@@ -147,7 +147,7 @@ type TPamAccountServiceFactoryDep = {
     TGatewayAttachService,
     "resolveAttachableGatewayFromPool" | "assertGatewayBindingInOrg" | "assertIndividualGatewayAllowed"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   pamAccessRequestService: Pick<
     TPamAccessRequestServiceFactory,
     | "getAccessStatusBatch"

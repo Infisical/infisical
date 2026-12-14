@@ -177,7 +177,7 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
   >;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "connectForProject" | "findById" | "saveRefreshedCredentials"
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials"
   >;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;

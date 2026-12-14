@@ -46,11 +46,6 @@ vi.mock("@app/services/delegated-approval/dispatch/delegated-approval-dispatch-f
   })
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: async (connection: unknown) => connection
-}));
-
 const DELEGATED_REQUEST_ID = "11111111-1111-1111-1111-111111111111";
 const APPROVAL_REQUEST_ID = "33333333-3333-3333-3333-333333333333";
 const ORG_ID = "22222222-2222-2222-2222-222222222222";
@@ -162,7 +157,11 @@ const buildConsumer = ({
         }
       })
     },
-    connectionAccessService: { findById: vi.fn().mockResolvedValue(connection) },
+    connectionAccessService: {
+      revealMany: vi.fn(async (_ids: string[], filter?: { orgId?: string }) =>
+        connection && (!filter?.orgId || connection.orgId === filter.orgId) ? [connection] : []
+      )
+    },
     membershipDAL: { isUserProjectMember: vi.fn().mockResolvedValue(isRequesterProjectMember) },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
     auditLogService: { createAuditLog },

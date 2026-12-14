@@ -11,10 +11,6 @@ import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import { AzureClientSecretsConnectionMethod } from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-enums";
@@ -58,7 +54,7 @@ export const getAzureClientSecretsConnectionAccessToken = async (
   instanceConfigService: TInstanceConfigService,
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
 ) => {
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new EntityNotFoundError({ message: `Connection with ID '${connectionId}' not found` });
@@ -70,16 +66,11 @@ export const getAzureClientSecretsConnectionAccessToken = async (
     });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials
-  })) as TAzureClientSecretsConnectionCredentials;
+  const credentials = appConnection.credentials as TAzureClientSecretsConnectionCredentials;
 
   const { refreshToken } = credentials;
   const currentTime = Date.now();
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AzureClientSecretsConnectionMethod.OAuth: {
       const {
         INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID,
@@ -111,24 +102,12 @@ export const getAzureClientSecretsConnectionAccessToken = async (
         refreshToken: data.refresh_token
       };
 
-      const encryptedCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedCredentials,
-        orgId: appConnection.orgId,
-        projectId: appConnection.projectId,
-        kmsDataKeyService
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedCredentials);
 
       return data.access_token;
     }
     case AzureClientSecretsConnectionMethod.ClientSecret: {
-      const accessTokenCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        projectId: appConnection.projectId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials
-      })) as TAzureClientSecretsConnectionClientSecretCredentials;
+      const accessTokenCredentials = appConnection.credentials as TAzureClientSecretsConnectionClientSecretCredentials;
       const { accessToken, expiresAt, clientId, clientSecret, tenantId } = accessTokenCredentials;
       if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
         return accessToken;
@@ -150,25 +129,13 @@ export const getAzureClientSecretsConnectionAccessToken = async (
         expiresAt: currentTime + clientData.expires_in * 1000
       };
 
-      const encryptedClientCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedClientCredentials,
-        orgId: appConnection.orgId,
-        projectId: appConnection.projectId,
-        kmsDataKeyService
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedClientCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
 
       return clientData.access_token;
     }
 
     case AzureClientSecretsConnectionMethod.Certificate: {
-      const accessTokenCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        projectId: appConnection.projectId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials
-      })) as TAzureClientSecretsConnectionCertificateCredentials;
+      const accessTokenCredentials = appConnection.credentials as TAzureClientSecretsConnectionCertificateCredentials;
       const { accessToken, expiresAt, clientId, tenantId, certificateBody, privateKey } = accessTokenCredentials;
       if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
         return accessToken;
@@ -192,14 +159,7 @@ export const getAzureClientSecretsConnectionAccessToken = async (
         expiresAt: currentTime + clientData.expires_in * 1000
       };
 
-      const encryptedClientCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedClientCredentials,
-        orgId: appConnection.orgId,
-        projectId: appConnection.projectId,
-        kmsDataKeyService
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedClientCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
 
       return clientData.access_token;
     }
@@ -207,7 +167,7 @@ export const getAzureClientSecretsConnectionAccessToken = async (
     case AzureClientSecretsConnectionMethod.ManagedIdentity:
       return getCachedAzureManagedIdentityAccessToken(
         { appConnection, scope: "https://graph.microsoft.com/.default" },
-        { connectionAccessService, kmsDataKeyService, oidcIssuerService }
+        { connectionAccessService, oidcIssuerService }
       );
 
     default:

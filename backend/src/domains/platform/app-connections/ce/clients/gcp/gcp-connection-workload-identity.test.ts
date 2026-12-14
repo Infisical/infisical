@@ -28,12 +28,6 @@ const stored = vi.hoisted(() => ({ credentials: {} as Record<string, unknown> })
 vi.mock("../../models/app-connection-method-names", () => ({
   getAppConnectionMethodName: (method: string) => method
 }));
-vi.mock("../../models/app-connection-credential-cipher", () => ({
-  decryptAppConnectionCredentials: vi.fn(async () => stored.credentials),
-  encryptAppConnectionCredentials: vi.fn(async ({ credentials }: { credentials: unknown }) =>
-    Buffer.from(JSON.stringify(credentials))
-  )
-}));
 
 const STS_URL = "https://sts.googleapis.com/v1/token";
 const PROVIDER = "projects/123456789/locations/global/workloadIdentityPools/infisical/providers/infisical-org";
@@ -295,9 +289,9 @@ describe("GcpConnectionServiceAccountImpersonationCredentialsSchema", () => {
 
 describe("getGcpConnectionAuthToken with workload identity federation", () => {
   const update = vi.fn();
-  const findById = vi.fn();
+  const reveal = vi.fn();
   const deps = {
-    connectionAccessService: { findById, saveRefreshedCredentials: update },
+    connectionAccessService: { reveal, saveRefreshedCredentials: update },
     kmsDataKeyService: {},
     oidcIssuerService,
     instanceConfigService
@@ -311,13 +305,14 @@ describe("getGcpConnectionAuthToken with workload identity federation", () => {
 
   beforeEach(() => {
     update.mockReset();
-    findById.mockReset();
-    findById.mockResolvedValue({
+    reveal.mockReset();
+    reveal.mockImplementation(async () => ({
       ...CONNECTION,
       orgId: ORG_ID,
       projectId: PROJECT_ID,
-      encryptedCredentials: Buffer.from("encrypted")
-    });
+      credentials: stored.credentials,
+      credentialsHash: "stored-hash"
+    }));
   });
 
   const storeCredentials = ({
@@ -349,8 +344,8 @@ describe("getGcpConnectionAuthToken with workload identity federation", () => {
     await expect(getGcpConnectionAuthToken(connection, deps)).resolves.toBe("sa-token");
 
     expect(update).toHaveBeenCalledTimes(1);
-    const [, encryptedCredentials] = update.mock.calls[0] as [unknown, Buffer];
-    expect(JSON.parse(encryptedCredentials.toString())).toMatchObject({
+    const [, credentials] = update.mock.calls[0] as [unknown, Record<string, unknown>];
+    expect(credentials).toMatchObject({
       workloadIdentityProvider: PROVIDER,
       accessToken: "sa-token",
       expiresAt: Date.parse(SA_TOKEN_EXPIRY)
@@ -363,7 +358,7 @@ describe("getGcpConnectionAuthToken with workload identity federation", () => {
     await getGcpConnectionAuthToken(connection, deps);
 
     expect(update.mock.calls[0][0]).toBe(CONNECTION.id);
-    expect(update.mock.calls[0][2]).toEqual({ ifCurrent: Buffer.from("encrypted") });
+    expect(update.mock.calls[0][2]).toEqual({ ifCurrentHash: "stored-hash" });
   });
 
   test("reuses a federated token while it has more than five minutes left when there is no service account", async () => {
@@ -381,7 +376,7 @@ describe("getGcpConnectionAuthToken with workload identity federation", () => {
   });
 
   test("refuses with not found when the connection no longer exists", async () => {
-    findById.mockResolvedValue(undefined);
+    reveal.mockImplementation(async () => null);
 
     await expect(getGcpConnectionAuthToken(connection, deps)).rejects.toBeInstanceOf(EntityNotFoundError);
   });

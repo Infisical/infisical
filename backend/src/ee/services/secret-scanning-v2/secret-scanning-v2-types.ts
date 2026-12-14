@@ -327,7 +327,10 @@ export type TSecretScanningFactoryUpdateWebhook<
 >;
 
 export type TSecretScanningFactoryParams = {
-  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
 };

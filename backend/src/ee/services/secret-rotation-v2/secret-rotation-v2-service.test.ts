@@ -36,11 +36,6 @@ vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   recordSecretRotationStatusChangeMetric: vi.fn()
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: vi.fn(async () => ({}))
-}));
-
 vi.mock("@app/services/secret-v2-bridge/secret-write-cipher-fns", () => ({
   prepareSecretWriteCiphers: vi.fn(
     async ({
@@ -149,6 +144,7 @@ const createService = ({
         encryptor: () => ({ cipherTextBlob: Buffer.from("encrypted") })
       }))
     },
+    connectionAccessService: { revealStored: vi.fn(async () => ({})) },
     licenseService: new FakeLicenseService().setPlan("org-1", { secretRotation: true }),
     secretsPermissionService: {
       getSecretsPermission: vi.fn(async () => ({

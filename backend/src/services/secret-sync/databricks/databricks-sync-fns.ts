@@ -20,7 +20,7 @@ import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps
 import { TSecretSyncPayload } from "../secret-sync-payload";
 
 type TDatabricksSecretSyncFactoryDeps = {
-  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;

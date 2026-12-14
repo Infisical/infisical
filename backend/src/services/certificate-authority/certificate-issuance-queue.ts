@@ -206,7 +206,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   certificateAuthorityDAL: TCertificateAuthorityDALFactory;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "within" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "connectForProject"
   >;
   externalCertificateAuthorityDAL: Pick<
     TExternalCertificateAuthorityDALFactory,

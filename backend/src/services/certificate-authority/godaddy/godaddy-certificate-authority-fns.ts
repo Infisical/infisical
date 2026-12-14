@@ -7,7 +7,6 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   buildGoDaddySsoKeyHeader,
   getGoDaddyApiBaseUrl,
   TGoDaddyConnection
@@ -50,7 +49,7 @@ import { isGoDaddyCoveredSan, validateGoDaddyIssuanceInputs } from "./godaddy-ce
 type TGoDaddyCertificateAuthorityFnsDeps = {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials"
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
@@ -170,10 +169,9 @@ export const castDbEntryToGoDaddyCertificateAuthority = (
 
 export const getGoDaddyClientCredentials = async (
   appConnectionId: string,
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
-  kmsDataKeyService: TKmsDataKeyService
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">
 ): Promise<{ authHeader: string; baseUrl: string }> => {
-  const appConnection = await connectionAccessService.findById(appConnectionId);
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
   }
@@ -181,12 +179,7 @@ export const getGoDaddyClientCredentials = async (
     throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not a GoDaddy connection` });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService
-  })) as TGoDaddyConnection["credentials"];
+  const credentials = appConnection.credentials as TGoDaddyConnection["credentials"];
 
   return {
     authHeader: buildGoDaddySsoKeyHeader(credentials.apiKey, credentials.apiSecret),
@@ -230,7 +223,7 @@ export const GoDaddyCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, productType } = configuration;
 
-    const appConnection = await connectionAccessService.findById(appConnectionId);
+    const appConnection = await connectionAccessService.reveal(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
     }
@@ -307,7 +300,7 @@ export const GoDaddyCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { appConnectionId } = configuration;
-      const appConnection = await connectionAccessService.findById(appConnectionId);
+      const appConnection = await connectionAccessService.reveal(appConnectionId);
       if (!appConnection) {
         throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
       }
@@ -456,8 +449,7 @@ export const GoDaddyCertificateAuthorityFns = ({
 
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
 
@@ -532,8 +524,7 @@ export const GoDaddyCertificateAuthorityFns = ({
 
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
 
@@ -653,8 +644,7 @@ export const GoDaddyCertificateAuthorityFns = ({
     const godaddyCa = castDbEntryToGoDaddyCertificateAuthority(ca);
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
 

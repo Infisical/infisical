@@ -28,11 +28,6 @@ vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   recordSecretSyncStatusChangeMetric: vi.fn()
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnectionCredentials: vi.fn(async () => ({}))
-}));
-
 vi.mock("@app/services/secret-sync/secret-sync-recursive-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/services/secret-sync/secret-sync-recursive-fns")>()),
   buildSyncPayload: vi.fn(async () => ({}))
@@ -145,6 +140,7 @@ const createHarness = (
       decrementByOrDelete: vi.fn(async () => 0)
     },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn(async () => ({ decryptor: () => Buffer.from("") })) },
+    connectionAccessService: { revealStored: vi.fn(async (stored: object) => ({ ...stored, credentials: {} })) },
     auditLogService: { createAuditLog: vi.fn(async () => undefined) },
     telemetryService: { sendPostHogEvents: vi.fn(async () => undefined) },
     licenseService: new FakeLicenseService(),

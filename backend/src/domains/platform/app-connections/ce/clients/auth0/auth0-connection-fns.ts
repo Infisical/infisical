@@ -1,9 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 
-import { encryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { Auth0ConnectionMethod } from "../../models/providers/auth0/auth0-connection-enums";
 import {
@@ -54,9 +52,8 @@ const authorizeAuth0Connection = async ({
 };
 
 export const getAuth0ConnectionAccessToken = async (
-  { id, orgId, credentials, projectId }: TAuth0Connection,
-  connectionAccessService: TRefreshedCredentialsWriter,
-  kmsDataKeyService: TKmsDataKeyService
+  { id, credentials }: TAuth0Connection,
+  connectionAccessService: TRefreshedCredentialsWriter
 ) => {
   const { expiresAt, accessToken } = credentials;
 
@@ -72,14 +69,7 @@ export const getAuth0ConnectionAccessToken = async (
     ...authData
   };
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials: updatedCredentials,
-    orgId,
-    kmsDataKeyService,
-    projectId
-  });
-
-  await connectionAccessService.saveRefreshedCredentials(id, encryptedCredentials);
+  await connectionAccessService.saveRefreshedCredentials(id, updatedCredentials);
 
   return authData.accessToken;
 };

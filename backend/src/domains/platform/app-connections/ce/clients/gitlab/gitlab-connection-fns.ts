@@ -13,7 +13,6 @@ import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
-import { encryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { GitLabAccessTokenType, GitLabConnectionMethod } from "../../models/providers/gitlab/gitlab-connection-enums";
 import {
@@ -122,21 +121,14 @@ export const refreshGitLabToken = async (
 
     const expiresAt = new Date(Date.now() + data.expires_in * 1000 - 600000);
 
-    const encryptedCredentials = await encryptAppConnectionCredentials({
-      credentials: {
-        instanceUrl,
-        tokenType: data.token_type,
-        createdAt: new Date(data.created_at * 1000).toISOString(),
-        refreshToken: data.refresh_token,
-        accessToken: data.access_token,
-        expiresAt
-      },
-      orgId,
-      kmsDataKeyService,
-      projectId
+    await connectionAccessService.saveRefreshedCredentials(appId, {
+      instanceUrl,
+      tokenType: data.token_type,
+      createdAt: new Date(data.created_at * 1000).toISOString(),
+      refreshToken: data.refresh_token,
+      accessToken: data.access_token,
+      expiresAt
     });
-
-    await connectionAccessService.saveRefreshedCredentials(appId, encryptedCredentials);
     return data.access_token;
   } catch (error: unknown) {
     if (error instanceof AxiosError) {

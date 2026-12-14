@@ -3,11 +3,9 @@ import * as x509 from "@peculiar/x509";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   getDigiCertApiBaseUrl,
   TDigiCertConnection
 } from "@app/domains/platform/app-connections/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
@@ -73,10 +71,9 @@ export const castDbEntryToDigiCertCertificateAuthority = (
 
 export const getDigiCertClientCredentials = async (
   appConnectionId: string,
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
-  kmsDataKeyService: TKmsDataKeyService
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">
 ): Promise<{ apiKey: string; baseUrl: string }> => {
-  const appConnection = await connectionAccessService.findById(appConnectionId);
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `DigiCert app connection with ID '${appConnectionId}' not found` });
   }
@@ -84,12 +81,7 @@ export const getDigiCertClientCredentials = async (
     throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not a DigiCert connection` });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService
-  })) as TDigiCertConnection["credentials"];
+  const credentials = appConnection.credentials as TDigiCertConnection["credentials"];
 
   return {
     apiKey: credentials.apiKey,

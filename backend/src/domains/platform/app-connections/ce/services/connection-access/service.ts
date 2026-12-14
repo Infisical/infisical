@@ -1,5 +1,6 @@
+import { TAppConnections } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TReadOptions } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -16,34 +17,69 @@ import {
   TProjectsService
 } from "@app/domains/platform/projects/ce/module";
 
-import { AppConnection, TAppConnectionRecord } from "../../models/app-connection";
+import { AppConnection } from "../../models/app-connection";
+import { encryptAppConnectionCredentials, TCipherPairSource } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
 import { TAppConnection, TValidateAppConnectionUsageByIdDTO } from "../../models/app-connection-types";
-import { TAppConnectionsStores, TAppConnectionStore, TGatewayConnectionSummary } from "../dependencies";
-import { decryptAppConnection } from "../helpers/decrypt-app-connection";
+import {
+  TAppConnectionsStores,
+  TAppConnectionStore,
+  TAppConnectionSummary,
+  TGatewayConnectionSummary,
+  TPlaintextCredentials,
+  TRefreshedCredentialsCondition,
+  TRevealedAppConnection
+} from "../dependencies";
+import { decryptAppConnection, hashEncryptedCredentials } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 
 type TGatewayTarget = { gatewayId: string } | { gatewayPoolId: string };
 
+/** A connection row another product's query joined in. */
+export type TStoredAppConnection = TAppConnections;
+
 /** All another domain's tx gets to do with connections. */
 export type TConnectionAccessTransaction = {
-  findById(id: string): Promise<TAppConnectionRecord | undefined>;
-  saveRefreshedCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;
+  findById(id: string): Promise<TAppConnectionSummary | undefined>;
+  reveal<T extends TAppConnection = TAppConnection>(id: string): Promise<TRevealedAppConnection<T> | null>;
+  saveRefreshedCredentials(
+    id: string,
+    credentials: TPlaintextCredentials,
+    condition?: TRefreshedCredentialsCondition
+  ): Promise<void>;
   // Returns the ids that still exist, locked against deletion until the tx ends.
   lockExistingForKeyShare(ids: string[]): Promise<string[]>;
 };
 
 export type TConnectionAccessService = {
-  // No permission check, for callers that already checked. Still encrypted.
-  findById(id: string, options?: TReadOptions): Promise<TAppConnectionRecord | undefined>;
+  // No permission check, for callers that already checked.
+  findById(id: string, options?: TReadOptions): Promise<TAppConnectionSummary | undefined>;
   findByIds(
     ids: string[],
     filter?: { orgId?: string; provider?: AppConnectionProvider },
     options?: TReadOptions
-  ): Promise<TAppConnectionRecord[]>;
-  // `ifCurrent` only writes if the stored creds are still the ones we read.
-  saveRefreshedCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;
+  ): Promise<TAppConnectionSummary[]>;
+  // No permission check, for workers and callers that already checked. Decrypted.
+  reveal<T extends TAppConnection = TAppConnection>(
+    id: string,
+    options?: TReadOptions
+  ): Promise<TRevealedAppConnection<T> | null>;
+  revealMany(
+    ids: string[],
+    filter?: { orgId?: string; provider?: AppConnectionProvider },
+    options?: TReadOptions
+  ): Promise<TRevealedAppConnection[]>;
+  // Decrypts a row a legacy query joined in (a declared exception in AGENTS.md). Prefer `reveal`.
+  revealStored<T extends TAppConnection = TAppConnection>(
+    stored: TStoredAppConnection
+  ): Promise<TRevealedAppConnection<T>>;
+  // For creds a provider refreshed, like an OAuth token or a rotated secret. A deleted connection is a no-op.
+  saveRefreshedCredentials(
+    id: string,
+    credentials: TPlaintextCredentials,
+    condition?: TRefreshedCredentialsCondition
+  ): Promise<void>;
   listByGateway(target: TGatewayTarget): Promise<TGatewayConnectionSummary[]>;
   countByGateway(target: TGatewayTarget): Promise<number>;
   // Needs Connect permission. Returns it decrypted.
@@ -58,13 +94,41 @@ export type TConnectionAccessService = {
     usage: TValidateAppConnectionUsageByIdDTO,
     actor: TActorContext
   ): Promise<T>;
-  // Org and project connections the actor can connect with. Still encrypted.
+  // Org and project connections the actor can connect with.
   listAvailable(
     provider: AppConnectionProvider,
     actor: TActorContext,
     projectId?: string
-  ): Promise<TAppConnectionRecord[]>;
+  ): Promise<TAppConnectionSummary[]>;
   within(tx: TTransaction): TConnectionAccessTransaction;
+};
+
+const summarize = (connection: AppConnection): TAppConnectionSummary => {
+  const { encryptedCredentials, encryptedConfiguration, ...summary } = connection.toJSON();
+  return summary;
+};
+
+const saveRefreshed = async (
+  appConnectionStore: Pick<TAppConnectionStore, "replaceCredentials">,
+  kmsDataKeyService: TCipherPairSource,
+  connection: AppConnection | null,
+  credentials: TPlaintextCredentials,
+  { ifCurrentHash }: TRefreshedCredentialsCondition = {}
+) => {
+  if (!connection) return;
+  if (ifCurrentHash && hashEncryptedCredentials(connection.encryptedCredentials) !== ifCurrentHash) return;
+
+  const encryptedCredentials = await encryptAppConnectionCredentials({
+    credentials,
+    orgId: connection.orgId,
+    projectId: connection.projectId,
+    kmsDataKeyService
+  });
+  await appConnectionStore.replaceCredentials(
+    connection.id,
+    encryptedCredentials,
+    ifCurrentHash ? { ifCurrent: connection.encryptedCredentials } : {}
+  );
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
@@ -82,7 +146,7 @@ export class ConnectionAccessService implements TConnectionAccessService {
 
   async findById(id: string, options?: TReadOptions) {
     const connection = await this.appConnectionStore.findById(id, options);
-    return connection?.toJSON();
+    return connection ? summarize(connection) : undefined;
   }
 
   async findByIds(
@@ -91,11 +155,42 @@ export class ConnectionAccessService implements TConnectionAccessService {
     options?: TReadOptions
   ) {
     const connections = await this.appConnectionStore.findByIds(ids, filter, options);
-    return connections.map((connection) => connection.toJSON());
+    return connections.map(summarize);
   }
 
-  saveRefreshedCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }) {
-    return this.appConnectionStore.replaceCredentials(id, encryptedCredentials, condition);
+  async reveal<T extends TAppConnection = TAppConnection>(id: string, options?: TReadOptions) {
+    const connection = await this.appConnectionStore.findById(id, options);
+    return connection
+      ? ((await decryptAppConnection(connection.toJSON(), this.kmsDataKeyService)) as TRevealedAppConnection<T>)
+      : null;
+  }
+
+  async revealMany(
+    ids: string[],
+    filter?: { orgId?: string; provider?: AppConnectionProvider },
+    options?: TReadOptions
+  ) {
+    const connections = await this.appConnectionStore.findByIds(ids, filter, options);
+    return Promise.all(
+      connections.map(
+        async (connection) =>
+          (await decryptAppConnection(connection.toJSON(), this.kmsDataKeyService)) as TRevealedAppConnection
+      )
+    );
+  }
+
+  async revealStored<T extends TAppConnection = TAppConnection>(stored: TStoredAppConnection) {
+    return (await decryptAppConnection(stored, this.kmsDataKeyService)) as TRevealedAppConnection<T>;
+  }
+
+  async saveRefreshedCredentials(
+    id: string,
+    credentials: TPlaintextCredentials,
+    condition?: TRefreshedCredentialsCondition
+  ) {
+    // The primary, so the hash compares against what the compare-and-swap will see.
+    const connection = await this.appConnectionStore.findById(id, { readFrom: ReadFrom.Primary });
+    await saveRefreshed(this.appConnectionStore, this.kmsDataKeyService, connection, credentials, condition);
   }
 
   listByGateway(target: TGatewayTarget) {
@@ -192,15 +287,35 @@ export class ConnectionAccessService implements TConnectionAccessService {
         })
     );
 
-    return [...orgConnections, ...projectConnections].map((connection) => connection.toJSON()).sort(byName);
+    return [...orgConnections, ...projectConnections].map(summarize).sort(byName);
   }
 
   within(tx: TTransaction): TConnectionAccessTransaction {
     const runner = this.transactionRunner.within(tx);
+    const txDataKeyService = this.kmsDataKeyService.within(tx);
     return {
-      findById: (id) => runner.run(async ({ stores }) => (await stores.appConnectionStore.findById(id))?.toJSON()),
-      saveRefreshedCredentials: (id, encryptedCredentials, condition) =>
-        runner.run(({ stores }) => stores.appConnectionStore.replaceCredentials(id, encryptedCredentials, condition)),
+      findById: (id) =>
+        runner.run(async ({ stores }) => {
+          const connection = await stores.appConnectionStore.findById(id);
+          return connection ? summarize(connection) : undefined;
+        }),
+      reveal: <T extends TAppConnection = TAppConnection>(id: string) =>
+        runner.run(async ({ stores }) => {
+          const connection = await stores.appConnectionStore.findById(id);
+          return connection
+            ? ((await decryptAppConnection(connection.toJSON(), txDataKeyService)) as TRevealedAppConnection<T>)
+            : null;
+        }),
+      saveRefreshedCredentials: (id, credentials, condition) =>
+        runner.run(async ({ stores }) =>
+          saveRefreshed(
+            stores.appConnectionStore,
+            txDataKeyService,
+            await stores.appConnectionStore.findById(id),
+            credentials,
+            condition
+          )
+        ),
       lockExistingForKeyShare: (ids) =>
         runner.run(({ stores }) => stores.appConnectionStore.lockExistingForKeyShare(ids))
     };

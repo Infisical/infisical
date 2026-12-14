@@ -39,7 +39,7 @@ describe("GitLab list retry handling", () => {
   const fetchMock = vi.fn<typeof fetch>();
   const service = new GitlabConnectionService(
     vi.fn().mockResolvedValue(connection),
-    { findById: vi.fn(), saveRefreshedCredentials: vi.fn() },
+    { findById: vi.fn(), reveal: vi.fn(), saveRefreshedCredentials: vi.fn() },
     {
       createCipherPairWithDataKey: vi.fn()
     } as never,
@@ -124,7 +124,7 @@ describe("GitLab group service account listing", () => {
   } as TGitLabConnection;
   const service = new GitlabConnectionService(
     vi.fn().mockResolvedValue(connection),
-    { findById: vi.fn(), saveRefreshedCredentials: vi.fn() },
+    { findById: vi.fn(), reveal: vi.fn(), saveRefreshedCredentials: vi.fn() },
     { createCipherPairWithDataKey: vi.fn() } as never,
     {} as never
   );

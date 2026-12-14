@@ -2,10 +2,8 @@ import {
   ADCSConnectionMethod,
   TADCSConnectionAuth,
   TConnectionAccessService,
-  AppConnectionProvider,
-  decryptAppConnectionCredentials
+  AppConnectionProvider
 } from "@app/domains/platform/app-connections/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
 export type TAdcsResolvedConnection = {
@@ -15,10 +13,9 @@ export type TAdcsResolvedConnection = {
 
 export const getAdcsConnectionCredentials = async (
   appConnectionId: string,
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
-  kmsDataKeyService: TKmsDataKeyService
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">
 ): Promise<TAdcsResolvedConnection> => {
-  const appConnection = await connectionAccessService.findById(appConnectionId);
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `App connection with ID '${appConnectionId}' not found` });
   }
@@ -27,23 +24,18 @@ export const getAdcsConnectionCredentials = async (
     throw new BadRequestError({ message: `Connection with ID '${appConnectionId}' is not an ADCS connection` });
   }
 
-  if (!appConnection.encryptedCredentials) {
+  if (!appConnection.credentials) {
     throw new BadRequestError({ message: "App connection has no stored credentials" });
   }
 
-  const { method } = appConnection;
+  const method: string = appConnection.method;
   if (method !== ADCSConnectionMethod.UsernamePassword && method !== ADCSConnectionMethod.Kerberos) {
     throw new BadRequestError({
       message: `ADCS connection with ID '${appConnectionId}' uses unsupported method '${method}'`
     });
   }
 
-  const credentials = await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  });
+  const { credentials } = appConnection;
 
   return {
     method,

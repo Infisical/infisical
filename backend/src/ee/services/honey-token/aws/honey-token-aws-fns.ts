@@ -12,7 +12,6 @@ import { AssumeRoleCommand, STSClient } from "@aws-sdk/client-sts";
 
 import {
   TConnectionAccessService,
-  decryptAppConnection,
   getAwsConnectionConfig,
   AwsConnectionSchema,
   TAwsConnectionConfig
@@ -48,7 +47,7 @@ type TConfigProviderDep = {
   honeyTokenConfigDAL: THoneyTokenConfigDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -74,23 +73,21 @@ export const verifyAwsStackDeployment = async ({
   stackName,
   awsRegion,
   connectionAccessService,
-  kmsDataKeyService,
   instanceConfigService
 }: {
   connectionId: string;
   stackName: string;
   awsRegion: string;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
 }): Promise<{ deployed: boolean; status: string | null }> => {
   try {
-    const appConnection = await connectionAccessService.findById(connectionId);
+    const appConnection = await connectionAccessService.reveal(connectionId);
     if (!appConnection) {
       return { deployed: false, status: null };
     }
 
-    const decryptedConnection = await decryptAppConnection(appConnection, kmsDataKeyService);
+    const decryptedConnection = appConnection;
     const awsConfig = parseAwsConnectionConfig(decryptedConnection);
     const { credentials: awsCredentials } = await getAwsConnectionConfig(awsConfig, instanceConfigService);
 
@@ -344,7 +341,6 @@ export const honeyTokenAwsConfigProviderFactory = ({
       stackName: validatedConfig.stackName,
       awsRegion: validatedConfig.awsRegion,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
     const derivedStatus = stackDeployment.deployed
@@ -407,7 +403,6 @@ export const honeyTokenAwsConfigProviderFactory = ({
       stackName: storedConfig.stackName,
       awsRegion: storedConfig.awsRegion,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
 

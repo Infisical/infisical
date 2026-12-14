@@ -1,11 +1,6 @@
 import { Knex } from "knex";
 
-import {
-  TConnectionAccessService,
-  decryptAppConnection,
-  TCipherPairSource,
-  TLdapConnectionConfig
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService, TLdapConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { followCnameChain } from "@app/lib/dns";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -64,17 +59,11 @@ export const resolveInstanceServicePrincipalName = async () => {
 
 export const loadLdapConnectionConfig = async (
   appConnectionId: string,
-  {
-    connectionAccessService,
-    kmsDataKeyService
-  }: {
-    connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
-    kmsDataKeyService: TCipherPairSource;
-  }
+  { connectionAccessService }: { connectionAccessService: Pick<TConnectionAccessService, "reveal"> }
 ) => {
-  const appConnection = await connectionAccessService.findById(appConnectionId);
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
   if (!appConnection) throw new NotFoundError({ message: `App Connection with ID '${appConnectionId}' not found` });
-  return (await decryptAppConnection(appConnection, kmsDataKeyService)) as unknown as TLdapConnectionConfig;
+  return appConnection as unknown as TLdapConnectionConfig;
 };
 
 const MAX_STORED_KEY_VERSION = 2147483647;

@@ -114,7 +114,7 @@ type TMicrosoftAutoenrollmentServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
     "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
@@ -440,10 +440,7 @@ export const microsoftAutoenrollmentServiceFactory = ({
       return { refusal: message };
     };
 
-    const lookup = await loadLdapConnectionConfig(context.config.appConnectionId, {
-      connectionAccessService,
-      kmsDataKeyService
-    })
+    const lookup = await loadLdapConnectionConfig(context.config.appConnectionId, { connectionAccessService })
       .then(async (config) => ({
         computer: await findDirectoryComputerBySid(
           { config, sid: identity.accountSid },

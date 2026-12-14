@@ -33,7 +33,7 @@ type TPkiInstallationServiceFactoryDep = {
   >;
   projectPermissionService: TProjectPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   queueInstallationRescan: (installationId: string) => Promise<void>;
 };
 

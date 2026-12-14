@@ -33,7 +33,6 @@ vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: vi.fn().mockResolvedValue({}),
   getAwsConnectionConfig: vi.fn().mockResolvedValue({ credentials: {}, region: "us-east-1" })
 }));
 
@@ -53,7 +52,7 @@ const buildFns = () =>
     },
     certificateBodyDAL: { create: vi.fn() },
     certificateSecretDAL: { create: vi.fn() },
-    connectionAccessService: { findById: vi.fn().mockResolvedValue({ id: "connection-1" }) },
+    connectionAccessService: { reveal: vi.fn().mockResolvedValue({ id: "connection-1" }) },
     certificateAuthorityDAL: {
       findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
         id: CA_ID,
@@ -105,7 +104,7 @@ describe("AWS PCA createCertificateAuthority setup check", () => {
   const runSetup = () => {
     const fns = AwsPcaCertificateAuthorityFns({
       connectionAccessService: {
-        findById: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }),
+        reveal: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }),
         connectForProject: vi.fn().mockResolvedValue({})
       },
       certificateAuthorityDAL: {}

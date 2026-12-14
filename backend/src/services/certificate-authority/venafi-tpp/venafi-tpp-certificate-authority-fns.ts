@@ -8,7 +8,6 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   authenticateVenafiTpp,
   getVenafiTppHeaders,
   requestWithVenafiTppGateway,
@@ -147,11 +146,11 @@ const sanToVenafiFormat = (san: {
 
 const getVenafiTppConnection = async (
   appConnectionId: string,
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
   kmsDataKeyService: TKmsDataKeyService,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
-  const appConnection = await connectionAccessService.findById(appConnectionId);
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
   if (!appConnection) {
     logger.error({ appConnectionId }, "Venafi TPP: App connection not found for credential decryption");
     throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.VenafiTpp);
@@ -167,17 +166,12 @@ const getVenafiTppConnection = async (
     });
   }
 
-  if (!appConnection.encryptedCredentials) {
-    logger.error({ appConnectionId }, "Venafi TPP: App connection has no encrypted credentials");
+  if (!appConnection.credentials) {
+    logger.error({ appConnectionId }, "Venafi TPP: App connection has no stored credentials");
     throw new BadRequestError({ message: "App connection has no stored credentials" });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  })) as {
+  const credentials = appConnection.credentials as {
     tppUrl: string;
     clientId: string;
     username: string;
@@ -372,7 +366,7 @@ export const castDbEntryToVenafiTppCertificateAuthority = (
 type TVenafiTppCertificateAuthorityFnsDeps = {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
@@ -418,7 +412,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     actor: TActorContext;
   }) => {
     const { appConnectionId, policyDN } = configuration;
-    const appConnection = await connectionAccessService.findById(appConnectionId);
+    const appConnection = await connectionAccessService.reveal(appConnectionId);
 
     if (!appConnection) {
       throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.VenafiTpp);
@@ -504,7 +498,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       if (configuration.appConnectionId) {
-        const appConnection = await connectionAccessService.findById(configuration.appConnectionId);
+        const appConnection = await connectionAccessService.reveal(configuration.appConnectionId);
         if (!appConnection) {
           throw new NotFoundError({
             message: `App connection with ID '${configuration.appConnectionId}' not found`

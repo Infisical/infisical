@@ -1,9 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
-import { encryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { CamundaConnectionMethod } from "../../models/providers/camunda/camunda-connection-enums";
 import {
@@ -44,9 +42,8 @@ const authorizeCamundaConnection = async ({
 };
 
 export const getCamundaConnectionAccessToken = async (
-  { id, orgId, credentials, projectId }: TCamundaConnection,
-  connectionAccessService: TRefreshedCredentialsWriter,
-  kmsDataKeyService: TKmsDataKeyService
+  { id, credentials }: TCamundaConnection,
+  connectionAccessService: TRefreshedCredentialsWriter
 ) => {
   const { clientSecret, clientId, accessToken, expiresAt } = credentials;
 
@@ -62,14 +59,7 @@ export const getCamundaConnectionAccessToken = async (
     ...authData
   };
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials: updatedCredentials,
-    orgId,
-    kmsDataKeyService,
-    projectId
-  });
-
-  await connectionAccessService.saveRefreshedCredentials(id, encryptedCredentials);
+  await connectionAccessService.saveRefreshedCredentials(id, updatedCredentials);
 
   return authData.accessToken;
 };

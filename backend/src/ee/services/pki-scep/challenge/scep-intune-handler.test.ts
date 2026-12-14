@@ -8,9 +8,6 @@ const sendSuccessNotification = vi.fn<(args: { notification: Record<string, unkn
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnectionCredentials: vi
-    .fn()
-    .mockResolvedValue({ tenantId: "tenant-a", clientId: "c", clientSecret: "s" }),
   MicrosoftEntraTokenResource: { Graph: "graph", Intune: "intune" },
   getMicrosoftEntraToken: vi.fn().mockResolvedValue({ accessToken: "token", expiresAt: Date.now() + 3_600_000 }),
   discoverScepValidationServiceUri: vi.fn().mockResolvedValue("https://fef.example.manage.microsoft.com/Scep"),
@@ -29,15 +26,19 @@ vi.mock("@peculiar/x509", () => ({
 
 describe("intuneDelegatedHandler.reportIssued", () => {
   test("tags the issued certificate with the connection's org so the revocation sync can download it", async () => {
+    const connection = {
+      id: "conn-1",
+      app: AppConnectionProvider.MicrosoftIntune,
+      orgId: "org-1",
+      projectId: null,
+      updatedAt: new Date()
+    };
     const handler = intuneDelegatedHandler({
       connectionAccessService: {
-        findById: vi.fn().mockResolvedValue({
-          id: "conn-1",
-          app: AppConnectionProvider.MicrosoftIntune,
-          orgId: "org-1",
-          projectId: null,
-          updatedAt: new Date(),
-          encryptedCredentials: Buffer.from("x")
+        findById: vi.fn().mockResolvedValue(connection),
+        reveal: vi.fn().mockResolvedValue({
+          ...connection,
+          credentials: { tenantId: "tenant-a", clientId: "c", clientSecret: "s" }
         })
       },
       keyStore: { getItem: vi.fn().mockResolvedValue(null), setItemWithExpiry: vi.fn().mockResolvedValue("OK") },

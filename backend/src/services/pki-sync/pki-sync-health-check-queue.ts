@@ -1,5 +1,4 @@
 import {
-  decryptAppConnectionCredentials,
   releaseAppConnectionConcurrency,
   tryAdmitAppConnectionConcurrency,
   TConnectionAccessService
@@ -77,7 +76,7 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
     TKeyStoreFactory,
     "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   projectDAL: TProjectDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -423,17 +422,12 @@ export const pkiSyncHealthCheckQueueFactory = ({
     connectionId: string;
     destinationConfig: Record<string, unknown>;
   }) => {
-    const connection = await connectionAccessService.findById(args.connectionId);
+    const connection = await connectionAccessService.reveal(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }
 
-    const credentials = await decryptAppConnectionCredentials({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService
-    });
+    const { credentials } = connection;
 
     const target: THealthCheckTarget = {
       id: "unsaved-sync-reachability",
@@ -479,17 +473,12 @@ export const pkiSyncHealthCheckQueueFactory = ({
     const linkedCertificates = await $certificatesForTest(args);
     assertHealthCheckCommandIsTestable(args.syncOptions, Object.keys(linkedCertificates).length > 0);
 
-    const connection = await connectionAccessService.findById(args.connectionId);
+    const connection = await connectionAccessService.reveal(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }
 
-    const credentials = await decryptAppConnectionCredentials({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService
-    });
+    const { credentials } = connection;
 
     const target: THealthCheckTarget = {
       id: "unsaved-sync-test",

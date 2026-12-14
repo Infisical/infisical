@@ -102,7 +102,7 @@ type TDigiCertCertificateAuthorityFnsDeps = Omit<
 > & {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "within" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "connectForProject"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
@@ -529,8 +529,7 @@ export const DigiCertCertificateAuthorityFns = ({
 
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
 
     return { digicertCa, client: createDigiCertApiClient(apiKey, baseUrl, clientOptions) };
@@ -993,8 +992,7 @@ export const DigiCertCertificateAuthorityFns = ({
 
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -1169,8 +1167,7 @@ export const DigiCertCertificateAuthorityFns = ({
 
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -1218,8 +1215,7 @@ export const DigiCertCertificateAuthorityFns = ({
     const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -1275,8 +1271,7 @@ export const DigiCertCertificateAuthorityFns = ({
     const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(
       apiKey,

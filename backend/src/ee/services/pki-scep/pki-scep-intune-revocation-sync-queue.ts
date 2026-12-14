@@ -5,7 +5,6 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   discoverPkiConnectorServiceUri,
   getMicrosoftEntraToken,
   INTUNE_MAX_REVOCATION_REQUESTS,
@@ -58,7 +57,7 @@ type TMatchedCertificate = Awaited<
 type TScepIntuneRevocationSyncQueueFactoryDep = {
   cronJob: TCronJobFactory;
   scepEnrollmentConfigDAL: Pick<TScepEnrollmentConfigDALFactory, "find">;
-  connectionAccessService: Pick<TConnectionAccessService, "findByIds">;
+  connectionAccessService: Pick<TConnectionAccessService, "findByIds" | "reveal">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey" | "getProjectCertificateKmsKeyId">;
   kmsKeyService: Pick<TKmsKeyService, "decryptWithKmsKey">;
   certificateDAL: Pick<TCertificateDALFactory, "findScepCertsByValidationConnectionsAndSerials" | "primaryNode">;
@@ -368,12 +367,9 @@ export const scepIntuneRevocationSyncQueueFactory = ({
     const orgIdsWithUnreadableConnections = new Set<string>();
     for (const connection of connections) {
       try {
-        const credentials = (await decryptAppConnectionCredentials({
-          orgId: connection.orgId,
-          projectId: connection.projectId,
-          encryptedCredentials: connection.encryptedCredentials,
-          kmsDataKeyService
-        })) as TMicrosoftIntuneConnectionCredentials;
+        const revealed = await connectionAccessService.reveal(connection.id, { readFrom: ReadFrom.Primary });
+        if (!revealed) continue;
+        const credentials = revealed.credentials as TMicrosoftIntuneConnectionCredentials;
 
         const tenantId = credentials.tenantId.toLowerCase();
         const key = `${tenantId}:${connection.orgId}`;

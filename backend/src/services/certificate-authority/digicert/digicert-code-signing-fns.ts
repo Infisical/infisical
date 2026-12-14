@@ -56,7 +56,7 @@ export type TPreparedCodeSigningCertificate =
     };
 
 type TDigiCertCodeSigningFnsDeps = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   certificateDAL: Pick<TCertificateDALFactory, "create" | "transaction" | "updateById" | "findOneLiveFirst">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
@@ -87,11 +87,7 @@ export const digiCertCodeSigningFns = ({
 
     let isValidated = false;
     try {
-      const { apiKey, baseUrl } = await getDigiCertClientCredentials(
-        appConnectionId,
-        connectionAccessService,
-        kmsDataKeyService
-      );
+      const { apiKey, baseUrl } = await getDigiCertClientCredentials(appConnectionId, connectionAccessService);
       const client = createDigiCertApiClient(apiKey, baseUrl);
       const { validations } = await client.getOrganizationValidations(organizationId);
       isValidated = isDigiCertOrgValidatedForProduct(validations, productNameId);
@@ -158,8 +154,7 @@ export const digiCertCodeSigningFns = ({
     }
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
     return {
       ca,

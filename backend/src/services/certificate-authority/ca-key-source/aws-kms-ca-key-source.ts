@@ -19,12 +19,10 @@ import {
   TConnectionAccessService,
   AppConnectionProvider,
   AWSRegion,
-  decryptAppConnection,
   getAwsConnectionConfig,
   TAwsConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
@@ -71,9 +69,8 @@ const KEY_RELEASE_RETRY_DELAY_MS = 500;
 type TAwsKmsCaKeySourceDep = {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials"
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
   >;
-  kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   licenseService: TLicenseService;
@@ -90,7 +87,6 @@ const requireAwsKmsInput = (input: TExternalCaKeyInput) => {
 
 export const awsKmsCaKeySourceFactory = ({
   connectionAccessService,
-  kmsDataKeyService,
   instanceConfigService,
   projectDAL,
   licenseService
@@ -98,7 +94,7 @@ export const awsKmsCaKeySourceFactory = ({
   const ephemeralKeys = createEphemeralKeyCache();
 
   const $getKmsClient = async (appConnectionId: string, region: string) => {
-    const appConnection = await connectionAccessService.findById(appConnectionId);
+    const appConnection = await connectionAccessService.reveal(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `AWS connection with ID '${appConnectionId}' not found` });
     }
@@ -106,7 +102,7 @@ export const awsKmsCaKeySourceFactory = ({
       throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not an AWS connection` });
     }
 
-    const decryptedConnection = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TAwsConnection;
+    const decryptedConnection = appConnection as TAwsConnection;
     const awsConfig = await getAwsConnectionConfig(
       { ...decryptedConnection, projectType: ProjectType.CertificateManager },
       instanceConfigService,
@@ -366,7 +362,7 @@ export const awsKmsCaKeySourceFactory = ({
 
     describeKey: async ({ reference }) => {
       const { appConnectionId, externalKeyId: keyArn } = reference;
-      const appConnection = appConnectionId ? await connectionAccessService.findById(appConnectionId) : undefined;
+      const appConnection = appConnectionId ? await connectionAccessService.reveal(appConnectionId) : undefined;
       return {
         appConnectionId: appConnectionId ?? undefined,
         appConnectionName: appConnection?.name,

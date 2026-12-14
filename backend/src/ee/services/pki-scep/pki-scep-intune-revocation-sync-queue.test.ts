@@ -26,7 +26,6 @@ type TMatched = {
 
 const downloadRevocationRequests = vi.fn<(...args: unknown[]) => Promise<TRequest[]>>();
 const uploadRevocationResults = vi.fn<(args: TUploadedResults) => Promise<void>>();
-const decryptAppConnectionCredentials = vi.fn<(args: { encryptedCredentials: string }) => Promise<unknown>>();
 const getMicrosoftEntraToken = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -46,7 +45,6 @@ vi.mock("@peculiar/x509", async (importOriginal) => ({
 }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnectionCredentials: (args: { encryptedCredentials: string }) => decryptAppConnectionCredentials(args),
   INTUNE_MAX_REVOCATION_REQUESTS: 500,
   IntuneRevocationErrorCode: { None: "0", NonRetryableServiceException: "4000" },
   MicrosoftEntraTokenResource: { Graph: "graph", Intune: "intune" },
@@ -99,11 +97,6 @@ const runSync = async ({
   createAuditLog?: ReturnType<typeof vi.fn>;
 }) => {
   let handler: (() => Promise<void>) | undefined;
-  decryptAppConnectionCredentials.mockImplementation(({ encryptedCredentials }) => {
-    const [tenantId, connectionId] = encryptedCredentials.split("|");
-    if (tenantId === "unreadable") return Promise.reject(new Error("KMS key unavailable"));
-    return Promise.resolve({ tenantId, clientId: `client-${connectionId}`, clientSecret: "secret" });
-  });
   batches.forEach((batch) => downloadRevocationRequests.mockResolvedValueOnce(batch));
   downloadRevocationRequests.mockResolvedValue([]);
 
@@ -137,12 +130,17 @@ const runSync = async ({
     },
     connectionAccessService: {
       findByIds: appConnectionFind.mockImplementation((ids: string[]) =>
-        Promise.resolve(
-          connections
-            .filter((c) => ids.includes(c.id))
-            .map((c) => ({ ...c, encryptedCredentials: `${c.tenantId}|${c.id}` }))
-        )
-      )
+        Promise.resolve(connections.filter((c) => ids.includes(c.id)))
+      ),
+      reveal: vi.fn().mockImplementation((id: string) => {
+        const found = connections.find((c) => c.id === id);
+        if (!found) return Promise.resolve(null);
+        if (found.tenantId === "unreadable") return Promise.reject(new Error("KMS key unavailable"));
+        return Promise.resolve({
+          ...found,
+          credentials: { tenantId: found.tenantId, clientId: `client-${found.id}`, clientSecret: "secret" }
+        });
+      })
     },
     kmsDataKeyService: {
       getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1")

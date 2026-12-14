@@ -185,8 +185,28 @@ export type TConnectAppConnection = <T extends TAppConnection>(
   actor: TActorContext
 ) => Promise<T>;
 
+/** A connection without its ciphertext. `reveal` is the only way to read the credentials. */
+export type TAppConnectionSummary = Omit<TAppConnectionRecord, "encryptedCredentials" | "encryptedConfiguration">;
+
+/** A decrypted connection. `credentialsHash` identifies the stored creds without revealing them. */
+export type TRevealedAppConnection<T extends TAppConnection = TAppConnection> = T & { credentialsHash: string };
+
+/** `ifCurrentHash` only writes while the stored creds still hash to the `credentialsHash` the caller revealed. */
+// Refused as a Buffer so a caller that still encrypts before saving fails to compile instead of storing ciphertext twice.
+export type TPlaintextCredentials = TAppConnection["credentials"] & { byteLength?: never };
+
+export type TRefreshedCredentialsCondition = { ifCurrentHash?: string };
+
 /** For creds a provider refreshed, like an OAuth token or rotated secret. */
 export type TRefreshedCredentialsWriter = {
-  findById(id: string, options?: TReadOptions): Promise<TAppConnectionRecord | undefined>;
-  saveRefreshedCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;
+  findById(id: string, options?: TReadOptions): Promise<TAppConnectionSummary | undefined>;
+  reveal<T extends TAppConnection = TAppConnection>(
+    id: string,
+    options?: TReadOptions
+  ): Promise<TRevealedAppConnection<T> | null>;
+  saveRefreshedCredentials(
+    id: string,
+    credentials: TPlaintextCredentials,
+    condition?: TRefreshedCredentialsCondition
+  ): Promise<void>;
 };

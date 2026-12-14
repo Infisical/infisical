@@ -1,4 +1,4 @@
-import { decryptAppConnection, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
@@ -50,8 +50,7 @@ export const honeyTokenCleanupServiceFactory = ({
 
   const $fetchConnection = async (orgId: string, type: HoneyTokenType) => {
     const config = await honeyTokenConfigDAL.findOne({ orgId, type });
-    const rawConnection = config?.connectionId ? await connectionAccessService.findById(config.connectionId) : null;
-    return rawConnection ? decryptAppConnection(rawConnection, kmsDataKeyService) : null;
+    return config?.connectionId ? connectionAccessService.reveal(config.connectionId) : null;
   };
 
   // Resolves each org's honey token connection once, however many of its tokens are revoked. The credentials

@@ -9,7 +9,6 @@ import { removeTrailingSlash } from "@app/lib/fn";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { encryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { DatabricksConnectionMethod } from "../../models/providers/databricks/databricks-connection-enums";
 import {
@@ -141,7 +140,7 @@ const authorizeDatabricksConnection = async (config: TDatabricksRequestConfig, d
 };
 
 export const getDatabricksConnectionAccessToken = async (
-  { id, orgId, credentials, projectId, gatewayId, gatewayPoolId }: TDatabricksConnection,
+  { id, credentials, gatewayId, gatewayPoolId }: TDatabricksConnection,
   connectionAccessService: TRefreshedCredentialsWriter,
   kmsDataKeyService: TKmsDataKeyService,
   deps: TDatabricksGatewayDeps = {}
@@ -164,14 +163,7 @@ export const getDatabricksConnectionAccessToken = async (
     ...authData
   };
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials: updatedCredentials,
-    orgId,
-    kmsDataKeyService,
-    projectId
-  });
-
-  await connectionAccessService.saveRefreshedCredentials(id, encryptedCredentials);
+  await connectionAccessService.saveRefreshedCredentials(id, updatedCredentials);
 
   return authData.accessToken;
 };

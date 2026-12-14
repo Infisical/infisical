@@ -3,11 +3,10 @@ import { AxiosError } from "axios";
 import sodium from "libsodium-wrappers";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requestMock, paginatedMock, appTokenMock, decryptMock } = vi.hoisted(() => ({
+const { requestMock, paginatedMock, appTokenMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
   paginatedMock: vi.fn(),
-  appTokenMock: vi.fn(),
-  decryptMock: vi.fn()
+  appTokenMock: vi.fn()
 }));
 
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
@@ -18,8 +17,7 @@ vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal
   getGitHubInstanceApiUrl: async (connection: any) =>
     connection.credentials.instanceType === "server" ? `${connection.credentials.host}/api/v3` : "api.github.com",
   makePaginatedGitHubRequest: (...args: unknown[]) => (paginatedMock as any)(...args),
-  requestWithGitHubGateway: (...args: unknown[]) => (requestMock as any)(...args),
-  decryptAppConnectionCredentials: (...args: unknown[]) => (decryptMock as any)(...args)
+  requestWithGitHubGateway: (...args: unknown[]) => (requestMock as any)(...args)
 }));
 // The real module loads every sync provider; a prefix match is all these tests rely on.
 vi.mock("@app/services/secret-sync/secret-sync-fns", () => ({
@@ -97,7 +95,6 @@ beforeAll(async () => {
 beforeEach(() => {
   requestMock.mockReset();
   paginatedMock.mockReset();
-  decryptMock.mockReset();
   paginatedMock.mockResolvedValue([]);
   requestMock.mockImplementation(async (_gateway: unknown, _service: unknown, config: any) => {
     if (config.method === "GET" && config.url.endsWith("/public-key")) {
@@ -558,9 +555,13 @@ describe("GithubSyncFns.removeSecrets", () => {
 });
 
 describe("gitHubPreSaveTransformDestinationConfig", () => {
-  const connectionAccessService = {
-    findById: vi.fn(async () => ({ orgId: "org", projectId: null, encryptedCredentials: Buffer.from("") }))
-  } as any;
+  const connectionAccessService = { reveal: vi.fn() } as any;
+  const revealCredentials = (credentials: Record<string, string>) =>
+    connectionAccessService.reveal.mockResolvedValue({ orgId: "org", projectId: null, credentials });
+
+  beforeEach(() => {
+    connectionAccessService.reveal.mockReset();
+  });
   const deps = {
     connectionAccessService,
     kmsDataKeyService: {} as any,
@@ -574,11 +575,11 @@ describe("gitHubPreSaveTransformDestinationConfig", () => {
     await expect(
       gitHubPreSaveTransformDestinationConfig({ destinationConfig, connectionId: "conn" }, deps)
     ).resolves.toBe(destinationConfig);
-    expect(decryptMock).not.toHaveBeenCalled();
+    expect(connectionAccessService.reveal).not.toHaveBeenCalled();
   });
 
   it("rejects Codespaces for a GitHub Enterprise Server connection", async () => {
-    decryptMock.mockResolvedValue({ personalAccessToken: "token", instanceType: "server", host: "github.example.com" });
+    revealCredentials({ personalAccessToken: "token", instanceType: "server", host: "github.example.com" });
 
     await expect(
       gitHubPreSaveTransformDestinationConfig(
@@ -589,7 +590,7 @@ describe("gitHubPreSaveTransformDestinationConfig", () => {
   });
 
   it("allows Codespaces for a GitHub.com connection", async () => {
-    decryptMock.mockResolvedValue({ personalAccessToken: "token", instanceType: "cloud" });
+    revealCredentials({ personalAccessToken: "token", instanceType: "cloud" });
     const destinationConfig = orgConfig(GitHubSyncSecretType.Codespaces);
 
     await expect(
@@ -598,7 +599,7 @@ describe("gitHubPreSaveTransformDestinationConfig", () => {
   });
 
   it("checks the stored config when an update only changes the connection", async () => {
-    decryptMock.mockResolvedValue({ personalAccessToken: "token", instanceType: "server", host: "github.example.com" });
+    revealCredentials({ personalAccessToken: "token", instanceType: "server", host: "github.example.com" });
 
     await expect(
       gitHubPreSaveTransformDestinationConfig(

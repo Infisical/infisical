@@ -1,4 +1,3 @@
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
@@ -6,10 +5,6 @@ import { getAppConnectionOidcSubject, getOidcIssuerUrl } from "@app/services/oid
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TSignOidcIssuerTokenDTO } from "@app/services/oidc-issuer/oidc-issuer-types";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
 
 // Entra only accepts federated tokens with this audience
@@ -72,25 +67,23 @@ export const getCachedAzureManagedIdentityAccessToken = async (
     appConnection,
     scope
   }: {
-    appConnection: TSignOidcIssuerTokenDTO["appConnection"] & { encryptedCredentials: Buffer };
+    appConnection: TSignOidcIssuerTokenDTO["appConnection"] & { credentials: unknown };
     scope: string;
   },
   {
     connectionAccessService,
-    kmsDataKeyService,
     oidcIssuerService
   }: {
     connectionAccessService: TRefreshedCredentialsWriter;
-    kmsDataKeyService: TKmsDataKeyService;
     oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   }
 ) => {
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  })) as { tenantId: string; clientId: string; accessToken?: string; expiresAt?: number };
+  const credentials = appConnection.credentials as {
+    tenantId: string;
+    clientId: string;
+    accessToken?: string;
+    expiresAt?: number;
+  };
 
   if (isAzureAccessTokenValid(credentials)) return credentials.accessToken;
 
@@ -99,14 +92,7 @@ export const getCachedAzureManagedIdentityAccessToken = async (
     oidcIssuerService
   );
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials: { ...credentials, ...managedIdentityToken },
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    projectId: appConnection.projectId
-  });
-
-  await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedCredentials);
+  await connectionAccessService.saveRefreshedCredentials(appConnection.id, { ...credentials, ...managedIdentityToken });
 
   return managedIdentityToken.accessToken;
 };

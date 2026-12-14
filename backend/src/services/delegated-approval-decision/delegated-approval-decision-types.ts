@@ -1,6 +1,5 @@
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TApprovalResource } from "@app/services/approval-policy/approval-policy-types";
@@ -55,9 +54,11 @@ export type TDelegatedApprovalDecisionServiceFactoryDep = {
   delegatedApprovalPolicyDAL: Pick<TDelegatedApprovalPolicyDALFactory, "findOne">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "findByIdForUpdate" | "updateById" | "transaction">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "revealMany" | "saveRefreshedCredentials"
+  >;
   membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember">;
-  kmsDataKeyService: TKmsDataKeyService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   approvalResources: Record<DelegatedApprovalSupportedPolicyType, Pick<TApprovalResource, "postApprovalTxRoutine">>;
   decisionNotifiers: Record<DelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionNotifier>;

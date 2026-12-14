@@ -2,7 +2,7 @@ import { UnrecoverableError } from "bullmq";
 
 import { ProjectType } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { TConnectionAccessService, decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   EventResultStatus,
   MAX_OUTBOX_ATTEMPTS,
@@ -12,7 +12,6 @@ import {
   TEventConsumer,
   TEventConsumerResult
 } from "@app/domains/platform/events/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
@@ -70,8 +69,10 @@ type TDelegatedApprovalDispatchConsumerDep = {
   >;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "update">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealMany"
+  >;
 };
 
 export type TDelegatedApprovalDispatchConsumer = ReturnType<typeof delegatedApprovalDispatchConsumerFactory>;
@@ -82,8 +83,7 @@ export const delegatedApprovalDispatchConsumerFactory = ({
   delegatedApprovalCallbackService,
   approvalRequestDAL,
   projectDAL,
-  connectionAccessService,
-  kmsDataKeyService
+  connectionAccessService
 }: TDelegatedApprovalDispatchConsumerDep): TEventConsumer<TDelegatedApprovalDispatchRequestedPayload> => {
   const $markDispatchFailed = async (delegatedRequestId: string, eventId: string, statusReason: string) => {
     try {
@@ -216,20 +216,23 @@ export const delegatedApprovalDispatchConsumerFactory = ({
       const primary = delegatedApprovalRequestDAL.primaryNode();
       const [project, rawConnection] = await Promise.all([
         projectDAL.findById(approvalRequest.projectId, primary),
-        connectionAccessService.findById(delegatedPolicy.connectionId, { readFrom: ReadFrom.Primary })
+        connectionAccessService
+          .revealMany(
+            [delegatedPolicy.connectionId],
+            { orgId: approvalRequest.organizationId },
+            { readFrom: ReadFrom.Primary }
+          )
+          .then(([connection]) => connection)
       ]);
       if (!project) {
         throw new UnrecoverableError("The project of the approval request no longer exists.");
       }
 
-      const connection = await decryptAppConnection(
-        requireDelegatedApprovalConnection({
-          rawConnection,
-          delegatedPolicy,
-          organizationId: approvalRequest.organizationId
-        }),
-        kmsDataKeyService
-      );
+      const connection = requireDelegatedApprovalConnection({
+        rawConnection,
+        delegatedPolicy,
+        organizationId: approvalRequest.organizationId
+      });
 
       const callbackToken = await delegatedApprovalCallbackService.getOrIssueCallbackToken({ delegatedRequest });
       if (!callbackToken) {

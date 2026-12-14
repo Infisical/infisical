@@ -3,7 +3,7 @@ import RE2 from "re2";
 import { TPamSessions } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TConnectionAccessService, decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -44,7 +44,7 @@ type TPamSessionChunkServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -120,13 +120,13 @@ export const pamSessionChunkServiceFactory = ({
     const location = getRecordingLocation(backend, account.settingsOverrides, account.templateSettings);
     if (!connectionId || !location) return null;
 
-    const raw = await connectionAccessService.findById(connectionId);
+    const raw = await connectionAccessService.reveal(connectionId);
     if (!raw) {
       logger.warn({ connectionId, accountId }, `Recording app connection not found [connectionId=${connectionId}]`);
       return null;
     }
 
-    const appConnection = await decryptAppConnection(raw, kmsDataKeyService);
+    const appConnection = raw;
     return buildExternalRecordingConfig(location, appConnection, instanceConfigService);
   };
   const checkSessionViewAccess = async (

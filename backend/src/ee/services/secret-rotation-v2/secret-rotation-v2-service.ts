@@ -4,7 +4,7 @@ import isEqual from "lodash.isequal";
 import { SecretType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { StateConflictError } from "@app/domains/lib/errors";
-import { TConnectionAccessService, decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -161,7 +161,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
   secretRotationV2DAL: TSecretRotationV2DALFactory;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "connectForProject" | "findById" | "saveRefreshedCredentials" | "within"
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "revealStored"
   >;
   secretsPermissionService: TSecretsPermissionService;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
@@ -1077,7 +1077,7 @@ export const secretRotationV2ServiceFactory = ({
       });
 
     if (revokeGeneratedCredentials) {
-      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+      const appConnection = await connectionAccessService.revealStored(connection);
 
       const passwordValidationContext = await $resolvePasswordValidationContext({
         projectId,
@@ -1451,7 +1451,7 @@ export const secretRotationV2ServiceFactory = ({
     }
 
     try {
-      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+      const appConnection = await connectionAccessService.revealStored(connection);
 
       const generatedCredentials = await decryptSecretRotationCredentials({
         projectId,
@@ -1814,7 +1814,7 @@ export const secretRotationV2ServiceFactory = ({
     if (isRotationOccurring)
       throw new BadRequestError({ message: `A rotation is in progress. Please try again shortly.` });
 
-    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+    const appConnection = await connectionAccessService.revealStored(connection);
 
     const generatedCredentials = await decryptSecretRotationCredentials({
       projectId,
@@ -2182,7 +2182,7 @@ export const secretRotationV2ServiceFactory = ({
     const activeCredentials = generatedCredentials[
       secretRotation.activeIndex
     ] as TLocalAccountRotationGeneratedCredentials[number];
-    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
+    const appConnection = await connectionAccessService.revealStored(connection);
 
     const passwordValidationContext = await $resolvePasswordValidationContext({
       projectId,

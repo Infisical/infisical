@@ -6,10 +6,6 @@ import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { AzureEntraIdConnectionMethod } from "../../models/providers/azure-entra-id/azure-entra-id-connection-enums";
 import {
@@ -30,7 +26,7 @@ export const getAzureEntraIdConnectionAccessToken = async (
   kmsDataKeyService: TKmsDataKeyService,
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
 ) => {
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new EntityNotFoundError({ message: `Connection with ID '${connectionId}' not found` });
@@ -44,14 +40,9 @@ export const getAzureEntraIdConnectionAccessToken = async (
 
   const currentTime = Date.now();
 
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AzureEntraIdConnectionMethod.ClientSecret: {
-      const clientSecretCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as TAzureEntraIdConnectionClientSecretCredentials;
+      const clientSecretCredentials = appConnection.credentials as TAzureEntraIdConnectionClientSecretCredentials;
 
       const { accessToken, expiresAt, clientId, clientSecret, tenantId } = clientSecretCredentials;
 
@@ -75,21 +66,14 @@ export const getAzureEntraIdConnectionAccessToken = async (
         expiresAt: currentTime + clientData.expires_in * 1000
       };
 
-      const encryptedClientCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedClientCredentials,
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        projectId: appConnection.projectId
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedClientCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
 
       return clientData.access_token;
     }
     case AzureEntraIdConnectionMethod.ManagedIdentity:
       return getCachedAzureManagedIdentityAccessToken(
         { appConnection, scope: "https://graph.microsoft.com/.default" },
-        { connectionAccessService, kmsDataKeyService, oidcIssuerService }
+        { connectionAccessService, oidcIssuerService }
       );
     default:
       throw new ExternalSystemError({

@@ -3,7 +3,6 @@ import sodium from "libsodium-wrappers";
 import RE2 from "re2";
 
 import {
-  decryptAppConnectionCredentials,
   getGitHubAppAuthToken,
   getGitHubGatewayConnectionDetails,
   getGitHubInstanceApiUrl,
@@ -365,21 +364,16 @@ const resolveGitHubSyncConnection = async (
 
 export const gitHubPreSaveTransformDestinationConfig: TPreSaveTransformDestinationConfigFn = async (
   { destinationConfig, existingDestinationConfig, connectionId },
-  { connectionAccessService, kmsDataKeyService }
+  { connectionAccessService }
 ) => {
   // An update that only changes the connection still has to be checked against the stored config
   const effectiveDestinationConfig = destinationConfig ?? existingDestinationConfig;
   if (effectiveDestinationConfig?.secretType !== GitHubSyncSecretType.Codespaces) return destinationConfig;
 
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
   if (!appConnection) throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService,
-    projectId: appConnection.projectId
-  })) as TGitHubConnection["credentials"];
+  const credentials = appConnection.credentials as TGitHubConnection["credentials"];
 
   if (isGitHubServerConnection(credentials)) {
     throw new BadRequestError({ message: CODESPACES_ON_GITHUB_SERVER_MESSAGE });

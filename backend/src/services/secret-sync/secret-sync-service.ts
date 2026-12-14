@@ -2,11 +2,7 @@ import { ForbiddenError } from "@casl/ability";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import {
-  decryptAppConnectionCredentials,
-  TConnectionAccessService,
-  TAppConnection
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -82,7 +78,7 @@ type TSecretSyncServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne" | "find" | "findByFolderId" | "findByFolderIds">;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "connectForProject"
+    "findById" | "reveal" | "revealMany" | "saveRefreshedCredentials" | "connectForProject"
   >;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
@@ -537,17 +533,11 @@ export const secretSyncServiceFactory = ({
         if (cached) return cached;
 
         const promise = (async () => {
-          const conn = await connectionAccessService.findById(connId);
-          if (!conn || conn.orgId !== actor.org.id) {
+          const [conn] = await connectionAccessService.revealMany([connId], { orgId: actor.org.id });
+          if (!conn) {
             throw new NotFoundError({ message: `App connection with ID "${connId}" not found` });
           }
-          const credentials = await decryptAppConnectionCredentials({
-            orgId: conn.orgId,
-            encryptedCredentials: conn.encryptedCredentials,
-            kmsDataKeyService,
-            projectId: conn.projectId
-          });
-          return { ...conn, credentials } as TAppConnection;
+          return conn;
         })();
 
         connectionCache.set(connId, promise);

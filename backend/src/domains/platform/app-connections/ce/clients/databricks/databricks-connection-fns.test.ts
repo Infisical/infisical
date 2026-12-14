@@ -164,7 +164,7 @@ describe("getDatabricksConnectionAccessToken", () => {
     await expect(
       getDatabricksConnectionAccessToken(
         connectionOf({}),
-        { findById: vi.fn(), saveRefreshedCredentials: vi.fn() },
+        { findById: vi.fn(), reveal: vi.fn(), saveRefreshedCredentials: vi.fn() },
         {} as never
       )
     ).resolves.toBe("cached-token");
@@ -179,7 +179,7 @@ describe("getDatabricksConnectionAccessToken", () => {
       await expect(
         getDatabricksConnectionAccessToken(
           connectionOf(gateway),
-          { findById: vi.fn(), saveRefreshedCredentials: vi.fn() },
+          { findById: vi.fn(), reveal: vi.fn(), saveRefreshedCredentials: vi.fn() },
           {} as never
         )
       ).rejects.toThrow(`This Databricks connection ${message} which is not supported on this operation`);
@@ -196,7 +196,7 @@ describe("getDatabricksConnectionAccessToken", () => {
     await expect(
       getDatabricksConnectionAccessToken(
         connection,
-        { findById: vi.fn(), saveRefreshedCredentials: vi.fn() },
+        { findById: vi.fn(), reveal: vi.fn(), saveRefreshedCredentials: vi.fn() },
         {} as never,
         { gatewayConnectionService }
       )

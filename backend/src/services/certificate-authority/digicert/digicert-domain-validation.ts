@@ -1,5 +1,3 @@
-import { decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
 
@@ -65,10 +63,8 @@ export const appendDomainValidationFailures = (message: string, failures: string
 
 export const DOMAIN_VALIDATION_FAILURES_PREFIX = "When the order was placed:";
 
-export const digiCertDomainValidationFactory = (
-  deps: TDnsTxtRecordProviderDeps & { kmsDataKeyService: TKmsDataKeyService }
-) => {
-  const { connectionAccessService, kmsDataKeyService, keyStore } = deps;
+export const digiCertDomainValidationFactory = (deps: TDnsTxtRecordProviderDeps) => {
+  const { connectionAccessService, keyStore } = deps;
 
   const $writePersistentTxtRecord = async (
     zone: TDigiCertDnsZone,
@@ -76,11 +72,11 @@ export const digiCertDomainValidationFactory = (
     shouldStop: () => Promise<boolean>,
     abortSignal: AbortSignal
   ) => {
-    const appConnection = await connectionAccessService.findById(zone.appConnectionId);
+    const appConnection = await connectionAccessService.reveal(zone.appConnectionId);
     if (!appConnection) {
       throw new Error(`the App Connection with ID '${zone.appConnectionId}' linked to this DNS zone no longer exists`);
     }
-    const connection = await decryptAppConnection(appConnection, kmsDataKeyService);
+    const connection = appConnection;
 
     const lock = await acquireDnsRecordLock(
       keyStore,

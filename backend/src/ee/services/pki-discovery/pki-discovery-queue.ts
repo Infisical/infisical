@@ -38,7 +38,10 @@ type TPkiDiscoveryQueueFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "findByIds" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials"
+  >;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
   gatewayConnectionService: Pick<

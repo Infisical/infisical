@@ -1,10 +1,8 @@
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { postMock, decryptMock, encryptMock } = vi.hoisted(() => ({
-  postMock: vi.fn<(url: string, body?: unknown, config?: unknown) => Promise<unknown>>(),
-  decryptMock: vi.fn<() => Promise<unknown>>(),
-  encryptMock: vi.fn(async ({ credentials }: { credentials: unknown }) => ({ encrypted: credentials }))
+const { postMock } = vi.hoisted(() => ({
+  postMock: vi.fn<(url: string, body?: unknown, config?: unknown) => Promise<unknown>>()
 }));
 
 vi.mock("@app/lib/config/request", () => ({
@@ -12,10 +10,6 @@ vi.mock("@app/lib/config/request", () => ({
 }));
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
-}));
-vi.mock("../../models/app-connection-credential-cipher", () => ({
-  decryptAppConnectionCredentials: decryptMock,
-  encryptAppConnectionCredentials: encryptMock
 }));
 
 // eslint-disable-next-line import/first
@@ -36,14 +30,17 @@ type TStored = { accountId: string; refreshToken: string };
 let stored: TStored;
 
 const connectionAccessService = {
-  findById: vi.fn(async (...args: [string, unknown?]) => ({
+  reveal: vi.fn(async (...args: [string, unknown?]) => ({
     id: args[0],
     app: AppConnectionProvider.Stripe,
     orgId: "org-id",
     projectId: null,
-    encryptedCredentials: Buffer.from("")
+    credentials: { ...stored },
+    credentialsHash: "stored-hash"
   })),
-  saveRefreshedCredentials: vi.fn(async () => undefined)
+  saveRefreshedCredentials: vi.fn(async (_id: string, credentials: unknown) => {
+    stored = credentials as TStored;
+  })
 };
 
 /** A single mutex per resource, which is the contract redlock gives across pods. */
@@ -101,14 +98,7 @@ describe("assertStripeConnectionAuthorized", () => {
     stored = { accountId: "acct_123", refreshToken: "rt_1" };
     keyStore = makeKeyStore();
     postMock.mockReset();
-    decryptMock.mockReset();
-    decryptMock.mockImplementation(async () => ({ ...stored }));
-    encryptMock.mockClear();
-    encryptMock.mockImplementation(async ({ credentials }: { credentials: unknown }) => {
-      stored = credentials as TStored;
-      return { encrypted: credentials };
-    });
-    connectionAccessService.findById.mockClear();
+    connectionAccessService.reveal.mockClear();
     connectionAccessService.saveRefreshedCredentials.mockClear();
   });
 
@@ -132,7 +122,7 @@ describe("assertStripeConnectionAuthorized", () => {
 
     await authorize();
 
-    expect(connectionAccessService.findById).toHaveBeenCalledWith("connection-id", { readFrom: "primary" });
+    expect(connectionAccessService.reveal).toHaveBeenCalledWith("connection-id", { readFrom: "primary" });
   });
 
   it("runs concurrent refreshes one at a time, so the second presents the token the first stored", async () => {

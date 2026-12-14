@@ -3,12 +3,10 @@ import { STSServiceException } from "@aws-sdk/client-sts";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnection,
   getAwsConnectionConfig,
   TAwsConnectionConfig
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AWS_REQUEST_TIMEOUTS, createS3Bucket, TS3Bucket } from "@app/lib/aws/s3";
 import { getConfig } from "@app/lib/config/env";
@@ -38,8 +36,7 @@ const DEFAULT_RETENTION_DAYS = 30;
 const CORS_CHECK_TIMEOUT_MS = 15_000;
 
 type TObjectStorageServiceFactoryDep = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<TKeyStoreFactory, "incrementByIfUnderLimitWithFixedExpiry">;
 };
@@ -48,7 +45,6 @@ export type TObjectStorageServiceFactory = ReturnType<typeof objectStorageServic
 
 export const objectStorageServiceFactory = ({
   connectionAccessService,
-  kmsDataKeyService,
   instanceConfigService,
   keyStore
 }: TObjectStorageServiceFactoryDep) => {
@@ -110,7 +106,8 @@ export const objectStorageServiceFactory = ({
 
     let credentials: Awaited<ReturnType<typeof getAwsConnectionConfig>>["credentials"];
     try {
-      const connection = await decryptAppConnection(raw, kmsDataKeyService);
+      const connection = await connectionAccessService.reveal(raw.id);
+      if (!connection) throw fail(ObjectStorageErrorReason.ConnectionInvalid, { isConnectionMissing: true });
       ({ credentials } = await getAwsConnectionConfig(
         { ...connection, projectType: config.projectType } as unknown as TAwsConnectionConfig,
         instanceConfigService,
@@ -118,6 +115,7 @@ export const objectStorageServiceFactory = ({
         { stsRequestHandler: AWS_REQUEST_TIMEOUTS }
       ));
     } catch (err) {
+      if (err instanceof ObjectStorageError) throw err;
       logger.warn({ err }, `objectStorage: could not use the AWS connection [appConnectionId=${raw.id}]`);
       if (isTemporaryAwsError(err)) throw fail(ObjectStorageErrorReason.Temporary, { connectionName: raw.name });
       throw fail(ObjectStorageErrorReason.ConnectionInvalid, {

@@ -9,10 +9,6 @@ import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { StripeConnectionMethod } from "../../models/providers/stripe/stripe-connection-enums";
 import {
@@ -162,12 +158,9 @@ export const validateStripeConnectionCredentials = async (
  */
 const getStoredStripeConnection = async (
   connectionId: string,
-  {
-    connectionAccessService,
-    kmsDataKeyService
-  }: Pick<TStripeConnectionAuthorizationDeps, "connectionAccessService" | "kmsDataKeyService">
+  { connectionAccessService }: Pick<TStripeConnectionAuthorizationDeps, "connectionAccessService">
 ) => {
-  const appConnection = await connectionAccessService.findById(connectionId, { readFrom: ReadFrom.Primary });
+  const appConnection = await connectionAccessService.reveal(connectionId, { readFrom: ReadFrom.Primary });
 
   if (!appConnection) {
     throw new EntityNotFoundError({ message: `Connection with ID '${connectionId}' not found` });
@@ -177,12 +170,7 @@ const getStoredStripeConnection = async (
     throw new RuleViolationError({ message: `Connection with ID '${connectionId}' is not a Stripe connection` });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService
-  })) as TStripeConnectionCredentials;
+  const credentials = appConnection.credentials as TStripeConnectionCredentials;
 
   return { appConnection, credentials };
 };
@@ -230,15 +218,11 @@ const refreshStripeConnection = async (connectionId: string, deps: TStripeConnec
     });
   }
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials: { accountId, refreshToken: data.refresh_token },
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    kmsDataKeyService: deps.kmsDataKeyService
-  });
-
   try {
-    await deps.connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedCredentials);
+    await deps.connectionAccessService.saveRefreshedCredentials(appConnection.id, {
+      accountId,
+      refreshToken: data.refresh_token
+    });
   } catch (error) {
     // Stripe has already spent the stored token, so the connection cannot recover from this on its own.
     logger.error(

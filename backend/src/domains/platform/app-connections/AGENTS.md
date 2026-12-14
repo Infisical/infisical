@@ -8,13 +8,18 @@ catalog, and the code that talks to each provider.
 
 - Import from `@app/domains/platform/app-connections/ce/module` only, and the Chef, OCI and OracleDB providers from
   `@app/domains/domains`, which re-exports `ee/module`. `ce/module` exports the module class and every provider
-  enum, schema, type and function, so a consumer never names a file inside the domain.
+  enum, schema, type and function, so a consumer never names a file inside the domain. It does not export the
+  stores, the credential cipher, the decrypt helpers, the rotation workers or the route files: they are internal.
 - Take `connectionAccessService: Pick<TConnectionAccessService, ...>` to use a connection. `connect` and
-  `connectForProject` check the actor's Connect permission and return it decrypted; `findById` and `findByIds` return
-  the stored row without a permission check, for workers; `saveRefreshedCredentials` stores a token a provider
-  refreshed. Never query `app_connections` yourself.
+  `connectForProject` check the actor's Connect permission and return it decrypted. Workers, which have no actor,
+  use `findById`, `findByIds` and `listAvailable` for the connection without its credentials, and `reveal` (one id)
+  or `revealMany` (with an `orgId` or `provider` filter) for it decrypted. Run your org or app checks on the summary
+  first and reveal after, or pass the filter, so a request never decrypts a connection it is refused.
+  `saveRefreshedCredentials(id, credentials, { ifCurrentHash })` takes the plaintext credentials a provider
+  refreshed and encrypts them itself; pass the `credentialsHash` of the connection you revealed so a concurrent
+  refresh is not overwritten. Never query `app_connections` or encrypt or decrypt its columns yourself.
 - To share a transaction, call `connectionAccessService.within(sealKnexTransaction(tx))`. It offers `findById`,
-  `saveRefreshedCredentials` and `lockExistingForKeyShare` on that transaction and nothing else.
+  `reveal`, `saveRefreshedCredentials` and `lockExistingForKeyShare` on that transaction and nothing else.
 - Everything here, provider functions included, throws domain errors (`RuleViolationError`, `EntityNotFoundError`,
   `PermissionDeniedError`, `ExternalSystemError`), which reach HTTP with the same status and message as the HTTP
   classes did. `instanceof BadRequestError` (and each other HTTP class) still matches the domain error it is answered
@@ -26,7 +31,7 @@ catalog, and the code that talks to each provider.
 - A product declares which providers it accepts in the `productConnectionCatalog` passed to `registerLegacyPorts`
   (`ProductConnectionCatalog`), not with a branch in this domain.
 - Never import this domain's module from a file the module itself imports, directly or through other files:
-  `module.ts` re-exports about 650 files in dependency order, and a cycle leaves some of them `undefined` at load.
+  `module.ts` re-exports its files in dependency order, and a cycle leaves some of them `undefined` at load.
 
 ## Inside
 
@@ -90,6 +95,9 @@ exception goes.
 - **`ce/` imports the three `ee/` providers** (Chef, OCI, OracleDB) in the type union, the credential schema map, the
   provider registry, `provider-connection-services.ts` and `router/index.ts`, because the API lists every provider
   whatever the license and the license check runs per request (`enterpriseAppCheck`).
+- **Legacy DALs join `app_connections`** (secret syncs, secret rotations, secret scanning data sources) and hand
+  the joined row, ciphertext included, to their services, which decrypt it with
+  `connectionAccessService.revealStored(row)`. Move each to `findById` plus `reveal` when its owner stops joining.
 - **`router/types.ts` imports `clients/`** for the types of the provider services the routes call.
 
 The overrides for this domain in `backend/.oxlintrc.json` list exactly the files those last two need. Shrink them as

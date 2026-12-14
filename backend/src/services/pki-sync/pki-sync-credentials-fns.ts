@@ -1,7 +1,4 @@
-import {
-  TConnectionAccessService,
-  decryptAppConnectionCredentials
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -56,7 +53,7 @@ export const hydratePkiSyncCredentials = async ({
   kmsDataKeyService
 }: {
   pkiSync: TPkiSyncRaw;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
 }): Promise<TPkiSyncWithCredentials> => {
@@ -64,19 +61,14 @@ export const hydratePkiSyncCredentials = async ({
     connection: { id: connectionId, orgId, projectId: appConnectionProjectId }
   } = pkiSync;
 
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
   if (!appConnection) {
     throw new Error(`App connection not found: ${connectionId}`);
   }
 
   const project = appConnectionProjectId ? await projectDAL.findById(appConnectionProjectId) : null;
 
-  const credentials = await decryptAppConnectionCredentials({
-    orgId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService,
-    projectId: appConnectionProjectId
-  });
+  const { credentials } = appConnection;
 
   const syncCredentials = pkiSync.encryptedCredentials
     ? await decryptPkiSyncCredentials({

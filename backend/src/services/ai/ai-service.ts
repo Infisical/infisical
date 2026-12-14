@@ -8,10 +8,8 @@ import {
   listAnthropicModels,
   TAnthropicConnection,
   TConnectionAccessService,
-  AppConnectionProvider,
-  decryptAppConnection
+  AppConnectionProvider
 } from "@app/domains/platform/app-connections/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -31,19 +29,16 @@ const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
 
 type TAiServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findById" | "updateById">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connect" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connect" | "saveRefreshedCredentials" | "reveal"
+  >;
   orgPermissionService: TOrgPermissionService;
-  kmsDataKeyService: TKmsDataKeyService;
 };
 
 export type TAiServiceFactory = ReturnType<typeof aiServiceFactory>;
 
-export const aiServiceFactory = ({
-  orgDAL,
-  connectionAccessService,
-  orgPermissionService,
-  kmsDataKeyService
-}: TAiServiceFactoryDep) => {
+export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissionService }: TAiServiceFactoryDep) => {
   // The org's model with its connection, or null when AI features are off
   const getOrgAiModel = async (orgId: string) => {
     const org = await orgDAL.findById(orgId);
@@ -78,7 +73,7 @@ export const aiServiceFactory = ({
       throw new BadRequestError({ message: "Choose a model for the AI connection" });
     }
 
-    const raw = await connectionAccessService.findById(connectionId);
+    const raw = await connectionAccessService.reveal(connectionId);
     if (!raw || raw.orgId !== actor.org.id) {
       throw new NotFoundError({ message: `Could not find App Connection with ID '${connectionId}'` });
     }
@@ -140,9 +135,9 @@ export const aiServiceFactory = ({
       const configured = await getOrgAiModel(orgId);
       if (!configured) return fail("The organization has no AI model set up");
 
-      const raw = await connectionAccessService.findById(configured.connectionId);
+      const raw = await connectionAccessService.reveal(configured.connectionId);
       if (!raw) return fail("The organization's AI connection is no longer available");
-      connection = (await decryptAppConnection(raw, kmsDataKeyService)) as TAnthropicConnection;
+      connection = raw as TAnthropicConnection;
       model = configured.model;
     } catch (error) {
       logger.error(error, `Failed to load the organization's AI model [orgId=${orgId}]`);

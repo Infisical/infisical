@@ -32,11 +32,6 @@ vi.mock("@app/lib/aws/hashing", () => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: async (connection: unknown) => connection,
-  decryptAppConnectionCredentials: async () => credentials
-}));
 vi.mock("@aws-sdk/client-sts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@aws-sdk/client-sts")>();
   return {
@@ -105,7 +100,7 @@ const connection = {
   version: 2
 } as TAwsConnectionConfig & { id: string };
 
-const connectionAccessService = { findById: async () => connection } as never;
+const connectionAccessService = { reveal: async () => connection } as never;
 const kmsDataKeyService = {} as never;
 // No platform AWS credentials, as the env this test mocks has none.
 const instanceConfigService = { getOverridableEnv: async () => ({}) } as never;
@@ -130,7 +125,7 @@ const buildClients: Record<
     buildClient: async () => {
       const fns = AwsPcaCertificateAuthorityFns({
         connectionAccessService: {
-          findById: async () => connection,
+          reveal: async () => connection,
           connectForProject: async () => connection
         },
         kmsDataKeyService,
@@ -159,7 +154,6 @@ const buildClients: Record<
           appConnectionId: connection.id,
           region: AWSRegion.US_EAST_1,
           connectionAccessService,
-          kmsDataKeyService,
           instanceConfigService
         })
       ).rejects.toThrow("stop after the client is built");

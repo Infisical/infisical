@@ -148,7 +148,7 @@ export const castDbEntryToADCSCertificateAuthority = (
 type TADCSCertificateAuthorityFnsDeps = {
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "saveRefreshedCredentials" | "connectForProject"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
   >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
@@ -224,7 +224,7 @@ export const ADCSCertificateAuthorityFns = ({
     // gateway (before the transaction, since discovery is a network call).
     const resolvedCaName = await resolveAdcsCaName(
       caName,
-      () => getAdcsConnectionCredentials(appConnectionId, connectionAccessService, kmsDataKeyService),
+      () => getAdcsConnectionCredentials(appConnectionId, connectionAccessService),
       { gatewayConnectionService, gatewayRoutingService, gatewayReadService },
       { ensureReachable: true }
     );
@@ -324,7 +324,7 @@ export const ADCSCertificateAuthorityFns = ({
       } else {
         resolvedUpdateCaName = await resolveAdcsCaName(
           configuration.caName,
-          () => getAdcsConnectionCredentials(configuration.appConnectionId, connectionAccessService, kmsDataKeyService),
+          () => getAdcsConnectionCredentials(configuration.appConnectionId, connectionAccessService),
           { gatewayConnectionService, gatewayRoutingService, gatewayReadService },
           { ensureReachable: true }
         );
@@ -465,8 +465,7 @@ export const ADCSCertificateAuthorityFns = ({
 
     const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
 
     let alg;
@@ -688,8 +687,7 @@ export const ADCSCertificateAuthorityFns = ({
 
     const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
 
     const { templates } = await executeAdcsGatewayOperation<AdcsTemplatesResult>(
@@ -734,8 +732,7 @@ export const ADCSCertificateAuthorityFns = ({
     const adcsCa = castDbEntryToADCSCertificateAuthority(ca);
     const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
-      connectionAccessService,
-      kmsDataKeyService
+      connectionAccessService
     );
 
     // Unlike issuance, revocation is an MS-CSRA (ICertAdminD::RevokeCertificate) operation,

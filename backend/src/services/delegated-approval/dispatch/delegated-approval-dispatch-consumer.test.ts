@@ -34,11 +34,6 @@ vi.mock("./delegated-approval-dispatch-fns", () => ({
   })
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: async (connection: unknown) => connection
-}));
-
 const DELEGATED_REQUEST_ID = "11111111-1111-1111-1111-111111111111";
 const EVENT_ID = "44444444-4444-4444-8444-444444444444";
 const RESENT_EVENT_ID = "55555555-5555-4555-8555-555555555555";
@@ -117,7 +112,7 @@ const buildConsumer = ({
     approvalRequestDAL: { findById: vi.fn().mockResolvedValue(approval), update: approvalUpdate },
     projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", name: "Project", type: "secret-manager" }) },
     connectionAccessService: {
-      findById: vi.fn().mockResolvedValue({ id: "connection-1", orgId: ORG_ID, app: "servicenow" })
+      revealMany: vi.fn().mockResolvedValue([{ id: "connection-1", orgId: ORG_ID, app: "servicenow" }])
     },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() }
   } as never);

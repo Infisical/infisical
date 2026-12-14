@@ -46,24 +46,14 @@ export const submitCsrToNativeAdcs = async (
     caName?: string;
   },
   deps: TAdcsNativeGatewayDeps & {
-    connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+    connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
     kmsDataKeyService: TKmsDataKeyService;
   }
 ): Promise<{ certificate: string; certificateChain: string }> => {
   const { appConnectionId, csr, template } = params;
-  const {
-    connectionAccessService,
-    kmsDataKeyService,
-    gatewayConnectionService,
-    gatewayRoutingService,
-    gatewayReadService
-  } = deps;
+  const { connectionAccessService, gatewayConnectionService, gatewayRoutingService, gatewayReadService } = deps;
 
-  const adcsConnection = await getAdcsConnectionCredentials(
-    appConnectionId,
-    connectionAccessService,
-    kmsDataKeyService
-  );
+  const adcsConnection = await getAdcsConnectionCredentials(appConnectionId, connectionAccessService);
 
   const resolvedCaName = await resolveAdcsCaName(params.caName, async () => adcsConnection, {
     gatewayConnectionService,

@@ -40,7 +40,7 @@ type TDelegatedApprovalServiceFactoryDep = {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials" | "within"
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "within" | "reveal"
   >;
   licenseService: TLicenseService;
   eventEmitter: TEventEmitter;

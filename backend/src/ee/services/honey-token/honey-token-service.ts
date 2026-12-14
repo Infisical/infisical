@@ -96,7 +96,7 @@ export type THoneyTokenServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials"
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
   >;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   folderDAL: Pick<

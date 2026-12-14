@@ -1,7 +1,6 @@
 import { TCertificateRequests } from "@app/db/schemas";
 import {
   TConnectionAccessService,
-  TCipherPairSource,
   findDirectoryComputerBySid,
   readDirectoryComputerGroupSids,
   TLdapDirectoryGatewayServices
@@ -29,8 +28,7 @@ type TMicrosoftAutoenrollmentEligibilityDeps = {
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find">;
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TCipherPairSource;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal">;
 } & TLdapDirectoryGatewayServices;
 
 const refuse = (reason: string): never => {
@@ -61,7 +59,6 @@ export const checkMicrosoftAutoenrollmentRequestBeforeSigning = async (
     resourceMetadataDAL,
     certificateDAL,
     connectionAccessService,
-    kmsDataKeyService,
     gatewayConnectionService,
     gatewayRoutingService
   }: TMicrosoftAutoenrollmentEligibilityDeps
@@ -97,7 +94,7 @@ export const checkMicrosoftAutoenrollmentRequestBeforeSigning = async (
   }
 
   const gatewayServices = { gatewayConnectionService, gatewayRoutingService };
-  const lookup = await loadLdapConnectionConfig(config.appConnectionId, { connectionAccessService, kmsDataKeyService })
+  const lookup = await loadLdapConnectionConfig(config.appConnectionId, { connectionAccessService })
     .then(async (ldapConfig) => ({
       computer: await findDirectoryComputerBySid({ config: ldapConfig, sid: computerSid }, gatewayServices),
       groupSids: config.allowedGroups.length

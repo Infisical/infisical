@@ -1,9 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import {
-  TConnectionAccessService,
-  AppConnectionProvider,
-  decryptAppConnection
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import type { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -46,7 +42,7 @@ export type TPamValidatorDeps = {
     TGatewayAttachService,
     "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
 };
@@ -191,7 +187,8 @@ export const validateRecordingStorageConfig = async (
     });
   }
 
-  const appConnection = await decryptAppConnection(raw, deps.kmsDataKeyService);
+  const appConnection = await deps.connectionAccessService.reveal(raw.id);
+  if (!appConnection) throw new NotFoundError({ message: "Recording connection not found" });
   const resolvedConfig = await buildExternalRecordingConfig(location, appConnection, deps.instanceConfigService);
   await PAM_RECORDING_STORAGE_FACTORY_MAP[location.backend]().validateConfig({ config: resolvedConfig });
 

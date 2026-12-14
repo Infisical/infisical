@@ -2,7 +2,6 @@ import * as x509 from "@peculiar/x509";
 
 import {
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   discoverScepValidationServiceUri,
   getMicrosoftEntraToken,
   intuneSendFailureNotification,
@@ -80,12 +79,11 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
         }
       }
 
-      const credentials = (await decryptAppConnectionCredentials({
-        orgId: connection.orgId,
-        projectId: connection.projectId,
-        encryptedCredentials: connection.encryptedCredentials,
-        kmsDataKeyService: deps.kmsDataKeyService
-      })) as TMicrosoftIntuneConnectionCredentials;
+      const revealed = await deps.connectionAccessService.reveal(connection.id);
+      if (!revealed) {
+        throw new BadRequestError({ message: "The configured Microsoft Intune connection could not be found." });
+      }
+      const credentials = revealed.credentials as TMicrosoftIntuneConnectionCredentials;
 
       const graphToken = await getMicrosoftEntraToken(credentials, MicrosoftEntraTokenResource.Graph);
       const serviceUri = await discoverScepValidationServiceUri(graphToken.accessToken);

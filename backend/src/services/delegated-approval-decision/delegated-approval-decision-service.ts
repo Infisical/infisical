@@ -1,7 +1,6 @@
 import { UnrecoverableError } from "bullmq";
 
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -59,7 +58,6 @@ export const delegatedApprovalDecisionServiceFactory = ({
   approvalRequestDAL,
   connectionAccessService,
   membershipDAL,
-  kmsDataKeyService,
   auditLogService,
   approvalResources,
   decisionNotifiers
@@ -330,9 +328,6 @@ export const delegatedApprovalDecisionServiceFactory = ({
       );
     }
 
-    const rawConnection = await connectionAccessService.findById(delegatedPolicy.connectionId, {
-      readFrom: ReadFrom.Primary
-    });
     const postApprovalTxRoutine = isDelegatedApprovalSupportedPolicyType(approvalRequest.type)
       ? approvalResources[approvalRequest.type]?.postApprovalTxRoutine
       : undefined;
@@ -340,14 +335,16 @@ export const delegatedApprovalDecisionServiceFactory = ({
     let decided: TDecidedDelegatedApprovalReadResult;
     try {
       const provider = getDelegatedApprovalProvider(delegatedPolicy.type);
-      const connection = await decryptAppConnection(
-        requireDelegatedApprovalConnection({
-          rawConnection,
-          delegatedPolicy,
-          organizationId: approvalRequest.organizationId
-        }),
-        kmsDataKeyService
+      const [rawConnection] = await connectionAccessService.revealMany(
+        [delegatedPolicy.connectionId],
+        { orgId: approvalRequest.organizationId },
+        { readFrom: ReadFrom.Primary }
       );
+      const connection = requireDelegatedApprovalConnection({
+        rawConnection,
+        delegatedPolicy,
+        organizationId: approvalRequest.organizationId
+      });
       const result = await provider.fetchDecision(
         { delegatedRequestId, approvalRequestId: approvalRequest.id, providerRequestId: context.providerRequestId },
         connection

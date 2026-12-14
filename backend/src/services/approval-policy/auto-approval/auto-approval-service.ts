@@ -11,13 +11,10 @@ import {
   listAppConnectionAiTools,
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnection,
   APP_CONNECTION_NAME_MAP,
-  TAppConnection,
-  TAppConnectionRecord
+  TAppConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError } from "@app/lib/errors";
@@ -148,10 +145,9 @@ type TAutoApprovalServiceFactoryDep = {
   approvalPolicyAutoApprovalDAL: TApprovalPolicyAutoApprovalDALFactory;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "connectForProject" | "listAvailable" | "saveRefreshedCredentials" | "within"
+    "findById" | "findByIds" | "connectForProject" | "listAvailable" | "saveRefreshedCredentials" | "within" | "reveal"
   >;
   aiService: Pick<TAiServiceFactory, "getOrgAiModel" | "runJudge">;
-  kmsDataKeyService: TKmsDataKeyService;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   membershipDAL: Pick<TMembershipDALFactory, "find">;
@@ -191,7 +187,6 @@ export const autoApprovalServiceFactory = ({
   approvalPolicyAutoApprovalDAL,
   connectionAccessService,
   aiService,
-  kmsDataKeyService,
   gatewayConnectionService,
   gatewayRoutingService,
   membershipDAL,
@@ -213,14 +208,13 @@ export const autoApprovalServiceFactory = ({
     tx?: Knex;
   }): Promise<TAppConnection | null> => {
     // Callers pass either a transaction or the pool itself (to read the primary), and only a transaction can be joined.
-    let raw: TAppConnectionRecord | undefined;
-    if (tx?.isTransaction) {
-      raw = await connectionAccessService.within(sealKnexTransaction(tx)).findById(connectionId);
-    } else {
-      raw = await connectionAccessService.findById(connectionId, tx ? { readFrom: ReadFrom.Primary } : undefined);
+    const connection = tx?.isTransaction
+      ? await connectionAccessService.within(sealKnexTransaction(tx)).reveal(connectionId)
+      : await connectionAccessService.reveal(connectionId, tx ? { readFrom: ReadFrom.Primary } : undefined);
+    if (!connection || connection.orgId !== orgId || (connection.projectId && connection.projectId !== projectId)) {
+      return null;
     }
-    if (!raw || raw.orgId !== orgId || (raw.projectId && raw.projectId !== projectId)) return null;
-    return decryptAppConnection(raw, kmsDataKeyService);
+    return connection;
   };
 
   const $findGroupIdsInProject = async (projectId: string, groupIds: string[], tx?: Knex) => {

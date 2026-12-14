@@ -13,10 +13,9 @@ import { getAuth0ConnectionAccessToken } from "./auth0-connection-fns";
 
 const listAuth0Clients = async (
   appConnection: TAuth0Connection,
-  connectionAccessService: TRefreshedCredentialsWriter,
-  kmsDataKeyService: TKmsDataKeyService
+  connectionAccessService: TRefreshedCredentialsWriter
 ) => {
-  const accessToken = await getAuth0ConnectionAccessToken(appConnection, connectionAccessService, kmsDataKeyService);
+  const accessToken = await getAuth0ConnectionAccessToken(appConnection, connectionAccessService);
 
   const { audience, clientId: connectionClientId } = appConnection.credentials;
   await blockLocalAndPrivateIpAddresses(audience);
@@ -63,7 +62,7 @@ export class Auth0ConnectionService {
       actor
     );
 
-    const clients = await listAuth0Clients(appConnection, this.connectionAccessService, this.kmsDataKeyService);
+    const clients = await listAuth0Clients(appConnection, this.connectionAccessService);
 
     return clients.map((client) => ({ id: client.client_id, name: client.name }));
   }

@@ -10,10 +10,6 @@ import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import { AzureDevOpsConnectionMethod } from "../../models/providers/azure-devops/azure-devops-enums";
@@ -55,7 +51,7 @@ export const getAzureDevopsConnection = async (
   instanceConfigService: TInstanceConfigService,
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
 ) => {
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new EntityNotFoundError({ message: `Connection with ID '${connectionId}' not found` });
@@ -70,7 +66,7 @@ export const getAzureDevopsConnection = async (
   const currentTime = Date.now();
 
   // Handle different connection methods
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AzureDevOpsConnectionMethod.OAuth:
       const { INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID, INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_SECRET } =
         await instanceConfigService.getOverridableEnv();
@@ -80,12 +76,7 @@ export const getAzureDevopsConnection = async (
         });
       }
 
-      const oauthCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as TAzureDevOpsConnectionCredentials;
+      const oauthCredentials = appConnection.credentials as TAzureDevOpsConnectionCredentials;
 
       if (!("refreshToken" in oauthCredentials)) {
         throw new RuleViolationError({ message: "Invalid OAuth credentials" });
@@ -111,24 +102,12 @@ export const getAzureDevopsConnection = async (
         refreshToken: data.refresh_token
       };
 
-      const encryptedOAuthCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedOAuthCredentials,
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        projectId: appConnection.projectId
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedOAuthCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedOAuthCredentials);
 
       return data.access_token;
 
     case AzureDevOpsConnectionMethod.AccessToken:
-      const accessTokenCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as { accessToken: string };
+      const accessTokenCredentials = appConnection.credentials as { accessToken: string };
 
       if (!("accessToken" in accessTokenCredentials)) {
         throw new RuleViolationError({ message: "Invalid API token credentials" });
@@ -137,12 +116,7 @@ export const getAzureDevopsConnection = async (
       return accessTokenCredentials.accessToken;
 
     case AzureDevOpsConnectionMethod.ClientSecret:
-      const clientSecretCredentials = (await decryptAppConnectionCredentials({
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        encryptedCredentials: appConnection.encryptedCredentials,
-        projectId: appConnection.projectId
-      })) as TAzureDevOpsConnectionClientSecretCredentials;
+      const clientSecretCredentials = appConnection.credentials as TAzureDevOpsConnectionClientSecretCredentials;
 
       const { accessToken, expiresAt, clientId, clientSecret, tenantId: clientTenantId } = clientSecretCredentials;
 
@@ -166,21 +140,14 @@ export const getAzureDevopsConnection = async (
         expiresAt: currentTime + clientData.expires_in * 1000
       };
 
-      const encryptedClientCredentials = await encryptAppConnectionCredentials({
-        credentials: updatedClientCredentials,
-        orgId: appConnection.orgId,
-        kmsDataKeyService,
-        projectId: appConnection.projectId
-      });
-
-      await connectionAccessService.saveRefreshedCredentials(appConnection.id, encryptedClientCredentials);
+      await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
 
       return clientData.access_token;
 
     case AzureDevOpsConnectionMethod.ManagedIdentity:
       return getCachedAzureManagedIdentityAccessToken(
         { appConnection, scope: "https://app.vssps.visualstudio.com/.default" },
-        { connectionAccessService, kmsDataKeyService, oidcIssuerService }
+        { connectionAccessService, oidcIssuerService }
       );
 
     default:

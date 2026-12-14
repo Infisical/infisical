@@ -2,7 +2,6 @@ import { TCertificateRequests } from "@app/db/schemas";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  decryptAppConnectionCredentials,
   buildGoDaddySsoKeyHeader,
   getGoDaddyApiBaseUrl,
   TGoDaddyConnection
@@ -63,7 +62,7 @@ export type TGoDaddyCertificateRequestServiceDep = {
 
 export type TProcessGoDaddyRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "setPendingMessage">;
   certificateRequestService: TGoDaddyCertificateRequestServiceDep;
@@ -94,18 +93,13 @@ const getOrCreateClient = async (
 
   const ca = await deps.certificateAuthorityDAL.findByIdWithAssociatedCa(request.caId);
   const godaddyCa = castDbEntryToGoDaddyCertificateAuthority(ca);
-  const appConnection = await deps.connectionAccessService.findById(godaddyCa.configuration.appConnectionId);
+  const appConnection = await deps.connectionAccessService.reveal(godaddyCa.configuration.appConnectionId);
   if (!appConnection || appConnection.app !== AppConnectionProvider.GoDaddy) {
     throw new Error(
       `GoDaddy app connection missing or invalid [certificateRequestId=${request.id}] [caId=${request.caId}]`
     );
   }
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService: deps.kmsDataKeyService
-  })) as TGoDaddyConnection["credentials"];
+  const credentials = appConnection.credentials as TGoDaddyConnection["credentials"];
 
   const client = createGoDaddyApiClient(
     buildGoDaddySsoKeyHeader(credentials.apiKey, credentials.apiSecret),

@@ -23,7 +23,6 @@ import {
   TConnectionAccessService,
   AppConnectionProvider,
   AWSRegion,
-  decryptAppConnectionCredentials,
   AwsConnectionMethod,
   buildAwsConnectionConfig,
   getAwsConnectionConfig,
@@ -163,7 +162,7 @@ const generateCertificateName = (certificateName: string, pkiSync: TPkiSyncWithC
 };
 
 type TAwsCertificateManagerPkiSyncFactoryDeps = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
@@ -181,11 +180,11 @@ type TAwsCertificateManagerPkiSyncFactoryDeps = {
 const getAwsAcmClient = async (
   connectionId: string,
   region: AWSRegion,
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
   kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService
 ): Promise<ACMClient> => {
-  const appConnection = await connectionAccessService.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
@@ -197,15 +196,10 @@ const getAwsAcmClient = async (
     });
   }
 
-  const decryptedCredentials = await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  });
+  const decryptedCredentials = appConnection.credentials;
 
   let awsConnectionConfig: TAwsConnectionConfig;
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AwsConnectionMethod.AssumeRole:
       awsConnectionConfig = buildAwsConnectionConfig(appConnection, decryptedCredentials as TAwsAssumeRoleCredentials);
       break;
