@@ -105,7 +105,7 @@ export function SecretEntryFields({
                 ? "The name is shared across environments. Rename it from the secret's row."
                 : undefined
             }
-            placeholder="Type your secret name"
+            placeholder="Type a secret name or paste a .env"
             autoComplete="off"
             spellCheck={false}
             invalid={Boolean(keyError)}
@@ -626,7 +626,7 @@ export function CreateSecretFlow({
                     onUploadSecrets();
                   }}
                 >
-                  Upload
+                  Upload or Paste
                 </Button>
               )}
               <Inline gap={8}>
