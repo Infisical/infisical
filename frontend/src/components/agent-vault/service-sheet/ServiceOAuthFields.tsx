@@ -53,11 +53,14 @@ import {
   defaultOAuthRedirectUri,
   hostOf,
   isCredentialMemberProvided,
+  isMemberProvidedOAuthService,
   isOAuthAuthorizationMissing,
+  isOAuthVariableService,
   newOAuthAuthorizationId,
   OAUTH_OWN_APP_REQUIRED_ERROR,
   OAUTH_STATUS_LABELS,
   oauthAuthorizedSettingsOf,
+  oauthSettingsAfterMemberSwitch,
   storedMemberOAuthSettings,
   storedOAuthCredential,
   TServiceForm
@@ -180,10 +183,14 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
       setNotice(null);
       setValue("oauthAuthorizationId", "");
       setValue("oauthAuthorizationRejection", "");
-      setValue("oauthSettings.redirectUri", "", { shouldDirty: true });
       // An OAuth variable's sign-in is shared, so members can't each use their own through one.
       setValue("oauthUsesVariable", false, { shouldDirty: true });
+    } else if (service && !isMemberProvidedOAuthService(service)) {
+      setValue("oauthUsesVariable", isOAuthVariableService(service), { shouldDirty: true });
     }
+    setValue("oauthSettings", oauthSettingsAfterMemberSwitch(service, isOn, settings), {
+      shouldDirty: true
+    });
     setValue(
       "memberProvidedFields",
       isOn ? [AgentVaultVariableReferenceField.CredentialValue] : [],

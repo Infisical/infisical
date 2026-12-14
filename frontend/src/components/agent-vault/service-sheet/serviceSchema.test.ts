@@ -14,6 +14,7 @@ import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import { BLANK_OAUTH_VARIABLE_FORM } from "../oauthVariableForm";
 import {
+  BLANK_OAUTH_SETTINGS,
   buildServiceSchema,
   certificateAuthorityError,
   credentialLabel,
@@ -25,7 +26,9 @@ import {
   nativeHostError,
   newOAuthAuthorizationId,
   OAUTH_CLIENT_VARIABLES_MESSAGE,
+  oauthFormSettingsOf,
   oauthProviderHostOf,
+  oauthSettingsAfterMemberSwitch,
   oauthSettingsFingerprint,
   oauthStatusLabel,
   serverUrlError,
@@ -253,6 +256,34 @@ describe("storedOAuthCredential", () => {
     } satisfies TAgentVaultService;
     expect(storedOAuthCredential(bearer, SERVER_URL)).toBeNull();
     expect(storedOAuthCredential(undefined, SERVER_URL)).toBeNull();
+  });
+});
+
+describe("oauthSettingsAfterMemberSwitch", () => {
+  const CALLBACK = "https://app.example.com/oauth/callback";
+  const saved = {
+    ...storedOAuthService(),
+    credential: {
+      ...storedOAuthService().credential,
+      settings: { ...BLANK_OAUTH_SETTINGS, clientId: "app", redirectUri: CALLBACK }
+    }
+  } satisfies TAgentVaultService;
+
+  it("drops the admin's callback URL once members sign in, and restores it when switched back", () => {
+    const memberOn = oauthSettingsAfterMemberSwitch(saved, true, oauthFormSettingsOf(saved));
+    expect(memberOn.redirectUri).toBe("");
+    expect(oauthSettingsAfterMemberSwitch(saved, false, memberOn)).toEqual(
+      oauthFormSettingsOf(saved)
+    );
+  });
+
+  it("keeps what was typed for a service that isn't saved yet", () => {
+    const typed = { ...oauthFormSettingsOf(saved), clientId: "typed" };
+    expect(oauthSettingsAfterMemberSwitch(undefined, false, typed)).toEqual(typed);
+    expect(oauthSettingsAfterMemberSwitch(undefined, true, typed)).toEqual({
+      ...typed,
+      redirectUri: ""
+    });
   });
 });
 

@@ -23,6 +23,7 @@ import {
   OAUTH_OWN_APP_REQUIRED_ERROR,
   oauthAuthorizedSettingsOf,
   oauthFormSettingsOf,
+  oauthSettingsAfterMemberSwitch,
   storedOAuthCredential
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
@@ -151,15 +152,11 @@ export const ServiceOAuthSignIn = ({
   const changeMemberProvided = (isOn: boolean) => {
     cancel();
     setNotice(null);
-    const wasMemberProvided = isMemberProvidedOAuthService(service);
-    // Switching back to the mode the service was saved in restores what it was saved with.
-    const restored =
-      isOn === wasMemberProvided && service ? oauthFormSettingsOf(service) : undefined;
     patch({
       memberProvidedFields: isOn ? [AgentVaultVariableReferenceField.CredentialValue] : [],
       oauthAuthorizationId: "",
       oauthAuthorizationRejection: "",
-      oauthSettings: restored ?? { ...settings, redirectUri: isOn ? "" : settings.redirectUri }
+      oauthSettings: oauthSettingsAfterMemberSwitch(service, isOn, settings)
     });
     setErrors({});
   };

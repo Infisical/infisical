@@ -2,6 +2,7 @@ import { TAgentVaultServices } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
 
 import {
+  isServiceOauthClientChanged,
   oauthServiceSignInFingerprintOf,
   TOauthService
 } from "../agent-vault-oauth/agent-vault-oauth-service-settings-fns";
@@ -376,7 +377,8 @@ export const needsStoredSecretFor = (credential: TAgentVaultCredentialUpdate, se
 // Each member's sign-in is bound to the service's server, issuer, client and provider endpoints, so a change to any of
 // them, or a new client secret, ends every member's connection: their tokens can't be refreshed through anything else.
 // Settings are compared only when both sides have them: an MCP service that gains settings keeps its members while the
-// rest stays the same. Scopes and the client name don't count.
+// rest stays the same. Scopes and the client name don't count. The client stays the same only while its secret would
+// still go where it went before, so a moved token endpoint makes it another client.
 export const memberOauthChangeOf = ({
   next,
   stored,
@@ -394,7 +396,15 @@ export const memberOauthChangeOf = ({
     stored !== undefined &&
     next.registration === stored.registration &&
     next.clientId === stored.clientId &&
-    next.issuer === stored.issuer;
+    next.issuer === stored.issuer &&
+    !(
+      next.settings &&
+      stored.settings &&
+      isServiceOauthClientChanged(
+        { settings: stored.settings, service: storedTarget },
+        { settings: next.settings, service: target }
+      )
+    );
   const settingsChanged = Boolean(
     next.settings &&
     stored?.settings &&

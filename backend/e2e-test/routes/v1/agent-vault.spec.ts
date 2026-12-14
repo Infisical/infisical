@@ -3575,7 +3575,16 @@ describe("Agent Vault V1 Router", async () => {
         expect(rescoped.statusCode, rescoped.payload).toBe(200);
         expect(await connections()).toHaveLength(1);
 
-        const moved = await patchCredential({ tokenEndpoint: "https://auth2.example.com/token" });
+        // The stored client secret never goes to another token endpoint, so the move needs it sent again.
+        const movedWithoutSecret = await patchCredential({ tokenEndpoint: "https://auth2.example.com/token" });
+        expect(movedWithoutSecret.statusCode).toBe(400);
+        expect(movedWithoutSecret.json().message).toContain("won't be sent there");
+        expect(await connections()).toHaveLength(1);
+
+        const moved = await patchCredential({
+          tokenEndpoint: "https://auth2.example.com/token",
+          clientSecret: "client-secret-value"
+        });
         expect(moved.statusCode, moved.payload).toBe(200);
         expect(await connections()).toHaveLength(0);
       });

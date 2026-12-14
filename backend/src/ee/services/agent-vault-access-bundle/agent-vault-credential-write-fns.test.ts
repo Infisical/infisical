@@ -472,6 +472,38 @@ describe("which admin saves end every member's OAuth connection", () => {
       expect(change({ tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod.ClientSecretPost })).toBe(true);
     });
 
+    test("a client whose secret would go to a new token endpoint is another client", () => {
+      const manual = { ...settings, serverUrl: null, tokenEndpoint: "https://auth.example.com/token" };
+      const storedManual: TAgentVaultOauthMemberConfig = { ...storedHttp, settings: manual };
+      const sameClientAfter = (next: Partial<typeof settings>) =>
+        memberOauthChangeOf({
+          next: { ...storedManual, settings: { ...manual, ...next } },
+          stored: storedManual,
+          clientSecretSent: false,
+          target: http,
+          storedTarget: http
+        }).sameClient;
+
+      expect(sameClientAfter({ tokenEndpoint: "https://other.example.com/token" })).toBe(false);
+      expect(sameClientAfter({ tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod.ClientSecretPost })).toBe(
+        false
+      );
+      expect(sameClientAfter({ scopes: ["read", "write"] })).toBe(true);
+      expect(sameClientAfter({ authorizationEndpoint: "https://auth.example.com/v2/authorize" })).toBe(true);
+    });
+
+    test("a discovered provider moved to another server is another client", () => {
+      expect(
+        memberOauthChangeOf({
+          next: { ...storedHttp, settings: { ...settings, serverUrl: "https://other.example.com" } },
+          stored: storedHttp,
+          clientSecretSent: false,
+          target: http,
+          storedTarget: http
+        }).sameClient
+      ).toBe(false);
+    });
+
     test("an MCP service gaining settings keeps its members while its client stays the same", () => {
       expect(
         memberOauthChangeOf({

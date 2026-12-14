@@ -894,8 +894,9 @@ set and how its connection is doing come from the same row.
 - **Whatever the tokens are bound to clears every connection in the update's transaction**: the server URL, the
   issuer, the client (id, registration mode, or a new secret), the sign-in settings (`oauthServiceSignInFingerprintOf`,
   which leaves out scopes and the client name), the credential type, or switching back to shared. The
-  update's audit event records `personalValuesCleared`. An admin-entered client's stored secret is never kept across an
-  issuer change: the save is refused until the secret is sent again. A save without a credential that would move a
+  update's audit event records `personalValuesCleared`. An admin-entered client's stored secret is never kept across a
+  change of issuer or of where its token endpoint is (`isServiceOauthClientChanged` in `memberOauthChangeOf`): the
+  save is refused until the secret is sent again. A save without a credential that would move a
   member-provided service off the server its members' sign-in is bound to (a concurrent save changed it) 409s. Revoke, removal and demotion clear them like any personal value.
 - **Refresh and scope reports run on a token holder** (`serviceTokenHolder` or `personalTokenHolder`), so a member's
   token gets the same compare-and-swap and jsonb merge as a service's (`agent-vault-oauth-token-dal-fns.ts`). The
@@ -1015,7 +1016,9 @@ variable (see [OAuth variables](#oauth-variables)), or leave the sign-in to memb
   the service's own route also 409s when another sign-in, import or save connected the service after it started
   (`serviceAuthorizedAt`), so an older one never replaces newer tokens. When it completes, it keeps the client secret
   saved on the service at that moment rather than the one it started with (`withSavedClientSecret`), unless it was
-  started with a secret of its own, so a secret changed while it was open is never put back.
+  started with a secret of its own, so a secret changed while it was open is never put back. A save that reseals the
+  stored secret 409s when the locked row's secret is no longer the one it read (`reusesStoredSecret`), for the same
+  reason.
 - **Imported tokens need a provider set up by hand** (`describeServiceOauthImportProblem`), since refresh needs a token
   endpoint, a client and an issuer that only a sign-in would otherwise supply.
 

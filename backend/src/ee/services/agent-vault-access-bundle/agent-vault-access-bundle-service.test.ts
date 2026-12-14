@@ -1306,4 +1306,65 @@ describe("a service's own OAuth sign-in", () => {
     expect(columns.credentialConfig).toMatchObject({ clientId: "admin-app", registration: "manual" });
     expect(columns).not.toHaveProperty("encryptedCredential");
   });
+
+  test("a settings save refuses to write back a client secret saved since it read the service", async () => {
+    const notConnected = (clientSecret: string) =>
+      httpOauthRow(
+        { type: AgentVaultCredentialType.OAuth, status: "not-connected", settings: settingsOf() },
+        Buffer.from(`sealed:${JSON.stringify({ clientSecret })}`)
+      );
+
+    const stale = buildService({ firstRead: notConnected("old-secret"), locked: notConnected("rotated-secret") });
+    await expect(updateHttpOauth(stale.service, { scopes: ["drive"] })).rejects.toBeInstanceOf(ConflictError);
+    expect(stale.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+
+    const sent = buildService({ firstRead: notConnected("old-secret"), locked: notConnected("rotated-secret") });
+    await updateHttpOauth(sent.service, { scopes: ["drive"], clientSecret: "new-secret" });
+    expect(sealedJson(writtenColumns(sent.agentVaultServiceDAL).encryptedCredential)).toEqual({
+      clientSecret: "new-secret"
+    });
+  });
+
+  test("a member-provided service never keeps its client secret for a new token endpoint", async () => {
+    const memberRow: TAgentVaultServices = {
+      ...httpOauthRow(
+        {
+          type: AgentVaultCredentialType.OAuth,
+          serverUrl: null,
+          issuer: "https://accounts.example.com",
+          registration: "manual",
+          clientId: MANUAL.clientId,
+          settings: settingsOf({ issuer: "https://accounts.example.com" })
+        },
+        Buffer.from(`sealed:${JSON.stringify({ clientSecret: "admin-secret" })}`)
+      ),
+      memberProvidedFields: ["credential-value"]
+    };
+    const withMemberOauth = () => {
+      const built = buildService({ firstRead: memberRow, locked: memberRow });
+      Object.assign(built.agentVaultOauthService, {
+        prepareMemberOauth: vi.fn(
+          async ({ settings, clientSecret }: { settings: Record<string, unknown>; clientSecret?: string }) => ({
+            config: { ...(memberRow.credentialConfig as Record<string, unknown>), settings },
+            clientSecret
+          })
+        )
+      });
+      return built;
+    };
+
+    const moved = withMemberOauth();
+    await expect(updateHttpOauth(moved.service, { tokenEndpoint: "https://other.example.com/token" })).rejects.toThrow(
+      "won't be sent there"
+    );
+    expect(moved.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+
+    const resent = withMemberOauth();
+    await updateHttpOauth(resent.service, { tokenEndpoint: "https://other.example.com/token", clientSecret: "s2" });
+    expect(sealedJson(writtenColumns(resent.agentVaultServiceDAL).encryptedCredential)).toEqual({ clientSecret: "s2" });
+
+    const rescoped = withMemberOauth();
+    await updateHttpOauth(rescoped.service, { scopes: ["drive"] });
+    expect(writtenColumns(rescoped.agentVaultServiceDAL)).not.toHaveProperty("encryptedCredential");
+  });
 });

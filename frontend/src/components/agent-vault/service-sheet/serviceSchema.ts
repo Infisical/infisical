@@ -719,6 +719,19 @@ export const oauthFormSettingsOf = (service: TAgentVaultService | null | undefin
   oauthVariableFormValuesOf(storedOAuthSettings(service) ?? storedMemberOAuthSettings(service));
 
 /**
+ * The sign-in settings once the member switch flips: back in the mode the service was saved in, the ones it was saved
+ * with, or else the current ones less the admin's callback URL when members start signing in for themselves.
+ */
+export const oauthSettingsAfterMemberSwitch = (
+  service: TAgentVaultService | null | undefined,
+  isOn: boolean,
+  settings: TOAuthVariableFormValues
+): TOAuthVariableFormValues =>
+  service && isOn === isMemberProvidedOAuthService(service)
+    ? oauthFormSettingsOf(service)
+    : { ...settings, redirectUri: isOn ? "" : settings.redirectUri };
+
+/**
  * Tokens are bound to the MCP server they were authorized for, so a connected service moved to another server URL
  * has to be authorized again before it saves. One that isn't connected moves freely.
  */

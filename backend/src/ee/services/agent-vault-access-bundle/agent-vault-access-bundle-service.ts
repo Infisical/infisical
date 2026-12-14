@@ -995,7 +995,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         target,
         new Date()
       );
-      return { config, encryptedCredential: await sealedOf(secret), keepsTokens: false, imported: true, settings };
+      return {
+        config,
+        encryptedCredential: await sealedOf(secret),
+        keepsTokens: false,
+        reusesStoredSecret: false,
+        imported: true,
+        settings
+      };
     }
 
     const secretProblem = describeServiceOauthClientSecretProblem(settings, credential.clientSecret, {
@@ -1021,6 +1028,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         config: toServiceOauthNotConnectedConfig(settings) as TAgentVaultCredentialConfig,
         encryptedCredential: clientSecret ? await sealedOf({ clientSecret }) : null,
         keepsTokens: false,
+        reusesStoredSecret: !credential.clientSecret && Boolean(clientSecret),
         imported: false,
         settings
       };
@@ -1034,6 +1042,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         ? await sealedOf({ ...(await openStored<TAgentVaultOauthSecret>()), clientSecret: credential.clientSecret })
         : undefined,
       keepsTokens: true,
+      reusesStoredSecret: false,
       imported: false,
       settings
     };
@@ -1942,7 +1951,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         target: memberTarget,
         storedTarget: service
       });
-      // A client is registered at one issuer, so its stored secret is never sent to another.
+      // A stored secret only goes where it went before: never to another issuer or token endpoint.
       if (
         storedMemberOauth &&
         !sameClient &&
@@ -1953,7 +1962,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       ) {
         throw new BadRequestError({
           message:
-            "The server now signs in through a different OAuth issuer, so the stored client secret won't be sent to it. Enter the client secret again, or the client ID and secret of an OAuth app registered with the new issuer."
+            "The sign-in now goes to a different OAuth issuer or token endpoint, so the stored client secret won't be sent there. Enter the client secret again, or the client ID and secret of an OAuth app registered with the new provider."
         });
       }
       oauthMembersRebound = membersRebound;
@@ -2198,6 +2207,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             isServiceOauthNotConnected(locked) !== isServiceOauthNotConnected(service) ||
             !sameServiceOauthSettings(settingsOf(locked), settingsOf(service))
           ) {
+            throw new ConflictError({ message: CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE });
+          }
+          // The client secret resealed from the first read must still be the stored one, or a secret saved since
+          // would be written over with the old one.
+          if (ownOauth.reusesStoredSecret && !locked.encryptedCredential?.equals(service.encryptedCredential!)) {
             throw new ConflictError({ message: CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE });
           }
           if (ownOauth.keepsTokens) {
