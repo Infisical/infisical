@@ -114,6 +114,12 @@ On MongoDB, Infisical keeps the words from the user's request in every error, so
 
 On PostgreSQL, if column masking is on and the account's database user is a superuser, Infisical refuses the session. A superuser can copy data to files and programs on the database server, where Infisical can't mask it. Use a database user without superuser rights instead.
 
+Infisical doesn't refuse a database user that can get the same access another way. Don't give the account's database user any of these:
+
+- Membership in a superuser role, which lets the database user switch to that role with `SET ROLE`
+- The `pg_read_server_files`, `pg_write_server_files`, or `pg_execute_server_program` role
+- On PostgreSQL 15 and earlier, the `CREATEROLE` attribute, which lets the database user grant itself those roles
+
 #### Masking limitations
 
 A user can still learn a masked value in these ways:
