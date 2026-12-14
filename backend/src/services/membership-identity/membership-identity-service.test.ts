@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { AccessScope, ProjectType } from "@app/db/schemas";
 import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { NotFoundError } from "@app/lib/errors";
 
 import { membershipIdentityServiceFactory } from "./membership-identity-service";
 import {
@@ -552,6 +553,40 @@ describe("deleteMembership of a machine identity that doesn't exist", () => {
     const result = service.deleteMembership(buildDto());
 
     // Assert
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("createMembership of a machine identity that doesn't exist", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should answer not found and link nothing", async () => {
+    // Setup
+    const { service, membershipIdentityDAL } = createService({ missingIdentity: true, existingMembership: null });
+
+    // Action
+    const result = service.createMembership(buildCreateDto());
+
+    // Assert
+    await expect(result).rejects.toThrow(NotFoundError);
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateMembership of a machine identity that doesn't exist", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should answer not found and change nothing", async () => {
+    // Setup
+    const { service, membershipIdentityDAL } = createService({ missingIdentity: true });
+
+    // Action
+    const result = service.updateMembership(buildUpdateDto());
+
+    // Assert
+    await expect(result).rejects.toThrow(NotFoundError);
     await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
     expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
   });
