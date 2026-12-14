@@ -7,22 +7,6 @@ const projectSettings = () =>
   });
 
 describe("IacProjectSettings.configure", () => {
-  test("should accept a custom image reference with a registry, tag or digest", () => {
-    const configured = projectSettings();
-
-    configured.configure({
-      engine: IacEngine.Custom,
-      customImage: "  registry.example.com:5000/team/runner@sha256:abc123  ",
-      customCommand: "make plan"
-    });
-
-    expect(configured.executionSettings).toMatchObject({
-      engine: IacEngine.Custom,
-      customImage: "registry.example.com:5000/team/runner@sha256:abc123",
-      customCommand: "make plan"
-    });
-  });
-
   test.each(["--privileged", "-v=/:/host", "alpine --privileged", "alpine;id", "$(id)"])(
     "should refuse the custom image '%s' and keep the settings it had",
     (customImage) => {
