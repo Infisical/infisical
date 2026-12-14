@@ -1,5 +1,6 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
+import { HuePortal } from "@infisical/cipher/scope";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -27,6 +28,7 @@ import { SessionStorageKeys } from "@app/const";
 import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import {
   mcpAuthorizeHrefWithOrg,
+  orderApprovalServices,
   readMcpAuthorizeOauth,
   type TMcpAuthorizeOauth
 } from "@app/helpers/agentVaultMcpAuthorize";
@@ -195,6 +197,7 @@ const McpAuthorize = () => {
   const denyAuthorization = agentVault.useDenyMcpAuthorization();
   const [redirectingTo, setRedirectingTo] = useState<"allow" | "deny" | null>(null);
   const [showsAllServices, setShowsAllServices] = useState(false);
+  const serviceOrder = useRef<Map<string, number> | null>(null);
   const resources = useV4Adapter("agentVaultResources");
   const projectId = (params ? request.data?.project?.id : undefined) ?? "";
 
@@ -385,11 +388,7 @@ const McpAuthorize = () => {
       );
     }
 
-    // Services the member has to connect first lead, so a long list never hides them.
-    const services = [...(data.services ?? [])].sort(
-      (a, b) =>
-        Number(needsMemberSetup(b)) - Number(needsMemberSetup(a)) || a.name.localeCompare(b.name)
-    );
+    const services = orderApprovalServices(data.services ?? [], serviceOrder);
     const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
     const servicesNeedingSetup = services.filter(needsMemberSetup);
 
@@ -557,15 +556,18 @@ const McpAuthorize = () => {
           )}
         </Inline>
       </Stack>
-      <PersonalValuesDialog
-        projectId={projectId}
-        service={isSetupServiceLoaded ? setupService.data : undefined}
-        onOpenChange={(open) => {
-          if (open) return;
-          setSetupServiceId(null);
-          request.refetch();
-        }}
-      />
+      {/* The dialog renders in a portal, outside the Stack's hue, so it carries Agent Vault's own. */}
+      <HuePortal hue={productOf(ProjectType.AgentVault).hue} level="pop">
+        <PersonalValuesDialog
+          projectId={projectId}
+          service={isSetupServiceLoaded ? setupService.data : undefined}
+          onOpenChange={(open) => {
+            if (open) return;
+            setSetupServiceId(null);
+            request.refetch();
+          }}
+        />
+      </HuePortal>
     </AuthPage>
   );
 };

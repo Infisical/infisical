@@ -44,6 +44,7 @@ import { useUser } from "@app/context";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import {
   mcpAuthorizeHrefWithOrg,
+  orderApprovalServices,
   readMcpAuthorizeOauth
 } from "@app/helpers/agentVaultMcpAuthorize";
 import {
@@ -203,6 +204,7 @@ export const AgentVaultMcpAuthorizePage = () => {
 
   const [serviceIdToConnect, setServiceIdToConnect] = useState<string | null>(null);
   const [showsAllServices, setShowsAllServices] = useState(false);
+  const serviceOrder = useRef<Map<string, number> | null>(null);
   const [serviceToSetUp, setServiceToSetUp] = useState<TAgentVaultService | null>(null);
   const projectId = request?.project?.id ?? "";
   // The dialog reads its project from route context, which beforeLoad sets once the server names the project.
@@ -472,11 +474,7 @@ export const AgentVaultMcpAuthorizePage = () => {
       );
     }
 
-    // Services the member has to connect first lead, so a long list never hides them.
-    const services = [...(request.services ?? [])].sort(
-      (a, b) =>
-        Number(needsMemberSetup(b)) - Number(needsMemberSetup(a)) || a.name.localeCompare(b.name)
-    );
+    const services = orderApprovalServices(request.services ?? [], serviceOrder);
     const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
     const servicesNeedingSetup = services.filter(needsMemberSetup);
     const isSwitch =

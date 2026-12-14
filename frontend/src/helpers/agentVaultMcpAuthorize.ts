@@ -54,3 +54,30 @@ export const mcpAuthorizeHrefWithOrg = (
   query.set("orgId", orgId);
   return `${location.pathname}?${query.toString()}`;
 };
+
+type TApprovalServiceOrderInput = {
+  id: string;
+  name: string;
+  needsPersonalSetup: boolean;
+  personalValuesSet: boolean;
+};
+
+const needsConnect = (service: TApprovalServiceOrderInput) =>
+  service.needsPersonalSetup && !service.personalValuesSet;
+
+// Services the member still has to connect lead, so a long list never hides them. The order is fixed from the first
+// list the page shows: connecting a service refetches the list, and re-sorting then would move the row just clicked.
+export const orderApprovalServices = <T extends TApprovalServiceOrderInput>(
+  services: T[],
+  firstOrder: { current: Map<string, number> | null }
+): T[] => {
+  const ranked = [...services].sort(
+    (a, b) => Number(needsConnect(b)) - Number(needsConnect(a)) || a.name.localeCompare(b.name)
+  );
+  if (!firstOrder.current) firstOrder.current = new Map(ranked.map((service, index) => [service.id, index]));
+  const rank = firstOrder.current;
+  return ranked.sort(
+    (a, b) =>
+      (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+  );
+};
