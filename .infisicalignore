@@ -136,3 +136,10 @@ docs/self-hosting/guides/monitoring-telemetry.mdx:generic-password:160
 backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:118
 backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:142
 backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:176
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:77
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:97
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:305
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:315
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:352
+backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:166
+backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:255

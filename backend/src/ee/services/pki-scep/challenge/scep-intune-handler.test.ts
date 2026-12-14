@@ -1,4 +1,4 @@
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import { intuneDelegatedHandler } from "./scep-intune-handler";
 import { TScepValidationHandlerDeps } from "./scep-validation-handler-types";
@@ -6,10 +6,11 @@ import { TScepValidationHandlerDeps } from "./scep-validation-handler-types";
 const sendSuccessNotification = vi.fn<(args: { notification: Record<string, unknown> }) => Promise<void>>();
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({ tenantId: "tenant-a", clientId: "c", clientSecret: "s" })
-}));
-vi.mock("@app/services/app-connection/microsoft-intune", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  decryptAppConnectionCredentials: vi
+    .fn()
+    .mockResolvedValue({ tenantId: "tenant-a", clientId: "c", clientSecret: "s" }),
   MicrosoftEntraTokenResource: { Graph: "graph", Intune: "intune" },
   getMicrosoftEntraToken: vi.fn().mockResolvedValue({ accessToken: "token", expiresAt: Date.now() + 3_600_000 }),
   discoverScepValidationServiceUri: vi.fn().mockResolvedValue("https://fef.example.manage.microsoft.com/Scep"),
@@ -29,10 +30,10 @@ vi.mock("@peculiar/x509", () => ({
 describe("intuneDelegatedHandler.reportIssued", () => {
   test("tags the issued certificate with the connection's org so the revocation sync can download it", async () => {
     const handler = intuneDelegatedHandler({
-      appConnectionDAL: {
+      connectionAccessService: {
         findById: vi.fn().mockResolvedValue({
           id: "conn-1",
-          app: AppConnection.MicrosoftIntune,
+          app: AppConnectionProvider.MicrosoftIntune,
           orgId: "org-1",
           projectId: null,
           updatedAt: new Date(),

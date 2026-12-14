@@ -1,6 +1,7 @@
 import { join } from "path";
 import { ProbotOctokit } from "probot";
 
+import { listGitHubRadarRepositories, TGitHubRadarConnection } from "@app/domains/platform/app-connections/ce/module";
 import {
   SecretScanningDataSource,
   SecretScanningScanTrigger
@@ -26,7 +27,6 @@ import {
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { BasicRepositoryRegex } from "@app/lib/regex";
-import { listGitHubRadarRepositories, TGitHubRadarConnection } from "@app/services/app-connection/github-radar";
 
 import {
   createPullRequestScanReport,

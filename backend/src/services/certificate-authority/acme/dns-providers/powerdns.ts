@@ -1,15 +1,13 @@
-import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { logger } from "@app/lib/logger";
 import {
   getPowerDnsZoneRrset,
   patchPowerDnsZoneRrsets,
   POWERDNS_REQUEST_TIMEOUT_MS,
-  TPowerDnsGatewayDeps
-} from "@app/services/app-connection/powerdns/powerdns-connection-fns";
-import {
+  TPowerDnsGatewayDeps,
   TPowerDnsConnection,
   TPowerDnsConnectionConfig
-} from "@app/services/app-connection/powerdns/powerdns-connection-types";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { logger } from "@app/lib/logger";
 
 import { withDnsRecordLock } from "./dns-record-lock";
 

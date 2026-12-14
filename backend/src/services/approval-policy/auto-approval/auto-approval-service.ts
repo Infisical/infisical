@@ -3,26 +3,27 @@ import { Knex } from "knex";
 import { AccessScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  AI_CONTEXT_APPS,
+  buildAppConnectionAiTools,
+  listAppConnectionAiTools,
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnection,
+  APP_CONNECTION_NAME_MAP,
+  TAppConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
-import {
-  AI_CONTEXT_APPS,
-  buildAppConnectionAiTools,
-  listAppConnectionAiTools
-} from "@app/services/app-connection/app-connection-ai-tools";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -107,7 +108,7 @@ const getConstraintDefinition = (
 
 // The subjects and checks a connection offers in the catalog, leaving out what the availability doesn't allow
 const getCatalogSubjects = (
-  app: AppConnection,
+  app: AppConnectionProvider,
   policyType: ApprovalPolicyType,
   availability?: TAutoApprovalAvailability
 ) => {
@@ -144,10 +145,9 @@ const getCatalogSubjects = (
 
 type TAutoApprovalServiceFactoryDep = {
   approvalPolicyAutoApprovalDAL: TApprovalPolicyAutoApprovalDALFactory;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
-  appConnectionService: Pick<
-    TAppConnectionServiceFactory,
-    "validateAppConnectionUsageById" | "listAvailableAppConnectionsForUser"
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "findByIds" | "connectForProject" | "listAvailable" | "saveRefreshedCredentials" | "within"
   >;
   aiService: Pick<TAiServiceFactory, "getOrgAiModel" | "runJudge">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -188,8 +188,7 @@ const getAppName = (app: string) => APP_CONNECTION_NAME_MAP[app as keyof typeof 
 
 export const autoApprovalServiceFactory = ({
   approvalPolicyAutoApprovalDAL,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   aiService,
   kmsDataKeyService,
   gatewayV2Service,
@@ -212,7 +211,9 @@ export const autoApprovalServiceFactory = ({
     projectId: string;
     tx?: Knex;
   }): Promise<TAppConnection | null> => {
-    const raw = await appConnectionDAL.findById(connectionId, tx);
+    const raw = tx
+      ? await connectionAccessService.within(sealKnexTransaction(tx)).findById(connectionId)
+      : await connectionAccessService.findById(connectionId);
     if (!raw || raw.orgId !== orgId || (raw.projectId && raw.projectId !== projectId)) return null;
     return decryptAppConnection(raw, kmsDataKeyService);
   };
@@ -347,12 +348,12 @@ export const autoApprovalServiceFactory = ({
     }
 
     for await (const connectionId of contextConnectionIds) {
-      await appConnectionService.validateAppConnectionUsageById(AI_CONTEXT_APPS, { connectionId, projectId }, actor);
+      await connectionAccessService.connectForProject(AI_CONTEXT_APPS, { connectionId, projectId }, actor);
     }
 
     const appByConnectionId = new Map<string, { app: string; name: string }>();
     for await (const connectionId of connectionIds) {
-      const connection = await appConnectionService.validateAppConnectionUsageById(
+      const connection = await connectionAccessService.connectForProject(
         AUTO_APPROVAL_APPS,
         { connectionId, projectId },
         actor
@@ -681,7 +682,7 @@ export const autoApprovalServiceFactory = ({
   const getInputDetails = async (stored: TStoredAutoApproval | undefined) => {
     if (!stored?.inputs.length) return [];
 
-    const connections = await appConnectionDAL.find({ $in: { id: stored.inputs.map((input) => input.connectionId) } });
+    const connections = await connectionAccessService.findByIds(stored.inputs.map((input) => input.connectionId));
     const connectionById = new Map(connections.map((connection) => [connection.id, connection]));
 
     return stored.inputs.flatMap((input) => {
@@ -883,7 +884,7 @@ export const autoApprovalServiceFactory = ({
               `${getAppName(connection.app)} didn't respond in time`
             );
           } catch (error) {
-            if (!(error instanceof BadRequestError)) {
+            if (!isBadRequestError(error)) {
               logger.error(error, `Auto-approval subject resolution failed [connectionId=${target.connectionId}]`);
             }
             return [
@@ -893,7 +894,7 @@ export const autoApprovalServiceFactory = ({
                 label,
                 definition,
                 facts: null,
-                error: error instanceof BadRequestError ? error.message : `Couldn't reach ${getAppName(connection.app)}`
+                error: isBadRequestError(error) ? error.message : `Couldn't reach ${getAppName(connection.app)}`
               }
             ];
           }
@@ -978,7 +979,7 @@ export const autoApprovalServiceFactory = ({
             .map(loadConnection)
         )
       ).filter((connection): connection is TAppConnection =>
-        Boolean(connection && AI_CONTEXT_APPS.includes(connection.app as AppConnection))
+        Boolean(connection && AI_CONTEXT_APPS.includes(connection.app as AppConnectionProvider))
       );
 
       const inputs = await Promise.all(
@@ -1097,10 +1098,10 @@ export const autoApprovalServiceFactory = ({
     // Someone who manages a policy without rights to the project's own connections still sees the org's
     const listConnections = async (app: (typeof AUTO_APPROVAL_APPS)[number]) => {
       try {
-        return await appConnectionService.listAvailableAppConnectionsForUser(app, actor, projectId);
+        return await connectionAccessService.listAvailable(app, actor, projectId);
       } catch (error) {
         if (error instanceof PermissionDeniedError && error.denial) {
-          return appConnectionService.listAvailableAppConnectionsForUser(app, actor);
+          return connectionAccessService.listAvailable(app, actor);
         }
         throw error;
       }
@@ -1159,7 +1160,7 @@ export const autoApprovalServiceFactory = ({
     selected: string[];
     availability?: TAutoApprovalAvailability;
   }) => {
-    const connection = await appConnectionService.validateAppConnectionUsageById(
+    const connection = await connectionAccessService.connectForProject(
       AUTO_APPROVAL_APPS,
       { connectionId, projectId },
       actor

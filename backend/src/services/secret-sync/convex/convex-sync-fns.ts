@@ -1,12 +1,12 @@
 import { isAxiosError } from "axios";
 
-import { BadRequestError } from "@app/lib/errors";
-import { safeRequest } from "@app/lib/validator";
 import {
   getConvexDeploymentHeaders,
   getConvexDeploymentUrl,
   getConvexErrorMessage
-} from "@app/services/app-connection/convex";
+} from "@app/domains/platform/app-connections/ce/module";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { safeRequest } from "@app/lib/validator";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -19,7 +19,7 @@ type TConvexDeploymentApi = { apiUrl: string; headers: Record<string, string> };
 
 const toSyncError = (error: unknown, message: string) => {
   // A refused private address or a deployment Infisical cannot reach is a configuration problem a retry will not fix
-  if (error instanceof BadRequestError) {
+  if (isBadRequestError(error)) {
     return new SecretSyncError({ message: error.message, shouldRetry: false });
   }
 

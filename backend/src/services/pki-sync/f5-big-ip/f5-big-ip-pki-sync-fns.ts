@@ -3,15 +3,15 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { logger } from "@app/lib/logger";
 import {
   executeF5BigIpOperationWithGateway,
   F5_BIG_IP_DEFAULT_PORT,
-  F5_BIG_IP_LOGIN_PROVIDER
-} from "@app/services/app-connection/f5-big-ip/f5-big-ip-connection-fns";
-import { TF5BigIpConnection } from "@app/services/app-connection/f5-big-ip/f5-big-ip-connection-types";
+  F5_BIG_IP_LOGIN_PROVIDER,
+  TF5BigIpConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";

@@ -8,22 +8,21 @@ import {
   UserDelegationKey
 } from "@azure/storage-blob";
 
-import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import {
+  AppConnectionProvider,
+  TAppConnection,
   AzureBlobStorageConnectionMethod,
-  getAzureBlobStorageServiceClient
-} from "@app/services/app-connection/azure-blob-storage";
-import {
+  getAzureBlobStorageServiceClient,
   AZURE_KEY_AUTH_DISABLED_CODE,
   AZURE_RETRY_OPTIONS,
   azureCallOptions,
   describeAzureStorageError,
   isAzureNetworkError
-} from "@app/services/app-connection/azure-blob-storage/azure-blob-storage-connection-fns";
+} from "@app/domains/platform/app-connections/ce/module";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { logger } from "@app/lib/logger";
 
 import { readUpTo } from "../aws-s3/aws-s3-provider-factory";
 import {
@@ -52,7 +51,7 @@ const delegationKeyCache = new Map<string, { key: Promise<UserDelegationKey>; ex
 export const resolveAzureBlobRecordingAccess = (
   appConnection: TAppConnection
 ): Pick<TPamRecordingResolvedConfig, "azure"> => {
-  if (appConnection.app !== AppConnection.AzureBlobStorage) {
+  if (appConnection.app !== AppConnectionProvider.AzureBlobStorage) {
     throw new BadRequestError({ message: "Azure Blob Storage recordings need an Azure Blob Storage connection" });
   }
 
@@ -189,7 +188,7 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
       }).upload(body, body.length, azureCallOptions());
     } catch (err) {
       logger.warn(`Azure test blob upload failed [container=${container}] [error=${describeAzureStorageError(err)}]`);
-      if (err instanceof BadRequestError) throw err;
+      if (isBadRequestError(err)) throw err;
       throw toAzureBadRequest(err, config, AzureRecordingAction.WriteTestBlob);
     }
 
@@ -273,7 +272,7 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
       }
       return await readUpTo(response.readableStreamBody as AsyncIterable<Uint8Array>, maxBytes);
     } catch (err) {
-      if (err instanceof BadRequestError) throw err;
+      if (isBadRequestError(err)) throw err;
       throw toAzureBadRequest(err, config, AzureRecordingAction.ReadChunk);
     }
   },

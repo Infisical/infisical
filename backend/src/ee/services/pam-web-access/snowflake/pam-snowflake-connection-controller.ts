@@ -1,7 +1,10 @@
 import snowflake from "snowflake-sdk";
 
+import {
+  assertNotSnowflakeFileTransferStatement,
+  executeSnowflakeSql
+} from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
-import { assertNotSnowflakeFileTransferStatement, executeSnowflakeSql } from "@app/services/app-connection/snowflake";
 
 import { type ControllerParams } from "../pam-data-explorer-session-handler";
 import {

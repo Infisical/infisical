@@ -3,10 +3,10 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
   CaOrderOutcomeUnknownError,
   RetryableCaError
@@ -16,6 +16,9 @@ import { CrlReason } from "@app/services/certificate/certificate-types";
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { DigiCertCertificateAuthorityFns } from "./digicert-certificate-authority-fns";
+
+// executionPromise marks it a Knex transaction, which sealKnexTransaction requires.
+const KNEX_TX = { executionPromise: Promise.resolve() };
 
 const client = {
   placeOrder: vi.fn(),
@@ -47,7 +50,7 @@ vi.mock("../dns-providers/dns-txt-records", () => ({
     }
   )
 }));
-vi.mock("@app/services/app-connection/digicert/digicert-connection-fns", async (importOriginal) => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   listDigiCertProducts: async () => {
     if (digiCertProductList.isUnavailable) throw new Error("DigiCert is unavailable");
@@ -522,25 +525,23 @@ const TEST_ACTOR = {
 
 describe("DigiCert createCertificateAuthority", () => {
   test("rejects a DNS zone whose connection is not the app its provider needs", async () => {
-    const appConnectionDAL = {
+    const connectionAccessService = {
       findById: vi.fn(async (id: string) => ({
         id,
-        app: id === "digicert-connection" ? AppConnection.DigiCert : AppConnection.AWS
+        app: id === "digicert-connection" ? AppConnectionProvider.DigiCert : AppConnectionProvider.AWS
       }))
     };
     const certificateAuthorityDAL = { transaction: vi.fn() };
     const fns = DigiCertCertificateAuthorityFns({
-      appConnectionDAL,
       certificateAuthorityDAL,
-      appConnectionService: {
-        validateAppConnectionUsageById: vi.fn(
-          async (app: AppConnection, { connectionId }: { connectionId: string }) => {
-            if (connectionId === "aws-connection" && app !== AppConnection.AWS) {
-              throw new BadRequestError({ message: "AWS Connection cannot be used to connect to Cloudflare" });
-            }
-            return { id: connectionId };
+      connectionAccessService: {
+        ...connectionAccessService,
+        connectForProject: vi.fn(async (app: AppConnectionProvider, { connectionId }: { connectionId: string }) => {
+          if (connectionId === "aws-connection" && app !== AppConnectionProvider.AWS) {
+            throw new BadRequestError({ message: "AWS Connection cannot be used to connect to Cloudflare" });
           }
-        )
+          return { id: connectionId };
+        })
       }
     } as unknown as Parameters<typeof DigiCertCertificateAuthorityFns>[0]);
 
@@ -610,27 +611,31 @@ describe("DigiCert CA DNS zones", () => {
       findByIdWithAssociatedCa: vi.fn(async () => stored),
       create: vi.fn(async () => ({ id: CA_ID })),
       updateById: vi.fn(),
-      transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({}))
+      transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(KNEX_TX))
     };
     const fns = DigiCertCertificateAuthorityFns({
-      appConnectionDAL: {
+      connectionAccessService: {
         findById: vi.fn(async (id: string, tx?: unknown) =>
           !tx && replicaMissingConnectionIds.has(id)
             ? undefined
             : {
                 id: id.toLowerCase(),
-                app: id.toLowerCase().startsWith("digicert") ? AppConnection.DigiCert : AppConnection.Cloudflare
+                app: id.toLowerCase().startsWith("digicert")
+                  ? AppConnectionProvider.DigiCert
+                  : AppConnectionProvider.Cloudflare
               }
         ),
-        findExistingIdsForKeyShare: vi.fn(async (ids: string[]) => {
-          lockedConnectionIds = ids;
-          connectionRowsLockedForShare = true;
-          return ids.filter((id) => !deletedConnectionIds.has(id));
-        })
+        within: () => ({
+          lockExistingForKeyShare: vi.fn(async (ids: string[]) => {
+            lockedConnectionIds = ids;
+            connectionRowsLockedForShare = true;
+            return ids.filter((id) => !deletedConnectionIds.has(id));
+          })
+        }),
+        connectForProject: validateAppConnectionUsageById
       },
       certificateAuthorityDAL,
-      externalCertificateAuthorityDAL,
-      appConnectionService: { validateAppConnectionUsageById }
+      externalCertificateAuthorityDAL
     } as unknown as Parameters<typeof DigiCertCertificateAuthorityFns>[0]);
     const storedDnsZones = () =>
       (externalCertificateAuthorityDAL.update.mock.calls[0][1] as { configuration: { dnsZones?: unknown } })
@@ -686,7 +691,7 @@ describe("DigiCert CA DNS zones", () => {
     const { fns, storedDnsZones } = buildZoneFns();
     await update(fns, { organizationId: 888 });
     expect(validateAppConnectionUsageById).toHaveBeenCalledWith(
-      AppConnection.Cloudflare,
+      AppConnectionProvider.Cloudflare,
       { connectionId: "cf-connection", projectId: "project-1" },
       actor
     );

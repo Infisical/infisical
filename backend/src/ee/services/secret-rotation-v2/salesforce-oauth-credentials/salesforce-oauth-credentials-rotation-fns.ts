@@ -2,6 +2,11 @@ import { AxiosError } from "axios";
 import { Connection as JsforceConnection } from "jsforce";
 
 import {
+  getSalesforceConnectionAccessToken,
+  resolveSalesforcePath,
+  SALESFORCE_API_VERSION
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryGetSecretsPayload,
   TRotationFactoryIssueCredentials,
@@ -11,11 +16,6 @@ import {
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
-import {
-  getSalesforceConnectionAccessToken,
-  resolveSalesforcePath,
-  SALESFORCE_API_VERSION
-} from "@app/services/app-connection/salesforce/salesforce-connection-fns";
 
 import {
   TSalesforceConsumersResponse,

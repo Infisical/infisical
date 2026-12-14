@@ -2,15 +2,15 @@
 import * as x509 from "@peculiar/x509";
 import { AxiosError } from "axios";
 
+import {
+  NutanixPrismCentralConnectionMethod,
+  executeNutanixOperationWithGateway,
+  NUTANIX_DEFAULT_PORT,
+  TNutanixPrismCentralConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { logger } from "@app/lib/logger";
-import { NutanixPrismCentralConnectionMethod } from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-enums";
-import {
-  executeNutanixOperationWithGateway,
-  NUTANIX_DEFAULT_PORT
-} from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-fns";
-import { TNutanixPrismCentralConnection } from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";

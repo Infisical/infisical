@@ -3,16 +3,18 @@ import crypto from "node:crypto";
 import { Knex } from "knex";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  enterpriseAppCheck,
+  APP_CONNECTION_NAME_MAP
+} from "@app/domains/platform/app-connections/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { enterpriseAppCheck } from "@app/services/app-connection/app-connection-fns";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 
 import { DelegatedApprovalPolicyType, DelegatedApprovalRequestStatus } from "./delegated-approval-enums";
@@ -36,8 +38,10 @@ type TDelegatedApprovalServiceFactoryDep = {
   delegatedApprovalPolicyDAL: TDelegatedApprovalPolicyDALFactory;
   delegatedApprovalRequestDAL: TDelegatedApprovalRequestDALFactory;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "within"
+  >;
   licenseService: TLicenseService;
   eventEmitter: TEventEmitter;
 };
@@ -56,8 +60,7 @@ export const delegatedApprovalServiceFactory = ({
   delegatedApprovalPolicyDAL,
   delegatedApprovalRequestDAL,
   approvalPolicyDAL,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   licenseService,
   eventEmitter
 }: TDelegatedApprovalServiceFactoryDep) => {
@@ -69,14 +72,16 @@ export const delegatedApprovalServiceFactory = ({
     }: { type: DelegatedApprovalPolicyType; connectionId: string; organizationId: string },
     tx?: Knex
   ) => {
-    const appConnection = await appConnectionDAL.findById(connectionId, tx);
+    const appConnection = tx
+      ? await connectionAccessService.within(sealKnexTransaction(tx)).findById(connectionId)
+      : await connectionAccessService.findById(connectionId);
 
     if (!appConnection || appConnection.orgId !== organizationId) {
       throw new NotFoundError({ message: `App Connection with ID '${connectionId}' not found` });
     }
 
     const expectedApp = DELEGATED_APPROVAL_CONNECTION_MAP[type];
-    const connectionApp = appConnection.app as AppConnection;
+    const connectionApp = appConnection.app as AppConnectionProvider;
 
     if (connectionApp !== expectedApp) {
       throw new BadRequestError({
@@ -89,7 +94,7 @@ export const delegatedApprovalServiceFactory = ({
     { type, connectionId, projectId }: TValidateDelegatedApprovalConnectionDTO,
     actor: TActorContext
   ) => {
-    return appConnectionService.validateAppConnectionUsageById(
+    return connectionAccessService.connectForProject(
       DELEGATED_APPROVAL_CONNECTION_MAP[type],
       { connectionId, projectId },
       actor

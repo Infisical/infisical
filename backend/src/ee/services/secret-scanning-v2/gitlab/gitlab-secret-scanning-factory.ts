@@ -2,6 +2,11 @@ import { Camelize, GitbeakerRequestError, GroupHookSchema, ProjectHookSchema } f
 import pLimit from "p-limit";
 import { join } from "path";
 
+import {
+  TGitLabConnection,
+  getGitLabConnectionClient,
+  getGitLabInstanceUrl
+} from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningFindingSeverity } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   assertProviderRepositorySizeWithinLimit,
@@ -32,11 +37,6 @@ import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { GitLabProjectRegex } from "@app/lib/regex";
-import { TGitLabConnection } from "@app/services/app-connection/gitlab";
-import {
-  getGitLabConnectionClient,
-  getGitLabInstanceUrl
-} from "@app/services/app-connection/gitlab/gitlab-connection-fns";
 
 import { GitLabDataSourceScope } from "./gitlab-secret-scanning-enums";
 import {
@@ -51,7 +51,7 @@ const PROJECT_HOOK_CONCURRENCY = 5;
 type TGitLabProjectHook = { projectId: number; projectName: string; hookId: number };
 
 export const GitLabSecretScanningFactory = ({
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   instanceConfigService
 }: TSecretScanningFactoryParams) => {
@@ -218,7 +218,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -242,7 +242,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -258,7 +258,7 @@ export const GitLabSecretScanningFactory = ({
 
       const accountClient = await getGitLabConnectionClient(
         connection,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         instanceConfigService
       );
@@ -270,7 +270,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -295,7 +295,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -315,7 +315,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -360,7 +360,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -399,7 +399,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -431,7 +431,7 @@ export const GitLabSecretScanningFactory = ({
 
     const client = await getGitLabConnectionClient(
       connection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );

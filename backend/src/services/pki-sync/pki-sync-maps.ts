@@ -1,4 +1,4 @@
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import { PkiSync } from "./pki-sync-enums";
 
@@ -21,31 +21,31 @@ export const PKI_SYNC_NAME_MAP: Record<PkiSync, string> = {
   [PkiSync.NutanixPrismCentral]: "Nutanix Prism Central"
 };
 
-export const PKI_SYNC_CONNECTION_MAP: Record<PkiSync, AppConnection> = {
-  [PkiSync.AzureKeyVault]: AppConnection.AzureKeyVault,
-  [PkiSync.AwsCertificateManager]: AppConnection.AWS,
-  [PkiSync.AwsSecretsManager]: AppConnection.AWS,
-  [PkiSync.AwsElasticLoadBalancer]: AppConnection.AWS,
-  [PkiSync.Chef]: AppConnection.Chef,
-  [PkiSync.GcpCertificateManager]: AppConnection.GCP,
-  [PkiSync.CloudflareCustomCertificate]: AppConnection.Cloudflare,
-  [PkiSync.NetScaler]: AppConnection.NetScaler,
-  [PkiSync.PaloAltoNetworks]: AppConnection.PaloAltoNetworks,
-  [PkiSync.PaloAltoNetworksSslTlsProfile]: AppConnection.PaloAltoNetworks,
-  [PkiSync.F5BigIp]: AppConnection.F5BigIp,
-  [PkiSync.KempLoadMaster]: AppConnection.KempLoadMaster,
-  [PkiSync.Imperva]: AppConnection.Imperva,
-  [PkiSync.LinuxServer]: AppConnection.SSH,
-  [PkiSync.WindowsServer]: AppConnection.WinRM,
-  [PkiSync.NutanixPrismCentral]: AppConnection.NutanixPrismCentral
+export const PKI_SYNC_CONNECTION_MAP: Record<PkiSync, AppConnectionProvider> = {
+  [PkiSync.AzureKeyVault]: AppConnectionProvider.AzureKeyVault,
+  [PkiSync.AwsCertificateManager]: AppConnectionProvider.AWS,
+  [PkiSync.AwsSecretsManager]: AppConnectionProvider.AWS,
+  [PkiSync.AwsElasticLoadBalancer]: AppConnectionProvider.AWS,
+  [PkiSync.Chef]: AppConnectionProvider.Chef,
+  [PkiSync.GcpCertificateManager]: AppConnectionProvider.GCP,
+  [PkiSync.CloudflareCustomCertificate]: AppConnectionProvider.Cloudflare,
+  [PkiSync.NetScaler]: AppConnectionProvider.NetScaler,
+  [PkiSync.PaloAltoNetworks]: AppConnectionProvider.PaloAltoNetworks,
+  [PkiSync.PaloAltoNetworksSslTlsProfile]: AppConnectionProvider.PaloAltoNetworks,
+  [PkiSync.F5BigIp]: AppConnectionProvider.F5BigIp,
+  [PkiSync.KempLoadMaster]: AppConnectionProvider.KempLoadMaster,
+  [PkiSync.Imperva]: AppConnectionProvider.Imperva,
+  [PkiSync.LinuxServer]: AppConnectionProvider.SSH,
+  [PkiSync.WindowsServer]: AppConnectionProvider.WinRM,
+  [PkiSync.NutanixPrismCentral]: AppConnectionProvider.NutanixPrismCentral
 };
 
-const PKI_SYNC_ADDITIONAL_CONNECTION_MAP: Partial<Record<PkiSync, AppConnection[]>> = {
-  [PkiSync.LinuxServer]: [AppConnection.LDAP],
-  [PkiSync.WindowsServer]: [AppConnection.LDAP]
+const PKI_SYNC_ADDITIONAL_CONNECTION_MAP: Partial<Record<PkiSync, AppConnectionProvider[]>> = {
+  [PkiSync.LinuxServer]: [AppConnectionProvider.LDAP],
+  [PkiSync.WindowsServer]: [AppConnectionProvider.LDAP]
 };
 
-export const getPkiSyncConnectionApps = (destination: PkiSync): AppConnection[] => [
+export const getPkiSyncConnectionApps = (destination: PkiSync): AppConnectionProvider[] => [
   PKI_SYNC_CONNECTION_MAP[destination],
   ...(PKI_SYNC_ADDITIONAL_CONNECTION_MAP[destination] ?? [])
 ];

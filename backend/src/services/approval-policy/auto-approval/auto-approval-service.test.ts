@@ -1,10 +1,10 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   actorContext,
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { autoApprovalServiceFactory } from "./auto-approval-service";
@@ -23,7 +23,8 @@ import {
 } from "./auto-approval-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   decryptAppConnection: async (raw: unknown) => raw
 }));
 vi.mock("./auto-approval-providers", () => ({
@@ -117,11 +118,10 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
   const aiService = { getOrgAiModel: vi.fn(), runJudge: vi.fn(runJudge) };
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {
+    connectionAccessService: {
       findById: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
-      find: vi.fn()
+      findByIds: vi.fn()
     } as never,
-    appConnectionService: {} as never,
     aiService: aiService as never,
     kmsDataKeyService: {} as never,
     gatewayV2Service: {} as never,
@@ -251,8 +251,7 @@ describe("autoApprovalService requester checks", () => {
     const groupLookupReaders: unknown[] = [];
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
-      appConnectionDAL: {} as never,
-      appConnectionService: {} as never,
+      connectionAccessService: {} as never,
       aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
       kmsDataKeyService: {} as never,
       gatewayV2Service: {} as never,
@@ -423,7 +422,7 @@ describe("autoApprovalService.validateConfig availability", () => {
     values
   });
   const statusOnly: TAutoApprovalAvailability = {
-    providers: { [AppConnection.Jira]: { "submitted-ticket": ["status"] } },
+    providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["status"] } },
     requesterCheck: [],
     ai: []
   };
@@ -432,11 +431,10 @@ describe("autoApprovalService.validateConfig availability", () => {
     const aiService = { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() };
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
-      appConnectionDAL: {} as never,
-      appConnectionService: {
-        validateAppConnectionUsageById: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
+      connectionAccessService: {
+        connectForProject: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
           id: connectionId,
-          app: AppConnection.Jira,
+          app: AppConnectionProvider.Jira,
           name: "Change tickets"
         })
       } as never,
@@ -480,16 +478,16 @@ describe("autoApprovalService.validateConfig availability", () => {
 
     await expect(
       validate([], {
-        providers: { [AppConnection.IncidentIo]: { requester: ["on-call"] } },
+        providers: { [AppConnectionProvider.IncidentIo]: { requester: ["on-call"] } },
         requesterCheck: [],
         ai: []
       })
     ).rejects.toThrow(
       "The Jira ticket field from Jira connection 'Change tickets' can't be used for auto-approval on this type of policy"
     );
-    await expect(validate([], { providers: { [AppConnection.Jira]: {} }, requesterCheck: [], ai: [] })).rejects.toThrow(
-      "can't be used for auto-approval on this type of policy"
-    );
+    await expect(
+      validate([], { providers: { [AppConnectionProvider.Jira]: {} }, requesterCheck: [], ai: [] })
+    ).rejects.toThrow("can't be used for auto-approval on this type of policy");
   });
 
   test("refuses a check the availability leaves out and names the ones it allows", async () => {
@@ -583,7 +581,7 @@ describe("autoApprovalService.validateConfig availability", () => {
       validate(
         [ticketCondition("created-after")],
         {
-          providers: { [AppConnection.Jira]: { "submitted-ticket": ["created-after"] } },
+          providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["created-after"] } },
           requesterCheck: [],
           ai: []
         },
@@ -597,7 +595,7 @@ describe("autoApprovalService.validateConfig availability", () => {
 describe("autoApprovalService catalog availability", () => {
   const actor = actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) });
   const jiraOnly: TAutoApprovalAvailability = {
-    providers: { [AppConnection.Jira]: { "submitted-ticket": ["status", "not-used-before"] } },
+    providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["status", "not-used-before"] } },
     requesterCheck: [],
     ai: []
   };
@@ -605,15 +603,14 @@ describe("autoApprovalService catalog availability", () => {
   const setupCatalog = () => {
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
-      appConnectionDAL: {} as never,
-      appConnectionService: {
-        listAvailableAppConnectionsForUser: async (app: AppConnection) =>
-          app === AppConnection.Jira || app === AppConnection.IncidentIo
+      connectionAccessService: {
+        listAvailable: async (app: AppConnectionProvider) =>
+          app === AppConnectionProvider.Jira || app === AppConnectionProvider.IncidentIo
             ? [{ id: `${app}-connection`, name: `${app} connection`, app }]
             : [],
-        validateAppConnectionUsageById: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
+        connectForProject: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
           id: connectionId,
-          app: AppConnection.Jira,
+          app: AppConnectionProvider.Jira,
           name: "Change tickets"
         })
       } as never,
@@ -636,12 +633,12 @@ describe("autoApprovalService catalog availability", () => {
       policyType: ApprovalPolicyType.PamAccess
     });
 
-    expect(catalog.apps).toEqual([AppConnection.Jira, AppConnection.IncidentIo]);
-    expect(catalog.requesterApps).toEqual([AppConnection.IncidentIo]);
+    expect(catalog.apps).toEqual([AppConnectionProvider.Jira, AppConnectionProvider.IncidentIo]);
+    expect(catalog.requesterApps).toEqual([AppConnectionProvider.IncidentIo]);
     expect(catalog.ai.model).toBe("claude-test");
     expect(catalog.connections.map((connection) => connection.app)).toEqual([
-      AppConnection.Jira,
-      AppConnection.IncidentIo
+      AppConnectionProvider.Jira,
+      AppConnectionProvider.IncidentIo
     ]);
     expect(catalog.connections[0].subjects.map((subject) => subject.id)).toEqual([
       "submitted-ticket",
@@ -663,8 +660,8 @@ describe("autoApprovalService catalog availability", () => {
       availability: jiraOnly
     });
 
-    expect(catalog.apps).toEqual([AppConnection.Jira]);
-    expect(catalog.fieldApps).toEqual([AppConnection.Jira]);
+    expect(catalog.apps).toEqual([AppConnectionProvider.Jira]);
+    expect(catalog.fieldApps).toEqual([AppConnectionProvider.Jira]);
     expect(catalog.requesterApps).toEqual([]);
     expect(catalog.ai.model).toBeNull();
     expect(catalog.connections).toHaveLength(1);
@@ -703,7 +700,7 @@ describe("autoApprovalService catalog availability", () => {
       actor,
       policyType: ApprovalPolicyType.SecretChange,
       availability: {
-        providers: { [AppConnection.Jira]: { "submitted-ticket": ["status", "created-after"] } },
+        providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["status", "created-after"] } },
         requesterCheck: [],
         ai: []
       }
@@ -719,8 +716,7 @@ describe("autoApprovalService catalog availability", () => {
 describe("autoApprovalService.hasRuleWithoutInputs", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {} as never,
-    appConnectionService: {} as never,
+    connectionAccessService: {} as never,
     aiService: {} as never,
     kmsDataKeyService: {} as never,
     gatewayV2Service: {} as never,
@@ -757,8 +753,7 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
 describe("autoApprovalService.areInputsRequiredTogether", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {} as never,
-    appConnectionService: {} as never,
+    connectionAccessService: {} as never,
     aiService: {} as never,
     kmsDataKeyService: {} as never,
     gatewayV2Service: {} as never,
@@ -805,9 +800,8 @@ describe("autoApprovalService.areInputsRequiredTogether", () => {
 describe("autoApprovalService checks that need another check", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {} as never,
-    appConnectionService: {
-      validateAppConnectionUsageById: async () => ({ app: "jira", name: "Jira" })
+    connectionAccessService: {
+      connectForProject: async () => ({ app: "jira", name: "Jira" })
     } as never,
     aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
     kmsDataKeyService: {} as never,

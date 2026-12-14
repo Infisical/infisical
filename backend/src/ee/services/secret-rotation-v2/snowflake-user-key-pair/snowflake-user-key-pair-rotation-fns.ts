@@ -2,6 +2,12 @@
 import snowflake from "snowflake-sdk";
 
 import {
+  executeSnowflakeSql,
+  quoteSnowflakeIdent,
+  sanitizeSnowflakeError,
+  withSnowflakeClient
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -11,12 +17,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
-import {
-  executeSnowflakeSql,
-  quoteSnowflakeIdent,
-  sanitizeSnowflakeError,
-  withSnowflakeClient
-} from "@app/services/app-connection/snowflake";
 
 import {
   TSnowflakeUserKeyPairRotationGeneratedCredentials,

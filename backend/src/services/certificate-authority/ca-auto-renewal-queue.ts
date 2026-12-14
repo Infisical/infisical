@@ -1,3 +1,9 @@
+import {
+  TConnectionAccessService,
+  decryptAppConnectionCredentials,
+  getAzureADCSConnectionCredentials,
+  TVenafiConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 /* eslint-disable no-continue, no-await-in-loop */
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -7,10 +13,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { decryptAppConnectionCredentials } from "../app-connection/app-connection-fns";
-import { getAzureADCSConnectionCredentials } from "../app-connection/azure-adcs/azure-adcs-connection-fns";
-import { TVenafiConnection } from "../app-connection/venafi/venafi-connection-types";
 import { splitPemChain } from "../certificate/certificate-fns";
 import { submitCsrToNativeAdcs } from "./ca-signing-config/adcs-native-signing-fns";
 import { submitCsrToAdcs } from "./ca-signing-config/adcs-signing-fns";
@@ -40,7 +42,7 @@ type TCaAutoRenewalQueueFactoryDep = {
     TInternalCertificateAuthorityServiceFactory,
     "getCaCsr" | "importCertToCa" | "renewCaCert"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
@@ -57,7 +59,7 @@ export const caAutoRenewalQueueFactory = ({
   internalCertificateAuthorityDAL,
   caSigningConfigDAL,
   internalCertificateAuthorityService,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   gatewayV2Service,
   gatewayPoolService
@@ -100,7 +102,7 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const appConnection = await appConnectionDAL.findById(signingConfig.appConnectionId);
+    const appConnection = await connectionAccessService.findById(signingConfig.appConnectionId);
     if (!appConnection) {
       throw new Error(`Venafi app connection ${signingConfig.appConnectionId} not found`);
     }
@@ -237,7 +239,7 @@ export const caAutoRenewalQueueFactory = ({
 
     const credentials = await getAzureADCSConnectionCredentials(
       signingConfig.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
 
@@ -310,7 +312,7 @@ export const caAutoRenewalQueueFactory = ({
         template: destinationConfig.template,
         caName: destinationConfig.caName
       },
-      { appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService }
+      { connectionAccessService, kmsDataKeyService, gatewayV2Service, gatewayPoolService }
     );
 
     await internalCertificateAuthorityService.importCertToCa({

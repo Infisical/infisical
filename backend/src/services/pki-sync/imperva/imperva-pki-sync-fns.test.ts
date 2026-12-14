@@ -91,8 +91,8 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }));
 
-vi.mock("@app/services/app-connection/imperva/imperva-connection-fns", async (importActual) => {
-  const actual = await importActual<typeof import("@app/services/app-connection/imperva/imperva-connection-fns")>();
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importActual) => {
+  const actual = await importActual<typeof import("@app/domains/platform/app-connections/ce/module")>();
   return {
     ...actual,
     withImpervaOperation: (
@@ -106,7 +106,7 @@ vi.mock("@app/services/app-connection/imperva/imperva-connection-fns", async (im
 describe("Imperva upload failures", () => {
   test("explains what Imperva rejects when it answers a bare 400", async () => {
     const { describeImpervaUploadFailure } = await import("./imperva-pki-sync-fns");
-    const { ImpervaRequestError } = await import("@app/services/app-connection/imperva/imperva-connection-fns");
+    const { ImpervaRequestError } = await import("@app/domains/platform/app-connections/ce/module");
 
     const rejected = new ImpervaRequestError({ message: "Invalid input", status: 400 });
 
@@ -117,7 +117,7 @@ describe("Imperva upload failures", () => {
 
   test("leaves a message that is not a rejection alone", async () => {
     const { describeImpervaUploadFailure } = await import("./imperva-pki-sync-fns");
-    const { ImpervaRequestError } = await import("@app/services/app-connection/imperva/imperva-connection-fns");
+    const { ImpervaRequestError } = await import("@app/domains/platform/app-connections/ce/module");
 
     const rateLimited = new ImpervaRequestError({
       message: "Imperva rate limited the request, try again shortly",
@@ -376,7 +376,7 @@ describe("Imperva deployment mismatch", () => {
 describe("Imperva retry decisions", () => {
   test("stops retrying what Imperva refused, keeps retrying what it could not answer", async () => {
     const { isImpervaRetryable } = await import("./imperva-pki-sync-fns");
-    const { ImpervaRequestError } = await import("@app/services/app-connection/imperva/imperva-connection-fns");
+    const { ImpervaRequestError } = await import("@app/domains/platform/app-connections/ce/module");
 
     expect(isImpervaRetryable(new ImpervaRequestError({ message: "Invalid input", status: 400 }))).toBe(false);
     expect(isImpervaRetryable(new ImpervaRequestError({ message: "unauthorized", status: 401 }))).toBe(false);
@@ -387,7 +387,7 @@ describe("Imperva retry decisions", () => {
 
   test("releases the claim when Imperva refuses, and keeps it when the answer is unknown", async () => {
     const { impervaPkiSyncFactory } = await import("./imperva-pki-sync-fns");
-    const { ImpervaRequestError } = await import("@app/services/app-connection/imperva/imperva-connection-fns");
+    const { ImpervaRequestError } = await import("@app/domains/platform/app-connections/ce/module");
 
     const run = async (error: Error, existing: Array<Record<string, unknown>>) => {
       impervaRequest.mockReset();
@@ -439,7 +439,7 @@ describe("Imperva retry decisions", () => {
 
   test("marks a refused upload as final rather than retrying it", async () => {
     const { impervaPkiSyncFactory } = await import("./imperva-pki-sync-fns");
-    const { ImpervaRequestError } = await import("@app/services/app-connection/imperva/imperva-connection-fns");
+    const { ImpervaRequestError } = await import("@app/domains/platform/app-connections/ce/module");
 
     impervaRequest.mockReset();
     impervaRequest.mockRejectedValue(new ImpervaRequestError({ message: "Invalid input", status: 400 }));

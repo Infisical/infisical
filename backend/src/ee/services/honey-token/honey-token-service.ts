@@ -1,6 +1,7 @@
 import { SecretType, TableName } from "@app/db/schemas";
 import { THoneyTokens } from "@app/db/schemas/honey-tokens";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -16,8 +17,6 @@ import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
 import { findProjectAdminUserIds } from "@app/services/alert/alert-principal-scope-fns";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
@@ -95,8 +94,10 @@ export type THoneyTokenServiceFactoryDep = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connectForProject" | "saveRefreshedCredentials"
+  >;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   folderDAL: Pick<
     TSecretFolderDALFactory,
@@ -157,8 +158,7 @@ export const honeyTokenServiceFactory = ({
   licenseService,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   projectDAL,
   folderDAL,
   projectBotService,
@@ -184,7 +184,7 @@ export const honeyTokenServiceFactory = ({
   const honeyTokenProviderHooksByType = getHoneyTokenServiceHooksByType({
     kmsDataKeyService,
     instanceConfigService,
-    appConnectionDAL,
+    connectionAccessService,
     honeyTokenDAL,
     honeyTokenConfigDAL
   });
@@ -193,7 +193,7 @@ export const honeyTokenServiceFactory = ({
     ({ type, projectId, actor }: { type: HoneyTokenType; projectId: string; actor: TActorContext }) =>
     async (connectionId: string) => {
       const provider = getHoneyTokenProviderDefinition(type);
-      const appConnection = await appConnectionService.validateAppConnectionUsageById(
+      const appConnection = await connectionAccessService.connectForProject(
         provider.connectionApp,
         { connectionId, projectId },
         actor

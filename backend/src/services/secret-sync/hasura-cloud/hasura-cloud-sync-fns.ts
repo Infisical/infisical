@@ -4,7 +4,7 @@ import {
   hasuraCloudGraphqlRequest,
   listHasuraCloudProjects,
   THasuraCloudConnection
-} from "@app/services/app-connection/hasura-cloud";
+} from "@app/domains/platform/app-connections/ce/module";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";

@@ -1,5 +1,5 @@
+import { getTeamCityInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
-import { getTeamCityInstanceUrl } from "@app/services/app-connection/teamcity";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";

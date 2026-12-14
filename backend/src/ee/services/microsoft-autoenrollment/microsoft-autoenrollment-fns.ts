@@ -1,13 +1,15 @@
 import { Knex } from "knex";
 
+import {
+  TConnectionAccessService,
+  decryptAppConnection,
+  TCipherPairSource,
+  TLdapConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { followCnameChain } from "@app/lib/dns";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { parseKeytab } from "@app/lib/kerberos";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactoryDep } from "@app/services/app-connection/app-connection-service";
-import { TLdapConnectionConfig } from "@app/services/app-connection/ldap/ldap-connection-types";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { isSignatureAlgorithmCompatibleWithCaKey } from "@app/services/certificate-common/certificate-issuance-utils";
@@ -63,14 +65,15 @@ export const resolveInstanceServicePrincipalName = async () => {
 export const loadLdapConnectionConfig = async (
   appConnectionId: string,
   {
-    appConnectionDAL,
+    connectionAccessService,
     kmsDataKeyService
   }: {
-    appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-    kmsDataKeyService: TAppConnectionServiceFactoryDep["kmsDataKeyService"];
+    connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+    kmsDataKeyService: TCipherPairSource;
   }
 ) => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.findById(appConnectionId);
+  if (!appConnection) throw new NotFoundError({ message: `App Connection with ID '${appConnectionId}' not found` });
   return (await decryptAppConnection(appConnection, kmsDataKeyService)) as unknown as TLdapConnectionConfig;
 };
 

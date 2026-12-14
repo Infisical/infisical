@@ -17,6 +17,14 @@ import RE2 from "re2";
 
 import { ProjectType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion,
+  decryptAppConnection,
+  getAwsConnectionConfig,
+  TAwsConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
@@ -25,12 +33,6 @@ import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
 import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   appendCustomExtensions,
@@ -63,13 +65,13 @@ import {
   mapSanTypeToX509Type
 } from "@app/services/certificate/certificate-types";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
   awsInstanceCredentialsMissingError,
   awsTransientCaError,
   awsTransientError,
-  caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
   externalCaNotSavedError,
@@ -204,8 +206,10 @@ export const buildAwsPcaApiPassthroughSubject = ({
 };
 
 type TAwsPcaCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -244,21 +248,21 @@ const buildPcaClient = async (
 const createPcaClient = async ({
   appConnectionId,
   region,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   instanceConfigService,
   maxAttempts
 }: {
   appConnectionId: string;
   region: AWSRegion;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   maxAttempts?: number;
 }) => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.findById(appConnectionId);
   if (!appConnection) {
-    throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
+    throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.AWS);
   }
 
   const decryptedConnection = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TAwsConnection;
@@ -473,8 +477,7 @@ export const castDbEntryToAwsPcaCertificateAuthority = (
 };
 
 export const AwsPcaCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -502,19 +505,19 @@ export const AwsPcaCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, certificateAuthorityArn, region } = configuration;
 
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.AWS);
     }
 
-    if (appConnection.app !== AppConnection.AWS) {
+    if (appConnection.app !== AppConnectionProvider.AWS) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not an AWS connection`
       });
     }
 
-    const connection = (await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    const connection = (await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     )) as TAwsConnection;
@@ -589,12 +592,12 @@ export const AwsPcaCertificateAuthorityFns = ({
     if (configuration) {
       const { appConnectionId, certificateAuthorityArn, region } = configuration;
 
-      const appConnection = await appConnectionDAL.findById(appConnectionId);
+      const appConnection = await connectionAccessService.findById(appConnectionId);
       if (!appConnection) {
-        throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
+        throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.AWS);
       }
 
-      if (appConnection.app !== AppConnection.AWS) {
+      if (appConnection.app !== AppConnectionProvider.AWS) {
         throw new BadRequestError({
           message: `App connection with ID '${appConnectionId}' is not an AWS connection`
         });
@@ -605,8 +608,8 @@ export const AwsPcaCertificateAuthorityFns = ({
         throw caNotFoundError(id);
       }
 
-      const connection = (await appConnectionService.validateAppConnectionUsageById(
-        appConnection.app as AppConnection,
+      const connection = (await connectionAccessService.connectForProject(
+        appConnection.app as AppConnectionProvider,
         { connectionId: appConnectionId, projectId: ca.projectId },
         actor
       )) as TAwsConnection;
@@ -765,7 +768,7 @@ export const AwsPcaCertificateAuthorityFns = ({
     const pcaClient = await createPcaClient({
       appConnectionId,
       region,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService,
       maxAttempts: 1
@@ -1088,7 +1091,7 @@ export const AwsPcaCertificateAuthorityFns = ({
     const pcaClient = await createPcaClient({
       appConnectionId,
       region,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     });

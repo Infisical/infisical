@@ -1,7 +1,10 @@
 /* eslint-disable max-classes-per-file */
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { AwsConnectionMethod } from "@app/services/app-connection/aws/aws-connection-enums";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
+import {
+  AppConnectionProvider,
+  AwsConnectionMethod,
+  AWSRegion,
+  TAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { awsCertificateManagerPkiSyncFactory } from "@app/services/pki-sync/aws-certificate-manager/aws-certificate-manager-pki-sync-fns";
 import { awsElasticLoadBalancerPkiSyncFactory } from "@app/services/pki-sync/aws-elastic-load-balancer/aws-elastic-load-balancer-pki-sync-fns";
 
@@ -29,7 +32,8 @@ vi.mock("@app/lib/aws/hashing", () => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   decryptAppConnection: async (connection: unknown) => connection,
   decryptAppConnectionCredentials: async () => credentials
 }));
@@ -93,7 +97,7 @@ vi.mock("@aws-sdk/client-acm-pca", async (importOriginal) => {
 
 const connection = {
   id: "conn-1",
-  app: AppConnection.AWS,
+  app: AppConnectionProvider.AWS,
   method: AwsConnectionMethod.AssumeRole,
   credentials,
   orgId: "org-1",
@@ -101,7 +105,7 @@ const connection = {
   version: 2
 } as TAwsConnectionConfig & { id: string };
 
-const appConnectionDAL = { findById: async () => connection } as never;
+const connectionAccessService = { findById: async () => connection } as never;
 const kmsDataKeyService = {} as never;
 // No platform AWS credentials, as the env this test mocks has none.
 const instanceConfigService = { getOverridableEnv: async () => ({}) } as never;
@@ -125,9 +129,9 @@ const buildClients: Record<
     clientsBuilt: 1,
     buildClient: async () => {
       const fns = AwsPcaCertificateAuthorityFns({
-        appConnectionDAL,
-        appConnectionService: {
-          validateAppConnectionUsageById: async () => connection
+        connectionAccessService: {
+          findById: async () => connection,
+          connectForProject: async () => connection
         },
         kmsDataKeyService,
         instanceConfigService
@@ -154,7 +158,7 @@ const buildClients: Record<
         createAcmClient({
           appConnectionId: connection.id,
           region: AWSRegion.US_EAST_1,
-          appConnectionDAL,
+          connectionAccessService,
           kmsDataKeyService,
           instanceConfigService
         })
@@ -171,7 +175,7 @@ const buildClients: Record<
     clientsBuilt: 1,
     buildClient: async () => {
       const fns = awsCertificateManagerPkiSyncFactory({
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         instanceConfigService,
         certificateSyncDAL: { findByPkiSyncId: stopAfterClientIsBuilt },
@@ -184,7 +188,7 @@ const buildClients: Record<
     clientsBuilt: 2,
     buildClient: async () => {
       const fns = awsElasticLoadBalancerPkiSyncFactory({
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         instanceConfigService,
         certificateSyncDAL: {

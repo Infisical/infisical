@@ -1,11 +1,11 @@
-/* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
+import { VenafiRegion, getVenafiBaseUrl, getVenafiHeaders } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
+/* eslint-disable no-await-in-loop */
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { VenafiRegion } from "@app/services/app-connection/venafi/venafi-connection-enums";
-import { getVenafiBaseUrl, getVenafiHeaders } from "@app/services/app-connection/venafi/venafi-connection-fns";
 
 import { TVenafiDestinationConfig } from "./ca-signing-config-types";
 
@@ -80,7 +80,7 @@ export const submitCsrToVenafi = async ({
     }
     return certRequest.id;
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
     if (error instanceof AxiosError) {
       throw new BadRequestError({
         message: `Failed to submit CSR to Venafi: ${getVenafiErrorMessage(error)}`
@@ -222,7 +222,7 @@ export const renewVenafiCertificate = async ({
     }
     return certRequest.id;
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
     if (error instanceof AxiosError) {
       throw new BadRequestError({
         message: `Failed to renew certificate via Venafi: ${getVenafiErrorMessage(error)}`

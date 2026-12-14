@@ -1,10 +1,7 @@
+import { getGitLabCurrentUserId, getGitLabErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { TRotationFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { gitLabTokenRotationFactory } from "@app/ee/services/secret-rotation-v2/shared/gitlab-token/gitlab-token-rotation-factory";
 import { BadRequestError } from "@app/lib/errors";
-import {
-  getGitLabCurrentUserId,
-  getGitLabErrorMessage
-} from "@app/services/app-connection/gitlab/gitlab-connection-fns";
 
 import {
   TGitLabServiceAccountTokenRotationGeneratedCredentials,
@@ -16,7 +13,7 @@ export const gitLabServiceAccountTokenRotationFactory: TRotationFactory<
   TGitLabServiceAccountTokenRotationGeneratedCredentials
 > = (
   secretRotation,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   _gatewayV2Service,
   _gatewayPoolService,
@@ -36,7 +33,7 @@ export const gitLabServiceAccountTokenRotationFactory: TRotationFactory<
     connection,
     rotationInterval,
     secretsMapping,
-    appConnectionDAL,
+    connectionAccessService,
     kmsDataKeyService,
     instanceConfigService,
     tokensPath: `/groups/${encodeURIComponent(groupId)}/service_accounts/${encodeURIComponent(serviceAccountId)}/personal_access_tokens`,

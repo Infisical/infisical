@@ -1,8 +1,8 @@
 /* eslint-disable no-await-in-loop */
 import { HttpStatusCode, isAxiosError } from "axios";
 
+import { getDaytonaAuthHeaders } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator/safe-request";
-import { getDaytonaAuthHeaders } from "@app/services/app-connection/daytona";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";

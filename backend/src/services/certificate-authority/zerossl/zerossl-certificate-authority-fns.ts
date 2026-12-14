@@ -4,22 +4,22 @@ import * as x509 from "@peculiar/x509";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
+  buildZeroSslAuthHeader,
+  getZeroSslApiBaseUrl,
+  TZeroSslConnection,
+  ZEROSSL_ERROR_CODES,
+  ZeroSslApiError
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName } from "@app/queue";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import {
-  buildZeroSslAuthHeader,
-  getZeroSslApiBaseUrl,
-  TZeroSslConnection,
-  ZEROSSL_ERROR_CODES,
-  ZeroSslApiError
-} from "@app/services/app-connection/zerossl";
 import {
   CertificateRequestStatus,
   CertSubjectAlternativeNameType
@@ -209,14 +209,14 @@ export const castDbEntryToZeroSslCertificateAuthority = (
 
 const getZeroSslClientCredentials = async (
   appConnectionId: string,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
   kmsDataKeyService: TKmsDataKeyService
 ): Promise<{ authHeader: string; baseUrl: string }> => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.findById(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `ZeroSSL app connection with ID '${appConnectionId}' not found` });
   }
-  if (appConnection.app !== AppConnection.ZeroSSL) {
+  if (appConnection.app !== AppConnectionProvider.ZeroSSL) {
     throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not a ZeroSSL connection` });
   }
 
@@ -236,13 +236,13 @@ const getZeroSslClientCredentials = async (
 export const getZeroSslClientForCa = async ({
   caId,
   certificateAuthorityDAL,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   timeoutMs
 }: {
   caId: string;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   timeoutMs?: number;
 }) => {
@@ -253,7 +253,7 @@ export const getZeroSslClientForCa = async ({
   const zerosslCa = castDbEntryToZeroSslCertificateAuthority(ca);
   const { authHeader, baseUrl } = await getZeroSslClientCredentials(
     zerosslCa.configuration.appConnectionId,
-    appConnectionDAL,
+    connectionAccessService,
     kmsDataKeyService
   );
   return {
@@ -353,8 +353,7 @@ const mapZeroSslRevokeError = (error: ZeroSslApiError, certificateId: string): B
 };
 
 export const ZeroSslCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -370,7 +369,7 @@ export const ZeroSslCertificateAuthorityFns = ({
   queueService
 }: TZeroSslCertificateAuthorityFnsDeps) => {
   const dnsZoneLookupDeps = {
-    appConnectionDAL,
+    connectionAccessService,
     kmsDataKeyService,
     instanceConfigService,
     oidcIssuerService,
@@ -397,8 +396,7 @@ export const ZeroSslCertificateAuthorityFns = ({
   });
 
   const { resolveDnsZones, lockDnsZoneConnections, assertCanUseStoredDnsZoneConnections } = externalCaDnsZoneFns({
-    appConnectionService,
-    appConnectionDAL,
+    connectionAccessService,
     dnsZoneLookupDeps
   });
 
@@ -419,8 +417,8 @@ export const ZeroSslCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, dnsZones } = configuration;
 
-    await appConnectionService.validateAppConnectionUsageById(
-      AppConnection.ZeroSSL,
+    await connectionAccessService.connectForProject(
+      AppConnectionProvider.ZeroSSL,
       { connectionId: appConnectionId, projectId },
       actor
     );
@@ -495,8 +493,8 @@ export const ZeroSslCertificateAuthorityFns = ({
       }
       const existingCa = castDbEntryToZeroSslCertificateAuthority(existingCaEntity);
 
-      await appConnectionService.validateAppConnectionUsageById(
-        AppConnection.ZeroSSL,
+      await connectionAccessService.connectForProject(
+        AppConnectionProvider.ZeroSSL,
         { connectionId: configuration.appConnectionId, projectId: existingCa.projectId },
         actor
       );
@@ -628,7 +626,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     const { ca, client } = await getZeroSslClientForCa({
       caId,
       certificateAuthorityDAL,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     });
 
@@ -740,7 +738,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     const { client } = await getZeroSslClientForCa({
       caId,
       certificateAuthorityDAL,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     });
     return domainValidation.provisionAndVerifyCnameDcv({
@@ -791,7 +789,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     const { ca, client } = await getZeroSslClientForCa({
       caId,
       certificateAuthorityDAL,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     });
 
@@ -911,7 +909,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     const { client } = await getZeroSslClientForCa({
       caId,
       certificateAuthorityDAL,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     });
 
@@ -964,7 +962,7 @@ export const ZeroSslCertificateAuthorityFns = ({
       const { client } = await getZeroSslClientForCa({
         caId,
         certificateAuthorityDAL,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         timeoutMs: ZEROSSL_CANCEL_BEST_EFFORT_TIMEOUT_MS
       });
@@ -999,7 +997,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     const { client } = await getZeroSslClientForCa({
       caId,
       certificateAuthorityDAL,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     });
 

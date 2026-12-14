@@ -11,7 +11,10 @@ vi.mock("@app/lib/validator/safe-request", () => ({
   safeRequest: { request: (...args: unknown[]) => (safeRequestMock as any)(...args) },
   getSharedHttpsAgent: vi.fn()
 }));
-vi.mock("@app/lib/config/request", () => ({ request: { request: vi.fn() } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { request: vi.fn() }
+}));
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },

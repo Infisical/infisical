@@ -1,9 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
+import { RAILWAY_NON_REDEPLOYABLE_STATUSES, RailwayPublicAPI } from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
-import { RAILWAY_NON_REDEPLOYABLE_STATUSES } from "@app/services/app-connection/railway/railway-connection-constants";
-import { RailwayPublicAPI } from "@app/services/app-connection/railway/railway-connection-public-client";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";

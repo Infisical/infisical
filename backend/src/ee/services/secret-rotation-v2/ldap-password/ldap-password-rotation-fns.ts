@@ -1,6 +1,19 @@
 import ldap, { Client, SearchOptions } from "@infisical/ldapjs";
 
 import {
+  encryptAppConnectionCredentials,
+  buildReferralUrl,
+  executeLdapWithPotentialGateway,
+  extractDomainFromDN,
+  extractHostFromReferralUrl,
+  isLdapReferral,
+  isLdapReferralError,
+  LdapProvider,
+  LdapReferralError,
+  normalizeLdapUrl,
+  TLdapConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -10,19 +23,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { logger } from "@app/lib/logger";
 import { DistinguishedNameRegex } from "@app/lib/regex";
-import { encryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import {
-  buildReferralUrl,
-  executeWithPotentialGateway,
-  extractDomainFromDN,
-  extractHostFromReferralUrl,
-  isLdapReferral,
-  isLdapReferralError,
-  LdapProvider,
-  LdapReferralError,
-  normalizeLdapUrl,
-  TLdapConnection
-} from "@app/services/app-connection/ldap";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { generatePassword } from "../shared/utils";
@@ -113,7 +113,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
   TLdapPasswordRotationInput["temporaryParameters"]
 > = (
   secretRotation,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   gatewayV2Service,
   gatewayPoolService,
@@ -142,7 +142,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
   ) => {
     try {
       const conn = await getResolvedConnection();
-      await executeWithPotentialGateway(
+      await executeLdapWithPotentialGateway(
         { ...conn, credentials: { ...conn.credentials, ...verifyOpts } },
         gatewayV2Service,
         async () => {}
@@ -238,7 +238,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
 
       const conn = await getResolvedConnection();
       try {
-        await executeWithPotentialGateway(
+        await executeLdapWithPotentialGateway(
           { ...conn, credentials: targetCredentials },
           gatewayV2Service,
           async (client) => {
@@ -466,7 +466,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
         projectId: connection.projectId
       });
 
-      await appConnectionDAL.updateById(connection.id, { encryptedCredentials });
+      await connectionAccessService.saveRefreshedCredentials(connection.id, encryptedCredentials);
 
       logger.info(
         { ...rotationContext },

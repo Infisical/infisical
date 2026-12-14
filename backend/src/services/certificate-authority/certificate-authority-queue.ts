@@ -1,3 +1,4 @@
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 /* eslint-disable no-await-in-loop */
@@ -15,8 +16,6 @@ import { TCertificateDALFactory } from "@app/services/certificate/certificate-da
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { TCertificateAuthorityCrlDALFactory } from "../../ee/services/certificate-authority-crl/certificate-authority-crl-dal";
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
 import { TPkiSubscriberDALFactory } from "../pki-subscriber/pki-subscriber-dal";
@@ -36,8 +35,10 @@ import { TOrderCertificateForSubscriberDTO } from "./internal/internal-certifica
 type TCertificateAuthorityQueueFactoryDep = {
   certificateAuthorityDAL: TCertificateAuthorityDALFactory;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "create" | "update" | "findOne">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem">;
   certificateAuthorityCrlDAL: TCertificateAuthorityCrlDALFactory;
@@ -76,8 +77,7 @@ export const certificateAuthorityQueueFactory = ({
   queueService,
   cronJob,
   keyStore,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   externalCertificateAuthorityDAL,
   certificateBodyDAL,
   certificateSecretDAL,
@@ -91,8 +91,7 @@ export const certificateAuthorityQueueFactory = ({
   oidcIssuerService
 }: TCertificateAuthorityQueueFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -111,8 +110,7 @@ export const certificateAuthorityQueueFactory = ({
   });
 
   const azureAdCsFns = AzureAdCsCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,

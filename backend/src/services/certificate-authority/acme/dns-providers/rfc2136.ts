@@ -1,6 +1,12 @@
 import dns from "dns";
 import RE2 from "re2";
 
+import {
+  executeWithRfc2136Client,
+  getRfc2136ErrorMessage,
+  TRfc2136Connection,
+  TRfc2136GatewayDeps
+} from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { delay } from "@app/lib/delay";
 import {
@@ -13,12 +19,6 @@ import {
 import { BadRequestError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { logger } from "@app/lib/logger";
-import {
-  executeWithRfc2136Client,
-  getRfc2136ErrorMessage,
-  TRfc2136Connection,
-  TRfc2136GatewayDeps
-} from "@app/services/app-connection/rfc2136";
 
 const ACME_CHALLENGE_TTL_SECONDS = 60;
 const READ_BACK_ATTEMPTS = 10;

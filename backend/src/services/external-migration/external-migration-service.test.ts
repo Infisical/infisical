@@ -11,8 +11,8 @@ vi.mock("@app/lib/logger", () => ({
 }));
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
 
-vi.mock("../app-connection/hc-vault", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../app-connection/hc-vault")>();
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>();
   return {
     ...actual,
     getHCVaultSecretsForPaths: vi.fn((_namespace: string, _mountPath: string, vaultSecretPaths: string[]) =>
@@ -62,7 +62,7 @@ const buildService = ({ approvalPaths = [] as string[] } = {}) => {
         .fn()
         .mockResolvedValue({ permission: Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }) })
     },
-    appConnectionService: { validateAppConnectionUsageById: vi.fn().mockResolvedValue({ id: "connection-1" }) },
+    connectionAccessService: { connectForProject: vi.fn().mockResolvedValue({ id: "connection-1" }) },
     projectEnvDAL: { findOne: vi.fn().mockResolvedValue({ id: "env-1", slug: ENVIRONMENT, name: "Production" }) },
     folderDAL: {
       transaction: vi.fn((cb: (tx: unknown) => unknown) => Promise.resolve(cb({}))),

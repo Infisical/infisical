@@ -1,3 +1,7 @@
+import {
+  executeClickHouseStatement,
+  executeWithClickHouseClient
+} from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-await-in-loop */
 import {
   TRotationFactory,
@@ -7,7 +11,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { executeClickHouseStatement, executeWithClickHouseClient } from "@app/services/app-connection/clickhouse";
 
 import { DEFAULT_PASSWORD_REQUIREMENTS, generatePassword } from "../shared/utils";
 import {

@@ -1,10 +1,12 @@
+import {
+  TConnectionAccessService,
+  AzureDevOpsConnectionMethod,
+  getAzureDevopsConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AzureDevOpsConnectionMethod } from "@app/services/app-connection/azure-devops/azure-devops-enums";
-import { getAzureDevopsConnection } from "@app/services/app-connection/azure-devops/azure-devops-fns";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -13,7 +15,7 @@ import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
 import { TAzureDevOpsSyncWithCredentials } from "./azure-devops-sync-types";
 
 type TAzureDevOpsSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
@@ -39,7 +41,7 @@ interface AzureDevOpsVariableGroupList {
 
 export const azureDevOpsSyncFactory = ({
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   instanceConfigService,
   oidcIssuerService
 }: TAzureDevOpsSyncFactoryDeps) => {
@@ -56,7 +58,7 @@ export const azureDevOpsSyncFactory = ({
 
     const accessToken = await getAzureDevopsConnection(
       secretSync.connectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService,
       oidcIssuerService

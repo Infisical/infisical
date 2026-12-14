@@ -1,9 +1,12 @@
+import {
+  TConnectionAccessService,
+  HerokuConnectionMethod,
+  THerokuConnection,
+  refreshHerokuToken
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { HerokuConnectionMethod, THerokuConnection } from "@app/services/app-connection/heroku";
-import { refreshHerokuToken } from "@app/services/app-connection/heroku/heroku-connection-fns";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import {
   THerokuConfigVars,
@@ -17,14 +20,14 @@ import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payloa
 import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
 
 type THerokuSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
 };
 
 const getValidAuthToken = async (
   connection: THerokuConnection,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">,
+  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">,
   kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService
 ): Promise<string> => {
@@ -38,7 +41,7 @@ const getValidAuthToken = async (
       connection.id,
       connection.orgId,
       connection.projectId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -75,7 +78,7 @@ export const HerokuSyncFns = {
   syncSecrets: async (
     secretSync: THerokuSyncWithCredentials,
     payload: TSecretSyncPayload,
-    { appConnectionDAL, kmsDataKeyService, instanceConfigService }: THerokuSyncFactoryDeps
+    { connectionAccessService, kmsDataKeyService, instanceConfigService }: THerokuSyncFactoryDeps
   ) => {
     const secretMap = payload.flatten();
     const {
@@ -84,7 +87,12 @@ export const HerokuSyncFns = {
       destinationConfig: { app }
     } = secretSync;
 
-    const authToken = await getValidAuthToken(connection, appConnectionDAL, kmsDataKeyService, instanceConfigService);
+    const authToken = await getValidAuthToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService,
+      instanceConfigService
+    );
 
     try {
       const updatedConfigVars: THerokuConfigVars = {};
@@ -119,7 +127,7 @@ export const HerokuSyncFns = {
   removeSecrets: async (
     secretSync: THerokuSyncWithCredentials,
     payload: TSecretSyncPayload,
-    { appConnectionDAL, kmsDataKeyService, instanceConfigService }: THerokuSyncFactoryDeps
+    { connectionAccessService, kmsDataKeyService, instanceConfigService }: THerokuSyncFactoryDeps
   ) => {
     const secretMap = payload.flatten();
     const {
@@ -127,7 +135,12 @@ export const HerokuSyncFns = {
       destinationConfig: { app }
     } = secretSync;
 
-    const authToken = await getValidAuthToken(connection, appConnectionDAL, kmsDataKeyService, instanceConfigService);
+    const authToken = await getValidAuthToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService,
+      instanceConfigService
+    );
 
     try {
       const currentConfigVars = await getHerokuConfigVars({ authToken, app });
@@ -156,14 +169,19 @@ export const HerokuSyncFns = {
 
   getSecrets: async (
     secretSync: THerokuSyncWithCredentials,
-    { appConnectionDAL, kmsDataKeyService, instanceConfigService }: THerokuSyncFactoryDeps
+    { connectionAccessService, kmsDataKeyService, instanceConfigService }: THerokuSyncFactoryDeps
   ): Promise<TSecretMap> => {
     const {
       connection,
       destinationConfig: { app }
     } = secretSync;
 
-    const authToken = await getValidAuthToken(connection, appConnectionDAL, kmsDataKeyService, instanceConfigService);
+    const authToken = await getValidAuthToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService,
+      instanceConfigService
+    );
 
     const data = await getHerokuConfigVars({ authToken, app });
     const transformed = Object.entries(data).reduce((acc, [key, value]) => {

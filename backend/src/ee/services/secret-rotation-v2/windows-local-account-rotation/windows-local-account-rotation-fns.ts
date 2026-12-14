@@ -1,4 +1,9 @@
 import {
+  executeSmbWithPotentialGateway,
+  SmbConnectionMethod,
+  TSmbConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -8,11 +13,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { changeWindowsPassword, SmbRpcConfig, verifyWindowsCredentials } from "@app/lib/smb-rpc";
-import {
-  executeSmbWithPotentialGateway,
-  SmbConnectionMethod,
-  TSmbConnectionConfig
-} from "@app/services/app-connection/smb";
 
 import { generatePassword } from "../shared/utils";
 import { WindowsLocalAccountRotationMethod } from "./windows-local-account-rotation-schemas";

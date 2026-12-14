@@ -7,6 +7,7 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanLimit, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -26,7 +27,6 @@ import { logger } from "@app/lib/logger";
 import { getResourceLimits, resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
@@ -145,7 +145,7 @@ type TPamAccountServiceFactoryDep = {
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findOne" | "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   pamAccessRequestService: Pick<
     TPamAccessRequestServiceFactory,
     | "getAccessStatusBatch"

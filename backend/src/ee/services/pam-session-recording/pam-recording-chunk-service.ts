@@ -3,6 +3,7 @@ import RE2 from "re2";
 import { TPamSessions } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TConnectionAccessService, decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
@@ -12,10 +13,9 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { OrgServiceActor } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 
 import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
@@ -44,7 +44,7 @@ type TPamSessionChunkServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -67,7 +67,7 @@ export const pamSessionChunkServiceFactory = ({
   pamPermissionService,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
+  connectionAccessService,
   keyStore,
   gatewayV2Service,
   auditLogService,
@@ -120,7 +120,7 @@ export const pamSessionChunkServiceFactory = ({
     const location = getRecordingLocation(backend, account.settingsOverrides, account.templateSettings);
     if (!connectionId || !location) return null;
 
-    const raw = await appConnectionDAL.findById(connectionId);
+    const raw = await connectionAccessService.findById(connectionId);
     if (!raw) {
       logger.warn({ connectionId, accountId }, `Recording app connection not found [connectionId=${connectionId}]`);
       return null;
@@ -445,10 +445,9 @@ export const pamSessionChunkServiceFactory = ({
         { err, sessionId },
         `Could not create playback links for external recording chunks [sessionId=${sessionId}]`
       );
-      playbackLinkError =
-        err instanceof BadRequestError
-          ? err.message
-          : "Infisical could not create links to this recording's external storage. Check the recording connection and storage settings of the session's account template.";
+      playbackLinkError = isBadRequestError(err)
+        ? err.message
+        : "Infisical could not create links to this recording's external storage. Check the recording connection and storage settings of the session's account template.";
     }
 
     const strandedChunk = chunks.find(

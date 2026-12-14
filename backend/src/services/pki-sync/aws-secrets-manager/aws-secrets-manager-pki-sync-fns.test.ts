@@ -10,7 +10,8 @@ const { events, existingSecretNames } = vi.hoisted(() => ({
 
 vi.mock("@app/lib/crypto", () => ({ crypto: { isFipsModeEnabled: () => false } }));
 vi.mock("@app/lib/aws/hashing", () => ({ CustomAWSHasher: function CustomAWSHasher() {} }));
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   getAwsConnectionConfig: async () => ({ region: "us-east-1", credentials: { accessKeyId: "a", secretAccessKey: "b" } })
 }));
 vi.mock("@aws-sdk/client-secrets-manager", async (importOriginal) => {

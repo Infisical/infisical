@@ -15,7 +15,8 @@ vi.mock("@app/lib/validator", async () => ({
   safeRequest: (await import("@app/lib/config/request")).request
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: {
     request: async ({ method, url }: { method: string; url: string }) => {
       salesforce.requested.push(`${method} ${url}`);

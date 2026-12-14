@@ -1,12 +1,12 @@
 import snowflake from "snowflake-sdk";
 
-import { sanitizeSqlLikeString, sanitizeString } from "@app/lib/fn";
 import {
   executeSnowflakeSql,
   quoteSnowflakeIdent,
   TSnowflakeConnection,
   withSnowflakeClient
-} from "@app/services/app-connection/snowflake";
+} from "@app/domains/platform/app-connections/ce/module";
+import { sanitizeSqlLikeString, sanitizeString } from "@app/lib/fn";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";

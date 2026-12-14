@@ -1,21 +1,21 @@
 import { AxiosError, AxiosResponse } from "axios";
 
-import { BadRequestError } from "@app/lib/errors";
 import {
   getJiraIssue,
   listJiraIssueApprovals,
   TJiraApproval,
   TJiraIssue,
   TJiraUser
-} from "@app/services/app-connection/jira";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
 import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
 import { JIRA_AUTO_APPROVAL_PROVIDER, parseJiraTicket, TJiraTicketFacts } from "./jira-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/jira", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/jira")>()),
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   getJiraIssue: vi.fn(),
   listJiraIssueApprovals: vi.fn()
 }));

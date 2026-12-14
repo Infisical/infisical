@@ -1,8 +1,11 @@
 import { TCertificateRequests } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  ZEROSSL_ERROR_CODES,
+  ZeroSslApiError
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { ZEROSSL_ERROR_CODES, ZeroSslApiError } from "@app/services/app-connection/zerossl";
 import {
   CertificateIssuanceOperation,
   CertificateRequestStatus
@@ -50,7 +53,7 @@ export type TZeroSslCertificateRequestServiceDep = {
 
 export type TProcessZeroSslRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
@@ -78,7 +81,7 @@ export type TProcessZeroSslRequestResult =
 
 const getOrCreateClient = async (
   request: TCertificateRequests,
-  deps: Pick<TProcessZeroSslRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsDataKeyService">,
+  deps: Pick<TProcessZeroSslRequestDeps, "certificateAuthorityDAL" | "connectionAccessService" | "kmsDataKeyService">,
   clientCache?: Map<string, TZeroSslApiClient>
 ): Promise<TZeroSslApiClient> => {
   if (!request.caId) {
@@ -90,7 +93,7 @@ const getOrCreateClient = async (
   const { client } = await getZeroSslClientForCa({
     caId: request.caId,
     certificateAuthorityDAL: deps.certificateAuthorityDAL,
-    appConnectionDAL: deps.appConnectionDAL,
+    connectionAccessService: deps.connectionAccessService,
     kmsDataKeyService: deps.kmsDataKeyService
   });
   clientCache?.set(request.caId, client);

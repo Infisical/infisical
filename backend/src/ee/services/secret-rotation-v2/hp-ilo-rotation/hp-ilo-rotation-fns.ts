@@ -2,6 +2,13 @@ import RE2 from "re2";
 import { Client, ClientChannel } from "ssh2";
 
 import {
+  AppConnectionProvider,
+  executeSshWithPotentialGateway,
+  getSshConnectionClient,
+  SshConnectionMethod,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -10,13 +17,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  executeWithPotentialGateway,
-  getSshConnectionClient,
-  SshConnectionMethod,
-  TSshConnectionConfig
-} from "@app/services/app-connection/ssh";
 
 import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
 import { generatePassword } from "../shared/utils";
@@ -154,7 +154,7 @@ const rotateIloPasswordAsTarget = async (
     }
   };
 
-  await executeWithPotentialGateway(targetConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+  await executeSshWithPotentialGateway(targetConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
     const conn = await createIloConnection(targetConfig, targetHost, targetPort, addresses);
     try {
       const command = `set /map1/accounts1/${username} password=${newPassword}`;
@@ -171,7 +171,7 @@ const rotateIloPasswordAsAdmin = async (
   targetUsername: string,
   newPassword: string
 ): Promise<void> => {
-  await executeWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+  await executeSshWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, addresses) => {
     const conn = await createIloConnection(config, targetHost, targetPort, addresses);
     try {
       const command = `set /map1/accounts1/${targetUsername} password=${newPassword}`;
@@ -202,7 +202,7 @@ const verifyIloPassword = async (
   };
 
   try {
-    await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+    await executeSshWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
       const conn = await createIloConnection(verifyConfig, targetHost, targetPort, addresses);
       conn.end();
     });
@@ -215,7 +215,7 @@ export const hpIloRotationFactory: TRotationFactory<
   THpIloRotationWithConnection,
   THpIloRotationGeneratedCredentials,
   THpIloRotationInput["temporaryParameters"]
-> = (secretRotation, appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService) => {
+> = (secretRotation, connectionAccessService, kmsDataKeyService, gatewayV2Service, gatewayPoolService) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
   const { username, passwordRequirements, rotationMethod = HpIloRotationMethod.LoginAsRoot } = parameters;
 
@@ -225,7 +225,7 @@ export const hpIloRotationFactory: TRotationFactory<
       gatewayPoolId: connection.gatewayPoolId
     });
 
-    if (connection.app === AppConnection.Redfish) {
+    if (connection.app === AppConnectionProvider.Redfish) {
       if (rotationMethod === HpIloRotationMethod.LoginAsTarget)
         throw new BadRequestError({
           message:

@@ -46,7 +46,8 @@ vi.mock("@app/services/delegated-approval/dispatch/delegated-approval-dispatch-f
   })
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   decryptAppConnection: async (connection: unknown) => connection
 }));
 
@@ -161,7 +162,7 @@ const buildConsumer = ({
         }
       })
     },
-    appConnectionDAL: { findById: vi.fn().mockResolvedValue(connection) },
+    connectionAccessService: { findById: vi.fn().mockResolvedValue(connection) },
     membershipDAL: { isUserProjectMember: vi.fn().mockResolvedValue(isRequesterProjectMember) },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
     auditLogService: { createAuditLog },

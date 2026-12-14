@@ -1,21 +1,23 @@
-/* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
+  buildGoDaddySsoKeyHeader,
+  getGoDaddyApiBaseUrl,
+  TGoDaddyConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+/* eslint-disable no-await-in-loop */
+import { causeOf, isBadRequestError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { buildGoDaddySsoKeyHeader } from "@app/services/app-connection/godaddy/godaddy-connection-constants";
-import { getGoDaddyApiBaseUrl } from "@app/services/app-connection/godaddy/godaddy-connection-fns";
-import { TGoDaddyConnection } from "@app/services/app-connection/godaddy/godaddy-connection-types";
 import {
   GoDaddyExternalMetadataSchema,
   TGoDaddyExternalMetadata
@@ -45,8 +47,10 @@ import {
 import { isGoDaddyCoveredSan, validateGoDaddyIssuanceInputs } from "./godaddy-certificate-authority-validators";
 
 type TGoDaddyCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connectForProject" | "saveRefreshedCredentials"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -165,14 +169,14 @@ export const castDbEntryToGoDaddyCertificateAuthority = (
 
 export const getGoDaddyClientCredentials = async (
   appConnectionId: string,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
   kmsDataKeyService: TKmsDataKeyService
 ): Promise<{ authHeader: string; baseUrl: string }> => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.findById(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
   }
-  if (appConnection.app !== AppConnection.GoDaddy) {
+  if (appConnection.app !== AppConnectionProvider.GoDaddy) {
     throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not a GoDaddy connection` });
   }
 
@@ -192,14 +196,14 @@ export const getGoDaddyClientCredentials = async (
 // True when GoDaddy answered the request and refused it, as opposed to no answer or a server error. The API client
 // keeps the HTTP status in the error's `error` field, which is never sent to the caller.
 const isGoDaddyRefusal = (error: unknown) => {
-  const httpStatus =
-    error instanceof BadRequestError ? (error.error as { httpStatus?: number } | undefined)?.httpStatus : undefined;
+  const httpStatus = isBadRequestError(error)
+    ? (causeOf(error) as { httpStatus?: number } | undefined)?.httpStatus
+    : undefined;
   return httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500;
 };
 
 export const GoDaddyCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -225,18 +229,18 @@ export const GoDaddyCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, productType } = configuration;
 
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
     }
-    if (appConnection.app !== AppConnection.GoDaddy) {
+    if (appConnection.app !== AppConnectionProvider.GoDaddy) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not a GoDaddy connection`
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
@@ -302,11 +306,11 @@ export const GoDaddyCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { appConnectionId } = configuration;
-      const appConnection = await appConnectionDAL.findById(appConnectionId);
+      const appConnection = await connectionAccessService.findById(appConnectionId);
       if (!appConnection) {
         throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
       }
-      if (appConnection.app !== AppConnection.GoDaddy) {
+      if (appConnection.app !== AppConnectionProvider.GoDaddy) {
         throw new BadRequestError({
           message: `App connection with ID '${appConnectionId}' is not a GoDaddy connection`
         });
@@ -317,8 +321,8 @@ export const GoDaddyCertificateAuthorityFns = ({
         throw caNotFoundError(id);
       }
 
-      await appConnectionService.validateAppConnectionUsageById(
-        appConnection.app as AppConnection,
+      await connectionAccessService.connectForProject(
+        appConnection.app as AppConnectionProvider,
         { connectionId: appConnectionId, projectId: ca.projectId },
         actor
       );
@@ -451,7 +455,7 @@ export const GoDaddyCertificateAuthorityFns = ({
 
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
@@ -527,7 +531,7 @@ export const GoDaddyCertificateAuthorityFns = ({
 
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
@@ -648,7 +652,7 @@ export const GoDaddyCertificateAuthorityFns = ({
     const godaddyCa = castDbEntryToGoDaddyCertificateAuthority(ca);
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);

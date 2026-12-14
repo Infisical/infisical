@@ -1,6 +1,7 @@
 import { AxiosError } from "axios";
 import { JWT } from "google-auth-library";
 
+import { getGcpConnectionAuthToken } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -11,7 +12,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
-import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import {
@@ -51,7 +51,7 @@ export const gcpServiceAccountKeyRotationFactory: TRotationFactory<
   TGcpServiceAccountKeyRotationGeneratedCredentials
 > = (
   secretRotation,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   _gatewayV2Service,
   _gatewayPoolService,
@@ -68,7 +68,7 @@ export const gcpServiceAccountKeyRotationFactory: TRotationFactory<
     }
 
     return getGcpConnectionAuthToken(secretRotation.connection, {
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService

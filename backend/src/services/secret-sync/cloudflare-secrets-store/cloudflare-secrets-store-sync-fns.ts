@@ -1,9 +1,6 @@
+import { getCloudflareAuthHeaders, paginateCloudflare } from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-await-in-loop */
 import { safeRequest } from "@app/lib/validator";
-import {
-  getCloudflareAuthHeaders,
-  paginateCloudflare
-} from "@app/services/app-connection/cloudflare/cloudflare-connection-fns";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";

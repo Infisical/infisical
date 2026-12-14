@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { TConnectionAccessService, findDirectoryComputerBySid } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -9,8 +10,9 @@ import { isSignerCertIssuedByCa } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { classifyError } from "@app/lib/errors/classify";
+import { isBadRequestError, isForbiddenError, isNotFoundError } from "@app/lib/errors/guards";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import {
   assertTicketIsForServicePrincipal,
@@ -25,8 +27,6 @@ import {
 } from "@app/lib/kerberos";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { findDirectoryComputerBySid } from "@app/services/app-connection/ldap/ldap-directory-fns";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import {
@@ -115,7 +115,7 @@ type TMicrosoftAutoenrollmentServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
@@ -183,7 +183,7 @@ export const microsoftAutoenrollmentServiceFactory = ({
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   gatewayV2Service,
   gatewayPoolService,
   keyStore,
@@ -384,7 +384,7 @@ export const microsoftAutoenrollmentServiceFactory = ({
 
   const $resolveTtl = (context: TContext, clientIp: string, computerName: string) =>
     resolveMicrosoftAutoenrollmentTtl(context.profile, certificatePolicyDAL).catch(async (error: unknown) => {
-      if (error instanceof BadRequestError) {
+      if (isBadRequestError(error)) {
         await $recordRefusal(context, clientIp, {
           reason: MicrosoftAutoenrollmentFailureReason.ProfileMisconfigured,
           computerName,
@@ -439,7 +439,7 @@ export const microsoftAutoenrollmentServiceFactory = ({
     };
 
     const lookup = await loadLdapConnectionConfig(context.config.appConnectionId, {
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     })
       .then(async (config) => ({
@@ -816,10 +816,10 @@ export const microsoftAutoenrollmentServiceFactory = ({
         : { ...response, headers: { ...response.headers, ...mutualAuthHeaders } };
     } catch (error) {
       const relatesTo = envelope?.messageId ?? null;
-      if (error instanceof BadRequestError || error instanceof ForbiddenRequestError) {
+      if (isBadRequestError(error) || isForbiddenError(error)) {
         return $fault(relatesTo, error.message, mutualAuthHeaders);
       }
-      if (error instanceof NotFoundError) {
+      if (isNotFoundError(error)) {
         logger.warn(
           error,
           `Microsoft Autoenrollment request refers to a removed resource [applicationId=${applicationId}] [profileId=${profileId}]`

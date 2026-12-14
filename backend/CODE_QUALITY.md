@@ -141,7 +141,7 @@ while (page <= totalPages && page <= MAX_PAGES) {
   `Link` header), never an assumption about how many pages exist.
 - **Cap the loop.** An unbounded `while` over a third-party API hangs if the provider's
   cursor never clears. See `CLOUDFLARE_MAX_PAGES` in
-  `src/services/app-connection/cloudflare/cloudflare-connection-fns.ts`.
+  `src/domains/platform/app-connections/ce/clients/cloudflare/cloudflare-connection-fns.ts`.
 - **Do not truncate silently.** If you hit the cap, log it.
 
 In that same Cloudflare file, `listCloudflareZones` paginates correctly while

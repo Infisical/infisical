@@ -1,10 +1,5 @@
-/* eslint-disable no-await-in-loop */
 import { isAxiosError } from "axios";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn";
 import {
   coolifyRequest,
   CoolifyResourceType,
@@ -12,7 +7,13 @@ import {
   resolveCoolifyGateway,
   TCoolifyConnection,
   TCoolifyGatewayDeps
-} from "@app/services/app-connection/coolify";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { GatewayTransportError } from "@app/lib/errors";
+/* eslint-disable no-await-in-loop */
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { chunkArray } from "@app/lib/fn";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -52,7 +53,7 @@ const getOwnedEnvVars = (
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // A gateway that is missing or not allowed is a configuration problem a retry will not fix, while a
   // tunnel that could not be opened never reached Coolify and is left to the queue's retries
-  if (error instanceof BadRequestError && !(error instanceof GatewayTransportError)) {
+  if (isBadRequestError(error) && !(error instanceof GatewayTransportError)) {
     return new SecretSyncError({ message: error.message, secretKey, shouldRetry: false });
   }
 

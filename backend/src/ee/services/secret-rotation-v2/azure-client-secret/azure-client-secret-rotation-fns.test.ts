@@ -8,7 +8,8 @@ const { getMock, postMock } = vi.hoisted(() => ({
   postMock: vi.fn()
 }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: {
     get: (...args: unknown[]) => (getMock as any)(...args),
     post: (...args: unknown[]) => (postMock as any)(...args)
@@ -17,8 +18,9 @@ vi.mock("@app/lib/config/request", () => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("@app/services/app-connection/azure-client-secrets/azure-client-secrets-connection-fns", () => ({
-  getAzureConnectionAccessToken: vi.fn(async () => "access-token")
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  getAzureClientSecretsConnectionAccessToken: vi.fn(async () => "access-token")
 }));
 
 // eslint-disable-next-line import/first

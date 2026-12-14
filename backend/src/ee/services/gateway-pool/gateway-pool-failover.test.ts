@@ -32,7 +32,7 @@ const buildService = (members = MEMBERS) =>
     licenseService: new FakeLicenseService(),
     identityKubernetesAuthDAL: {},
     pkiDiscoveryConfigDAL: {},
-    appConnectionDAL: {},
+    connectionAccessService: {},
     dynamicSecretDAL: {}
   } as unknown as TDeps);
 
@@ -128,7 +128,7 @@ describe("selectGatewayFromPool under load-tracker failure", () => {
       licenseService: new FakeLicenseService(),
       identityKubernetesAuthDAL: {},
       pkiDiscoveryConfigDAL: {},
-      appConnectionDAL: {},
+      connectionAccessService: {},
       dynamicSecretDAL: {}
     } as unknown as TDeps);
 
@@ -152,7 +152,7 @@ describe("selectGatewayFromPool under load-tracker failure", () => {
       licenseService: new FakeLicenseService(),
       identityKubernetesAuthDAL: {},
       pkiDiscoveryConfigDAL: {},
-      appConnectionDAL: {},
+      connectionAccessService: {},
       dynamicSecretDAL: {}
     } as unknown as TDeps);
 

@@ -2,6 +2,27 @@ import { MongoAbility, subject } from "@casl/ability";
 
 import { OrgMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  AppConnectionProvider,
+  TConnectionAccessService,
+  TDopplerConnection,
+  convertVaultValueToString,
+  getHCVaultAuthMounts,
+  getHCVaultDatabaseRoles,
+  getHCVaultInstanceUrl,
+  getHCVaultKubernetesAuthRoles,
+  getHCVaultKubernetesRoles,
+  getHCVaultLdapRoles,
+  getHCVaultSecretsForPaths,
+  HCVaultAuthType,
+  JsonValue,
+  listHCVaultMounts,
+  listHCVaultNamespaces,
+  listHCVaultPolicies,
+  listHCVaultSecretPaths,
+  TGatewayDetails,
+  THCVaultConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -29,27 +50,6 @@ import { getResourceLimits } from "@app/lib/resource-limits";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { toGenericPermission } from "@app/lib/types";
 
-import { AppConnection } from "../app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
-import { TDopplerConnection } from "../app-connection/doppler";
-import {
-  convertVaultValueToString,
-  getHCVaultAuthMounts,
-  getHCVaultDatabaseRoles,
-  getHCVaultInstanceUrl,
-  getHCVaultKubernetesAuthRoles,
-  getHCVaultKubernetesRoles,
-  getHCVaultLdapRoles,
-  getHCVaultSecretsForPaths,
-  HCVaultAuthType,
-  JsonValue,
-  listHCVaultMounts,
-  listHCVaultNamespaces,
-  listHCVaultPolicies,
-  listHCVaultSecretPaths,
-  TGatewayDetails,
-  THCVaultConnection
-} from "../app-connection/hc-vault";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretFolderServiceFactory } from "../secret-folder/secret-folder-service";
@@ -159,10 +159,7 @@ type TExternalMigrationServiceFactoryDep = {
   secretService: TSecretServiceFactory;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   externalMigrationQueue: TExternalMigrationQueueFactory;
-  appConnectionService: Pick<
-    TAppConnectionServiceFactory,
-    "connectAppConnectionById" | "validateAppConnectionUsageById"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "connect" | "connectForProject">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
@@ -188,7 +185,7 @@ export const externalMigrationServiceFactory = ({
   gatewayPoolService,
   secretService,
   auditLogService,
-  appConnectionService,
+  connectionAccessService,
   folderService,
   folderDAL,
   projectEnvDAL,
@@ -363,8 +360,8 @@ export const externalMigrationServiceFactory = ({
   };
 
   const getVaultNamespaces = async ({ actor, connectionId }: { actor: TActorContext; connectionId: string }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -380,8 +377,8 @@ export const externalMigrationServiceFactory = ({
     namespace: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -400,8 +397,8 @@ export const externalMigrationServiceFactory = ({
     namespace: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -422,8 +419,8 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -643,8 +640,8 @@ export const externalMigrationServiceFactory = ({
     keepVaultStructure: boolean;
     auditLogInfo: AuditLogInfo;
   }) => {
-    const connection = (await appConnectionService.validateAppConnectionUsageById(
-      AppConnection.HCVault,
+    const connection = (await connectionAccessService.connectForProject(
+      AppConnectionProvider.HCVault,
       { connectionId, projectId },
       actor
     )) as THCVaultConnection;
@@ -772,8 +769,8 @@ export const externalMigrationServiceFactory = ({
     authType?: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -791,8 +788,8 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -810,8 +807,8 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -829,8 +826,8 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -848,8 +845,8 @@ export const externalMigrationServiceFactory = ({
     mountPath: string;
     connectionId: string;
   }) => {
-    const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
-      AppConnection.HCVault,
+    const connection = await connectionAccessService.connect<THCVaultConnection>(
+      AppConnectionProvider.HCVault,
       connectionId,
       actor
     );
@@ -858,13 +855,13 @@ export const externalMigrationServiceFactory = ({
 
   // ─── Doppler In-Platform Migration ──────────────────────────────────────────
 
-  // CASL is enforced inside connectAppConnectionById for project- or org-scoped connections.
+  // CASL is enforced inside connectionAccessService.connect for project- or org-scoped connections.
   const getDopplerConnection = (connectionId: string, actor: TActorContext) =>
-    appConnectionService.connectAppConnectionById<TDopplerConnection>(AppConnection.Doppler, connectionId, actor);
+    connectionAccessService.connect<TDopplerConnection>(AppConnectionProvider.Doppler, connectionId, actor);
 
   const getDopplerConnectionForImport = (connectionId: string, projectId: string, actor: TActorContext) =>
-    appConnectionService.validateAppConnectionUsageById(
-      AppConnection.Doppler,
+    connectionAccessService.connectForProject(
+      AppConnectionProvider.Doppler,
       { connectionId, projectId },
       actor
     ) as Promise<TDopplerConnection>;

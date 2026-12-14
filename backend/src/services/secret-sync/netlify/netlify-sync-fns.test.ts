@@ -13,7 +13,8 @@ const { getVariables, createVariable, updateVariableValue } = vi.hoisted(() => (
   createVariable: vi.fn(),
   updateVariableValue: vi.fn()
 }));
-vi.mock("@app/services/app-connection/netlify/netlify-connection-public-client", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   NetlifyPublicAPI: { getVariables, createVariable, updateVariableValue }
 }));
 

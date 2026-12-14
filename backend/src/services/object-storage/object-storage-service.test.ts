@@ -2,12 +2,15 @@ import { S3ServiceException } from "@aws-sdk/client-s3";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ProjectType } from "@app/db/schemas";
+import {
+  AppConnectionProvider,
+  AWSRegion,
+  getAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { createS3Bucket } from "@app/lib/aws/s3";
 import { DailyQuotaExceededError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 
 import { ObjectStorageError } from "./object-storage-errors";
 import { defineStorageNamespace } from "./object-storage-namespace-fns";
@@ -25,10 +28,9 @@ vi.mock("@app/services/object-storage/object-storage-default-fns", () => ({
   isDefaultStorageConfigured: () => instance.storage !== null
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: vi.fn(async (raw: object) => raw)
-}));
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  decryptAppConnection: vi.fn(async (raw: object) => raw),
   getAwsConnectionConfig: vi.fn(async () => ({ credentials: { accessKeyId: "ASIA", secretAccessKey: "s" } }))
 }));
 
@@ -57,7 +59,10 @@ const preflight = vi.hoisted(() => ({
   })),
   get: vi.fn(async () => ({ status: 200 }))
 }));
-vi.mock("@app/lib/config/request", () => ({ request: preflight }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: preflight
+}));
 
 const logs = defineStorageNamespace({
   id: "agent-vault.session-logs",
@@ -78,10 +83,10 @@ const build = (opts: { connection?: unknown; admit?: (key: string, value: number
   const connection =
     "connection" in opts
       ? opts.connection
-      : { id: CONNECTION_ID, orgId: ORG_ID, app: AppConnection.AWS, name: "prod-logs" };
+      : { id: CONNECTION_ID, orgId: ORG_ID, app: AppConnectionProvider.AWS, name: "prod-logs" };
   const incrementByIfUnderLimitWithFixedExpiry = vi.fn(opts.admit ?? (async (_key: string, value: number) => value));
   const service = objectStorageServiceFactory({
-    appConnectionDAL: { findById: vi.fn(async () => connection) } as never,
+    connectionAccessService: { findById: vi.fn(async () => connection) } as never,
     kmsDataKeyService: {} as never,
     instanceConfigService: new FakeInstanceConfigService(),
     keyStore: { incrementByIfUnderLimitWithFixedExpiry } as never
@@ -176,7 +181,10 @@ describe("external storage", () => {
 
   test.each([
     { why: "a missing connection", connection: undefined },
-    { why: "another org's connection", connection: { id: CONNECTION_ID, orgId: "other-org", app: AppConnection.AWS } }
+    {
+      why: "another org's connection",
+      connection: { id: CONNECTION_ID, orgId: "other-org", app: AppConnectionProvider.AWS }
+    }
   ])("$why reads as missing", async ({ connection }) => {
     const { service } = build({ connection });
     await expect(service.at(external).forOrg(ORG_ID)).rejects.toMatchObject({
@@ -187,11 +195,11 @@ describe("external storage", () => {
 
   test("a connection that isn't AWS is refused, naming its app", async () => {
     const { service } = build({
-      connection: { id: CONNECTION_ID, orgId: ORG_ID, app: AppConnection.GitHub, name: "gh" }
+      connection: { id: CONNECTION_ID, orgId: ORG_ID, app: AppConnectionProvider.GitHub, name: "gh" }
     });
     await expect(service.at(external).forOrg(ORG_ID)).rejects.toMatchObject({
       reason: ObjectStorageErrorReason.ConnectionInvalid,
-      details: expect.objectContaining({ connectionApp: AppConnection.GitHub }) as unknown
+      details: expect.objectContaining({ connectionApp: AppConnectionProvider.GitHub }) as unknown
     });
   });
 

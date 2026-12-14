@@ -1,10 +1,11 @@
-/* eslint-disable no-continue, no-await-in-loop */
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { createAdcsHttpClient } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
+/* eslint-disable no-continue, no-await-in-loop */
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { createAdcsHttpClient } from "@app/services/app-connection/azure-adcs/azure-adcs-connection-fns";
 import { splitPemChain } from "@app/services/certificate/certificate-fns";
 
 const POLL_INTERVAL_MS = 5000;
@@ -235,7 +236,7 @@ export const submitCsrToAdcs = async (params: {
       const certificateChain = await fetchAdcsCaChain(adcsClient);
       return { certificate: pemCert, certificateChain };
     } catch (error) {
-      if (error instanceof BadRequestError) {
+      if (isBadRequestError(error)) {
         throw error;
       }
       // Continue polling on transient errors

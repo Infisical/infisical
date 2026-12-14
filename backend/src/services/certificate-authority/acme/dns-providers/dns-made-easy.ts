@@ -1,13 +1,13 @@
 import { isAxiosError } from "axios";
 
-import { request } from "@app/lib/config/request";
-import { logger } from "@app/lib/logger";
 import {
   getDNSMadeEasyUrl,
   listDNSMadeEasyRecords,
-  makeDNSMadeEasyAuthHeaders
-} from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns";
-import { TDNSMadeEasyConnection } from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-types";
+  makeDNSMadeEasyAuthHeaders,
+  TDNSMadeEasyConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { request } from "@app/lib/config/request";
+import { logger } from "@app/lib/logger";
 
 export const dnsMadeEasyInsertTxtRecord = async (
   connection: TDNSMadeEasyConnection,

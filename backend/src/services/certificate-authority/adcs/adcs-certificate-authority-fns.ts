@@ -3,6 +3,13 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  AdcsNoAnswerError,
+  executeAdcsGatewayOperation,
+  resolveAdcsCaName,
+  TConnectionAccessService,
+  AppConnectionProvider
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -16,10 +23,6 @@ import {
 } from "@app/lib/gateway-v2/adcs-rpc";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { AdcsNoAnswerError, executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { generateLeafKeypairAndCsr } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   findCsrCustomExtensionMismatch,
@@ -49,14 +52,10 @@ import {
   CrlReason
 } from "@app/services/certificate/certificate-types";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
-import {
-  caAppConnectionNotFoundError,
-  caNotFoundError,
-  duplicateCaNameError,
-  externalCaNotSavedError
-} from "../certificate-authority-errors";
+import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
@@ -146,8 +145,10 @@ export const castDbEntryToADCSCertificateAuthority = (
 };
 
 type TADCSCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -167,8 +168,7 @@ type TADCSCertificateAuthorityFnsDeps = {
 };
 
 export const ADCSCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -196,20 +196,20 @@ export const ADCSCertificateAuthorityFns = ({
     actor: TActorContext;
   }) => {
     const { appConnectionId, caName } = configuration;
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
 
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.ADCS);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.ADCS);
     }
 
-    if (appConnection.app !== AppConnection.ADCS) {
+    if (appConnection.app !== AppConnectionProvider.ADCS) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not an ADCS connection`
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
@@ -218,7 +218,7 @@ export const ADCSCertificateAuthorityFns = ({
     // gateway (before the transaction, since discovery is a network call).
     const resolvedCaName = await resolveAdcsCaName(
       caName,
-      () => getAdcsConnectionCredentials(appConnectionId, appConnectionDAL, kmsDataKeyService),
+      () => getAdcsConnectionCredentials(appConnectionId, connectionAccessService, kmsDataKeyService),
       { gatewayV2Service, gatewayPoolService },
       { ensureReachable: true }
     );
@@ -286,20 +286,20 @@ export const ADCSCertificateAuthorityFns = ({
 
     if (configuration) {
       const { appConnectionId } = configuration;
-      const appConnection = await appConnectionDAL.findById(appConnectionId);
+      const appConnection = await connectionAccessService.findById(appConnectionId);
 
       if (!appConnection) {
-        throw caAppConnectionNotFoundError(appConnectionId, AppConnection.ADCS);
+        throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.ADCS);
       }
 
-      if (appConnection.app !== AppConnection.ADCS) {
+      if (appConnection.app !== AppConnectionProvider.ADCS) {
         throw new BadRequestError({
           message: `App connection with ID '${appConnectionId}' is not an ADCS connection`
         });
       }
 
-      await appConnectionService.validateAppConnectionUsageById(
-        appConnection.app as AppConnection,
+      await connectionAccessService.connectForProject(
+        appConnection.app as AppConnectionProvider,
         { connectionId: appConnectionId, projectId: ca.projectId },
         actor
       );
@@ -318,7 +318,7 @@ export const ADCSCertificateAuthorityFns = ({
       } else {
         resolvedUpdateCaName = await resolveAdcsCaName(
           configuration.caName,
-          () => getAdcsConnectionCredentials(configuration.appConnectionId, appConnectionDAL, kmsDataKeyService),
+          () => getAdcsConnectionCredentials(configuration.appConnectionId, connectionAccessService, kmsDataKeyService),
           { gatewayV2Service, gatewayPoolService },
           { ensureReachable: true }
         );
@@ -459,7 +459,7 @@ export const ADCSCertificateAuthorityFns = ({
 
     const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
 
@@ -682,7 +682,7 @@ export const ADCSCertificateAuthorityFns = ({
 
     const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
 
@@ -728,7 +728,7 @@ export const ADCSCertificateAuthorityFns = ({
     const adcsCa = castDbEntryToADCSCertificateAuthority(ca);
     const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
 

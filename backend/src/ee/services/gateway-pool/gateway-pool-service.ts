@@ -1,4 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGatewayPoolActions,
@@ -11,7 +12,6 @@ import { runGatewayAttempt } from "@app/lib/gateway-v2/gateway-attempt-context";
 import { getGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 import { isAttemptRetryable } from "@app/lib/gateway-v2/gateway-retry";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
 
 import { TDynamicSecretDALFactory } from "../dynamic-secret/dynamic-secret-dal";
@@ -46,7 +46,7 @@ type TGatewayPoolServiceFactoryDep = {
   licenseService: TLicenseService;
   identityKubernetesAuthDAL: Pick<TIdentityKubernetesAuthDALFactory, "findByGatewayPoolId" | "countByGatewayPoolId">;
   pkiDiscoveryConfigDAL: Pick<TPkiDiscoveryConfigDALFactory, "findByGatewayPoolId" | "countByGatewayPoolId">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findByGatewayPoolId" | "countByGatewayPoolId">;
+  connectionAccessService: Pick<TConnectionAccessService, "listByGateway" | "countByGateway">;
   dynamicSecretDAL: Pick<TDynamicSecretDALFactory, "findByGatewayPoolId" | "countByGatewayPoolId">;
 };
 
@@ -61,7 +61,7 @@ export const gatewayPoolServiceFactory = ({
   licenseService,
   identityKubernetesAuthDAL,
   pkiDiscoveryConfigDAL,
-  appConnectionDAL,
+  connectionAccessService,
   dynamicSecretDAL
 }: TGatewayPoolServiceFactoryDep) => {
   const $checkPermission = async (actor: TActorContext, action: OrgPermissionGatewayPoolActions) => {
@@ -121,7 +121,9 @@ export const gatewayPoolServiceFactory = ({
         )
       ),
       Promise.all(
-        pools.map((pool) => appConnectionDAL.countByGatewayPoolId(pool.id).then((count) => ({ id: pool.id, count })))
+        pools.map((pool) =>
+          connectionAccessService.countByGateway({ gatewayPoolId: pool.id }).then((count) => ({ id: pool.id, count }))
+        )
       ),
       Promise.all(
         pools.map((pool) => dynamicSecretDAL.countByGatewayPoolId(pool.id).then((count) => ({ id: pool.id, count })))
@@ -489,7 +491,7 @@ export const gatewayPoolServiceFactory = ({
     const [kubernetesAuths, pkiDiscoveryConfigs, appConnections, dynamicSecrets] = await Promise.all([
       identityKubernetesAuthDAL.findByGatewayPoolId(poolId),
       pkiDiscoveryConfigDAL.findByGatewayPoolId(poolId),
-      appConnectionDAL.findByGatewayPoolId(poolId),
+      connectionAccessService.listByGateway({ gatewayPoolId: poolId }),
       dynamicSecretDAL.findByGatewayPoolId(poolId)
     ]);
 
@@ -506,7 +508,7 @@ export const gatewayPoolServiceFactory = ({
     const [k8sAuthCount, pkiDiscoveryCount, appConnectionCount, dynamicSecretCount] = await Promise.all([
       identityKubernetesAuthDAL.countByGatewayPoolId(poolId),
       pkiDiscoveryConfigDAL.countByGatewayPoolId(poolId),
-      appConnectionDAL.countByGatewayPoolId(poolId),
+      connectionAccessService.countByGateway({ gatewayPoolId: poolId }),
       dynamicSecretDAL.countByGatewayPoolId(poolId)
     ]);
     return k8sAuthCount + pkiDiscoveryCount + appConnectionCount + dynamicSecretCount;

@@ -1,17 +1,19 @@
 /* eslint-disable no-await-in-loop */
 import RE2 from "re2";
 
+import {
+  AppConnectionProvider,
+  LdapTargetConfigurationError,
+  resolveLdapBackedHostCredentials,
+  executeWinRMGatewayOperation,
+  TWinRMConnection,
+  TWinRMCredentials
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { WinRmRpcEndpoint, WinRmRunCommandResult } from "@app/lib/gateway-v2/winrm-rpc";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  LdapTargetConfigurationError,
-  resolveLdapBackedHostCredentials
-} from "@app/services/app-connection/ldap/ldap-directory-fns";
-import { executeWinRMGatewayOperation, TWinRMConnection, TWinRMCredentials } from "@app/services/app-connection/winrm";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -135,9 +137,9 @@ const buildWinRMTarget = async (
 ): Promise<TWinRMSyncTarget> => {
   const { connection } = pkiSync;
 
-  if (connection.app === AppConnection.LDAP) return buildLdapBackedWinRMTarget(pkiSync, gatewayServices);
+  if (connection.app === AppConnectionProvider.LDAP) return buildLdapBackedWinRMTarget(pkiSync, gatewayServices);
 
-  if (connection.app !== AppConnection.WinRM) {
+  if (connection.app !== AppConnectionProvider.WinRM) {
     throw new PkiSyncError({
       shouldRetry: false,
       message: `A ${connection.app} connection cannot deliver to a Windows Server sync.`

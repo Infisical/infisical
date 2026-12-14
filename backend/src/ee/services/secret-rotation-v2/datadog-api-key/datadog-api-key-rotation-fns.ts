@@ -1,6 +1,11 @@
 import { AxiosError } from "axios";
 
 import {
+  getDatadogAuthHeaders,
+  getDatadogBaseUrl,
+  getDatadogErrorMessage
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -9,9 +14,9 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
-import { getDatadogAuthHeaders, getDatadogBaseUrl, getDatadogErrorMessage } from "@app/services/app-connection/datadog";
 
 import {
   TDatadogApiKeyRotationGeneratedCredentials,
@@ -78,7 +83,7 @@ export const datadogApiKeyRotationFactory: TRotationFactory<
 
       return { apiKeyId: data.data.id, apiKey: data.data.attributes.key };
     } catch (error: unknown) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
       throw new BadRequestError({
         message: `Failed to create Datadog API key: ${getDatadogErrorMessage(error)}`
       });
@@ -169,7 +174,7 @@ export const datadogApiKeyRotationFactory: TRotationFactory<
         headers: { "DD-API-KEY": apiKey }
       });
     } catch (error: unknown) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
       throw new BadRequestError({
         message: `Datadog API key verification failed: ${getDatadogErrorMessage(error)}`
       });

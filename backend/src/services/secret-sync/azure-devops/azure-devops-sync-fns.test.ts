@@ -5,13 +5,17 @@ const { requestGetMock, getConnectionTokenMock } = vi.hoisted(() => ({
   getConnectionTokenMock: vi.fn<() => Promise<string>>()
 }));
 
-vi.mock("@app/lib/config/request", () => ({ request: { get: requestGetMock } }));
-vi.mock("@app/services/app-connection/azure-devops/azure-devops-fns", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { get: requestGetMock }
+}));
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   getAzureDevopsConnection: getConnectionTokenMock
 }));
 
 /* eslint-disable import/first */
-import { AzureDevOpsConnectionMethod } from "@app/services/app-connection/azure-devops/azure-devops-enums";
+import { AzureDevOpsConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
 
 import { azureDevOpsSyncFactory } from "./azure-devops-sync-fns";
 import { TAzureDevOpsSyncWithCredentials } from "./azure-devops-sync-types";

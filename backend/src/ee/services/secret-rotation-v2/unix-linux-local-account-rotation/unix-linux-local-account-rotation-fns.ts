@@ -2,6 +2,12 @@ import RE2 from "re2";
 import { Client, ClientChannel } from "ssh2";
 
 import {
+  executeSshWithPotentialGateway,
+  getSshConnectionClient,
+  SshConnectionMethod,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -11,12 +17,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import {
-  executeWithPotentialGateway,
-  getSshConnectionClient,
-  SshConnectionMethod,
-  TSshConnectionConfig
-} from "@app/services/app-connection/ssh";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { generatePassword } from "../shared/utils";
@@ -425,7 +425,7 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
   TUnixLinuxLocalAccountRotationInput["temporaryParameters"]
 > = (
   secretRotation,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   gatewayV2Service,
   gatewayPoolService,
@@ -471,12 +471,16 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 
     let directSshError: string | undefined;
     try {
-      await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
-        const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort, {
-          targetAddresses: addresses
-        });
-        client.destroy();
-      });
+      await executeSshWithPotentialGateway(
+        verifyConfig,
+        gatewayV2Service,
+        async (targetHost, targetPort, addresses) => {
+          const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort, {
+            targetAddresses: addresses
+          });
+          client.destroy();
+        }
+      );
       return;
     } catch (error) {
       directSshError = (error as Error).message;
@@ -496,7 +500,7 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
     } as TSshConnectionConfig;
 
     try {
-      await executeWithPotentialGateway(
+      await executeSshWithPotentialGateway(
         appConnConfig,
         gatewayV2Service,
         async (targetHost, targetPort, addresses) => {
@@ -563,7 +567,7 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
       } as TSshConnectionConfig;
     }
 
-    await executeWithPotentialGateway(connectConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+    await executeSshWithPotentialGateway(connectConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
       const client = await getSshConnectionClient(connectConfig, targetHost, targetPort, {
         targetAddresses: addresses
       });

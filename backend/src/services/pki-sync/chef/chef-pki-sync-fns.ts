@@ -6,7 +6,7 @@ import {
   listChefDataBagItems,
   removeChefDataBagItem,
   updateChefDataBagItem
-} from "@app/ee/services/app-connections/chef";
+} from "@app/domains/domains";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TChefDataBagItemContent } from "@app/ee/services/secret-sync/chef";

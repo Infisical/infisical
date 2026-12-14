@@ -18,15 +18,17 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { buildIdempotencyToken } from "@app/services/certificate-common/certificate-issuance-utils";
 import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
 import { ExternalMetadataSchema } from "@app/services/certificate-common/external-metadata-schemas";
@@ -45,12 +47,12 @@ import {
   CrlReason
 } from "@app/services/certificate/certificate-types";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
   awsInstanceCredentialsMissingError,
   awsTransientError,
-  caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
   externalCaNotSavedError,
@@ -86,8 +88,10 @@ const CRL_REASON_TO_ACM_REVOCATION_REASON_MAP: Record<CrlReason, RevocationReaso
 };
 
 type TAwsAcmPublicCaCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -148,8 +152,7 @@ export const castDbEntryToAwsAcmPublicCaCertificateAuthority = (
 };
 
 export const AwsAcmPublicCaCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -171,33 +174,33 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     projectId: string;
     actor: TActorContext;
   }) => {
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.AWS);
     }
-    if (appConnection.app !== AppConnection.AWS) {
+    if (appConnection.app !== AppConnectionProvider.AWS) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not an AWS connection`
       });
     }
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
 
     if (dnsAppConnectionId && dnsAppConnectionId !== appConnectionId) {
-      const dnsAppConnection = await appConnectionDAL.findById(dnsAppConnectionId);
+      const dnsAppConnection = await connectionAccessService.findById(dnsAppConnectionId);
       if (!dnsAppConnection) {
         throw new NotFoundError({ message: `DNS app connection with ID '${dnsAppConnectionId}' not found` });
       }
-      if (dnsAppConnection.app !== AppConnection.AWS) {
+      if (dnsAppConnection.app !== AppConnectionProvider.AWS) {
         throw new BadRequestError({
           message: `DNS app connection with ID '${dnsAppConnectionId}' is not an AWS connection`
         });
       }
-      await appConnectionService.validateAppConnectionUsageById(
-        dnsAppConnection.app as AppConnection,
+      await connectionAccessService.connectForProject(
+        dnsAppConnection.app as AppConnectionProvider,
         { connectionId: dnsAppConnectionId, projectId },
         actor
       );
@@ -210,7 +213,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       acmClient = await createAcmClient({
         appConnectionId,
         region,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         instanceConfigService
       });
@@ -309,7 +312,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
 
     const dnsConnection = await resolveDnsAwsConnection({
       dnsAppConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     });
     await assertHostedZoneReachableForSetup(dnsConnection, dnsAppConnectionId, hostedZoneId);
@@ -387,7 +390,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
 
       const dnsConnection = await resolveDnsAwsConnection({
         dnsAppConnectionId,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService
       });
       await assertHostedZoneReachableForSetup(dnsConnection, dnsAppConnectionId, hostedZoneId);
@@ -570,7 +573,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       acmClient = await createAcmClient({
         appConnectionId,
         region: issuanceRegion,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         instanceConfigService
       });
@@ -594,7 +597,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         if (mayWrite && detail.DomainValidationOptions) {
           const dnsConnection = await resolveDnsAwsConnection({
             dnsAppConnectionId,
-            appConnectionDAL,
+            connectionAccessService,
             kmsDataKeyService
           });
           for (const dv of detail.DomainValidationOptions) {
@@ -640,7 +643,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       acmClient = await createAcmClient({
         appConnectionId,
         region,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         instanceConfigService
       });
@@ -678,7 +681,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       if (detail.DomainValidationOptions) {
         const dnsConnection = await resolveDnsAwsConnection({
           dnsAppConnectionId,
-          appConnectionDAL,
+          connectionAccessService,
           kmsDataKeyService
         });
         for (const dv of detail.DomainValidationOptions) {
@@ -888,7 +891,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     const acmClient = await createAcmClient({
       appConnectionId,
       region: parsedMetadata.data.region,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     });

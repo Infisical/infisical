@@ -2,18 +2,18 @@
 
 import { isAxiosError } from "axios";
 
-import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { delay } from "@app/lib/delay";
-import { logger } from "@app/lib/logger";
-import { UltraDNSEnvironment } from "@app/services/app-connection/ultradns/ultradns-connection-enum";
 import {
+  UltraDNSEnvironment,
   getUltraDNSAccessToken,
   getUltraDNSErrorMessage,
   getUltraDNSUrl,
   ULTRADNS_REQUEST_TIMEOUT_MS,
-  ultraDNSSingleAttemptRequest
-} from "@app/services/app-connection/ultradns/ultradns-connection-fns";
-import { TUltraDNSConnection } from "@app/services/app-connection/ultradns/ultradns-connection-types";
+  ultraDNSSingleAttemptRequest,
+  TUltraDNSConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { delay } from "@app/lib/delay";
+import { logger } from "@app/lib/logger";
 
 import { withDnsRecordLock } from "./dns-record-lock";
 

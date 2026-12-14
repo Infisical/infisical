@@ -1,6 +1,6 @@
 import { AxiosError, AxiosResponse } from "axios";
 
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { DNS_CNAME_RECORD_PROVIDERS } from "./dns-cname-records";
@@ -42,35 +42,27 @@ const {
 
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { get: requestGet, post: requestPost, put: requestPut, delete: requestDelete }
 }));
 vi.mock("./route53", () => ({
   route53UpsertRecord,
   route53DeleteRecord
 }));
-vi.mock("@app/services/app-connection/cloudflare/cloudflare-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   paginateCloudflare,
-  getCloudflareErrorMessage: (err: Error) => err.message
-}));
-vi.mock("@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns", () => ({
+  getCloudflareErrorMessage: (err: Error) => err.message,
   getDNSMadeEasyUrl: (path: string) => `https://api.dnsmadeeasy.com${path}`,
   makeDNSMadeEasyAuthHeaders: () => ({ "x-dnsme-apiKey": "k" }),
-  listDNSMadeEasyRecords
-}));
-vi.mock("@app/services/app-connection/azure-dns/azure-dns-connection-fns", () => ({
+  listDNSMadeEasyRecords,
   getAzureDnsConnectionAccessToken: vi.fn().mockResolvedValue("azure-token"),
-  validateAzureDnsZoneResourceId: vi.fn()
-}));
-vi.mock("@app/services/app-connection/gcp/gcp-connection-fns", () => ({
-  getGcpConnectionAuthToken: vi.fn().mockResolvedValue("gcp-token")
-}));
-vi.mock("@app/services/app-connection/powerdns/powerdns-connection-fns", () => ({
+  validateAzureDnsZoneResourceId: vi.fn(),
+  getGcpConnectionAuthToken: vi.fn().mockResolvedValue("gcp-token"),
   getPowerDnsZoneRrset,
   patchPowerDnsZoneRrsets,
-  POWERDNS_REQUEST_TIMEOUT_MS: 30_000
-}));
-vi.mock("@app/services/app-connection/ultradns/ultradns-connection-fns", () => ({
+  POWERDNS_REQUEST_TIMEOUT_MS: 30_000,
   getUltraDNSAccessToken: vi.fn().mockResolvedValue("ultra-token"),
   getUltraDNSErrorMessage: (err: Error) => err.message,
   getUltraDNSUrl: (_env: unknown, path: string) => `https://api.ultradns.com${path}`,
@@ -80,9 +72,7 @@ vi.mock("@app/services/app-connection/ultradns/ultradns-connection-fns", () => (
     post: ultraDnsPost,
     put: ultraDnsPut,
     delete: ultraDnsDelete
-  }
-}));
-vi.mock("@app/services/app-connection/rfc2136", () => ({
+  },
   executeWithRfc2136Client: vi.fn(
     async (_conn, _deps, fn: (client: { updateCnameRecord: typeof updateCnameRecord }) => Promise<void>) =>
       fn({ updateCnameRecord })

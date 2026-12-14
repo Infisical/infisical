@@ -17,6 +17,7 @@ import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AppConnectionsModule } from "./platform/app-connections/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -160,6 +161,7 @@ export const startStandaloneKmsCore = async ({
 };
 
 // EE routers are re-exported here: code outside a domain never imports ee/.
+export * from "./platform/app-connections/ee/module";
 export { registerEmailDomainRouter } from "./platform/organizations/ee/module";
 export type { TEmailDomainService } from "./platform/organizations/ee/module";
 export {
@@ -461,6 +463,21 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorGrantsService: accessControl.actorGrantsService
   });
 
+  const appConnections = new AppConnectionsModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    projectsService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService
+  });
+
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
@@ -594,6 +611,7 @@ export const createDomains = async (deps: TDomainDeps) => {
 
   return {
     accessControl,
+    appConnections,
     auditLog,
     auditLogEe,
     accessControlEe,

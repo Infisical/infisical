@@ -1,12 +1,12 @@
 import { isAxiosError } from "axios";
 
-import { request } from "@app/lib/config/request";
-import { logger } from "@app/lib/logger";
 import {
   getAzureDnsConnectionAccessToken,
-  validateAzureDnsZoneResourceId
-} from "@app/services/app-connection/azure-dns/azure-dns-connection-fns";
-import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
+  validateAzureDnsZoneResourceId,
+  TAzureDnsConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { request } from "@app/lib/config/request";
+import { logger } from "@app/lib/logger";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { TDnsRecordLockKeyStore, withDnsRecordLock } from "./dns-record-lock";

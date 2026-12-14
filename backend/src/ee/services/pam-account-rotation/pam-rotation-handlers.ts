@@ -1,11 +1,11 @@
-import { rotateSqlCredentialWithGateway, testConnectionWithGateway } from "@app/ee/services/gateway-v2/gateway-v2-fns";
-import { BadRequestError } from "@app/lib/errors";
-import { WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import {
   getRoleUsernameForHost,
   getSqlConnectionVerifyQuery,
   SQL_CONNECTION_ALTER_LOGIN_STATEMENT
-} from "@app/services/app-connection/shared/sql";
+} from "@app/domains/platform/app-connections/ce/module";
+import { rotateSqlCredentialWithGateway, testConnectionWithGateway } from "@app/ee/services/gateway-v2/gateway-v2-fns";
+import { BadRequestError } from "@app/lib/errors";
+import { WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 
 import { ORACLE_MAX_PASSWORD_LENGTH, ORACLE_MIN_GATEWAY_VERSION } from "../pam-account/pam-account-connection-test";
 import { TWindowsAdConnectionDetails, TWindowsConnectionDetails } from "../pam-account/pam-account-schemas";

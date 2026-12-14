@@ -1,0 +1,92 @@
+# App Connections
+
+Owns stored credentials for external services: the `app_connections` rows, their rotation schedules
+(`app_connection_credential_rotations`), the link rows to GitHub Apps (`github_app_connections`), the provider
+catalog, and the code that talks to each provider.
+
+## Rules for code outside this domain
+
+- Import from `@app/domains/platform/app-connections/ce/module` only. It exports the module class and every provider
+  enum, schema, type and function, so a consumer never names a file inside the domain.
+- Take `connectionAccessService: Pick<TConnectionAccessService, ...>` to use a connection. `connect` and
+  `connectForProject` check the actor's Connect permission and return it decrypted; `findById` and `findByIds` return
+  the stored row without a permission check, for workers; `saveRefreshedCredentials` stores a token a provider
+  refreshed. Never query `app_connections` yourself.
+- To share a transaction, call `connectionAccessService.within(sealKnexTransaction(tx))`. It offers `findById`,
+  `saveRefreshedCredentials` and `lockExistingForKeyShare` on that transaction and nothing else.
+- Everything here, provider functions included, throws domain errors (`RuleViolationError`, `EntityNotFoundError`,
+  `PermissionDeniedError`, `ExternalSystemError`), which reach HTTP with the same status and message as the HTTP
+  classes did. A caller that branches on an error from this domain uses the guards in `@app/lib/errors/guards`
+  (`isBadRequestError`, `isNotFoundError`, ...), which match both families, and reads the wrapped error with
+  `causeOf(error)`. `instanceof BadRequestError` no longer matches, and `error.name` is the domain class name.
+- Anything that stores a connection id without a foreign key (inside a JSON column, for example) needs a guard in
+  `AppConnectionsService.deleteAppConnection`, run under the row lock, with its query in `ConnectionUsageStore`.
+- A product declares which providers it accepts in the `productConnectionCatalog` passed to `registerLegacyPorts`
+  (`ProductConnectionCatalog`), not with a branch in this domain.
+- Never import this domain's module from a file the module itself imports, directly or through other files:
+  `module.ts` re-exports about 650 files in dependency order, and a cycle leaves some of them `undefined` at load.
+
+## Inside
+
+- `models/`: `AppConnection` (the entity: scope, gateway route, credential and rotation changes), `ConnectionScope`,
+  `GatewayRoute`, `ProductConnectionCatalog`, and each provider's enums, schemas and types under `providers/<name>/`.
+- `services/app-connections/service.ts`: create, update, delete, list and usage, for the API.
+  `services/connection-access/service.ts`: what other code uses. `services/credential-rotation/` and
+  `credential-rotation-worker/`: schedules and the two queue workers.
+- `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, and `ConnectionUsageStore`.
+- `clients/<provider>/`: the calls to each external service. `<provider>-connection-service.ts` is a class
+  (`GithubConnectionService`) with the lookups that provider's routes offer; `clients/provider-connection-services.ts`
+  builds them. `<provider>-connection-fns.ts` holds the functions syncs, rotations and PKI call with a connection
+  they already hold.
+- `clients/connection-provider-registry.ts`: `ConnectionProviderRegistry`, the only way `services/` reaches provider
+  code. It implements `TConnectionProviderRegistry` (`services/dependencies.ts`): list options, validate credentials,
+  gateway pool filter, hand credentials to the platform, add the federated credential. A core service never imports
+  `clients/`; when it needs something new from providers, add a method to that interface.
+- `models/app-connection-rules.ts`: rules that depend only on the provider and method
+  (`isGatewayAuthenticatedConnectionMethod`, `requiresCredentialsOnGatewayChange`, `requiresGateway`).
+- `ee/`: Chef, OCI and OracleDB.
+- `ce/module.ts` and `ee/module.ts` are generated: the class at the bottom is hand-written, the `export *` lines are
+  ordered so that a file comes after the files it imports. Keep that order when adding a file.
+- `testing/build-app-connections.ts` builds the real services on in-memory stores for unit tests.
+
+`domains.appConnections.start()` runs from `server/routes/index.ts`, not `server/app.ts`, because the rotation
+workers need the legacy ports registered first.
+
+## Adding a provider
+
+Add its folder under `models/providers/` and `clients/`, then register it in `app-connection-enums.ts`,
+`app-connection-maps.ts`, `app-connection-types.ts`, `app-connection-credential-schema-map.ts`,
+`getAppConnectionMethodName`, the maps in `clients/connection-provider-registry.ts` (`listAppConnectionOptions`,
+`validateAppConnectionCredentials`, `TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM`),
+`clients/provider-connection-services.ts`, and `router/index.ts`. A method that authenticates as its gateway goes in
+`isGatewayAuthenticatedConnectionMethod`.
+
+Write its service as a class that takes `TConnectAppConnection` and its other dependencies in the constructor, and
+throw domain errors from `@app/domains/lib/errors`: lint refuses the HTTP classes anywhere in this domain. Wrap a
+provider's own error as `cause`, with a message the user can act on.
+
+## Declared exceptions
+
+Each of these breaks a rule in `src/domains/AGENTS.md` on purpose. Do not copy them, and remove the entry when the
+exception goes.
+
+- **Gateway port (`TGatewayConnector`), remove by 2027-06-30.** Gateways live in `ee/services/gateway-v2` and
+  `gateway-pool`, outside the domains, so this domain reaches them through the port handed to `registerLegacyPorts`.
+  Replace it with the Gateways domain's module when that exists.
+- **Other legacy ports** (`TAppConnectionsLegacyPorts`): `gitHubAppDAL.findOne`, `identityUaDAL.findOne`,
+  `oidcIssuerService.signToken`, and `findRotationFailureRecipients`. Each goes when its owner becomes a domain.
+- **`ConnectionUsageStore` reads other products' tables** (secret syncs, secret rotations, scanning data sources,
+  certificate authorities, certificate requests, PAM account templates) to list what uses a connection and to guard
+  its deletion. None of those owners is a domain that can answer inside this domain's transaction yet.
+- **`CredentialRotationService.createRotation` and `updateRotation` call the provider inside the caller's
+  transaction**, as they did before the move: the new credential and the schedule have to commit together.
+- **Provider functions are functions, not client classes.** `clients/<provider>/*-connection-fns.ts` exports about
+  300 functions that syncs, rotations and PKI import by name, so they do not follow the `clients/<system>/client.ts`
+  class layout. Convert a provider to a `<System>Client` class together with its callers, one provider at a time.
+- **`ce/` imports the three `ee/` providers** (Chef, OCI, OracleDB) in the type union, the credential schema map, the
+  provider registry, `provider-connection-services.ts` and `router/index.ts`, because the API lists every provider
+  whatever the license and the license check runs per request (`enterpriseAppCheck`).
+- **`router/types.ts` imports `clients/`** for the types of the provider services the routes call.
+
+The overrides for this domain in `backend/.oxlintrc.json` list exactly the files those last two need. Shrink them as
+the exceptions go.

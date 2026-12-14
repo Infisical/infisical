@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { findDirectoryComputerBySid } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { isSignerCertIssuedByCa } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
@@ -14,7 +15,6 @@ import {
   TEST_DOMAIN_SID
 } from "@app/lib/kerberos/kerberos.test-helpers";
 import { logger } from "@app/lib/logger";
-import { findDirectoryComputerBySid } from "@app/services/app-connection/ldap/ldap-directory-fns";
 import { getCaCertChain } from "@app/services/certificate-authority/certificate-authority-fns";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
@@ -48,7 +48,10 @@ vi.mock("@app/services/certificate-authority/certificate-authority-fns", async (
   getCaCertChain: vi.fn()
 }));
 
-vi.mock("@app/services/app-connection/ldap/ldap-directory-fns", () => ({ findDirectoryComputerBySid: vi.fn() }));
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  findDirectoryComputerBySid: vi.fn()
+}));
 
 vi.mock("@app/ee/services/pki-scep/pki-scep-fns", () => ({ isSignerCertIssuedByCa: vi.fn() }));
 
@@ -183,7 +186,7 @@ describe("microsoftAutoenrollmentService", () => {
     projectDAL: { findOne: vi.fn() },
     kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-id") },
     kmsKeyService: { decryptWithKmsKey: vi.fn() },
-    appConnectionDAL: { findById: vi.fn() },
+    connectionAccessService: { findById: vi.fn() },
     gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
     gatewayPoolService: { resolveEffectiveGatewayId: vi.fn() },
     keyStore: { setItemWithExpiryNX: vi.fn(), getItem: vi.fn(), setItemWithExpiry: vi.fn(), deleteItem: vi.fn() },

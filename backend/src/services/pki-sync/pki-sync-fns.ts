@@ -1,6 +1,7 @@
 import RE2 from "re2";
 import { z, ZodSchema } from "zod";
 
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -8,7 +9,6 @@ import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gatewa
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -238,7 +238,7 @@ export const PkiSyncFns = {
     pkiSync: TPkiSyncWithCredentials,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     dependencies: {
-      appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
+      connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
       kmsDataKeyService: TKmsDataKeyService;
       certificateDAL: TCertificateDALFactory;
       certificateSyncDAL: TCertificateSyncDALFactory;
@@ -320,7 +320,7 @@ export const PkiSyncFns = {
     pkiSync: TPkiSyncWithCredentials,
     certificateMap: TCertificateMap,
     dependencies: {
-      appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById" | "update">;
+      connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
       kmsDataKeyService: TKmsDataKeyService;
       certificateDAL: TCertificateDALFactory;
       certificateSyncDAL: TCertificateSyncDALFactory;
@@ -335,7 +335,7 @@ export const PkiSyncFns = {
       case PkiSync.AzureKeyVault: {
         checkPkiSyncDestination(pkiSync, PkiSync.AzureKeyVault as PkiSync);
         const azureKeyVaultPkiSync = azureKeyVaultPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
+          connectionAccessService: dependencies.connectionAccessService,
           kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -347,7 +347,7 @@ export const PkiSyncFns = {
       case PkiSync.AwsCertificateManager: {
         checkPkiSyncDestination(pkiSync, PkiSync.AwsCertificateManager as PkiSync);
         const awsCertificateManagerPkiSync = awsCertificateManagerPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
+          connectionAccessService: dependencies.connectionAccessService,
           kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -377,7 +377,7 @@ export const PkiSyncFns = {
       case PkiSync.AwsElasticLoadBalancer: {
         checkPkiSyncDestination(pkiSync, PkiSync.AwsElasticLoadBalancer as PkiSync);
         const awsElasticLoadBalancerPkiSync = awsElasticLoadBalancerPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
+          connectionAccessService: dependencies.connectionAccessService,
           kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -484,7 +484,7 @@ export const PkiSyncFns = {
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
           gcpAuthDeps: {
-            appConnectionDAL: dependencies.appConnectionDAL,
+            connectionAccessService: dependencies.connectionAccessService,
             kmsDataKeyService: dependencies.kmsDataKeyService,
             oidcIssuerService: dependencies.oidcIssuerService,
             instanceConfigService: dependencies.instanceConfigService
@@ -597,7 +597,7 @@ export const PkiSyncFns = {
     pkiSync: TPkiSyncWithCredentials,
     certificateNames: string[],
     dependencies: {
-      appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById" | "update">;
+      connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
       kmsDataKeyService: TKmsDataKeyService;
       certificateSyncDAL: TCertificateSyncDALFactory;
       certificateDAL: TCertificateDALFactory;
@@ -614,7 +614,7 @@ export const PkiSyncFns = {
       case PkiSync.AzureKeyVault: {
         checkPkiSyncDestination(pkiSync, PkiSync.AzureKeyVault as PkiSync);
         const azureKeyVaultPkiSync = azureKeyVaultPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
+          connectionAccessService: dependencies.connectionAccessService,
           kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -630,7 +630,7 @@ export const PkiSyncFns = {
       case PkiSync.AwsCertificateManager: {
         checkPkiSyncDestination(pkiSync, PkiSync.AwsCertificateManager as PkiSync);
         const awsCertificateManagerPkiSync = awsCertificateManagerPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
+          connectionAccessService: dependencies.connectionAccessService,
           kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -669,7 +669,7 @@ export const PkiSyncFns = {
       case PkiSync.AwsElasticLoadBalancer: {
         checkPkiSyncDestination(pkiSync, PkiSync.AwsElasticLoadBalancer as PkiSync);
         const awsElasticLoadBalancerPkiSync = awsElasticLoadBalancerPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
+          connectionAccessService: dependencies.connectionAccessService,
           kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -807,7 +807,7 @@ export const PkiSyncFns = {
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
           gcpAuthDeps: {
-            appConnectionDAL: dependencies.appConnectionDAL,
+            connectionAccessService: dependencies.connectionAccessService,
             kmsDataKeyService: dependencies.kmsDataKeyService,
             oidcIssuerService: dependencies.oidcIssuerService,
             instanceConfigService: dependencies.instanceConfigService

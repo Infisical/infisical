@@ -1,14 +1,14 @@
 import RE2 from "re2";
 
-import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
+  AppConnectionProvider,
   getIncidentIoErrorMessage,
   listIncidentIoSchedules,
   listIncidentIoShiftsAt,
   TIncidentIoConnection,
   TIncidentIoSchedule
-} from "@app/services/app-connection/incident-io";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
 
 import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../auto-approval-fns";
 import {
@@ -65,7 +65,7 @@ const readSchedules = async (conn: TIncidentIoConnection, signal?: AbortSignal) 
 };
 
 export const INCIDENT_IO_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TIncidentIoConnection> = {
-  app: AppConnection.IncidentIo,
+  app: AppConnectionProvider.IncidentIo,
   subjects: {
     [AUTO_APPROVAL_REQUESTER_SUBJECT]: {
       label: "Requester",

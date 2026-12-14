@@ -18,6 +18,7 @@ import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 
 import { ProjectType } from "@app/db/schemas";
+import { AWSRegion, getAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -27,8 +28,6 @@ import { opensslDerivePublicKey, opensslGenpkey, verifyPqcOpenSSLAvailability } 
 import { SigningAlgorithm } from "@app/lib/crypto/sign/types";
 import { wrapRsaPkcs1DigestInfo } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError } from "@app/lib/errors";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
@@ -39,11 +38,9 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: vi.fn(async (connection: unknown) => connection)
-}));
-
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  decryptAppConnection: vi.fn(async (connection: unknown) => connection),
   getAwsConnectionConfig: vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: string) => ({
     credentials: { accessKeyId: "test", secretAccessKey: "test" },
     region
@@ -158,8 +155,10 @@ const opensslVerifySelfSigned = (certificate: x509.X509Certificate) => {
 };
 
 const buildDeps = (plan: Record<string, unknown> = { pkiAwsKmsSigning: true }) => ({
-  appConnectionDAL: { findById: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })) } as never,
-  appConnectionService: { validateAppConnectionUsageById: vi.fn() } as never,
+  connectionAccessService: {
+    findById: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })),
+    connectForProject: vi.fn()
+  } as never,
   kmsDataKeyService: {} as never,
   instanceConfigService: new FakeInstanceConfigService(),
   projectDAL: { findById: vi.fn(async () => ({ id: "project", orgId: "org" })) } as never,

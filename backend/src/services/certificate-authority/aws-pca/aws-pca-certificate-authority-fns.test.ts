@@ -4,8 +4,8 @@ import { ACMPCAClient, RequestAlreadyProcessedException, RequestInProgressExcept
 import * as x509 from "@peculiar/x509";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import {
   CaOrderOutcomeUnknownError,
   ExternalCaPendingError,
@@ -31,10 +31,9 @@ vi.mock("@app/lib/crypto/cryptography", async () => ({
 }));
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: vi.fn().mockResolvedValue({})
-}));
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  decryptAppConnection: vi.fn().mockResolvedValue({}),
   getAwsConnectionConfig: vi.fn().mockResolvedValue({ credentials: {}, region: "us-east-1" })
 }));
 
@@ -54,7 +53,7 @@ const buildFns = () =>
     },
     certificateBodyDAL: { create: vi.fn() },
     certificateSecretDAL: { create: vi.fn() },
-    appConnectionDAL: { findById: vi.fn().mockResolvedValue({ id: "connection-1" }) },
+    connectionAccessService: { findById: vi.fn().mockResolvedValue({ id: "connection-1" }) },
     certificateAuthorityDAL: {
       findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
         id: CA_ID,
@@ -105,8 +104,10 @@ describe("AWS PCA createCertificateAuthority setup check", () => {
 
   const runSetup = () => {
     const fns = AwsPcaCertificateAuthorityFns({
-      appConnectionDAL: { findById: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }) },
-      appConnectionService: { validateAppConnectionUsageById: vi.fn().mockResolvedValue({}) },
+      connectionAccessService: {
+        findById: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }),
+        connectForProject: vi.fn().mockResolvedValue({})
+      },
       certificateAuthorityDAL: {}
     } as unknown as Parameters<typeof AwsPcaCertificateAuthorityFns>[0]);
 

@@ -1,11 +1,13 @@
 import { TCertificateRequests } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
+  getDigiCertApiBaseUrl,
+  TDigiCertConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { getDigiCertApiBaseUrl } from "@app/services/app-connection/digicert/digicert-connection-fns";
-import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import {
   getIssuanceAlertEvent,
@@ -66,7 +68,7 @@ export type TDigiCertOrderMetadata = {
 
 export type TProcessDigiCertRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
@@ -91,7 +93,7 @@ export type TProcessDigiCertRequestResult =
 
 const getOrCreateClient = async (
   request: TCertificateRequests,
-  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsDataKeyService">,
+  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "connectionAccessService" | "kmsDataKeyService">,
   clientCache?: Map<string, TDigiCertApiClient>
 ): Promise<TDigiCertApiClient> => {
   if (!request.caId) {
@@ -102,8 +104,8 @@ const getOrCreateClient = async (
 
   const ca = await deps.certificateAuthorityDAL.findByIdWithAssociatedCa(request.caId);
   const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
-  const appConnection = await deps.appConnectionDAL.findById(digicertCa.configuration.appConnectionId);
-  if (!appConnection || appConnection.app !== AppConnection.DigiCert) {
+  const appConnection = await deps.connectionAccessService.findById(digicertCa.configuration.appConnectionId);
+  if (!appConnection || appConnection.app !== AppConnectionProvider.DigiCert) {
     throw new Error(
       `DigiCert app connection missing or invalid [certificateRequestId=${request.id}] [caId=${request.caId}]`
     );

@@ -2,8 +2,8 @@
 
 import { isAxiosError } from "axios";
 
+import { TCloudflareConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
-import { TCloudflareConnectionConfig } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 export const cloudflareInsertTxtRecord = async (

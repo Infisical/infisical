@@ -3,6 +3,11 @@ import https from "https";
 import net from "net";
 import tls from "tls";
 
+import {
+  TRedfishConnectionConfig,
+  REDFISH_DEFAULT_PORT,
+  toUrlHost
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -11,8 +16,6 @@ import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { safeRequest } from "@app/lib/validator";
-import { TRedfishConnectionConfig } from "@app/services/app-connection/redfish";
-import { REDFISH_DEFAULT_PORT, toUrlHost } from "@app/services/app-connection/redfish/redfish-connection-fns";
 
 import { THpIloClient } from "./hp-ilo-rotation-types";
 

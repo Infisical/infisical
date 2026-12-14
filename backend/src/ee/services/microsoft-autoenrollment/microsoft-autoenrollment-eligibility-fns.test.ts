@@ -16,8 +16,8 @@ const { findDirectoryComputerBySid, readDirectoryComputerGroupSids, loadLdapConn
   loadLdapConnectionConfig: vi.fn()
 }));
 
-vi.mock("@app/services/app-connection/ldap/ldap-directory-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/ldap/ldap-directory-fns")>()),
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   findDirectoryComputerBySid,
   readDirectoryComputerGroupSids
 }));
@@ -37,7 +37,7 @@ describe("checkMicrosoftAutoenrollmentRequestBeforeSigning", () => {
     microsoftAutoenrollmentEnrollmentConfigDAL: { findById: vi.fn(), primaryNode: vi.fn(() => "primary") },
     resourceMetadataDAL: { find: vi.fn() },
     certificateDAL: { findById: vi.fn(), primaryNode: vi.fn(() => "primary") },
-    appConnectionDAL: { findById: vi.fn() },
+    connectionAccessService: { findById: vi.fn() },
     kmsDataKeyService: {},
     gatewayV2Service: {},
     gatewayPoolService: {}

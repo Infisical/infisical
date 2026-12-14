@@ -56,10 +56,12 @@ export default defineConfig({
     //
     // Entries match the *import specifier*, which is what keeps this surgical rather than
     // sweeping: "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns" is imported only by
-    // secret-rotation-v2-service.ts, and "./aws-connection-fns" only by aws/index.ts. The
-    // full-path entry covers the twelve modules that import the connection functions directly,
-    // of which secret-sync-maps.ts matters here: it calls getAwsAccountId on every sync
-    // creation, which would otherwise be a real STS request that fails slowly and silently.
+    // secret-rotation-v2-service.ts. The AWS connection functions live in the App Connections domain,
+    // which everything else reaches through its ce/module.ts, so the entries cover the three specifiers
+    // used inside the domain: "./clients/aws/aws-connection-fns" (module.ts),
+    // "./aws/aws-connection-fns" (the provider registry in clients/) and "./aws-connection-fns" (its
+    // AWS client files). secret-sync-maps.ts is the caller that matters here: it calls getAwsAccountId on every
+    // sync creation, which would otherwise be a real STS request that fails slowly and silently.
     //
     // An ordered array rather than an object so the exact @app/… entry is matched before the
     // generic "@app" prefix alias in resolve.alias below.
@@ -73,7 +75,7 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-iam-user-secret-rotation-fns")
       },
       {
-        find: /^@app\/services\/app-connection\/aws\/aws-connection-fns$/,
+        find: /^\.\/(clients\/)?aws\/aws-connection-fns$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-connection-fns")
       },
       {

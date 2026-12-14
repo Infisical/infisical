@@ -13,6 +13,14 @@ import { AsnConvert } from "@peculiar/asn1-schema";
 import { SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 
 import { ProjectType } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion,
+  decryptAppConnection,
+  getAwsConnectionConfig,
+  TAwsConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -24,12 +32,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -53,8 +55,10 @@ import { TExternalCaKeyInput, TExternalCaKeyProvider } from "./ca-key-source-typ
 const AWS_KMS_KEY_DELETION_WINDOW_DAYS = 30;
 
 type TAwsKmsCaKeySourceDep = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connectForProject" | "saveRefreshedCredentials"
+  >;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   projectDAL: Pick<TProjectDALFactory, "findById">;
@@ -71,8 +75,7 @@ const requireAwsKmsInput = (input: TExternalCaKeyInput) => {
 };
 
 export const awsKmsCaKeySourceFactory = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   kmsDataKeyService,
   instanceConfigService,
   projectDAL,
@@ -81,11 +84,11 @@ export const awsKmsCaKeySourceFactory = ({
   const ephemeralKeys = createEphemeralKeyCache();
 
   const $getKmsClient = async (appConnectionId: string, region: string) => {
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `AWS connection with ID '${appConnectionId}' not found` });
     }
-    if (appConnection.app !== AppConnection.AWS) {
+    if (appConnection.app !== AppConnectionProvider.AWS) {
       throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not an AWS connection` });
     }
 
@@ -120,8 +123,8 @@ export const awsKmsCaKeySourceFactory = ({
 
     assertCanUse: async ({ actor, projectId, input }) => {
       const { appConnectionId } = requireAwsKmsInput(input);
-      await appConnectionService.validateAppConnectionUsageById(
-        AppConnection.AWS,
+      await connectionAccessService.connectForProject(
+        AppConnectionProvider.AWS,
         { connectionId: appConnectionId, projectId },
         actor
       );
@@ -259,7 +262,7 @@ export const awsKmsCaKeySourceFactory = ({
 
     describeKey: async ({ reference }) => {
       const { appConnectionId, externalKeyId: keyArn } = reference;
-      const appConnection = appConnectionId ? await appConnectionDAL.findById(appConnectionId) : undefined;
+      const appConnection = appConnectionId ? await connectionAccessService.findById(appConnectionId) : undefined;
       return {
         appConnectionId: appConnectionId ?? undefined,
         appConnectionName: appConnection?.name,

@@ -4,6 +4,7 @@ import isEqual from "lodash.isequal";
 import { SecretType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { TConnectionAccessService, decryptAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -76,6 +77,7 @@ import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/key
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { takeRowScanWindow } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
@@ -84,9 +86,6 @@ import { recordSecretRotationOutcomeMetric, recordSecretRotationStatusChangeMetr
 import { OrderByDirection } from "@app/lib/types";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
@@ -161,7 +160,10 @@ type TLocalAccountRotationGeneratedCredentials =
 
 export type TSecretRotationV2ServiceFactoryDep = {
   secretRotationV2DAL: TSecretRotationV2DALFactory;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "connectForProject" | "findById" | "saveRefreshedCredentials" | "within"
+  >;
   secretsPermissionService: TSecretsPermissionService;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -193,7 +195,6 @@ export type TSecretRotationV2ServiceFactoryDep = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "removeSecretReminder">;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "transaction">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
   alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources" | "findOrphanedResourceIds">;
@@ -270,7 +271,7 @@ export const secretRotationV2ServiceFactory = ({
   secretTagDAL,
   resourceMetadataDAL,
   secretsPermissionService,
-  appConnectionService,
+  connectionAccessService,
   projectBotService,
   licenseService,
   kmsDataKeyService,
@@ -282,7 +283,6 @@ export const secretRotationV2ServiceFactory = ({
   folderCommitService,
   eventEmitter,
   alertService,
-  appConnectionDAL,
   gatewayV2Service,
   gatewayPoolService,
   telemetryService,
@@ -623,7 +623,7 @@ export const secretRotationV2ServiceFactory = ({
       });
 
     // validates permission to connect and app is valid for rotation type
-    const connection = await appConnectionService.validateAppConnectionUsageById(
+    const connection = await connectionAccessService.connectForProject(
       getSecretRotationConnectionApps(payload.type),
       { connectionId: payload.connectionId, projectId },
       actor
@@ -643,7 +643,7 @@ export const secretRotationV2ServiceFactory = ({
         connection,
         rotationInterval: payload.rotationInterval
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       gatewayV2Service,
       gatewayPoolService,
@@ -810,8 +810,7 @@ export const secretRotationV2ServiceFactory = ({
         throw err;
       }
 
-      if (err instanceof BadRequestError || err instanceof RuleViolationError || err instanceof StateConflictError)
-        throw err;
+      if (isBadRequestError(err) || err instanceof RuleViolationError || err instanceof StateConflictError) throw err;
 
       throw new BadRequestError({
         message: parseRotationErrorMessage(err)
@@ -1017,7 +1016,7 @@ export const secretRotationV2ServiceFactory = ({
         }
       }
 
-      if (err instanceof BadRequestError) throw err;
+      if (isBadRequestError(err)) throw err;
 
       throw err;
     }
@@ -1093,7 +1092,7 @@ export const secretRotationV2ServiceFactory = ({
           ...secretRotation,
           connection: appConnection
         } as TSecretRotationV2WithConnection,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         gatewayV2Service,
         gatewayPoolService,
@@ -1478,7 +1477,7 @@ export const secretRotationV2ServiceFactory = ({
           ...secretRotation,
           connection: appConnection
         } as TSecretRotationV2WithConnection,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         gatewayV2Service,
         gatewayPoolService,
@@ -1834,7 +1833,7 @@ export const secretRotationV2ServiceFactory = ({
         ...secretRotation,
         connection: appConnection
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       gatewayV2Service,
       gatewayPoolService,
@@ -2204,7 +2203,7 @@ export const secretRotationV2ServiceFactory = ({
         },
         connection: appConnection
       } as TSecretRotationV2WithConnection,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       gatewayV2Service,
       gatewayPoolService,

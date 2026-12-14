@@ -12,17 +12,20 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { DeserializeMiddleware } from "@smithy/types";
 
+import {
+  AppConnectionProvider,
+  AWSRegion,
+  TAppConnection,
+  getAwsConnectionConfig,
+  TAwsConnectionConfig,
+  getS3CompatibleConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { createS3Client } from "@app/lib/aws/s3";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
-import { getS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible";
 
 import {
   PAM_RECORDING_MAX_CHUNK_BYTES,
@@ -41,7 +44,7 @@ export const resolveS3RecordingAccess = async (
   region: string | undefined,
   instanceConfigService: TInstanceConfigService
 ): Promise<Pick<TPamRecordingResolvedConfig, "region" | "endpoint" | "getHttpsAgent" | "awsCredentials">> => {
-  if (appConnection.app === AppConnection.S3Compatible) {
+  if (appConnection.app === AppConnectionProvider.S3Compatible) {
     const s3Config = await getS3CompatibleConnectionConfig(appConnection, instanceConfigService);
     return {
       region: s3Config.region,
@@ -51,7 +54,7 @@ export const resolveS3RecordingAccess = async (
     };
   }
 
-  if (appConnection.app !== AppConnection.AWS) {
+  if (appConnection.app !== AppConnectionProvider.AWS) {
     throw new BadRequestError({
       message: "Recording connection must be an AWS or S3-Compatible Storage connection"
     });

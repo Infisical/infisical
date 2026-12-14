@@ -1,15 +1,15 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
+import {
+  TConnectionAccessService,
+  getAzureKeyVaultConnectionAccessToken,
+  requestWithAzureKeyVaultGateway
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import {
-  getAzureConnectionAccessToken,
-  requestWithAzureKeyVaultGateway
-} from "@app/services/app-connection/azure-key-vault/azure-key-vault-connection-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -26,7 +26,7 @@ import {
 import { GetAzureKeyVaultSecret, TAzureKeyVaultSyncWithCredentials } from "./azure-key-vault-sync-types";
 
 type TAzureKeyVaultSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
@@ -41,7 +41,7 @@ const AZURE_KEY_VAULT_CERTIFICATE_CONTENT_TYPES = ["application/x-pkcs12", "appl
 
 export const azureKeyVaultSyncFactory = ({
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   gatewayV2Service,
   gatewayPoolService,
   oidcIssuerService,
@@ -148,9 +148,9 @@ export const azureKeyVaultSyncFactory = ({
     });
     const gatewayConnection: TGatewayConnection = { gatewayId: effectiveGatewayId, gatewayPoolId: null };
 
-    const { accessToken } = await getAzureConnectionAccessToken(
+    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
       connection.id,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService
@@ -298,9 +298,9 @@ export const azureKeyVaultSyncFactory = ({
     });
     const gatewayConnection: TGatewayConnection = { gatewayId: effectiveGatewayId, gatewayPoolId: null };
 
-    const { accessToken } = await getAzureConnectionAccessToken(
+    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
       connection.id,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService
@@ -337,9 +337,9 @@ export const azureKeyVaultSyncFactory = ({
     });
     const gatewayConnection: TGatewayConnection = { gatewayId: effectiveGatewayId, gatewayPoolId: null };
 
-    const { accessToken } = await getAzureConnectionAccessToken(
+    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
       connection.id,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService

@@ -1109,8 +1109,8 @@ A new `AcmeDnsProvider` also needs an entry in `DNS_TXT_RECORD_PROVIDERS`
 (`services/certificate-authority/dns-providers/dns-txt-records.ts`), whose `getZone` returns the provider's
 canonical zone id, and in `DNS_CNAME_RECORD_PROVIDERS` (`dns-providers/dns-cname-records.ts`, ZeroSSL CNAME
 validation), or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
-`configuration` must be covered by the delete guard in `appConnectionService.deleteAppConnection` (as
-`hasExternalCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
+`configuration` must be covered by the delete guard in `AppConnectionsService.deleteAppConnection` (as
+`ConnectionUsageStore.hasExternalCaValidatingThrough` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
 
 ### Cross-signed CA certificates and issued chains
 
@@ -1145,7 +1145,7 @@ The issuer URL and each consumer's `sub` format are one-way doors: customers cop
   regain whatever the provider still trusts. So the connection is created first, without a token exchange,
   and reconnecting verifies it once the customer has added the federated credential. Every Entra-backed Azure
   connection has a `managed-identity` method built on `getAzureManagedIdentityAccessToken`
-  (`app-connection/shared/azure/`), which takes the resource's scope; callers cache the provider's access token
+  (`domains/platform/app-connections/ce/clients/shared-azure/`), which takes the resource's scope; callers cache the provider's access token
   in the credentials like the secret-based methods do. A new one also adds its method to
   `addAppConnectionFederatedCredential`.
 - **A project connection's token also carries `project_id`**, taken from the connection row like the subject, so
@@ -1253,8 +1253,8 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 
 **An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
 `gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
-(`services/app-connection/app-connection-fns.ts`) instead of branching on the app in
-`app-connection-service.ts`: that check is what validates the connection again when its gateway changes, because a
+(`domains/platform/app-connections/ce/models/app-connection-rules.ts`) instead of branching on the app in
+`AppConnectionsService`: that check is what validates the connection again when its gateway changes, because a
 different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
 is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that
 needs a gateway for another reason in `requiresGateway` itself. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.

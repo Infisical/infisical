@@ -5,17 +5,17 @@ import forge from "node-forge";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { logger } from "@app/lib/logger";
 import {
   executeKempLoadMasterOperationWithGateway,
   getKempAuthHeaders,
   getKempBaseUrl,
   parseKempResponse,
-  TKempRequestFn
-} from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-fns";
-import { TKempLoadMasterConnection } from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-types";
+  TKempRequestFn,
+  TKempLoadMasterConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";

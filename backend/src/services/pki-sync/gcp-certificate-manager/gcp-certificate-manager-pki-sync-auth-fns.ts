@@ -1,5 +1,8 @@
-import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnectionAuthDeps, TGcpConnectionForAuth } from "@app/services/app-connection/gcp/gcp-connection-types";
+import {
+  getGcpConnectionAuthToken,
+  TGcpConnectionAuthDeps,
+  TGcpConnectionForAuth
+} from "@app/domains/platform/app-connections/ce/module";
 
 import { TPkiSyncWithCredentials } from "../pki-sync-types";
 

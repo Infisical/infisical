@@ -8,6 +8,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { AppConnectionProvider, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -22,8 +23,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { deepEqual } from "@app/lib/fn/object";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
@@ -148,7 +147,7 @@ type TPkiSyncServiceFactoryDep = {
   >;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   licenseService: TLicenseService;
@@ -183,7 +182,7 @@ export const pkiSyncServiceFactory = ({
   certificateSyncDAL,
   pkiSubscriberDAL,
   pkiApplicationDAL,
-  appConnectionService,
+  connectionAccessService,
   projectPermissionService,
   applicationPermissionService,
   licenseService,
@@ -331,11 +330,12 @@ export const pkiSyncServiceFactory = ({
     destinationConfig
   }: {
     destination: PkiSync;
-    connection: { id: string; app: AppConnection };
+    connection: { id: string; app: AppConnectionProvider };
     destinationConfig: Record<string, unknown> | null | undefined;
   }) => {
-    if (connection.app !== AppConnection.LDAP && connection.app !== AppConnection.PaloAltoNetworks) return;
-    if (connection.app === AppConnection.LDAP && !getPkiSyncTargetHost(destinationConfig)) return;
+    if (connection.app !== AppConnectionProvider.LDAP && connection.app !== AppConnectionProvider.PaloAltoNetworks)
+      return;
+    if (connection.app === AppConnectionProvider.LDAP && !getPkiSyncTargetHost(destinationConfig)) return;
 
     await pkiSyncHealthCheckQueue.testTargetHostReachable({
       destination,
@@ -694,7 +694,7 @@ export const pkiSyncServiceFactory = ({
     const destinationApps = getPkiSyncConnectionApps(destination);
 
     // Validates permission to connect and app is valid for sync destination
-    const connection = await appConnectionService.validateAppConnectionUsageById(
+    const connection = await connectionAccessService.connectForProject(
       destinationApps,
       { connectionId, projectId },
       actor
@@ -888,9 +888,9 @@ export const pkiSyncServiceFactory = ({
     // Swapping the connection re-runs the App Connection Connect check, as it always has. Editing the
     // sync's own fields must not: the delivery target is gated by SetTargetHost below, and the sync row
     // already carries enough of its current connection to validate against.
-    let resolvedConnection: Awaited<ReturnType<typeof appConnectionService.validateAppConnectionUsageById>> | undefined;
+    let resolvedConnection: Awaited<ReturnType<typeof connectionAccessService.connectForProject>> | undefined;
     const resolveConnection = async () => {
-      resolvedConnection ??= await appConnectionService.validateAppConnectionUsageById(
+      resolvedConnection ??= await connectionAccessService.connectForProject(
         getPkiSyncConnectionApps(pkiSync.destination),
         { connectionId: connectionId ?? pkiSync.connectionId, projectId: pkiSync.projectId },
         actor
@@ -914,7 +914,7 @@ export const pkiSyncServiceFactory = ({
         destination: pkiSync.destination,
         connection: isConnectionChanging
           ? await resolveConnection()
-          : { ...pkiSync.connection, app: pkiSync.connection.app as AppConnection },
+          : { ...pkiSync.connection, app: pkiSync.connection.app as AppConnectionProvider },
         destinationConfig: effectiveDestinationConfig
       });
     }
@@ -927,7 +927,8 @@ export const pkiSyncServiceFactory = ({
       actor,
       isRetargetedByConnection:
         isConnectionChanging &&
-        (pkiSync.connection.app === AppConnection.LDAP || (await resolveConnection()).app === AppConnection.LDAP)
+        (pkiSync.connection.app === AppConnectionProvider.LDAP ||
+          (await resolveConnection()).app === AppConnectionProvider.LDAP)
     });
 
     const storedSyncOptions = pkiSync.syncOptions as Record<string, unknown> | undefined;
@@ -959,7 +960,7 @@ export const pkiSyncServiceFactory = ({
         destination: pkiSync.destination,
         connection: isConnectionChanging
           ? await resolveConnection()
-          : { id: pkiSync.connectionId, app: pkiSync.connection.app as AppConnection },
+          : { id: pkiSync.connectionId, app: pkiSync.connection.app as AppConnectionProvider },
         destinationConfig: effectiveDestinationConfig
       });
     }
@@ -1343,7 +1344,7 @@ export const pkiSyncServiceFactory = ({
     await $assertFilterProfilesInApplication(args.filters, args.applicationId);
     await $assertActorCanReadFilterMatches(args.projectId, args.applicationId, args.filters, actor);
 
-    const connection = await appConnectionService.validateAppConnectionUsageById(
+    const connection = await connectionAccessService.connectForProject(
       getPkiSyncConnectionApps(args.destination),
       { connectionId: args.connectionId, projectId: args.projectId },
       actor

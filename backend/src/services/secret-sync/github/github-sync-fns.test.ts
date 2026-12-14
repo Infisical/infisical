@@ -10,16 +10,15 @@ const { requestMock, paginatedMock, appTokenMock, decryptMock } = vi.hoisted(() 
   decryptMock: vi.fn()
 }));
 
-vi.mock("@app/services/app-connection/github", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   GitHubConnectionMethod: { OAuth: "oauth", App: "github-app", Pat: "pat" },
   getGitHubAppAuthToken: (...args: unknown[]) => (appTokenMock as any)(...args),
   getGitHubGatewayConnectionDetails: vi.fn(),
   getGitHubInstanceApiUrl: async (connection: any) =>
     connection.credentials.instanceType === "server" ? `${connection.credentials.host}/api/v3` : "api.github.com",
   makePaginatedGitHubRequest: (...args: unknown[]) => (paginatedMock as any)(...args),
-  requestWithGitHubGateway: (...args: unknown[]) => (requestMock as any)(...args)
-}));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
+  requestWithGitHubGateway: (...args: unknown[]) => (requestMock as any)(...args),
   decryptAppConnectionCredentials: (...args: unknown[]) => (decryptMock as any)(...args)
 }));
 // The real module loads every sync provider; a prefix match is all these tests rely on.
@@ -559,11 +558,11 @@ describe("GithubSyncFns.removeSecrets", () => {
 });
 
 describe("gitHubPreSaveTransformDestinationConfig", () => {
-  const appConnectionDAL = {
+  const connectionAccessService = {
     findById: vi.fn(async () => ({ orgId: "org", projectId: null, encryptedCredentials: Buffer.from("") }))
   } as any;
   const deps = {
-    appConnectionDAL,
+    connectionAccessService,
     kmsDataKeyService: {} as any,
     secretV2BridgeDAL: {} as any,
     oidcIssuerService: {} as any

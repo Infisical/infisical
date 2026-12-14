@@ -1,21 +1,25 @@
+import type {
+  TAwsConnectionConfig,
+  validateAwsConnectionCredentials as realValidateAwsConnectionCredentials,
+  getAwsAccountId as realGetAwsAccountId,
+  getAwsConnectionConfig as realGetAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 
-import type * as RealProvider from "../../src/services/app-connection/aws/aws-connection-fns";
+import { AWSRegion } from "../../src/domains/platform/app-connections/ce/models/app-connection-enums";
 
 // AWS itself is not under test in the secret sync specs, so the whole provider is replaced.
 // Wired up by test.alias in vitest.e2e.config.mts. Nothing under src/ references this file.
 //
-// The two pure exports come from the real module, and the type import above reaches it too.
-// Both use this relative path deliberately: the aliases key on the specifiers
-// "./aws-connection-fns" and "@app/services/app-connection/aws/aws-connection-fns", so this
-// path is not itself aliased and does not resolve back to this file.
+// The two pure exports and the region enum come from the real files through these relative paths
+// deliberately: the aliases key on the specifiers the domain itself uses for aws-connection-fns, so
+// this path is not aliased and does not resolve back to this file, and it does not load the domain's
+// module while that module is still loading this fake.
 export {
   buildAwsConnectionConfig,
   getAwsConnectionListItem
-} from "../../src/services/app-connection/aws/aws-connection-fns";
+} from "../../src/domains/platform/app-connections/ce/clients/aws/aws-connection-fns";
 
 const DEFAULT_ACCOUNT_ID = "000000000000";
 
@@ -103,10 +107,11 @@ export const getAwsAccountId = (): Promise<string | null> => Promise.resolve(sta
 // Nothing forces a module replaced by an alias to match the module it replaces, so a signature
 // change in the real provider would otherwise leave this fake quietly wrong. This assignment
 // fails type-checking instead.
-export const assertFakeMatchesRealProvider: Pick<
-  typeof RealProvider,
-  "validateAwsConnectionCredentials" | "getAwsAccountId" | "getAwsConnectionConfig"
-> = {
+export const assertFakeMatchesRealProvider: {
+  validateAwsConnectionCredentials: typeof realValidateAwsConnectionCredentials;
+  getAwsAccountId: typeof realGetAwsAccountId;
+  getAwsConnectionConfig: typeof realGetAwsConnectionConfig;
+} = {
   validateAwsConnectionCredentials,
   getAwsAccountId,
   getAwsConnectionConfig

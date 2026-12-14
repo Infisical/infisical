@@ -7,6 +7,11 @@ import {
   TSecretScanningResources,
   TSecretScanningResourcesInsert
 } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  decryptAppConnection,
+  TAppConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -31,13 +36,11 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, getSecretScanningScanBudgetMs } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { createOrgSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
@@ -76,7 +79,7 @@ type TSecretRotationV2QueueServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItemPrimary" | "deleteItem">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -119,7 +122,7 @@ export const secretScanningV2QueueServiceFactory = ({
   instanceConfigService,
   auditLogService,
   keyStore,
-  appConnectionDAL,
+  connectionAccessService,
   inAppNotificationService,
   telemetryService,
   eventEmitter
@@ -276,7 +279,7 @@ export const secretScanningV2QueueServiceFactory = ({
 
       const factory = SECRET_SCANNING_FACTORY_MAP[type]({
         kmsDataKeyService,
-        appConnectionDAL,
+        connectionAccessService,
         instanceConfigService
       });
 
@@ -367,7 +370,7 @@ export const secretScanningV2QueueServiceFactory = ({
     } catch (error) {
       logger.error(error, `Failed to queue full-scan for data source with ID "${dataSource.id}"`);
 
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
 
       throw new InternalServerError({ message: `Failed to queue scan: ${(error as Error).message}` });
     }
@@ -434,7 +437,7 @@ export const secretScanningV2QueueServiceFactory = ({
 
       const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type as SecretScanningDataSource]({
         kmsDataKeyService,
-        appConnectionDAL,
+        connectionAccessService,
         instanceConfigService
       });
 
@@ -681,7 +684,7 @@ export const secretScanningV2QueueServiceFactory = ({
   }) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType as SecretScanningDataSource]({
       kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -778,7 +781,7 @@ export const secretScanningV2QueueServiceFactory = ({
 
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
       kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -1110,7 +1113,7 @@ export const secretScanningV2QueueServiceFactory = ({
 
       await SECRET_SCANNING_FACTORY_MAP[dataSource.type as SecretScanningDataSource]({
         kmsDataKeyService,
-        appConnectionDAL,
+        connectionAccessService,
         instanceConfigService
       })
         .getScanReport?.({ scan, dataSource, resourceName: scan.resourceName })
@@ -1308,7 +1311,11 @@ export const secretScanningV2QueueServiceFactory = ({
         logger.error(markError, `secretScanningV2Queue: Failed to mark reported realtime scan as failed ${logDetails}`);
       }
 
-      await SECRET_SCANNING_FACTORY_MAP[dataSourceType]({ kmsDataKeyService, appConnectionDAL, instanceConfigService })
+      await SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
+        kmsDataKeyService,
+        connectionAccessService,
+        instanceConfigService
+      })
         .getRealtimeScanReport?.(payload)
         ?.fail({ reason: statusMessage });
     }
@@ -1317,7 +1324,7 @@ export const secretScanningV2QueueServiceFactory = ({
   const processDataSourceEvent = async ({ dataSourceType, event }: TQueueSecretScanningDataSourceEvent) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
       kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -1376,7 +1383,7 @@ export const secretScanningV2QueueServiceFactory = ({
   }) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
       kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 

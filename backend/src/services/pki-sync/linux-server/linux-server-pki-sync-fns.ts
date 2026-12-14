@@ -5,22 +5,20 @@ import path from "node:path";
 import RE2 from "re2";
 import { Client, SFTPWrapper } from "ssh2";
 
+import {
+  AppConnectionProvider,
+  LdapTargetConfigurationError,
+  resolveLdapBackedHostCredentials,
+  SshConnectionMethod,
+  executeSshCommand,
+  TSshConnectionOptions,
+  withSshConnection,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  LdapTargetConfigurationError,
-  resolveLdapBackedHostCredentials
-} from "@app/services/app-connection/ldap/ldap-directory-fns";
-import { SshConnectionMethod } from "@app/services/app-connection/ssh/ssh-connection-enums";
-import {
-  executeSshCommand,
-  TSshConnectionOptions,
-  withSshConnection
-} from "@app/services/app-connection/ssh/ssh-connection-fns";
-import { TSshConnectionConfig } from "@app/services/app-connection/ssh/ssh-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -116,7 +114,7 @@ const buildLdapBackedSshConfig = async (
   });
 
   return {
-    app: AppConnection.SSH,
+    app: AppConnectionProvider.SSH,
     method: SshConnectionMethod.Password,
     credentials: { ...credentials, port: port ?? DEFAULT_SSH_PORT },
     gatewayId: connection.gatewayId,
@@ -135,9 +133,9 @@ const buildSshConfig = async (
 ): Promise<TSshConnectionConfig> => {
   const { connection } = pkiSync;
 
-  if (connection.app === AppConnection.LDAP) return buildLdapBackedSshConfig(pkiSync, gatewayServices);
+  if (connection.app === AppConnectionProvider.LDAP) return buildLdapBackedSshConfig(pkiSync, gatewayServices);
 
-  if (connection.app !== AppConnection.SSH) {
+  if (connection.app !== AppConnectionProvider.SSH) {
     throw new PkiSyncError({
       shouldRetry: false,
       message: `A ${connection.app} connection cannot deliver to a Linux Server sync.`
@@ -154,7 +152,7 @@ const buildSshConfig = async (
   }
 
   return {
-    app: AppConnection.SSH,
+    app: AppConnectionProvider.SSH,
     method,
     credentials: connection.credentials as TSshConnectionConfig["credentials"],
     gatewayId: connection.gatewayId,

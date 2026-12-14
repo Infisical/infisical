@@ -1,16 +1,11 @@
 /* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
 
-import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { ActorType } from "@app/lib/auth/actor-types";
-import { getConfig } from "@app/lib/config/env";
-import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
-import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
   discoverPkiConnectorServiceUri,
   getMicrosoftEntraToken,
   INTUNE_MAX_REVOCATION_REQUESTS,
@@ -21,7 +16,13 @@ import {
   TIntuneRevocationRequest,
   TIntuneRevocationResult,
   TMicrosoftIntuneConnectionCredentials
-} from "@app/services/app-connection/microsoft-intune";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { getConfig } from "@app/lib/config/env";
+import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
+import { logger } from "@app/lib/logger";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
@@ -57,7 +58,7 @@ type TMatchedCertificate = Awaited<
 type TScepIntuneRevocationSyncQueueFactoryDep = {
   cronJob: TCronJobFactory;
   scepEnrollmentConfigDAL: Pick<TScepEnrollmentConfigDALFactory, "find">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "find">;
+  connectionAccessService: Pick<TConnectionAccessService, "findByIds">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey" | "getProjectCertificateKmsKeyId">;
   kmsKeyService: Pick<TKmsKeyService, "decryptWithKmsKey">;
   certificateDAL: Pick<TCertificateDALFactory, "findScepCertsByValidationConnectionsAndSerials" | "primaryNode">;
@@ -99,7 +100,7 @@ const normalizeDistinguishedName = (distinguishedName: string) => {
 export const scepIntuneRevocationSyncQueueFactory = ({
   cronJob,
   scepEnrollmentConfigDAL,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   kmsKeyService,
   certificateDAL,
@@ -357,12 +358,10 @@ export const scepIntuneRevocationSyncQueueFactory = ({
     ];
     if (connectionIds.length === 0) return [];
 
-    const connections = await appConnectionDAL.find(
-      {
-        $in: { id: connectionIds },
-        app: AppConnection.MicrosoftIntune
-      },
-      { tx: primary }
+    const connections = await connectionAccessService.findByIds(
+      connectionIds,
+      { provider: AppConnectionProvider.MicrosoftIntune },
+      { readFrom: ReadFrom.Primary }
     );
 
     const orgTenants = new Map<string, TOrgTenant>();

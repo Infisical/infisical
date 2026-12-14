@@ -1,6 +1,11 @@
 import { AxiosError } from "axios";
 
 import {
+  getDatadogAuthHeaders,
+  getDatadogBaseUrl,
+  getDatadogErrorMessage
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -9,9 +14,9 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
-import { getDatadogAuthHeaders, getDatadogBaseUrl, getDatadogErrorMessage } from "@app/services/app-connection/datadog";
 
 import {
   TDatadogApplicationKeySecretRotationGeneratedCredentials,
@@ -71,7 +76,7 @@ export const datadogApplicationKeySecretRotationFactory: TRotationFactory<
 
       return { applicationKeyId: data.data.id, applicationKey: data.data.attributes.key };
     } catch (error: unknown) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
       throw new BadRequestError({
         message: `Failed to create Datadog application key for service account ${serviceAccountId}: ${getDatadogErrorMessage(error)}`
       });
@@ -167,7 +172,7 @@ export const datadogApplicationKeySecretRotationFactory: TRotationFactory<
         headers: { ...getDatadogAuthHeaders(connection), "DD-APPLICATION-KEY": applicationKey }
       });
     } catch (error: unknown) {
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
       throw new BadRequestError({
         message: `Datadog application key verification failed: ${getDatadogErrorMessage(error)}`
       });

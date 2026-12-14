@@ -1,12 +1,14 @@
 /* eslint-disable no-await-in-loop */
 import https from "https";
 
+import {
+  TConnectionAccessService,
+  getAzureKeyVaultConnectionAccessToken
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { isValidAzureAppConfigurationUrl } from "@app/lib/validator";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { getAzureConnectionAccessToken } from "@app/services/app-connection/azure-key-vault/azure-key-vault-connection-fns";
 import { isAzureKeyVaultReference } from "@app/services/integration-auth/integration-sync-secret-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
@@ -17,7 +19,7 @@ import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
 import { TAzureAppConfigurationSyncWithCredentials } from "./azure-app-configuration-sync-types";
 
 type TAzureAppConfigurationSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -31,7 +33,7 @@ interface AzureAppConfigKeyValue {
 
 export const azureAppConfigurationSyncFactory = ({
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   oidcIssuerService,
   instanceConfigService
 }: TAzureAppConfigurationSyncFactoryDeps) => {
@@ -88,9 +90,9 @@ export const azureAppConfigurationSyncFactory = ({
     const secretMap = payload.flatten();
     $assertValidConfigurationUrl(secretSync.destinationConfig.configurationUrl);
 
-    const { accessToken } = await getAzureConnectionAccessToken(
+    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
       secretSync.connectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService
@@ -179,9 +181,9 @@ export const azureAppConfigurationSyncFactory = ({
     const secretMap = payload.flatten();
     $assertValidConfigurationUrl(secretSync.destinationConfig.configurationUrl);
 
-    const { accessToken } = await getAzureConnectionAccessToken(
+    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
       secretSync.connectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService
@@ -216,9 +218,9 @@ export const azureAppConfigurationSyncFactory = ({
   const getSecrets = async (secretSync: TAzureAppConfigurationSyncWithCredentials) => {
     $assertValidConfigurationUrl(secretSync.destinationConfig.configurationUrl);
 
-    const { accessToken } = await getAzureConnectionAccessToken(
+    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
       secretSync.connectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService

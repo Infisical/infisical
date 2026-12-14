@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 
+import { getSupabaseAuthHeaders, getSupabaseInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -10,10 +11,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
-import {
-  getSupabaseAuthHeaders,
-  getSupabaseInstanceUrl
-} from "@app/services/app-connection/supabase/supabase-connection-public-client";
 
 import { SupabaseApiKeyType } from "./supabase-api-key-rotation-schemas";
 import {

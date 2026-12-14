@@ -1,9 +1,11 @@
 import { AxiosError, AxiosResponse } from "axios";
 
+import {
+  TAppConnection,
+  TAwsConnectionConfig,
+  TAzureDnsConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
-import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { azureDnsAppendTxtRecord, azureDnsRemoveTxtRecord } from "../acme/dns-providers/azure-dns";
@@ -40,8 +42,16 @@ vi.mock("@aws-sdk/client-route-53", () => {
     ListResourceRecordSetsCommand: vi.fn(command)
   };
 });
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
-  getAwsConnectionConfig: vi.fn(async () => ({ credentials: {}, region: "us-east-1" }))
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  getAwsConnectionConfig: vi.fn(async () => ({ credentials: {}, region: "us-east-1" })),
+  paginateCloudflare: cloudflareExistingRecords,
+  listCloudflareZones: vi.fn(),
+  getCloudflareErrorMessage: (error: Error) => error.message,
+  listDNSMadeEasyRecords: dnsMadeEasyExistingRecords,
+  listDNSMadeEasyZones: vi.fn(),
+  getAzureDnsConnectionAccessToken: vi.fn(async () => "token"),
+  validateAzureDnsZoneResourceId: vi.fn()
 }));
 vi.mock("@app/lib/crypto/cryptography", () => ({ crypto: { isFipsModeEnabled: () => false } }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -49,21 +59,10 @@ vi.mock("@app/lib/config/request", () => ({
   request: { get: requestGet, put: requestPut, delete: requestDelete },
   createRequestClient: () => ({ get: requestGet, put: requestPut })
 }));
-vi.mock("@app/services/app-connection/cloudflare/cloudflare-connection-fns", () => ({
-  paginateCloudflare: cloudflareExistingRecords,
-  listCloudflareZones: vi.fn(),
-  getCloudflareErrorMessage: (error: Error) => error.message
-}));
+
 vi.mock("../acme/dns-providers/cloudflare", () => ({ cloudflareInsertTxtRecord: cloudflareInsert }));
-vi.mock("@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns", () => ({
-  listDNSMadeEasyRecords: dnsMadeEasyExistingRecords,
-  listDNSMadeEasyZones: vi.fn()
-}));
+
 vi.mock("../acme/dns-providers/dns-made-easy", () => ({ dnsMadeEasyInsertTxtRecord: dnsMadeEasyInsert }));
-vi.mock("@app/services/app-connection/azure-dns/azure-dns-connection-fns", () => ({
-  getAzureDnsConnectionAccessToken: vi.fn(async () => "token"),
-  validateAzureDnsZoneResourceId: vi.fn()
-}));
 
 const RECORD_NAME = "_validation-persist.example.com";
 const OUR_VALUE = '"digicert.com; accounturi=https://digicert.com/account/ours"';

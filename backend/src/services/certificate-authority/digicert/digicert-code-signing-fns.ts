@@ -1,15 +1,15 @@
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 
+import {
+  TConnectionAccessService,
+  DIGICERT_CS_PRODUCT_NAME_IDS,
+  isDigiCertOrgValidatedForProduct
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import {
-  DIGICERT_CS_PRODUCT_NAME_IDS,
-  isDigiCertOrgValidatedForProduct
-} from "@app/services/app-connection/digicert/digicert-connection-fns";
 import { TDigiCertExternalMetadata } from "@app/services/certificate-common/external-metadata-schemas";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -56,7 +56,7 @@ export type TPreparedCodeSigningCertificate =
     };
 
 type TDigiCertCodeSigningFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   certificateDAL: Pick<TCertificateDALFactory, "create" | "transaction" | "updateById" | "findOneLiveFirst">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
@@ -65,7 +65,7 @@ type TDigiCertCodeSigningFnsDeps = {
 };
 
 export const digiCertCodeSigningFns = ({
-  appConnectionDAL,
+  connectionAccessService,
   certificateAuthorityDAL,
   certificateDAL,
   certificateBodyDAL,
@@ -89,7 +89,7 @@ export const digiCertCodeSigningFns = ({
     try {
       const { apiKey, baseUrl } = await getDigiCertClientCredentials(
         appConnectionId,
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService
       );
       const client = createDigiCertApiClient(apiKey, baseUrl);
@@ -158,7 +158,7 @@ export const digiCertCodeSigningFns = ({
     }
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
     return {

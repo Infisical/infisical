@@ -3,6 +3,14 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { TPkiDiscoveryConfigs } from "@app/db/schemas";
+import {
+  AppConnectionProvider,
+  getKubernetesClusterTarget,
+  KUBERNETES_DEFAULT_API_PORT,
+  KUBERNETES_IN_CLUSTER_API_HOST,
+  KubernetesConnectionMethod,
+  TKubernetesServiceAccountTokenCredentials
+} from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -15,14 +23,6 @@ import {
 } from "@app/lib/gateway-v2/kubernetes-certificate-scan-rpc";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  getKubernetesClusterTarget,
-  KUBERNETES_DEFAULT_API_PORT,
-  KUBERNETES_IN_CLUSTER_API_HOST,
-  KubernetesConnectionMethod,
-  TKubernetesServiceAccountTokenCredentials
-} from "@app/services/app-connection/kubernetes";
 
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import {
@@ -126,7 +126,7 @@ type TScannedCluster = TResolvedCluster & { clusterId: string };
 const KUBERNETES_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.Kubernetes,
   label: "Kubernetes",
-  app: AppConnection.Kubernetes,
+  app: AppConnectionProvider.Kubernetes,
   capability: HostScanCapability.KubernetesCertificateScan
 };
 
@@ -565,7 +565,7 @@ const scanKubernetesConnection = async (
   const issues: string[] = [];
   try {
     const cluster = await resolveKubernetesCluster(connection, run.orgId, deps);
-    const listing = await withConnectionScanSlot(cluster.connectionId, AppConnection.Kubernetes, deps, () =>
+    const listing = await withConnectionScanSlot(cluster.connectionId, AppConnectionProvider.Kubernetes, deps, () =>
       runKubernetesCertificateScan(cluster, run.targetConfig.namespaces, deps)
     );
     if (!isWithinRequestedNamespaces(listing, run.targetConfig.namespaces)) {

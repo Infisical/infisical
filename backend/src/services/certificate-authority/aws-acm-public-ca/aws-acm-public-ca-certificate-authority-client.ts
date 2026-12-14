@@ -1,31 +1,33 @@
 import { ACMClient } from "@aws-sdk/client-acm";
 
 import { ProjectType } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  AWSRegion,
+  decryptAppConnection,
+  getAwsConnectionConfig,
+  TAwsConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { NotFoundError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
 
 export const createAcmClient = async ({
   appConnectionId,
   region,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   instanceConfigService
 }: {
   appConnectionId: string;
   region: AWSRegion;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
 }) => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.findById(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `App connection with ID '${appConnectionId}' not found` });
   }
@@ -47,14 +49,14 @@ export const createAcmClient = async ({
 
 export const resolveDnsAwsConnection = async ({
   dnsAppConnectionId,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService
 }: {
   dnsAppConnectionId: string;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
 }) => {
-  const dnsAppConnection = await appConnectionDAL.findById(dnsAppConnectionId);
+  const dnsAppConnection = await connectionAccessService.findById(dnsAppConnectionId);
   if (!dnsAppConnection) {
     throw new NotFoundError({ message: `DNS app connection with ID '${dnsAppConnectionId}' not found` });
   }

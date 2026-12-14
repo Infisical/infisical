@@ -45,7 +45,8 @@ vi.mock("@app/lib/delay", () => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("@app/services/app-connection/rfc2136", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   getRfc2136ErrorMessage: (error: Error) => error.message,
   executeWithRfc2136Client: (_connection: unknown, _deps: unknown, operation: (client: unknown) => Promise<unknown>) =>
     operation({
@@ -56,7 +57,7 @@ vi.mock("@app/services/app-connection/rfc2136", () => ({
 }));
 
 // eslint-disable-next-line import/first
-import { TRfc2136Connection } from "@app/services/app-connection/rfc2136";
+import { TRfc2136Connection } from "@app/domains/platform/app-connections/ce/module";
 
 // eslint-disable-next-line import/first
 import { rfc2136InsertTxtRecord, waitForPublicNameservers } from "./rfc2136";

@@ -1,15 +1,15 @@
 import { isAxiosError } from "axios";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError } from "@app/lib/errors";
-import { removeTrailingSlash } from "@app/lib/fn";
 import {
   getHCVaultAccessToken,
   getHCVaultInstanceUrl,
   requestWithHCVaultGateway,
   THCVaultConnection
-} from "@app/services/app-connection/hc-vault";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { removeTrailingSlash } from "@app/lib/fn";
 import { KvVersion } from "@app/services/external-migration/external-migration-types";
 import {
   THCVaultListVariables,
@@ -112,7 +112,7 @@ const listHCVaultVariables = async (
     // Returning an empty set when a path isn't found allows that path to be created by a later POST request
     if (
       (isAxiosError(error) && error.response?.status === 404) ||
-      (error instanceof BadRequestError && error.message === "Request failed with status code 404")
+      (isBadRequestError(error) && error.message === "Request failed with status code 404")
     ) {
       return {};
     }

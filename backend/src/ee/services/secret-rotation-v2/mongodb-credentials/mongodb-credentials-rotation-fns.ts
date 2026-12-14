@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { MongoClient } from "mongodb";
 
+import { createMongoClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -9,7 +10,6 @@ import {
   TRotationFactoryRevokeCredentials,
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { createMongoClient } from "@app/services/app-connection/mongodb/mongodb-connection-fns";
 
 import { DEFAULT_PASSWORD_REQUIREMENTS, generatePassword } from "../shared/utils";
 import {

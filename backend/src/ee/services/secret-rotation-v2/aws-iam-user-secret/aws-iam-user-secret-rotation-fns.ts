@@ -7,6 +7,7 @@ import {
 } from "@aws-sdk/client-iam";
 import { GetCallerIdentityCommand, STSClient, STSServiceException } from "@aws-sdk/client-sts";
 
+import { getAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import {
   TAwsIamUserSecretRotationGeneratedCredentials,
   TAwsIamUserSecretRotationWithConnection
@@ -20,7 +21,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws";
 
 const getCreateDate = (key: AccessKeyMetadata): number => {
   return key.CreateDate ? new Date(key.CreateDate).getTime() : 0;

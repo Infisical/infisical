@@ -1,3 +1,9 @@
+import {
+  decryptAppConnectionCredentials,
+  releaseAppConnectionConcurrency,
+  tryAdmitAppConnectionConcurrency,
+  TConnectionAccessService
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -11,16 +17,10 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { resolveCoreMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "../app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
@@ -74,7 +74,7 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
     TKeyStoreFactory,
     "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   projectDAL: TProjectDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -112,7 +112,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
   queueService,
   pkiSyncDAL,
   keyStore,
-  appConnectionDAL,
+  connectionAccessService,
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
@@ -322,7 +322,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
 
     const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
       pkiSync,
-      appConnectionDAL,
+      connectionAccessService,
       projectDAL,
       kmsDataKeyService
     });
@@ -414,7 +414,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
     connectionId: string;
     destinationConfig: Record<string, unknown>;
   }) => {
-    const connection = await appConnectionDAL.findById(args.connectionId);
+    const connection = await connectionAccessService.findById(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }
@@ -469,7 +469,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
     const linkedCertificates = await $certificatesForTest(args);
     assertHealthCheckCommandIsTestable(args.syncOptions, Object.keys(linkedCertificates).length > 0);
 
-    const connection = await appConnectionDAL.findById(args.connectionId);
+    const connection = await connectionAccessService.findById(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }

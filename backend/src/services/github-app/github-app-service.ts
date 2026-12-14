@@ -2,6 +2,16 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  assertPlatformGitHubHostAllowed,
+  buildGitHubAppJwtHeaders,
+  getGitHubGatewayConnectionDetails,
+  getGitHubInstanceApiUrl,
+  requestWithGitHubGateway,
+  resolveGitHubAppCredentials,
+  sanitizeGitHubAxiosError,
+  signGitHubAppJwt
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -30,16 +40,6 @@ import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator/safe-request";
-import {
-  assertPlatformGitHubHostAllowed,
-  buildGitHubAppJwtHeaders,
-  getGitHubGatewayConnectionDetails,
-  getGitHubInstanceApiUrl,
-  requestWithGitHubGateway,
-  resolveGitHubAppCredentials,
-  sanitizeGitHubAxiosError,
-  signGitHubAppJwt
-} from "@app/services/app-connection/github/github-connection-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TGitHubAppDALFactory } from "./github-app-dal";

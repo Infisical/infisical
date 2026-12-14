@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { AppConnectionProvider, LdapProvider } from "@app/domains/platform/app-connections/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -19,8 +20,6 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { KerberosEncryptionType } from "@app/lib/kerberos/kerberos-types";
 import { buildTestKeytab, buildTestKeytabEntry } from "@app/lib/kerberos/kerberos.test-helpers";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { LdapProvider } from "@app/services/app-connection/ldap/ldap-connection-enums";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 
 import { pkiApplicationEnrollmentServiceFactory } from "./pki-application-enrollment-service";
@@ -36,14 +35,10 @@ const { searchDirectoryGroups, resolveDirectorySecurityGroupNames } = vi.hoisted
   resolveDirectorySecurityGroupNames: vi.fn()
 }));
 
-vi.mock("@app/services/app-connection/ldap/ldap-directory-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/ldap/ldap-directory-fns")>()),
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   searchDirectoryGroups,
-  resolveDirectorySecurityGroupNames
-}));
-
-vi.mock("@app/services/app-connection/app-connection-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/app-connection-fns")>()),
+  resolveDirectorySecurityGroupNames,
   decryptAppConnection: vi.fn().mockResolvedValue({})
 }));
 
@@ -92,8 +87,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       findKeytabByApplicationAndProfile: vi.fn(),
       primaryNode: vi.fn(() => "primary")
     },
-    appConnectionService: { validateAppConnectionUsageById: vi.fn() },
-    appConnectionDAL: { findById: vi.fn() },
+    connectionAccessService: { connectForProject: vi.fn(), findById: vi.fn() },
     licenseService: { getPlan: vi.fn() },
     certificateProfileDAL: { findById: vi.fn() },
     certificatePolicyDAL: { findById: vi.fn().mockResolvedValue({ validity: { max: "90d" } }), lockById: vi.fn() },
@@ -158,13 +152,13 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       externalCa: null,
       internalCa: { keyAlgorithm: "RSA_2048" }
     });
-    deps.appConnectionService.validateAppConnectionUsageById.mockResolvedValue({
+    deps.connectionAccessService.connectForProject.mockResolvedValue({
       id: CONNECTION_ID,
       name: "corp-ad",
-      app: AppConnection.LDAP,
+      app: AppConnectionProvider.LDAP,
       credentials: { provider: LdapProvider.ActiveDirectory }
     });
-    deps.appConnectionDAL.findById.mockResolvedValue({ id: CONNECTION_ID, name: "corp-ad" });
+    deps.connectionAccessService.findById.mockResolvedValue({ id: CONNECTION_ID, name: "corp-ad" });
     deps.kmsKeyService.encryptWithKmsKey.mockResolvedValue(async ({ plainText }: { plainText: Buffer }) => ({
       cipherTextBlob: Buffer.concat([Buffer.from("encrypted:"), plainText])
     }));
@@ -359,15 +353,13 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
     });
 
     test("checks the caller may use the LDAP connection", async () => {
-      deps.appConnectionService.validateAppConnectionUsageById.mockRejectedValue(
-        new BadRequestError({ message: "no" })
-      );
+      deps.connectionAccessService.connectForProject.mockRejectedValue(new BadRequestError({ message: "no" }));
 
       await expect(set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]) })).rejects.toBeInstanceOf(
         BadRequestError
       );
-      expect(deps.appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledWith(
-        AppConnection.LDAP,
+      expect(deps.connectionAccessService.connectForProject).toHaveBeenCalledWith(
+        AppConnectionProvider.LDAP,
         { connectionId: CONNECTION_ID, projectId: "project-id" },
         actor.actor
       );
@@ -475,7 +467,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         renewBeforeDays: 10,
         $incr: { templateMinorRevision: 1 }
       });
-      expect(deps.appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
+      expect(deps.connectionAccessService.connectForProject).not.toHaveBeenCalled();
       expect(result.microsoftAutoenrollment.effectiveRenewBeforeSeconds).toBe(864000);
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.create).not.toHaveBeenCalled();
       expect(result.keytabSource).toBe(MicrosoftAutoenrollmentKeytabSource.Unchanged);
@@ -683,13 +675,11 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
     test("refuses changed allowed groups on the stored LDAP connection when the caller may not use that connection, before asking Active Directory", async () => {
       withExistingConfig();
-      deps.appConnectionService.validateAppConnectionUsageById.mockRejectedValue(
-        new BadRequestError({ message: "no" })
-      );
+      deps.connectionAccessService.connectForProject.mockRejectedValue(new BadRequestError({ message: "no" }));
 
       await expect(set({ allowedGroupSids: ["S-1-5-21-1111111111-2222222222-3333333333-1300"] })).rejects.toThrow("no");
-      expect(deps.appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledWith(
-        AppConnection.LDAP,
+      expect(deps.connectionAccessService.connectForProject).toHaveBeenCalledWith(
+        AppConnectionProvider.LDAP,
         { connectionId: CONNECTION_ID, projectId: "project-id" },
         actor.actor
       );
@@ -700,13 +690,11 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
     test("clears the allowed groups without checking the stored LDAP connection, since nothing is looked up", async () => {
       withExistingConfig();
-      deps.appConnectionService.validateAppConnectionUsageById.mockRejectedValue(
-        new BadRequestError({ message: "no" })
-      );
+      deps.connectionAccessService.connectForProject.mockRejectedValue(new BadRequestError({ message: "no" }));
 
       const result = await set({ allowedGroupSids: [] });
 
-      expect(deps.appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
+      expect(deps.connectionAccessService.connectForProject).not.toHaveBeenCalled();
       expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
       expect(result.microsoftAutoenrollment.allowedGroups).toEqual([]);
     });
@@ -727,8 +715,8 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
       const result = await set({ renewBeforeDays: 10 });
 
-      expect(deps.appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
-      expect(deps.appConnectionDAL.findById).toHaveBeenCalledWith(CONNECTION_ID);
+      expect(deps.connectionAccessService.connectForProject).not.toHaveBeenCalled();
+      expect(deps.connectionAccessService.findById).toHaveBeenCalledWith(CONNECTION_ID);
       expect(result.connectionName).toBe("corp-ad");
     });
 
@@ -867,10 +855,10 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
       beforeEach(() => {
         withExistingConfig();
-        deps.appConnectionService.validateAppConnectionUsageById.mockResolvedValue({
+        deps.connectionAccessService.connectForProject.mockResolvedValue({
           id: NEW_CONNECTION_ID,
           name: "branch-ad",
-          app: AppConnection.LDAP,
+          app: AppConnectionProvider.LDAP,
           credentials: { provider: LdapProvider.ActiveDirectory }
         });
       });

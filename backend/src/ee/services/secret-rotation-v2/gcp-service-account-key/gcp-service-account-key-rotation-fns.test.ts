@@ -9,10 +9,12 @@ const { postMock, deleteMock, authorizeMock } = vi.hoisted(() => ({
   authorizeMock: vi.fn<() => Promise<unknown>>()
 }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { post: postMock, delete: deleteMock }
 }));
-vi.mock("@app/services/app-connection/gcp", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   getGcpConnectionAuthToken: vi.fn(async () => "access-token")
 }));
 // Stands in for GCP's token endpoint, which is where a key is accepted or rejected.

@@ -2,9 +2,8 @@
 /* eslint-disable no-continue */
 import { AxiosError } from "axios";
 
+import { getRundeckInstanceUrl, RUNDECK_API_VERSION } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
-import { getRundeckInstanceUrl } from "@app/services/app-connection/rundeck";
-import { RUNDECK_API_VERSION } from "@app/services/app-connection/rundeck/rundeck-connection-fns";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";

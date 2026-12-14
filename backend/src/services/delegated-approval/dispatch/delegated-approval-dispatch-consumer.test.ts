@@ -34,7 +34,8 @@ vi.mock("./delegated-approval-dispatch-fns", () => ({
   })
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   decryptAppConnection: async (connection: unknown) => connection
 }));
 
@@ -115,7 +116,7 @@ const buildConsumer = ({
     },
     approvalRequestDAL: { findById: vi.fn().mockResolvedValue(approval), update: approvalUpdate },
     projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", name: "Project", type: "secret-manager" }) },
-    appConnectionDAL: {
+    connectionAccessService: {
       findById: vi.fn().mockResolvedValue({ id: "connection-1", orgId: ORG_ID, app: "servicenow" })
     },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() }

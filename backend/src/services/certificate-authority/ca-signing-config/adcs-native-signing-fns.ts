@@ -1,13 +1,16 @@
 import RE2 from "re2";
 
+import {
+  executeAdcsGatewayOperation,
+  resolveAdcsCaName,
+  TConnectionAccessService
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { BadRequestError } from "@app/lib/errors";
 import { ADCS_DISPOSITION_ISSUED, AdcsEnrollResult, describeAdcsDisposition } from "@app/lib/gateway-v2/adcs-rpc";
 import { logger } from "@app/lib/logger";
-import { executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 import { getAdcsConnectionCredentials } from "../adcs/adcs-connection-credentials";
 
@@ -34,14 +37,18 @@ export const submitCsrToNativeAdcs = async (
     caName?: string;
   },
   deps: TAdcsNativeGatewayDeps & {
-    appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+    connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
     kmsDataKeyService: TKmsDataKeyService;
   }
 ): Promise<{ certificate: string; certificateChain: string }> => {
   const { appConnectionId, csr, template } = params;
-  const { appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService } = deps;
+  const { connectionAccessService, kmsDataKeyService, gatewayV2Service, gatewayPoolService } = deps;
 
-  const adcsConnection = await getAdcsConnectionCredentials(appConnectionId, appConnectionDAL, kmsDataKeyService);
+  const adcsConnection = await getAdcsConnectionCredentials(
+    appConnectionId,
+    connectionAccessService,
+    kmsDataKeyService
+  );
 
   const resolvedCaName = await resolveAdcsCaName(params.caName, async () => adcsConnection, {
     gatewayV2Service,

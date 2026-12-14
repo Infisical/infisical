@@ -1,10 +1,10 @@
-import { request } from "@app/lib/config/request";
-import { removeTrailingSlash } from "@app/lib/fn";
 import {
   getQoveryAuthHeaders,
   paginatedQoveryRequest,
   QOVERY_DEFAULT_API_URL
-} from "@app/services/app-connection/qovery";
+} from "@app/domains/platform/app-connections/ce/module";
+import { request } from "@app/lib/config/request";
+import { removeTrailingSlash } from "@app/lib/fn";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";

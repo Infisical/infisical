@@ -1,12 +1,11 @@
 import { z } from "zod";
 
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { createAnthropicMessage } from "@app/services/app-connection/anthropic";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { createAnthropicMessage, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import { aiServiceFactory } from "./ai-service";
 
-vi.mock("@app/services/app-connection/anthropic", async (importOriginal) => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createAnthropicMessage: vi.fn()
 }));
@@ -21,15 +20,15 @@ describe("generateStructuredOutput", () => {
     });
     const aiService = aiServiceFactory({
       orgDAL: { findById: vi.fn(async () => ({ aiConnectionId: CONNECTION_ID, aiModel: "claude-test" })) },
-      appConnectionDAL: {
+      connectionAccessService: {
         findById: vi.fn(async () => ({
           id: CONNECTION_ID,
           orgId: "org-1",
           name: "anthropic",
-          app: AppConnection.Anthropic
-        }))
+          app: AppConnectionProvider.Anthropic
+        })),
+        connect: connectAppConnectionById
       },
-      appConnectionService: { connectAppConnectionById },
       orgPermissionService: {},
       kmsDataKeyService: {}
     } as never);
@@ -42,7 +41,7 @@ describe("generateStructuredOutput", () => {
         tool: { name: "answer", description: "Answer", schema: z.object({}) }
       })
     ).rejects.toThrow(PermissionDeniedError);
-    expect(connectAppConnectionById).toHaveBeenCalledWith(AppConnection.Anthropic, CONNECTION_ID, actor);
+    expect(connectAppConnectionById).toHaveBeenCalledWith(AppConnectionProvider.Anthropic, CONNECTION_ID, actor);
     expect(createAnthropicMessage).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ import * as x509 from "@peculiar/x509";
 import pLimit from "p-limit";
 
 import { TableName } from "@app/db/schemas";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { OcspCertStatus } from "@app/ee/services/certificate-authority-ocsp/certificate-authority-ocsp-enums";
@@ -10,7 +11,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "@app/services/certificate-common/external-metadata-schemas";
 import {
@@ -50,7 +50,7 @@ type TDigiCertRevocationSyncQueueFactoryDep = {
     "findActiveDigiCertCertsByOrderIds" | "findActiveDigiCertCertsByCaId" | "updateById" | "findByIdForUpdate"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -66,7 +66,7 @@ export const digicertRevocationSyncQueueFactory = ({
   certificateAuthorityDAL,
   certificateDAL,
   certificateBodyDAL,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   kmsKeyService,
   auditLogService,
@@ -266,7 +266,7 @@ export const digicertRevocationSyncQueueFactory = ({
     const ca = castDbEntryToDigiCertCertificateAuthority(caRow);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       ca.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService
     );
     const digicertClient = createDigiCertApiClient(apiKey, baseUrl);

@@ -11,10 +11,12 @@ const { getMock, postMock, authorizeMock } = vi.hoisted(() => ({
   authorizeMock: vi.fn<(connectionId: string) => Promise<void>>()
 }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { get: getMock, post: postMock }
 }));
-vi.mock("@app/services/app-connection/stripe/stripe-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   assertStripeConnectionAuthorized: authorizeMock
 }));
 vi.mock("@app/lib/logger", () => ({
@@ -192,7 +194,7 @@ describe("stripeApiKeyRotationFactory", () => {
       const { headers } = postMock.mock.calls[0][2] as { headers: Record<string, string> };
 
       expect(authorizeMock).toHaveBeenCalledWith("connection-id", {
-        appConnectionDAL: {},
+        connectionAccessService: {},
         kmsDataKeyService: {},
         keyStore: {},
         instanceConfigService

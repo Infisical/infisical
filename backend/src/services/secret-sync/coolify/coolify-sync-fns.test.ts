@@ -11,7 +11,10 @@ vi.mock("@app/lib/validator/safe-request", () => ({
   safeRequest: { request: (...args: unknown[]) => (safeRequestMock as any)(...args) },
   getSharedHttpsAgent: vi.fn()
 }));
-vi.mock("@app/lib/config/request", () => ({ request: { request: vi.fn() } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { request: vi.fn() }
+}));
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
@@ -30,8 +33,8 @@ vi.mock("@app/services/secret-sync/secret-sync-fns", () => ({
 }));
 
 /* eslint-disable import/first */
+import { CoolifyResourceType } from "@app/domains/platform/app-connections/ce/module";
 import { GatewayTransportError } from "@app/lib/errors";
-import { CoolifyResourceType } from "@app/services/app-connection/coolify/coolify-connection-enums";
 
 import { SecretSyncError } from "../secret-sync-errors";
 import { CoolifySyncScope } from "./coolify-sync-enums";

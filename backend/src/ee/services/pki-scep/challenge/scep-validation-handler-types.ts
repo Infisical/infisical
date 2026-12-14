@@ -1,6 +1,6 @@
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TScepEnrollmentConfigDALFactory } from "@app/services/enrollment-config/scep-enrollment-config-dal";
 
 import { TScepDynamicChallengeDALFactory } from "../pki-scep-dynamic-challenge-dal";
@@ -44,7 +44,7 @@ export type IScepValidationHandler = TScepValidationHandlerBase &
 export type TScepValidationHandlerDeps = {
   scepEnrollmentConfigDAL: Pick<TScepEnrollmentConfigDALFactory, "findById">;
   scepDynamicChallengeDAL: Pick<TScepDynamicChallengeDALFactory, "consumeByHash">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   kmsDataKeyService: TKmsDataKeyService;
 };

@@ -4,6 +4,7 @@ import * as x509 from "@peculiar/x509";
 
 import { OrgMembershipRole, OrgMembershipStatus, TGatewaysV2, TGatewaysV2Update, TRelays } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -25,7 +26,6 @@ import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import {
   createSerialNumber,
   getNotAfterWithClockSkew,
@@ -82,7 +82,7 @@ type TGatewayV2ServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   eventEmitter: TEventEmitter;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findByGatewayId" | "countByGatewayId">;
+  connectionAccessService: Pick<TConnectionAccessService, "listByGateway" | "countByGateway">;
   dynamicSecretDAL: Pick<TDynamicSecretDALFactory, "findByGatewayId" | "countByGatewayId">;
   identityKubernetesAuthDAL: Pick<TIdentityKubernetesAuthDALFactory, "findByGatewayId" | "countByGatewayId">;
   pkiDiscoveryConfigDAL: Pick<TPkiDiscoveryConfigDALFactory, "findByGatewayId" | "countByGatewayId">;
@@ -127,7 +127,7 @@ export const gatewayV2ServiceFactory = ({
   orgDAL,
   inAppNotificationService,
   eventEmitter,
-  appConnectionDAL,
+  connectionAccessService,
   dynamicSecretDAL,
   identityKubernetesAuthDAL,
   pkiDiscoveryConfigDAL,
@@ -341,7 +341,11 @@ export const gatewayV2ServiceFactory = ({
       pamAccountsCounts,
       pamAccountTemplatesCounts
     ] = await Promise.all([
-      Promise.all(gatewayIds.map((id) => appConnectionDAL.countByGatewayId(id).then((count) => ({ id, count })))),
+      Promise.all(
+        gatewayIds.map((id) =>
+          connectionAccessService.countByGateway({ gatewayId: id }).then((count) => ({ id, count }))
+        )
+      ),
       Promise.all(gatewayIds.map((id) => dynamicSecretDAL.countByGatewayId(id).then((count) => ({ id, count })))),
       Promise.all(
         gatewayIds.map((id) => identityKubernetesAuthDAL.countByGatewayId(id).then((count) => ({ id, count })))
@@ -1172,7 +1176,7 @@ export const gatewayV2ServiceFactory = ({
 
     // app_connections.gatewayId has no foreign key, so nothing in the database stops a delete that
     // would leave a connection routing through a gateway that no longer exists.
-    const appConnections = await appConnectionDAL.findByGatewayId(gateway.id);
+    const appConnections = await connectionAccessService.listByGateway({ gatewayId: gateway.id });
     if (appConnections.length) {
       throw new BadRequestError({
         message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((c) => `'${c.name}'`).join(", ")}. Remove the gateway from those connections, or select a different gateway on them, before deleting it.`
@@ -1324,7 +1328,7 @@ export const gatewayV2ServiceFactory = ({
 
     const [appConnections, dynamicSecrets, kubernetesAuths, pkiDiscoveryConfigs, pamAccounts, pamAccountTemplates] =
       await Promise.all([
-        appConnectionDAL.findByGatewayId(gatewayId),
+        connectionAccessService.listByGateway({ gatewayId }),
         dynamicSecretDAL.findByGatewayId(gatewayId),
         identityKubernetesAuthDAL.findByGatewayId(gatewayId),
         pkiDiscoveryConfigDAL.findByGatewayId(gatewayId),

@@ -19,20 +19,22 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { ProjectType, TCertificateSyncs } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion,
+  decryptAppConnectionCredentials,
+  AwsConnectionMethod,
+  buildAwsConnectionConfig,
+  getAwsConnectionConfig,
+  AwsConnectionAccessTokenCredentialsSchema,
+  AwsConnectionAssumeRoleCredentialsSchema,
+  TAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { AwsConnectionMethod } from "@app/services/app-connection/aws/aws-connection-enums";
-import { buildAwsConnectionConfig, getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import {
-  AwsConnectionAccessTokenCredentialsSchema,
-  AwsConnectionAssumeRoleCredentialsSchema
-} from "@app/services/app-connection/aws/aws-connection-schemas";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -161,7 +163,7 @@ const generateCertificateName = (certificateName: string, pkiSync: TPkiSyncWithC
 };
 
 type TAwsCertificateManagerPkiSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
@@ -179,17 +181,17 @@ type TAwsCertificateManagerPkiSyncFactoryDeps = {
 const getAwsAcmClient = async (
   connectionId: string,
   region: AWSRegion,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
   kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService
 ): Promise<ACMClient> => {
-  const appConnection = await appConnectionDAL.findById(connectionId);
+  const appConnection = await connectionAccessService.findById(connectionId);
 
   if (!appConnection) {
     throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
   }
 
-  if (appConnection.app !== AppConnection.AWS) {
+  if (appConnection.app !== AppConnectionProvider.AWS) {
     throw new BadRequestError({
       message: `Connection '${connectionId}' is not an AWS connection (found: ${appConnection.app})`
     });
@@ -227,7 +229,7 @@ const getAwsAcmClient = async (
 
 export const awsCertificateManagerPkiSyncFactory = ({
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   certificateSyncDAL,
   certificateDAL,
   instanceConfigService
@@ -401,7 +403,7 @@ export const awsCertificateManagerPkiSyncFactory = ({
     const acm = await getAwsAcmClient(
       pkiSync.connection.id,
       destinationConfig.region as AWSRegion,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );
@@ -817,7 +819,7 @@ export const awsCertificateManagerPkiSyncFactory = ({
     const acm = await getAwsAcmClient(
       pkiSync.connection.id,
       destinationConfig.region as AWSRegion,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
     );

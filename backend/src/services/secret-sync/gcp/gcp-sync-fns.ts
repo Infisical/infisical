@@ -1,8 +1,8 @@
 import { AxiosError } from "axios";
 
+import { getGcpConnectionAuthToken, TGcpConnectionAuthDeps } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
-import { getGcpConnectionAuthToken, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { GcpSyncScope } from "@app/services/secret-sync/gcp/gcp-sync-enums";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";

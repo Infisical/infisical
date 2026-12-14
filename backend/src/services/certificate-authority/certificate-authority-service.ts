@@ -1,5 +1,6 @@
 import { TableName, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -31,8 +32,6 @@ import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pk
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import {
@@ -171,8 +170,10 @@ import {
 type TCertificateAuthorityServiceFactoryDep = {
   certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
   alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "saveRefreshedCredentials" | "within" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
@@ -268,8 +269,7 @@ export const certificateAuthorityServiceFactory = ({
   telemetryService,
   projectPermissionService,
   internalCertificateAuthorityService,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   externalCertificateAuthorityDAL,
   certificateDAL,
   certificateBodyDAL,
@@ -304,8 +304,7 @@ export const certificateAuthorityServiceFactory = ({
   apiEnrollmentConfigDAL
 }: TCertificateAuthorityServiceFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -325,8 +324,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const azureAdCsFns = AzureAdCsCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -341,8 +339,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const adcsFns = ADCSCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -356,8 +353,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const venafiTppFns = VenafiTppCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -371,8 +367,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const awsPcaFns = AwsPcaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -385,8 +380,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const digicertFns = DigiCertCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -404,8 +398,7 @@ export const certificateAuthorityServiceFactory = ({
     gatewayPoolService
   });
   const godaddyFns = GoDaddyCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -415,8 +408,7 @@ export const certificateAuthorityServiceFactory = ({
     kmsKeyService
   });
   const zerosslFns = ZeroSslCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -432,8 +424,7 @@ export const certificateAuthorityServiceFactory = ({
     queueService
   });
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -1766,7 +1757,7 @@ export const certificateAuthorityServiceFactory = ({
         processGoDaddyPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
+            connectionAccessService,
             kmsDataKeyService,
             certificateRequestDAL,
             certificateRequestService,
@@ -1783,7 +1774,7 @@ export const certificateAuthorityServiceFactory = ({
         processDigiCertPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
+            connectionAccessService,
             kmsDataKeyService,
             certificateRequestDAL,
             certificateRequestService,
@@ -1802,7 +1793,7 @@ export const certificateAuthorityServiceFactory = ({
         processZeroSslPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
+            connectionAccessService,
             kmsDataKeyService,
             certificateRequestDAL,
             certificateRequestService,

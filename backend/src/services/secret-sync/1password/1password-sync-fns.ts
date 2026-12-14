@@ -1,5 +1,5 @@
+import { getOnePassInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
-import { getOnePassInstanceUrl } from "@app/services/app-connection/1password";
 import {
   TDeleteOnePassVariable,
   TOnePassListVariables,

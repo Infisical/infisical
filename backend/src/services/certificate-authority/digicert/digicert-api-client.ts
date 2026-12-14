@@ -1,10 +1,9 @@
 import { AxiosError } from "axios";
 
+import { DIGICERT_AUTH_HEADER, extractDigiCertErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { DIGICERT_AUTH_HEADER } from "@app/services/app-connection/digicert/digicert-connection-constants";
-import { extractDigiCertErrorMessage } from "@app/services/app-connection/digicert/digicert-connection-errors";
 
 import {
   DigiCertDcvMethod,

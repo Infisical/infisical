@@ -1,12 +1,14 @@
 import * as x509 from "@peculiar/x509";
 
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
+  getDigiCertApiBaseUrl,
+  TDigiCertConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { getDigiCertApiBaseUrl } from "@app/services/app-connection/digicert/digicert-connection-fns";
-import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
 import { splitPemChain } from "@app/services/certificate/certificate-fns";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
@@ -71,14 +73,14 @@ export const castDbEntryToDigiCertCertificateAuthority = (
 
 export const getDigiCertClientCredentials = async (
   appConnectionId: string,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
   kmsDataKeyService: TKmsDataKeyService
 ): Promise<{ apiKey: string; baseUrl: string }> => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.findById(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `DigiCert app connection with ID '${appConnectionId}' not found` });
   }
-  if (appConnection.app !== AppConnection.DigiCert) {
+  if (appConnection.app !== AppConnectionProvider.DigiCert) {
     throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not a DigiCert connection` });
   }
 

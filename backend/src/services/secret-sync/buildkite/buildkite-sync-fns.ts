@@ -1,13 +1,13 @@
 /* eslint-disable no-await-in-loop */
 import { isAxiosError } from "axios";
 
-import { logger } from "@app/lib/logger";
 import {
   buildkiteRequest,
   getBuildkiteErrorMessage,
   listBuildkiteItems,
   TBuildkiteRequestOptions
-} from "@app/services/app-connection/buildkite";
+} from "@app/domains/platform/app-connections/ce/module";
+import { logger } from "@app/lib/logger";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";

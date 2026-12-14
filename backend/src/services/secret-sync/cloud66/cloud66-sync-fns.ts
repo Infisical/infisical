@@ -1,9 +1,9 @@
-import { request } from "@app/lib/config/request";
 import {
   CLOUD_66_API_BASE_URL,
   getCloud66Headers,
   paginateCloud66
-} from "@app/services/app-connection/cloud-66/cloud-66-connection-fns";
+} from "@app/domains/platform/app-connections/ce/module";
+import { request } from "@app/lib/config/request";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";

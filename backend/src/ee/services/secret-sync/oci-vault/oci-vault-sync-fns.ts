@@ -1,7 +1,7 @@
 import * as secrets from "oci-secrets";
 import * as vault from "oci-vault";
 
-import { getOCIProvider } from "@app/ee/services/app-connections/oci";
+import { getOCIProvider } from "@app/domains/domains";
 import {
   TCreateOCIVaultVariable,
   TDeleteOCIVaultVariable,

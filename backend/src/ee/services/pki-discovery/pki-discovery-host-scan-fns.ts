@@ -5,6 +5,16 @@ import pLimit from "p-limit";
 import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
+import {
+  releaseAppConnectionConcurrency,
+  tryAdmitAppConnectionConcurrency,
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
+  APP_CONNECTION_NAME_MAP,
+  toSshExecCredentials,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
@@ -15,6 +25,7 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { delay } from "@app/lib/delay";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError, isNotFoundError } from "@app/lib/errors/guards";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { callCertificateScan, TCertificateScanRequest } from "@app/lib/gateway-v2/certificate-scan-rpc";
@@ -22,16 +33,6 @@ import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "@app/services/app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
-import { toSshExecCredentials } from "@app/services/app-connection/ssh/ssh-connection-fns";
-import { TSshConnectionConfig } from "@app/services/app-connection/ssh/ssh-connection-types";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { PKI_SYNC_CONNECTION_LOCK_RETRY } from "@app/services/pki-sync/pki-sync-enums";
@@ -92,7 +93,7 @@ export type THostScanDeps = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "findByIds" | "saveRefreshedCredentials">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "selectGatewayFromPool">;
@@ -133,7 +134,7 @@ export const toHostScanErrorMessage = (error: unknown, logContext: string): stri
     logger.warn(`${logContext} [error=${error.message}]`);
     return "Could not reach the gateway through its relay. Check that the gateway and its relay are running.";
   }
-  if (error instanceof BadRequestError || error instanceof NotFoundError || error instanceof DomainError) {
+  if (isBadRequestError(error) || isNotFoundError(error) || error instanceof DomainError) {
     logger.warn(`${logContext} [error=${error.message}]`);
     return error.message;
   }
@@ -141,18 +142,18 @@ export const toHostScanErrorMessage = (error: unknown, logContext: string): stri
   return UNEXPECTED_HOST_SCAN_ERROR;
 };
 
-export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["appConnectionDAL"]["findById"]>>;
+export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["connectionAccessService"]["findById"]>>;
 
 export type TScanGateway = { gatewayId: string; gatewayName: string; fingerprintGatewayKey: string };
 
 export type THostScanType = {
   discoveryType: PkiDiscoveryType;
   label: string;
-  app: AppConnection;
+  app: AppConnectionProvider;
   capability: HostScanCapability;
 };
 
-const connectionKindOf = (app: AppConnection) => APP_CONNECTION_NAME_MAP[app];
+const connectionKindOf = (app: AppConnectionProvider) => APP_CONNECTION_NAME_MAP[app];
 
 const selectScanGateway = async (
   connection: NonNullable<TAppConnectionRow>,
@@ -227,7 +228,7 @@ export const resolveHostConnection = async <TCredentials extends { host: string 
 const LINUX_SERVER_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.LinuxServer,
   label: "Linux Server",
-  app: AppConnection.SSH,
+  app: AppConnectionProvider.SSH,
   capability: HostScanCapability.CertificateScan
 };
 
@@ -385,7 +386,7 @@ const runCertificateScan = (
 
 export const withConnectionScanSlot = async <T>(
   connectionId: string,
-  app: AppConnection,
+  app: AppConnectionProvider,
   deps: THostScanDeps,
   fn: () => Promise<T>
 ): Promise<T> => {
@@ -408,7 +409,9 @@ export const scanHost = (
   request: TCertificateScanRequest,
   deps: THostScanDeps
 ): Promise<TCertificateScanResponse> =>
-  withConnectionScanSlot(host.connectionId, AppConnection.SSH, deps, () => runCertificateScan(host, request, deps));
+  withConnectionScanSlot(host.connectionId, AppConnectionProvider.SSH, deps, () =>
+    runCertificateScan(host, request, deps)
+  );
 
 export type TWriteContext = {
   projectId: string;
@@ -794,7 +797,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     };
 
     const connectionsById = new Map(
-      (await deps.appConnectionDAL.find({ $in: { id: targetConfig.connectionIds } })).map((connection) => [
+      (await deps.connectionAccessService.findByIds(targetConfig.connectionIds)).map((connection) => [
         connection.id,
         connection
       ])

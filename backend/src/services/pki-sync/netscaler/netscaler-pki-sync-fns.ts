@@ -3,11 +3,13 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
+import {
+  executeNetScalerOperationWithGateway,
+  TNetScalerConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { logger } from "@app/lib/logger";
-import { executeNetScalerOperationWithGateway } from "@app/services/app-connection/netscaler/netscaler-connection-fns";
-import { TNetScalerConnection } from "@app/services/app-connection/netscaler/netscaler-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";

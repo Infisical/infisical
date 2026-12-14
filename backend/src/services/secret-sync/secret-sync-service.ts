@@ -2,6 +2,11 @@ import { ForbiddenError } from "@casl/ability";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import {
+  decryptAppConnectionCredentials,
+  TConnectionAccessService,
+  TAppConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -21,9 +26,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
@@ -61,7 +63,6 @@ import {
 } from "@app/services/secret-sync/secret-sync-types";
 import { expandSecretReferencesFactory } from "@app/services/secret-v2-bridge/secret-reference-fns";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretSyncDALFactory } from "./secret-sync-dal";
@@ -79,8 +80,10 @@ type TSecretSyncServiceFactoryDep = {
   secretSyncDAL: TSecretSyncDALFactory;
   secretImportDAL: TSecretImportDALFactory;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne" | "find" | "findByFolderId" | "findByFolderIds">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   secretsPermissionService: TSecretsPermissionService;
@@ -113,8 +116,7 @@ export const secretSyncServiceFactory = ({
   projectFolderGrantDAL,
   secretImportDAL,
   secretV2BridgeDAL,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   kmsDataKeyService,
   instanceConfigService,
   secretsPermissionService,
@@ -153,7 +155,7 @@ export const secretSyncServiceFactory = ({
     };
   };
 
-  const preSaveTransformDeps = { secretV2BridgeDAL, appConnectionDAL, kmsDataKeyService, oidcIssuerService };
+  const preSaveTransformDeps = { secretV2BridgeDAL, connectionAccessService, kmsDataKeyService, oidcIssuerService };
 
   // The sync worker reads its folders with every access check disabled, so this is the only place
   // the actor's read access to them is established. A sync including subfolders reads the whole
@@ -535,7 +537,7 @@ export const secretSyncServiceFactory = ({
         if (cached) return cached;
 
         const promise = (async () => {
-          const conn = await appConnectionDAL.findById(connId);
+          const conn = await connectionAccessService.findById(connId);
           if (!conn || conn.orgId !== actor.org.id) {
             throw new NotFoundError({ message: `App connection with ID "${connId}" not found` });
           }
@@ -735,7 +737,7 @@ export const secretSyncServiceFactory = ({
     const destinationApp = SECRET_SYNC_CONNECTION_MAP[params.destination];
 
     // validates permission to connect and app is valid for sync destination
-    await appConnectionService.validateAppConnectionUsageById(
+    await connectionAccessService.connectForProject(
       destinationApp,
       { connectionId: params.connectionId, projectId },
       actor
@@ -881,7 +883,7 @@ export const secretSyncServiceFactory = ({
       const destinationApp = SECRET_SYNC_CONNECTION_MAP[secretSync.destination as SecretSync];
 
       // validates permission to connect and app is valid for sync destination
-      await appConnectionService.validateAppConnectionUsageById(
+      await connectionAccessService.connectForProject(
         destinationApp,
         { connectionId: params.connectionId, projectId: secretSync.projectId },
         actor

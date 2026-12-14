@@ -2,6 +2,12 @@ import handlebars from "handlebars";
 import { Knex } from "knex";
 
 import {
+  AppConnectionProvider,
+  executeSqlWithPotentialGateway,
+  getRoleUsernameForHost,
+  SQL_CONNECTION_ALTER_LOGIN_STATEMENT
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -10,12 +16,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  executeWithPotentialGateway,
-  getRoleUsernameForHost,
-  SQL_CONNECTION_ALTER_LOGIN_STATEMENT
-} from "@app/services/app-connection/shared/sql";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { DEFAULT_PASSWORD_REQUIREMENTS, generatePassword } from "../utils";
@@ -89,7 +89,7 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
   validateRotationUsernames(connection.credentials.username, connection.credentials.host, username1, username2);
 
   const defaultPasswordRequirement =
-    connection.app === AppConnection.OracleDB ? ORACLE_PASSWORD_REQUIREMENTS : DEFAULT_PASSWORD_REQUIREMENTS;
+    connection.app === AppConnectionProvider.OracleDB ? ORACLE_PASSWORD_REQUIREMENTS : DEFAULT_PASSWORD_REQUIREMENTS;
   const passwordRequirement = userProvidedPasswordRequirements || defaultPasswordRequirement;
 
   // When a secret validation rule covers this rotation, its constraints
@@ -121,7 +121,7 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
       ...credentialsOverride
     };
 
-    return executeWithPotentialGateway(
+    return executeSqlWithPotentialGateway(
       {
         ...conn,
         credentials: finalCredentials
@@ -134,7 +134,7 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
   const $validateCredentials = async (credentials: TSqlCredentialsRotationGeneratedCredentials[number]) => {
     try {
       await executeOperation(async (client) => {
-        await client.raw(connection.app === AppConnection.OracleDB ? `SELECT 1 FROM DUAL` : `Select 1`);
+        await client.raw(connection.app === AppConnectionProvider.OracleDB ? `SELECT 1 FROM DUAL` : `Select 1`);
       }, credentials);
     } catch (error) {
       throw new Error(redactPasswords(error, [credentials]));

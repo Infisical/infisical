@@ -32,7 +32,7 @@ const MANAGED_UNAVAILABLE_MESSAGES: Record<TAwsHoneyTokenInstanceUnavailableReas
 export const honeyTokenAwsProviderHooksFactory = ({
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
+  connectionAccessService,
   honeyTokenDAL,
   honeyTokenConfigDAL
 }: THoneyTokenProviderHooksDep): THoneyTokenProviderHooks => {
@@ -130,7 +130,7 @@ export const honeyTokenAwsProviderHooksFactory = ({
         connectionId,
         stackName: config?.stackName ?? "infisical-honey-tokens",
         awsRegion: config?.awsRegion ?? "us-east-1",
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         instanceConfigService
       });

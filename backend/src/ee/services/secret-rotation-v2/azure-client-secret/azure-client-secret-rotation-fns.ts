@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
+import { getAzureClientSecretsConnectionAccessToken } from "@app/domains/platform/app-connections/ce/module";
 import {
   AzureAddPasswordResponse,
   TAzureClientSecretRotationGeneratedCredentials,
@@ -17,7 +18,6 @@ import {
 import { request } from "@app/lib/config/request";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { getAzureConnectionAccessToken } from "@app/services/app-connection/azure-client-secrets/azure-client-secrets-connection-fns";
 
 const GRAPH_API_BASE = "https://graph.microsoft.com/v1.0";
 
@@ -63,7 +63,7 @@ export const azureClientSecretRotationFactory: TRotationFactory<
   TAzureClientSecretRotationGeneratedCredentials
 > = (
   secretRotation,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   _gatewayV2Service,
   _gatewayPoolService,
@@ -86,9 +86,9 @@ export const azureClientSecretRotationFactory: TRotationFactory<
       });
     }
 
-    return getAzureConnectionAccessToken(
+    return getAzureClientSecretsConnectionAccessToken(
       connection.id,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       instanceConfigService,
       oidcIssuerService

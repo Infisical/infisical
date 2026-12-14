@@ -44,10 +44,9 @@ vi.mock("@peculiar/x509", async (importOriginal) => ({
     }
   }
 }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnectionCredentials: (args: { encryptedCredentials: string }) => decryptAppConnectionCredentials(args)
-}));
-vi.mock("@app/services/app-connection/microsoft-intune", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  decryptAppConnectionCredentials: (args: { encryptedCredentials: string }) => decryptAppConnectionCredentials(args),
   INTUNE_MAX_REVOCATION_REQUESTS: 500,
   IntuneRevocationErrorCode: { None: "0", NonRetryableServiceException: "4000" },
   MicrosoftEntraTokenResource: { Graph: "graph", Intune: "intune" },
@@ -136,11 +135,11 @@ const runSync = async ({
         }))
       )
     },
-    appConnectionDAL: {
-      find: appConnectionFind.mockImplementation(({ $in }: { $in: { id: string[] } }) =>
+    connectionAccessService: {
+      findByIds: appConnectionFind.mockImplementation((ids: string[]) =>
         Promise.resolve(
           connections
-            .filter((c) => $in.id.includes(c.id))
+            .filter((c) => ids.includes(c.id))
             .map((c) => ({ ...c, encryptedCredentials: `${c.tenantId}|${c.id}` }))
         )
       )
@@ -326,7 +325,7 @@ describe("Intune SCEP revocation sync", () => {
     });
 
     expect(scepEnrollmentConfigFind).toHaveBeenCalledWith(expect.anything(), { tx: PRIMARY_NODE });
-    expect(appConnectionFind).toHaveBeenCalledWith(expect.anything(), { tx: PRIMARY_NODE });
+    expect(appConnectionFind).toHaveBeenCalledWith(expect.anything(), expect.anything(), { readFrom: "primary" });
     expect(downloadRevocationRequests).toHaveBeenCalledTimes(1);
     expect(downloadRevocationRequests).toHaveBeenCalledWith(expect.objectContaining({ caConfiguration: "org-1" }));
     expect(certificateDAL.findScepCertsByValidationConnectionsAndSerials).toHaveBeenCalledWith(

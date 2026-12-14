@@ -2,16 +2,20 @@ import crypto from "node:crypto";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnection,
+  getSentinelOneAgentBySerial,
+  TSentinelOneConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { getSentinelOneAgentBySerial, TSentinelOneConnection } from "@app/services/app-connection/sentinelone";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 
@@ -60,7 +64,7 @@ type TPamDevicePostureServiceFactoryDep = {
   pamPermissionService: Pick<TPamPermissionService, "getPamPermission" | "assertAccountAccess" | "canAccessAccount">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "getActiveGrants">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
 };
 
@@ -245,7 +249,7 @@ export const pamDevicePostureServiceFactory = ({
   pamPermissionService,
   projectPermissionService,
   approvalPolicyService,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService
 }: TPamDevicePostureServiceFactoryDep) => {
   const assertUser = (actor: TActorContext) => {
@@ -290,8 +294,8 @@ export const pamDevicePostureServiceFactory = ({
     await Promise.all(
       connectionIds.map(async (config) => {
         try {
-          const raw = await appConnectionDAL.findById(config.connectionId);
-          if (!raw || raw.app !== AppConnection.SentinelOne) {
+          const raw = await connectionAccessService.findById(config.connectionId);
+          if (!raw || raw.app !== AppConnectionProvider.SentinelOne) {
             facts[config.connectionId] = {
               error: "The SentinelOne connection for this check is no longer available."
             };
@@ -303,14 +307,13 @@ export const pamDevicePostureServiceFactory = ({
             facts[config.connectionId] = { facts: toSentinelOneDeviceFacts({ serial: serialNumber, agent }) };
           }
         } catch (error) {
-          if (!(error instanceof BadRequestError)) {
+          if (!isBadRequestError(error)) {
             logger.error(error, `Device posture lookup failed [connectionId=${config.connectionId}]`);
           }
           facts[config.connectionId] = {
-            error:
-              error instanceof BadRequestError
-                ? `Couldn't check this device with SentinelOne: ${error.message}`
-                : "Infisical couldn't reach SentinelOne to check this device. Try again in a few minutes, or contact your admin if it keeps happening."
+            error: isBadRequestError(error)
+              ? `Couldn't check this device with SentinelOne: ${error.message}`
+              : "Infisical couldn't reach SentinelOne to check this device. Try again in a few minutes, or contact your admin if it keeps happening."
           };
         }
       })

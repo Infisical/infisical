@@ -22,7 +22,7 @@ import {
 import { AgentVaultSessionLogErrorName } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-enums";
 import { chunkIdTimeMs, toRev } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-fns";
 import { initLogger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   down as dropSessionLogStorageType,
@@ -385,12 +385,12 @@ describe("Agent Vault session logs", async () => {
     test("turning off works while the connection can't be used, and turning back on checks it again", async () => {
       await configure();
 
-      await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnection.GCP });
+      await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnectionProvider.GCP });
       try {
         expect((await saveConfig({ enabled: false })).statusCode).toBe(200);
         expect((await configure()).statusCode).toBe(400);
       } finally {
-        await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnection.AWS });
+        await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnectionProvider.AWS });
       }
     });
 

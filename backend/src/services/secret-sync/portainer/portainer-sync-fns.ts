@@ -1,9 +1,6 @@
 import { isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError } from "@app/lib/errors";
 import {
   getPortainerErrorMessage,
   isPortainerGitStack,
@@ -12,7 +9,10 @@ import {
   TPortainerEnvVar,
   TPortainerGatewayDeps,
   TPortainerStackResponse
-} from "@app/services/app-connection/portainer";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -115,7 +115,7 @@ const getGatewayDeps = (
 
 const toSyncError = (error: unknown, message: string) => {
   // A gateway that cannot be reached is a configuration problem a retry will not fix
-  if (error instanceof BadRequestError || error instanceof RuleViolationError)
+  if (isBadRequestError(error) || error instanceof RuleViolationError)
     return new SecretSyncError({ message: error.message, shouldRetry: false });
 
   return new SecretSyncError({ error, message: `${message}: ${getPortainerErrorMessage(error, "unknown error")}` });

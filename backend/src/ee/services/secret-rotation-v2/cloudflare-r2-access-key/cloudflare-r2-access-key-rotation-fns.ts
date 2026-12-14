@@ -1,4 +1,8 @@
 import {
+  getCloudflareErrorMessage,
+  listCloudflarePermissionGroups
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -16,10 +20,6 @@ import {
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import {
-  getCloudflareErrorMessage,
-  listCloudflarePermissionGroups
-} from "@app/services/app-connection/cloudflare/cloudflare-connection-fns";
 
 import {
   CLOUDFLARE_R2_ACCESS_LEVEL_PERMISSION_GROUPS,

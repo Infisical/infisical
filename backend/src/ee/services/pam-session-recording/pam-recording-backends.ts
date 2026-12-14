@@ -1,7 +1,6 @@
+import { AppConnectionProvider, APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 
 import { PamRecordingStorageBackend } from "./pam-recording-enums";
 
@@ -13,20 +12,20 @@ export const PAM_RECORDING_BACKEND_DETAILS: Record<
     name: string;
     locationName: string;
     settingsKey: "recordingS3Config" | "recordingAzureBlobConfig";
-    connectionApps: AppConnection[];
+    connectionApps: AppConnectionProvider[];
   }
 > = {
   [PamRecordingStorageBackend.AwsS3]: {
     name: "S3",
     locationName: "bucket",
     settingsKey: "recordingS3Config",
-    connectionApps: [AppConnection.AWS, AppConnection.S3Compatible]
+    connectionApps: [AppConnectionProvider.AWS, AppConnectionProvider.S3Compatible]
   },
   [PamRecordingStorageBackend.AzureBlob]: {
     name: "Azure Blob Storage",
     locationName: "container",
     settingsKey: "recordingAzureBlobConfig",
-    connectionApps: [AppConnection.AzureBlobStorage]
+    connectionApps: [AppConnectionProvider.AzureBlobStorage]
   }
 };
 

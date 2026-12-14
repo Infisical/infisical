@@ -1,12 +1,10 @@
 import { AxiosError } from "axios";
 
+import { getCloudflareAuthHeaders, getCloudflareErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
-import {
-  getCloudflareAuthHeaders,
-  getCloudflareErrorMessage
-} from "@app/services/app-connection/cloudflare/cloudflare-connection-fns";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { CLOUDFLARE_TOKEN_MIN_TTL_DAYS } from "./cloudflare-token-rotation-constants";
@@ -91,7 +89,7 @@ export const createCloudflareToken = async ({
 
     return { tokenId: data.result.id, tokenValue: data.result.value };
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     throw new BadRequestError({
       message: `Failed to create Cloudflare API token: ${getCloudflareErrorMessage(error)}`
@@ -161,7 +159,7 @@ export const verifyCloudflareToken = async ({ accountId, tokenValue }: { account
       });
     }
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     throw new BadRequestError({
       message: `Cloudflare API token verification failed: ${getCloudflareErrorMessage(error)}`

@@ -1,9 +1,5 @@
 /* eslint-disable no-await-in-loop */
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { crypto } from "@app/lib/crypto/cryptography";
-import { logger } from "@app/lib/logger";
 import {
   extractImpervaErrorMessage,
   getImpervaAccountParams,
@@ -13,9 +9,13 @@ import {
   IMPERVA_REST_HOST,
   ImpervaRequestError,
   TImpervaRequestFn,
-  withImpervaOperation
-} from "@app/services/app-connection/imperva/imperva-connection-fns";
-import { TImpervaConnection } from "@app/services/app-connection/imperva/imperva-connection-types";
+  withImpervaOperation,
+  TImpervaConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";

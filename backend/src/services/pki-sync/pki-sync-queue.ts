@@ -3,6 +3,11 @@ import { AxiosError } from "axios";
 import { Job } from "bullmq";
 import { randomUUID } from "crypto";
 
+import {
+  releaseAppConnectionConcurrency,
+  tryAdmitAppConnectionConcurrency,
+  TConnectionAccessService
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -22,11 +27,6 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "../app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
@@ -79,7 +79,7 @@ type TPkiSyncQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   keyStore: Pick<
     TKeyStoreFactory,
     "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
@@ -126,7 +126,7 @@ export const pkiSyncQueueFactory = ({
   queueService,
   kmsDataKeyService,
   kmsKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   keyStore,
   pkiSyncDAL,
   auditLogService,
@@ -271,7 +271,7 @@ export const pkiSyncQueueFactory = ({
     try {
       const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
         pkiSync,
-        appConnectionDAL,
+        connectionAccessService,
         projectDAL,
         kmsDataKeyService
       });
@@ -290,7 +290,7 @@ export const pkiSyncQueueFactory = ({
       }
 
       const syncResult = await PkiSyncFns.syncCertificates(pkiSyncWithCredentials, certificateMap, {
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         certificateDAL,
         certificateSyncDAL,
@@ -648,7 +648,7 @@ export const pkiSyncQueueFactory = ({
     try {
       const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
         pkiSync,
-        appConnectionDAL,
+        connectionAccessService,
         projectDAL,
         kmsDataKeyService
       });
@@ -663,7 +663,7 @@ export const pkiSyncQueueFactory = ({
         : (await $certificatesForSync(pkiSync)).certificateMap;
 
       await PkiSyncFns.removeCertificates(pkiSyncWithCredentials, Object.keys(certificateMap), {
-        appConnectionDAL,
+        connectionAccessService,
         kmsDataKeyService,
         certificateSyncDAL,
         certificateDAL,

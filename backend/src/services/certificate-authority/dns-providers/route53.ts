@@ -6,12 +6,14 @@ import {
 } from "@aws-sdk/client-route-53";
 
 import { ProjectType } from "@app/db/schemas";
+import {
+  AWSRegion,
+  getAwsConnectionConfig,
+  TAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 
 export type TRoute53Record = {
   name: string;

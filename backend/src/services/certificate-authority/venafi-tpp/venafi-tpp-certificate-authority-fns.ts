@@ -5,24 +5,24 @@ import RE2 from "re2";
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
+  authenticateVenafiTpp,
+  getVenafiTppHeaders,
+  requestWithVenafiTppGateway,
+  revokeVenafiTppToken
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { isRetryableRequestError } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError, isNotFoundError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import {
-  authenticateVenafiTpp,
-  getVenafiTppHeaders,
-  requestWithVenafiTppGateway,
-  revokeVenafiTppToken
-} from "@app/services/app-connection/venafi-tpp/venafi-tpp-connection-fns";
 import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import { calculateRenewalThreshold, parseTtlToDays } from "@app/services/certificate-common/certificate-issuance-utils";
 import {
@@ -49,12 +49,12 @@ import {
   mapSanTypeToX509Type
 } from "@app/services/certificate/certificate-types";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
   caTlsVerificationError,
   caTlsVerificationErrorCode,
-  caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
   isCaRequestNeverSent
@@ -152,17 +152,17 @@ const sanToVenafiFormat = (san: {
 
 const getVenafiTppConnection = async (
   appConnectionId: string,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">,
   kmsDataKeyService: TKmsDataKeyService,
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
 ) => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.findById(appConnectionId);
   if (!appConnection) {
     logger.error({ appConnectionId }, "Venafi TPP: App connection not found for credential decryption");
-    throw caAppConnectionNotFoundError(appConnectionId, AppConnection.VenafiTpp);
+    throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.VenafiTpp);
   }
 
-  if (appConnection.app !== AppConnection.VenafiTpp) {
+  if (appConnection.app !== AppConnectionProvider.VenafiTpp) {
     logger.error(
       { appConnectionId, actualApp: appConnection.app },
       "Venafi TPP: App connection is not a Venafi TPP connection"
@@ -375,8 +375,10 @@ export const castDbEntryToVenafiTppCertificateAuthority = (
 };
 
 type TVenafiTppCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -393,8 +395,7 @@ type TVenafiTppCertificateAuthorityFnsDeps = {
 };
 
 export const VenafiTppCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -422,20 +423,20 @@ export const VenafiTppCertificateAuthorityFns = ({
     actor: TActorContext;
   }) => {
     const { appConnectionId, policyDN } = configuration;
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
 
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.VenafiTpp);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.VenafiTpp);
     }
 
-    if (appConnection.app !== AppConnection.VenafiTpp) {
+    if (appConnection.app !== AppConnectionProvider.VenafiTpp) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not a Venafi TPP connection`
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
@@ -508,20 +509,20 @@ export const VenafiTppCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       if (configuration.appConnectionId) {
-        const appConnection = await appConnectionDAL.findById(configuration.appConnectionId);
+        const appConnection = await connectionAccessService.findById(configuration.appConnectionId);
         if (!appConnection) {
           throw new NotFoundError({
             message: `App connection with ID '${configuration.appConnectionId}' not found`
           });
         }
-        if (appConnection.app !== AppConnection.VenafiTpp) {
+        if (appConnection.app !== AppConnectionProvider.VenafiTpp) {
           throw new BadRequestError({
             message: `App connection with ID '${configuration.appConnectionId}' is not a Venafi TPP connection`
           });
         }
 
-        await appConnectionService.validateAppConnectionUsageById(
-          appConnection.app as AppConnection,
+        await connectionAccessService.connectForProject(
+          appConnection.app as AppConnectionProvider,
           { connectionId: configuration.appConnectionId, projectId: ca.projectId },
           actor
         );
@@ -662,7 +663,7 @@ export const VenafiTppCertificateAuthorityFns = ({
 
     const { credentials, gatewayId } = await getVenafiTppConnection(
       venafiCa.configuration.appConnectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       gatewayPoolService
     );
@@ -997,8 +998,8 @@ export const VenafiTppCertificateAuthorityFns = ({
       };
     } catch (error: unknown) {
       if (
-        error instanceof BadRequestError ||
-        error instanceof NotFoundError ||
+        isBadRequestError(error) ||
+        isNotFoundError(error) ||
         error instanceof RuleViolationError ||
         error instanceof EntityNotFoundError ||
         error instanceof ExternalCaPendingError ||

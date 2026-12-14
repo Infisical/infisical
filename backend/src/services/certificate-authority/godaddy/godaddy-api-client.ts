@@ -1,8 +1,8 @@
 import { AxiosError } from "axios";
 
+import { extractGoDaddyErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { extractGoDaddyErrorMessage } from "@app/services/app-connection/godaddy/godaddy-connection-errors";
 import {
   CaOrderOutcomeUnknownError,
   RetryableCaError

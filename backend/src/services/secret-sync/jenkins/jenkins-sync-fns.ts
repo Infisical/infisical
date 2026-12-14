@@ -1,19 +1,20 @@
-/* eslint-disable no-await-in-loop */
 import { isAxiosError } from "axios";
 import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
-import { escapeXml } from "@app/lib/xml";
 import {
   getJenkinsErrorMessage,
   jenkinsRequest,
   paginateJenkins,
   TJenkinsConnection,
   TJenkinsGatewayDeps
-} from "@app/services/app-connection/jenkins";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { GatewayTransportError } from "@app/lib/errors";
+/* eslint-disable no-await-in-loop */
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { escapeXml } from "@app/lib/xml";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -59,10 +60,7 @@ export const buildJenkinsSecretTextCredentialXml = (id: string, secret: string) 
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // A gateway that is missing or not allowed is a configuration problem a retry will not fix, while a
   // tunnel that could not be opened never reached Jenkins and is left to the queue's retries
-  if (
-    (error instanceof BadRequestError && !(error instanceof GatewayTransportError)) ||
-    error instanceof RuleViolationError
-  ) {
+  if ((isBadRequestError(error) && !(error instanceof GatewayTransportError)) || error instanceof RuleViolationError) {
     return new SecretSyncError({ message: error.message, secretKey, shouldRetry: false });
   }
 

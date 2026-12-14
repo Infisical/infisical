@@ -1,48 +1,36 @@
 import { isAxiosError } from "axios";
 
-import { request } from "@app/lib/config/request";
-import { normalizeDnsName } from "@app/lib/dns-update";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
 import {
+  TAppConnection,
+  TAwsConnection,
   getAzureDnsConnectionAccessToken,
-  validateAzureDnsZoneResourceId
-} from "@app/services/app-connection/azure-dns/azure-dns-connection-fns";
-import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
-import {
+  validateAzureDnsZoneResourceId,
+  TAzureDnsConnection,
   getCloudflareErrorMessage,
-  paginateCloudflare
-} from "@app/services/app-connection/cloudflare/cloudflare-connection-fns";
-import { TCloudflareConnection } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
-import {
+  paginateCloudflare,
+  TCloudflareConnection,
   getDNSMadeEasyUrl,
   listDNSMadeEasyRecords,
-  makeDNSMadeEasyAuthHeaders
-} from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns";
-import { TDNSMadeEasyConnection } from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-types";
-import { TGcpConnection } from "@app/services/app-connection/gcp/gcp-connection-types";
-import {
+  makeDNSMadeEasyAuthHeaders,
+  TDNSMadeEasyConnection,
+  TGcpConnection,
   getPowerDnsZoneRrset,
   patchPowerDnsZoneRrsets,
-  POWERDNS_REQUEST_TIMEOUT_MS
-} from "@app/services/app-connection/powerdns/powerdns-connection-fns";
-import {
+  POWERDNS_REQUEST_TIMEOUT_MS,
   TPowerDnsConnection,
-  TPowerDnsConnectionConfig
-} from "@app/services/app-connection/powerdns/powerdns-connection-types";
-import {
+  TPowerDnsConnectionConfig,
   executeWithRfc2136Client,
   getRfc2136ErrorMessage,
-  TRfc2136Connection
-} from "@app/services/app-connection/rfc2136";
-import {
+  TRfc2136Connection,
   getUltraDNSAccessToken,
   getUltraDNSErrorMessage,
   getUltraDNSUrl,
   ULTRADNS_REQUEST_TIMEOUT_MS,
-  ultraDNSSingleAttemptRequest
-} from "@app/services/app-connection/ultradns/ultradns-connection-fns";
-import { TUltraDNSConnection } from "@app/services/app-connection/ultradns/ultradns-connection-types";
+  ultraDNSSingleAttemptRequest,
+  TUltraDNSConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { request } from "@app/lib/config/request";
+import { normalizeDnsName } from "@app/lib/dns-update";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";

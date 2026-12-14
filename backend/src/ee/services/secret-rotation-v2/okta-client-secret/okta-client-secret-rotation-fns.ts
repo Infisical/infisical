@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
+import { getOktaInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -12,7 +13,6 @@ import {
 import { delay as delayMs } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
-import { getOktaInstanceUrl } from "@app/services/app-connection/okta";
 
 import {
   TOktaClientSecret,

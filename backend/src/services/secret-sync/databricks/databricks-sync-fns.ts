@@ -1,12 +1,12 @@
+import {
+  TConnectionAccessService,
+  TDatabricksGatewayDeps,
+  databricksRequest,
+  getDatabricksConnectionAccessToken
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TDatabricksGatewayDeps } from "@app/services/app-connection/databricks";
-import {
-  databricksRequest,
-  getDatabricksConnectionAccessToken
-} from "@app/services/app-connection/databricks/databricks-connection-fns";
 import {
   TDatabricksDeleteSecret,
   TDatabricksListSecretKeys,
@@ -21,7 +21,7 @@ import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps
 import { TSecretSyncPayload } from "../secret-sync-payload";
 
 type TDatabricksSecretSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "saveRefreshedCredentials" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
@@ -97,7 +97,7 @@ const deleteDatabricksSecrets = async (
 
 export const databricksSyncFactory = ({
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   gatewayV2Service,
   gatewayPoolService
 }: TDatabricksSecretSyncFactoryDeps) => {
@@ -127,7 +127,12 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService, deps);
+    const accessToken = await getDatabricksConnectionAccessToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService,
+      deps
+    );
 
     for await (const entry of Object.entries(secretMap)) {
       const [key, { value }] = entry;
@@ -188,7 +193,12 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService, deps);
+    const accessToken = await getDatabricksConnectionAccessToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService,
+      deps
+    );
 
     const databricksSecretKeys = await listDatabricksSecrets(
       {

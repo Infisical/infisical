@@ -1,3 +1,4 @@
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -7,7 +8,6 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue/queue-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -36,7 +36,7 @@ type TPkiDiscoveryQueueFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "findByIds" | "saveRefreshedCredentials">;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
@@ -63,7 +63,7 @@ export const pkiDiscoveryQueueFactory = ({
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   queueService,
   cronJob,
   gatewayV2Service,
@@ -74,7 +74,7 @@ export const pkiDiscoveryQueueFactory = ({
   auditLogService
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
-    appConnectionDAL,
+    connectionAccessService,
     pkiDiscoveryConfigDAL,
     pkiDiscoveryScanHistoryDAL,
     pkiCertificateInstallationDAL,

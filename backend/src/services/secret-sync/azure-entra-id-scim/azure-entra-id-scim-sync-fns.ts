@@ -1,3 +1,7 @@
+import {
+  TConnectionAccessService,
+  getAzureEntraIdConnectionAccessToken
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
@@ -10,12 +14,10 @@ import {
   TSecretMap
 } from "@app/services/secret-sync/secret-sync-types";
 
-import { TAppConnectionDALFactory } from "../../app-connection/app-connection-dal";
-import { getAzureEntraIdConnectionAccessToken } from "../../app-connection/azure-entra-id/azure-entra-id-connection-fns";
 import { TAzureEntraIdScimSyncWithCredentials } from "./azure-entra-id-scim-sync-types";
 
 type TAzureEntraIdScimSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
@@ -24,7 +26,7 @@ export const AzureEntraIdScimSyncFns = {
   syncSecrets: async (
     secretSync: TAzureEntraIdScimSyncWithCredentials,
     payload: TSecretSyncPayload,
-    { appConnectionDAL, kmsDataKeyService, oidcIssuerService }: TAzureEntraIdScimSyncFactoryDeps
+    { connectionAccessService, kmsDataKeyService, oidcIssuerService }: TAzureEntraIdScimSyncFactoryDeps
   ): Promise<void> => {
     const secretMap = payload.flatten();
     const { servicePrincipalId } = secretSync.destinationConfig;
@@ -50,7 +52,7 @@ export const AzureEntraIdScimSyncFns = {
 
     const accessToken = await getAzureEntraIdConnectionAccessToken(
       secretSync.connection.id,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService
     );
@@ -116,7 +118,7 @@ export const azureEntraIdScimPreSaveTransformSyncOptions: TPreSaveTransformSyncO
 // Fetches service principal display name from Azure Graph API and stores it in destinationConfig
 export const azureEntraIdScimPreSaveTransformDestinationConfig: TPreSaveTransformDestinationConfigFn = async (
   { destinationConfig, connectionId },
-  { appConnectionDAL, kmsDataKeyService, oidcIssuerService }
+  { connectionAccessService, kmsDataKeyService, oidcIssuerService }
 ) => {
   if (!destinationConfig) return destinationConfig;
 
@@ -126,7 +128,7 @@ export const azureEntraIdScimPreSaveTransformDestinationConfig: TPreSaveTransfor
   try {
     const accessToken = await getAzureEntraIdConnectionAccessToken(
       connectionId,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService
     );

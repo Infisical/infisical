@@ -36,8 +36,8 @@ vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   recordSecretRotationStatusChangeMetric: vi.fn()
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/app-connection-fns")>()),
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   decryptAppConnection: vi.fn(async () => ({}))
 }));
 

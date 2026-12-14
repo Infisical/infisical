@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { updateChefDataBagItem } from "@app/ee/services/app-connections/chef";
+import { updateChefDataBagItem } from "@app/domains/domains";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { preSaveTransformDestinationConfig } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -10,7 +10,7 @@ import { TChefSyncWithCredentials } from "./chef-sync-types";
 
 const store = vi.hoisted(() => ({ item: {} as Record<string, unknown> }));
 
-vi.mock("@app/ee/services/app-connections/chef", () => ({
+vi.mock("@app/domains/domains", () => ({
   getChefDataBagItem: vi.fn(async () => structuredClone(store.item)),
   updateChefDataBagItem: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
     store.item = structuredClone(data);

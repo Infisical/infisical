@@ -1,33 +1,31 @@
 import RE2 from "re2";
 
+import {
+  TAppConnection,
+  TAwsConnection,
+  listAzureDnsZones,
+  TAzureDnsConnection,
+  getCloudflareErrorMessage,
+  listCloudflareZones,
+  paginateCloudflare,
+  TCloudflareConnection,
+  listDNSMadeEasyRecords,
+  listDNSMadeEasyZones,
+  TDNSMadeEasyConnection,
+  getGcpCloudDnsZones,
+  TGcpConnection,
+  TGcpConnectionAuthDeps,
+  listPowerDnsZones,
+  TPowerDnsGatewayDeps,
+  TPowerDnsConnection,
+  TPowerDnsConnectionConfig,
+  TRfc2136Connection,
+  listUltraDNSZones,
+  TUltraDNSConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { isValidDnsName } from "@app/lib/dns-update";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
-import { listAzureDnsZones } from "@app/services/app-connection/azure-dns/azure-dns-connection-fns";
-import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
-import {
-  getCloudflareErrorMessage,
-  listCloudflareZones,
-  paginateCloudflare
-} from "@app/services/app-connection/cloudflare/cloudflare-connection-fns";
-import { TCloudflareConnection } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
-import {
-  listDNSMadeEasyRecords,
-  listDNSMadeEasyZones
-} from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns";
-import { TDNSMadeEasyConnection } from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-types";
-import { getGcpCloudDnsZones } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
-import { listPowerDnsZones, TPowerDnsGatewayDeps } from "@app/services/app-connection/powerdns/powerdns-connection-fns";
-import {
-  TPowerDnsConnection,
-  TPowerDnsConnectionConfig
-} from "@app/services/app-connection/powerdns/powerdns-connection-types";
-import { TRfc2136Connection } from "@app/services/app-connection/rfc2136/rfc2136-connection-types";
-import { listUltraDNSZones } from "@app/services/app-connection/ultradns/ultradns-connection-fns";
-import { TUltraDNSConnection } from "@app/services/app-connection/ultradns/ultradns-connection-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";

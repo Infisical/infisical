@@ -1,13 +1,13 @@
 import { TCertificateRequests } from "@app/db/schemas";
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TAppConnectionServiceFactoryDep } from "@app/services/app-connection/app-connection-service";
 import {
+  TConnectionAccessService,
+  TCipherPairSource,
   findDirectoryComputerBySid,
   readDirectoryComputerGroupSids,
   TLdapDirectoryGatewayServices
-} from "@app/services/app-connection/ldap/ldap-directory-fns";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TMicrosoftAutoenrollmentEnrollmentConfigDALFactory } from "@app/services/enrollment-config/microsoft-autoenrollment-enrollment-config-dal";
@@ -29,8 +29,8 @@ type TMicrosoftAutoenrollmentEligibilityDeps = {
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find">;
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsDataKeyService: TAppConnectionServiceFactoryDep["kmsDataKeyService"];
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
+  kmsDataKeyService: TCipherPairSource;
 } & TLdapDirectoryGatewayServices;
 
 const refuse = (reason: string): never => {
@@ -60,7 +60,7 @@ export const checkMicrosoftAutoenrollmentRequestBeforeSigning = async (
     microsoftAutoenrollmentEnrollmentConfigDAL,
     resourceMetadataDAL,
     certificateDAL,
-    appConnectionDAL,
+    connectionAccessService,
     kmsDataKeyService,
     gatewayV2Service,
     gatewayPoolService
@@ -97,7 +97,7 @@ export const checkMicrosoftAutoenrollmentRequestBeforeSigning = async (
   }
 
   const gatewayServices = { gatewayV2Service, gatewayPoolService };
-  const lookup = await loadLdapConnectionConfig(config.appConnectionId, { appConnectionDAL, kmsDataKeyService })
+  const lookup = await loadLdapConnectionConfig(config.appConnectionId, { connectionAccessService, kmsDataKeyService })
     .then(async (ldapConfig) => ({
       computer: await findDirectoryComputerBySid({ config: ldapConfig, sid: computerSid }, gatewayServices),
       groupSids: config.allowedGroups.length

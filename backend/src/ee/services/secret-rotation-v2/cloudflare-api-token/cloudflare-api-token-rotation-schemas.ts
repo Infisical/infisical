@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -13,7 +14,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/shared/cloudflare-token";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export enum CloudflareApiTokenPolicyScope {
   Account = "account",
@@ -103,7 +103,7 @@ export const UpdateCloudflareApiTokenRotationSchema = BaseUpdateSecretRotationSc
 
 export const CloudflareApiTokenRotationListItemSchema = z.object({
   name: z.literal("Cloudflare API Token"),
-  connection: z.literal(AppConnection.Cloudflare),
+  connection: z.literal(AppConnectionProvider.Cloudflare),
   type: z.literal(SecretRotation.CloudflareApiToken),
   template: CloudflareApiTokenRotationTemplateSchema
 });

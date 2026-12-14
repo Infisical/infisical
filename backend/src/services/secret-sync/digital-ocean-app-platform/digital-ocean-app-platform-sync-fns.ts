@@ -2,8 +2,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
-import { TDigitalOceanApp, TDigitalOceanVariable } from "@app/services/app-connection/digital-ocean";
-import { DigitalOceanAppPlatformPublicAPI } from "@app/services/app-connection/digital-ocean/digital-ocean-connection-public-client";
+import {
+  TDigitalOceanApp,
+  TDigitalOceanVariable,
+  DigitalOceanAppPlatformPublicAPI
+} from "@app/domains/platform/app-connections/ce/module";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";

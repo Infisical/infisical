@@ -213,8 +213,10 @@ const build = (overrides: TOverrides = {}) => {
     agentVaultProxyDAL: {
       findByIdWithOrg: vi.fn(async () => ("proxy" in overrides ? overrides.proxy : PROXY))
     } as never,
-    appConnectionDAL: { findById: vi.fn(async () => ({ name: "prod-logs" })) } as never,
-    appConnectionService: { validateAppConnectionUsageById: validateConnection } as never,
+    connectionAccessService: {
+      findById: vi.fn(async () => ({ name: "prod-logs" })),
+      connectForProject: validateConnection
+    } as never,
     accessBundlePermissionService: {
       getAgentVaultPermission: vi.fn(async () => ({
         permission: Permission.fromRules({

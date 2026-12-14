@@ -1,17 +1,17 @@
 import { AxiosError, HttpStatusCode } from "axios";
 
-import { BadRequestError } from "@app/lib/errors";
 import {
   GitLabAccessTokenType,
-  GitLabConnectionMethod
-} from "@app/services/app-connection/gitlab/gitlab-connection-enums";
-import {
+  GitLabConnectionMethod,
   getGitLabErrorMessage,
   getGitLabTokenRequestAuth,
   gitLabRequest,
-  resolveGitLabInstanceUrl
-} from "@app/services/app-connection/gitlab/gitlab-connection-fns";
-import { TGitLabConnection, TGitLabRequestAuth } from "@app/services/app-connection/gitlab/gitlab-connection-types";
+  resolveGitLabInstanceUrl,
+  TGitLabConnection,
+  TGitLabRequestAuth
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 
 import { GITLAB_TOKEN_EXPIRY_PADDING_DAYS } from "./gitlab-token-rotation-constants";
 import { TGitLabCreateTokenResponse, TGitLabTokenCredentials } from "./gitlab-token-rotation-types";
@@ -127,7 +127,7 @@ export const createGitLabToken = async ({
 
     return { tokenId: data.id.toString(), token: data.token, instanceUrl: resolveGitLabInstanceUrl(auth.instanceUrl) };
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     throw new BadRequestError({
       message: formatGitLabTokenError(`Failed to create a GitLab token for ${resourceLabel}`, error, permissionHint)
@@ -176,7 +176,7 @@ export const rotateGitLabToken = async ({
 
     return { tokenId: data.id.toString(), token: data.token, instanceUrl: resolveGitLabInstanceUrl(auth.instanceUrl) };
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     if (
       (error instanceof AxiosError &&
@@ -265,7 +265,7 @@ export const verifyGitLabToken = async ({ instanceUrl, token }: { instanceUrl?: 
       throw new BadRequestError({ message: "The GitLab token is no longer active" });
     }
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
 
     throw new BadRequestError({ message: `Failed to verify the GitLab token: ${getGitLabErrorMessage(error)}` });
   }

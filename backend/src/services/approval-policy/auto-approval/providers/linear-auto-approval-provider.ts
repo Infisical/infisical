@@ -1,7 +1,5 @@
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
+  AppConnectionProvider,
   getLinearErrorMessage,
   getLinearIssue,
   getLinearIssueHistory,
@@ -16,7 +14,10 @@ import {
   TLinearHistoryEntry,
   TLinearIssue,
   TLinearWorkflowState
-} from "@app/services/app-connection/linear";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { logger } from "@app/lib/logger";
 
 import {
   anyOf,
@@ -225,7 +226,7 @@ const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TLinear
 const toNameOptions = (names: string[]) => names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
 
 export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnection> = {
-  app: AppConnection.Linear,
+  app: AppConnectionProvider.Linear,
   subjects: {
     [LINEAR_SUBMITTED_ISSUE_SUBJECT]: {
       label: "Linear issue",
@@ -250,7 +251,7 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
               message: `Linear issue ${id} doesn't exist, or the Linear connection can't see it`
             });
           }
-          if (error instanceof BadRequestError) throw error;
+          if (isBadRequestError(error)) throw error;
           logger.warn({ err: error }, `Couldn't read Linear issue [identifier=${id}]`);
           throw new BadRequestError({ message: `Couldn't read Linear issue ${id}: ${getLinearErrorMessage(error)}` });
         }

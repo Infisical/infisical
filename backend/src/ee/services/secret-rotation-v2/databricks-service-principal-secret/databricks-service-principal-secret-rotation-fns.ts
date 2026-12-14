@@ -2,6 +2,10 @@
 import { AxiosError } from "axios";
 
 import {
+  assertDatabricksGatewaySupported,
+  getDatabricksConnectionAccessToken
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TDatabricksServicePrincipalSecretRotationGeneratedCredentials,
   TDatabricksServicePrincipalSecretRotationWithConnection
 } from "@app/ee/services/secret-rotation-v2/databricks-service-principal-secret/databricks-service-principal-secret-rotation-types";
@@ -17,10 +21,6 @@ import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
-import {
-  assertDatabricksGatewaySupported,
-  getDatabricksConnectionAccessToken
-} from "@app/services/app-connection/databricks/databricks-connection-fns";
 
 const DELAY_MS = 1000;
 const EXPIRY_PADDING_IN_DAYS = 3;
@@ -36,7 +36,7 @@ const sleep = async () =>
 export const databricksServicePrincipalSecretRotationFactory: TRotationFactory<
   TDatabricksServicePrincipalSecretRotationWithConnection,
   TDatabricksServicePrincipalSecretRotationGeneratedCredentials
-> = (secretRotation, appConnectionDAL, kmsDataKeyService) => {
+> = (secretRotation, connectionAccessService, kmsDataKeyService) => {
   const {
     connection,
     parameters: { servicePrincipalId, clientId: clientIdParam },
@@ -45,7 +45,11 @@ export const databricksServicePrincipalSecretRotationFactory: TRotationFactory<
   } = secretRotation;
 
   const $rotateClientSecret = async () => {
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService);
+    const accessToken = await getDatabricksConnectionAccessToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService
+    );
     const workspaceUrl = removeTrailingSlash(connection.credentials.workspaceUrl);
 
     await blockLocalAndPrivateIpAddresses(workspaceUrl);
@@ -117,7 +121,11 @@ export const databricksServicePrincipalSecretRotationFactory: TRotationFactory<
   };
 
   const $listClientSecrets = async () => {
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService);
+    const accessToken = await getDatabricksConnectionAccessToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService
+    );
     const workspaceUrl = removeTrailingSlash(connection.credentials.workspaceUrl);
 
     await blockLocalAndPrivateIpAddresses(workspaceUrl);
@@ -159,7 +167,11 @@ export const databricksServicePrincipalSecretRotationFactory: TRotationFactory<
   };
 
   const revokeCredential = async (secretId: string) => {
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService);
+    const accessToken = await getDatabricksConnectionAccessToken(
+      connection,
+      connectionAccessService,
+      kmsDataKeyService
+    );
     const workspaceUrl = removeTrailingSlash(connection.credentials.workspaceUrl);
 
     await blockLocalAndPrivateIpAddresses(workspaceUrl);

@@ -1,20 +1,23 @@
 import { STSServiceException } from "@aws-sdk/client-sts";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  decryptAppConnection,
+  getAwsConnectionConfig,
+  TAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AWS_REQUEST_TIMEOUTS, createS3Bucket, TS3Bucket } from "@app/lib/aws/s3";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
-import { BadRequestError, DailyQuotaExceededError } from "@app/lib/errors";
+import { DailyQuotaExceededError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { ObjectStorageUploadOutcome, recordObjectStorageUploadMetric } from "@app/lib/telemetry/metrics";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 import { getDefaultStorage } from "@app/services/object-storage/object-storage-default-fns";
 
 import { awsErrorLabel, isTemporaryAwsError, ObjectStorageError, toObjectStorageError } from "./object-storage-errors";
@@ -36,7 +39,7 @@ const DEFAULT_RETENTION_DAYS = 30;
 const CORS_CHECK_TIMEOUT_MS = 15_000;
 
 type TObjectStorageServiceFactoryDep = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<TKeyStoreFactory, "incrementByIfUnderLimitWithFixedExpiry">;
@@ -45,7 +48,7 @@ type TObjectStorageServiceFactoryDep = {
 export type TObjectStorageServiceFactory = ReturnType<typeof objectStorageServiceFactory>;
 
 export const objectStorageServiceFactory = ({
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   instanceConfigService,
   keyStore
@@ -93,7 +96,7 @@ export const objectStorageServiceFactory = ({
         details: { bucket, region, ...details }
       });
 
-    const raw = await appConnectionDAL.findById(config.appConnectionId);
+    const raw = await connectionAccessService.findById(config.appConnectionId);
     if (raw && raw.orgId !== orgId) {
       logger.error(
         `objectStorage: the storage connection is in another organization [appConnectionId=${raw.id}] [orgId=${orgId}]`
@@ -102,7 +105,7 @@ export const objectStorageServiceFactory = ({
     // Another org's connection reads exactly like a missing one, so its id can't be probed.
     if (!raw || raw.orgId !== orgId)
       throw fail(ObjectStorageErrorReason.ConnectionInvalid, { isConnectionMissing: true });
-    if (raw.app !== AppConnection.AWS) {
+    if (raw.app !== AppConnectionProvider.AWS) {
       throw fail(ObjectStorageErrorReason.ConnectionInvalid, { connectionName: raw.name, connectionApp: raw.app });
     }
 
@@ -121,7 +124,7 @@ export const objectStorageServiceFactory = ({
       throw fail(ObjectStorageErrorReason.ConnectionInvalid, {
         connectionName: raw.name,
         cause:
-          err instanceof STSServiceException || err instanceof BadRequestError || err instanceof RuleViolationError
+          err instanceof STSServiceException || isBadRequestError(err) || err instanceof RuleViolationError
             ? err.message
             : "Infisical could not load its credentials"
       });

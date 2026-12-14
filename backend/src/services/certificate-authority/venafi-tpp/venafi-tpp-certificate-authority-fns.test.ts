@@ -1,9 +1,8 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AppConnectionProvider, authenticateVenafiTpp } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { authenticateVenafiTpp } from "@app/services/app-connection/venafi-tpp/venafi-tpp-connection-fns";
 import { ExternalCaPendingError, RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
@@ -14,15 +13,14 @@ vi.mock("@app/lib/crypto/cryptography", async () => ({
   crypto: { isFipsModeEnabled: () => false, nativeCrypto: await import("node:crypto") }
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   decryptAppConnectionCredentials: vi.fn().mockResolvedValue({
     tppUrl: "https://tpp.example.com",
     clientId: "client-1",
     username: "svc-pki",
     password: "example-password"
-  })
-}));
-vi.mock("@app/services/app-connection/venafi-tpp/venafi-tpp-connection-fns", () => ({
+  }),
   authenticateVenafiTpp: vi.fn(),
   getVenafiTppHeaders: vi.fn(),
   requestWithVenafiTppGateway: vi.fn(),
@@ -35,10 +33,10 @@ const buildFns = () =>
     kmsKeyService: {
       encryptWithKmsKey: vi.fn().mockResolvedValue(async () => ({ cipherTextBlob: Buffer.from("encrypted") }))
     },
-    appConnectionDAL: {
+    connectionAccessService: {
       findById: vi.fn().mockResolvedValue({
         id: "connection-1",
-        app: AppConnection.VenafiTpp,
+        app: AppConnectionProvider.VenafiTpp,
         orgId: "org-1",
         encryptedCredentials: Buffer.from("encrypted")
       })

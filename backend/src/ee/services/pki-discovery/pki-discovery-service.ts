@@ -3,6 +3,11 @@ import { z } from "zod";
 
 import { ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  APP_CONNECTION_NAME_MAP
+} from "@app/domains/platform/app-connections/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGatewayActions,
@@ -19,10 +24,6 @@ import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/ga
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
@@ -99,8 +100,7 @@ type TPkiDiscoveryServiceFactoryDep = {
   gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "findById">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveAttachableGatewayFromPool">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "find">;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "findByIds">;
   queuePkiDiscoveryScan: (discoveryId: string) => Promise<void>;
 };
 
@@ -116,8 +116,7 @@ export const pkiDiscoveryServiceFactory = ({
   gatewayPoolDAL,
   gatewayPoolService,
   orgDAL,
-  appConnectionService,
-  appConnectionDAL,
+  connectionAccessService,
   queuePkiDiscoveryScan
 }: TPkiDiscoveryServiceFactoryDep) => {
   const $parseTargetConfig = <T>(schema: z.ZodTypeAny, targetConfig: TPkiDiscoveryTargetConfig): T => {
@@ -151,9 +150,7 @@ export const pkiDiscoveryServiceFactory = ({
     const limit = pLimit(CONNECTION_VALIDATION_CONCURRENCY);
     const connections = await Promise.all(
       newConnectionIds.map((connectionId) =>
-        limit(() =>
-          appConnectionService.validateAppConnectionUsageById(hostType.app, { connectionId, projectId }, actor)
-        )
+        limit(() => connectionAccessService.connectForProject(hostType.app, { connectionId, projectId }, actor))
       )
     );
     if (
@@ -467,9 +464,9 @@ export const pkiDiscoveryServiceFactory = ({
   ) => {
     const connectionIdsOf = (discovery: T) => hostConnectionIds(discovery.discoveryType, discovery.targetConfig);
     const connectionIds = [...new Set(discoveries.flatMap(connectionIdsOf))];
-    const rows = connectionIds.length ? await appConnectionDAL.find({ $in: { id: connectionIds }, orgId }) : [];
+    const rows = connectionIds.length ? await connectionAccessService.findByIds(connectionIds, { orgId }) : [];
     const connectionsById = new Map(
-      rows.map((row) => [row.id, { id: row.id, name: row.name, app: row.app as AppConnection }])
+      rows.map((row) => [row.id, { id: row.id, name: row.name, app: row.app as AppConnectionProvider }])
     );
     return discoveries.map((discovery) => ({
       ...discovery,

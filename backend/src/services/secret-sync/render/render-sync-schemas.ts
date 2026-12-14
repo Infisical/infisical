@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -65,7 +65,7 @@ export const UpdateRenderSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const RenderSyncListItemSchema = z
   .object({
     name: z.literal("Render"),
-    connection: z.literal(AppConnection.Render),
+    connection: z.literal(AppConnectionProvider.Render),
     destination: z.literal(SecretSync.Render),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

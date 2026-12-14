@@ -2,9 +2,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
+import { TSupabaseSecret, SupabasePublicAPI } from "@app/domains/platform/app-connections/ce/module";
 import { chunkArray } from "@app/lib/fn";
-import { TSupabaseSecret } from "@app/services/app-connection/supabase";
-import { SupabasePublicAPI } from "@app/services/app-connection/supabase/supabase-connection-public-client";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";

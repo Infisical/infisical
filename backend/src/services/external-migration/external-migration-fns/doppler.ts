@@ -5,4 +5,4 @@ export {
   listDopplerConfigs,
   listDopplerEnvironments,
   listDopplerProjects
-} from "@app/services/app-connection/doppler/doppler-connection-fns";
+} from "@app/domains/platform/app-connections/ce/module";

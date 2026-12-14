@@ -2,11 +2,8 @@ import { AxiosError, isAxiosError } from "axios";
 import sodium from "libsodium-wrappers";
 import RE2 from "re2";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import {
+  decryptAppConnectionCredentials,
   getGitHubAppAuthToken,
   getGitHubGatewayConnectionDetails,
   getGitHubInstanceApiUrl,
@@ -15,7 +12,10 @@ import {
   requestWithGitHubGateway,
   TGitHubAppCredentialResolverDeps,
   TGitHubConnection
-} from "@app/services/app-connection/github";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import {
   GitHubSyncScope,
   GitHubSyncSecretType,
@@ -366,13 +366,13 @@ const resolveGitHubSyncConnection = async (
 
 export const gitHubPreSaveTransformDestinationConfig: TPreSaveTransformDestinationConfigFn = async (
   { destinationConfig, existingDestinationConfig, connectionId },
-  { appConnectionDAL, kmsDataKeyService }
+  { connectionAccessService, kmsDataKeyService }
 ) => {
   // An update that only changes the connection still has to be checked against the stored config
   const effectiveDestinationConfig = destinationConfig ?? existingDestinationConfig;
   if (effectiveDestinationConfig?.secretType !== GitHubSyncSecretType.Codespaces) return destinationConfig;
 
-  const appConnection = await appConnectionDAL.findById(connectionId);
+  const appConnection = await connectionAccessService.findById(connectionId);
   if (!appConnection) throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
 
   const credentials = (await decryptAppConnectionCredentials({

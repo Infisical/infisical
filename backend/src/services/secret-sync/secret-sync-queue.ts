@@ -4,6 +4,10 @@ import { randomUUID } from "crypto";
 import { Knex } from "knex";
 
 import { SecretType, TableName } from "@app/db/schemas";
+import {
+  decryptAppConnectionCredentials,
+  TConnectionAccessService
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -15,7 +19,7 @@ import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
-import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import {
@@ -29,7 +33,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { SecretNameSchema } from "@app/server/lib/schemas";
 import { findProjectAdminUserIds } from "@app/services/alert/alert-principal-scope-fns";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
@@ -88,7 +91,6 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
@@ -109,7 +111,7 @@ type TSecretSyncQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   cronJob: TCronJobFactory;
   kmsDataKeyService: TKmsDataKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "saveRefreshedCredentials">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   instanceConfigService: TInstanceConfigService;
@@ -190,7 +192,7 @@ export const secretSyncQueueFactory = ({
   queueService,
   cronJob,
   kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   gitHubAppDAL,
   instanceConfigService,
   keyStore,
@@ -466,7 +468,7 @@ export const secretSyncQueueFactory = ({
       );
 
     const importedSecrets = await SecretSyncFns.getSecrets(secretSync, {
-      appConnectionDAL,
+      connectionAccessService,
       gitHubAppDAL,
       instanceConfigService,
       kmsDataKeyService,
@@ -547,7 +549,7 @@ export const secretSyncQueueFactory = ({
         }))
       );
     } catch (error) {
-      if (error instanceof BadRequestError) {
+      if (isBadRequestError(error)) {
         throw new SecretSyncError({ message: `Nothing was imported: ${error.message}`, shouldRetry: false });
       }
       throw error;
@@ -580,7 +582,7 @@ export const secretSyncQueueFactory = ({
     } catch (error) {
       if (hasCreatedSecrets) await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
       // The destination holds the same secrets on every attempt, so a size limit refusal would only repeat.
-      if (error instanceof BadRequestError && error.name === "ResourceLimitExceeded") {
+      if (isBadRequestError(error) && error.name === "ResourceLimitExceeded") {
         throw new SecretSyncError({
           message: hasCreatedSecrets
             ? `New secrets were imported, but existing ones were not overwritten: ${error.message}`
@@ -675,7 +677,7 @@ export const secretSyncQueueFactory = ({
       }
 
       const result = await SecretSyncFns.syncSecrets(secretSyncWithCredentials, payload, {
-        appConnectionDAL,
+        connectionAccessService,
         gitHubAppDAL,
         instanceConfigService,
         kmsDataKeyService,
@@ -1018,7 +1020,7 @@ export const secretSyncQueueFactory = ({
         // the same destination key we're deleting either way.
         payload.tolerateConflicts(),
         {
-          appConnectionDAL,
+          connectionAccessService,
           gitHubAppDAL,
           instanceConfigService,
           kmsDataKeyService,

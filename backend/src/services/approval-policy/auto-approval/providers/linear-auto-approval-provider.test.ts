@@ -1,4 +1,3 @@
-import { BadRequestError } from "@app/lib/errors";
 import {
   getLinearIssue,
   getLinearIssueHistory,
@@ -7,15 +6,16 @@ import {
   TLinearHistoryEntry,
   TLinearIssue,
   TLinearUser
-} from "@app/services/app-connection/linear";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
 import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
 import { LINEAR_AUTO_APPROVAL_PROVIDER, parseLinearIssue, TLinearIssueFacts } from "./linear-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/linear", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/linear")>()),
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   getLinearIssue: vi.fn(),
   getLinearIssueHistory: vi.fn(),
   listLinearStatuses: vi.fn()

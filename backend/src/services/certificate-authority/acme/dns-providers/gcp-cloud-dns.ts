@@ -1,14 +1,18 @@
 import { isAxiosError } from "axios";
 import RE2 from "re2";
 
+import {
+  GCP_CLOUD_DNS_ZONE_RESOURCE_PATTERN,
+  isGcpServiceDisabledError,
+  TGoogleApiError,
+  getGcpConnectionAuthToken,
+  TGcpConnection,
+  TGcpConnectionAuthDeps
+} from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { GCP_CLOUD_DNS_ZONE_RESOURCE_PATTERN } from "@app/services/app-connection/gcp/gcp-connection-constants";
-import { isGcpServiceDisabledError, TGoogleApiError } from "@app/services/app-connection/gcp/gcp-connection-errors";
-import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { TDnsRecordLockKeyStore, withDnsRecordLock } from "./dns-record-lock";

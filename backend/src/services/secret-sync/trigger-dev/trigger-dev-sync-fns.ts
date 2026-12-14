@@ -1,5 +1,5 @@
+import { getTriggerDevInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
-import { getTriggerDevInstanceUrl } from "@app/services/app-connection/trigger-dev";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";

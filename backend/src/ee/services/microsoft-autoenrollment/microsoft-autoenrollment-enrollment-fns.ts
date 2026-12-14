@@ -1,19 +1,19 @@
 import { TPkiMicrosoftAutoenrollmentConfigs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { ms } from "@app/lib/ms";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TLdapConnection } from "@app/services/app-connection/ldap/ldap-connection-types";
 import {
+  AppConnectionProvider,
+  TConnectionAccessService,
+  TLdapConnection,
   assertLdapProviderIsSupported,
   resolveDirectorySecurityGroupNames,
   searchDirectoryGroups,
   TLdapDirectoryGatewayServices,
   withActiveDirectoryErrors
-} from "@app/services/app-connection/ldap/ldap-directory-fns";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+import { ms } from "@app/lib/ms";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { parsePolicyTtl } from "@app/services/certificate-policy/certificate-policy-fns";
 import { resolveEffectiveTtl } from "@app/services/certificate-v3/certificate-v3-fns";
@@ -94,16 +94,14 @@ export const buildMicrosoftAutoenrollmentState = ({
 
 export const resolveMicrosoftAutoenrollmentConnection = async (
   { connectionId, projectId, actor }: { connectionId: string; projectId: string; actor: TActorContext },
-  {
-    appConnectionService
-  }: { appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById"> }
+  { connectionAccessService }: { connectionAccessService: Pick<TConnectionAccessService, "connectForProject"> }
 ) => {
-  const connection = await appConnectionService.validateAppConnectionUsageById(
-    AppConnection.LDAP,
+  const connection = await connectionAccessService.connectForProject(
+    AppConnectionProvider.LDAP,
     { connectionId, projectId },
     actor
   );
-  if (connection.app !== AppConnection.LDAP) {
+  if (connection.app !== AppConnectionProvider.LDAP) {
     throw new BadRequestError({
       message: `App connection '${connection.name}' is not an LDAP connection. Microsoft Autoenrollment requires an Active Directory connection.`
     });

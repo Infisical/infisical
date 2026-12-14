@@ -1,4 +1,14 @@
 import {
+  assertStripeConnectionAuthorized,
+  getStripeAppRequestConfig,
+  getStripeErrorMessage,
+  getStripeErrorStatus,
+  getStripeMerchantRequestConfig,
+  STRIPE_API_KEYS_URL,
+  throwStripeApiKeyManagementError,
+  withIdempotencyKey
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -8,16 +18,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { assertStripeConnectionAuthorized } from "@app/services/app-connection/stripe/stripe-connection-fns";
-import {
-  getStripeAppRequestConfig,
-  getStripeErrorMessage,
-  getStripeErrorStatus,
-  getStripeMerchantRequestConfig,
-  STRIPE_API_KEYS_URL,
-  throwStripeApiKeyManagementError,
-  withIdempotencyKey
-} from "@app/services/app-connection/stripe/stripe-connection-public-client";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { generateStripeEncryptionKeyPair, readStripeSecret } from "./stripe-api-key-jwe";
@@ -34,7 +34,7 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
   TStripeApiKeyRotationGeneratedCredentials
 > = (
   secretRotation,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   _gatewayV2Service,
   _gatewayPoolService,
@@ -57,7 +57,7 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
   // does (expiring a key it just created) never fails on authorization half way through.
   const $assertAuthorized = () =>
     assertStripeConnectionAuthorized(connection.id, {
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       keyStore,
       instanceConfigService

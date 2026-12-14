@@ -1,13 +1,8 @@
 import * as x509 from "@peculiar/x509";
 
-import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
-import { KeyStorePrefixes } from "@app/keystore/keystore";
-import { BadRequestError } from "@app/lib/errors";
-import { asNonSharedBuffer } from "@app/lib/fn";
-import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import {
+  AppConnectionProvider,
+  decryptAppConnectionCredentials,
   discoverScepValidationServiceUri,
   getMicrosoftEntraToken,
   intuneSendFailureNotification,
@@ -15,7 +10,12 @@ import {
   intuneValidateScepRequest,
   MicrosoftEntraTokenResource,
   TMicrosoftIntuneConnectionCredentials
-} from "@app/services/app-connection/microsoft-intune";
+} from "@app/domains/platform/app-connections/ce/module";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
+import { KeyStorePrefixes } from "@app/keystore/keystore";
+import { BadRequestError } from "@app/lib/errors";
+import { asNonSharedBuffer } from "@app/lib/fn";
+import { logger } from "@app/lib/logger";
 
 import { IScepValidationHandler, TScepValidationHandlerDeps } from "./scep-validation-handler-types";
 
@@ -23,7 +23,9 @@ const INTUNE_FAILURE_HRESULT = -2147467259;
 
 type TIntuneAccess = { serviceUri: string; intuneToken: string; expiresAt: number };
 
-type TIntuneConnection = NonNullable<Awaited<ReturnType<TScepValidationHandlerDeps["appConnectionDAL"]["findById"]>>>;
+type TIntuneConnection = NonNullable<
+  Awaited<ReturnType<TScepValidationHandlerDeps["connectionAccessService"]["findById"]>>
+>;
 
 const intuneAccessCache = new Map<string, TIntuneAccess>();
 const intuneAccessInFlight = new Map<string, Promise<TIntuneAccess>>();
@@ -118,8 +120,8 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
       });
     }
 
-    const connection = await deps.appConnectionDAL.findById(connectionId);
-    if (!connection || connection.app !== AppConnection.MicrosoftIntune) {
+    const connection = await deps.connectionAccessService.findById(connectionId);
+    if (!connection || connection.app !== AppConnectionProvider.MicrosoftIntune) {
       throw new BadRequestError({ message: "The configured Microsoft Intune connection could not be found." });
     }
 
