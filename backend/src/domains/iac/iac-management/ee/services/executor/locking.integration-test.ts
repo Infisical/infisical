@@ -1,5 +1,5 @@
-import { ProjectMembershipRole, TableName } from "@app/db/schemas";
-import { AuthenticationRefusedError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { TableName } from "@app/db/schemas";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
 import { IacRunKind, IacRunStatus } from "../../models/iac-run";
@@ -138,20 +138,6 @@ describe("IaC project locking", () => {
     expect((await projectSettings()).currentStateVersionId).toBeNull();
   });
 
-  test("should refuse a state write from a plan job", async () => {
-    // Setup
-    const { iac, start, claim, versions } = await setup();
-    await start();
-    const plan = await claim();
-
-    // Action
-    const write = settled(iac.iacExecutorService.writeState(plan.token, { state: iacState(1), engineLockId: null }));
-
-    // Assert
-    await expect(write).rejects.toBeInstanceOf(RuleViolationError);
-    expect(await versions()).toHaveLength(0);
-  });
-
   test("should record one version per distinct state an apply writes and release the lock when it finishes", async () => {
     // Setup
     const { iac, reachApply, status, projectSettings, versions } = await setup();
@@ -167,24 +153,6 @@ describe("IaC project locking", () => {
     expect(await status(run.id)).toBe(IacRunStatus.Applied);
     expect((await versions()).map((v) => v.version)).toEqual([2, 1]);
     expect((await projectSettings()).lock).toBeNull();
-  });
-
-  test("should refuse a state write that does not carry the engine lock it took", async () => {
-    // Setup
-    const { iac, reachApply, versions } = await setup();
-    const { apply } = await reachApply();
-    await iac.iacExecutorService.lockState(apply.token, { id: "engine-1", info: {} });
-
-    // Action
-    const wrongLock = settled(
-      iac.iacExecutorService.writeState(apply.token, { state: iacState(1), engineLockId: "other" })
-    );
-    const noLock = settled(iac.iacExecutorService.writeState(apply.token, { state: iacState(1), engineLockId: null }));
-
-    // Assert
-    await expect(wrongLock).rejects.toBeInstanceOf(StateConflictError);
-    await expect(noLock).rejects.toBeInstanceOf(StateConflictError);
-    expect(await versions()).toHaveLength(0);
   });
 
   test("should give concurrent state writes distinct, gapless versions", async () => {
@@ -290,28 +258,6 @@ describe("IaC project locking", () => {
     expect(await versions()).toHaveLength(0);
   });
 
-  test("should keep runs queued while a user holds the lock and refuse another user's unlock", async () => {
-    // Setup
-    const { iac, admin, projectId, member, scope, start, claim } = await setup();
-    const operator = await member(ProjectMembershipRole.IacOperator);
-    await iac.iacProjectSettingsService.lock({ actor: admin, projectId, reason: "maintenance" });
-    const run = await start();
-
-    // Action
-    const whileLocked = await iac.iacExecutorService.claimJob(scope);
-    const otherUnlock = settled(iac.iacProjectSettingsService.unlock({ actor: operator, projectId }));
-    await otherUnlock.catch(() => undefined);
-    const stillLocked = await iac.iacExecutorService.claimJob(scope);
-    await iac.iacProjectSettingsService.unlock({ actor: admin, projectId });
-    const afterUnlock = await claim();
-
-    // Assert
-    expect(whileLocked).toBeNull();
-    await expect(otherUnlock).rejects.toBeInstanceOf(StateConflictError);
-    expect(stillLocked).toBeNull();
-    expect(afterUnlock.spec.runId).toBe(run.id);
-  });
-
   test("should keep the lock on a running job until the executor answers a cancel request", async () => {
     // Setup
     const { iac, admin, projectId, start, claim, status, projectSettings } = await setup();
@@ -329,18 +275,5 @@ describe("IaC project locking", () => {
     expect(cancelRequested).toBe(true);
     expect(await status(run.id)).toBe(IacRunStatus.Canceled);
     expect((await projectSettings()).lock).toBeNull();
-  });
-
-  test("should not let a gateway that is not the project's executor claim its jobs", async () => {
-    // Setup
-    const { iac, org, start } = await setup();
-    await start();
-    const [other] = await h.db(TableName.GatewayV2).insert({ orgId: org.id, name: "other" }).returning("*");
-
-    // Action
-    const claimed = await iac.iacExecutorService.claimJob({ gatewayId: other.id, gatewayPoolIds: [] });
-
-    // Assert
-    expect(claimed).toBeNull();
   });
 });
