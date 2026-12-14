@@ -101,7 +101,16 @@ To mask those values too, use **Show only listed columns**. In that mode:
 - On MongoDB, Infisical masks a field that a query computes or renames, even if the query gives the field a listed name, such as `name: "$ssn"` in a `$project` stage
 - Client tools that compute values to describe a table, such as `psql`'s `\d`, can show `[MASKED]` in their output
 
-If column masking is on, Infisical also masks the values that database errors and notices quote, as in `invalid input syntax for type integer: "[MASKED]"`. Words from the user's own queries stay visible, so an error about a mistyped table name still shows the name. On PostgreSQL, if a message comes from inside a function, Infisical keeps only common English and database terms in it.
+#### Errors and notices
+
+If column masking is on, Infisical also masks the values that database errors and notices quote, as in `invalid input syntax for type integer: "[MASKED]"`. On PostgreSQL and Snowflake, Infisical keeps different words depending on when the database sends the message:
+
+- If the database finds an error while it checks a query, Infisical keeps the words from the user's query, such as a mistyped table name
+- If the database sends a message while it runs a query, Infisical keeps only common English and database terms, even if the message quotes a value that the user typed, such as a duplicate key
+
+On MongoDB, Infisical keeps the words from the user's request in every error, so an error about a mistyped field name still shows the name.
+
+#### PostgreSQL superusers
 
 On PostgreSQL, if column masking is on and the account's database user is a superuser, Infisical refuses the session. A superuser can copy data to files and programs on the database server, where Infisical can't mask it. Use a database user without superuser rights instead.
 
@@ -112,6 +121,7 @@ A user can still learn a masked value in these ways:
 - By encoding the text, such as in Base64, so that no pattern matches it
 - By filtering on a masked column and seeing which rows come back, as in `WHERE ssn LIKE '1%'`
 - On Snowflake, by giving a column the name of another column in the same table, as in `SELECT ssn AS email`, so that Infisical treats it as that column
+- On MongoDB, by sending guesses at a value along with a request, such as in its `comment` option, so that an error that quotes the value shows each word that matches a guess
 - If the account can write to the database, by copying the value into a column that the rules don't mask (on PostgreSQL, every database user can create temporary tables unless you revoke `TEMPORARY` on the database from `PUBLIC`)
 
 To restrict access on a database, grant the account's database user access to only the columns it needs, or to a view that leaves out the rest. [Session recordings](/documentation/platform/pam/sessions/session-recording) contain each query a user runs, so you can review a session for attempts to learn masked values.
