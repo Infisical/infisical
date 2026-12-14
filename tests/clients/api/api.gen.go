@@ -22256,7 +22256,7 @@ type ListAlertsParams struct {
 	ResourceId *openapi_types.UUID `form:"resourceId,omitempty" json:"resourceId,omitempty"`
 
 	// ProjectId The ID of the project to list alerts in.
-	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
 
 	// Enabled Whether to list only enabled or only disabled alerts.
 	Enabled *ListAlertsParamsEnabled `form:"enabled,omitempty" json:"enabled,omitempty"`
@@ -22298,7 +22298,7 @@ type CreateAlertJSONBody struct {
 	Name string `json:"name"`
 
 	// ProjectId The ID of the project to create the alert in. Optional when the resource belongs to a project.
-	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
 
 	// ResourceId The ID of the resource the alert watches. Set to null to watch every resource of this type, where the resource type supports it.
 	ResourceId *openapi_types.UUID `json:"resourceId,omitempty"`
@@ -22330,7 +22330,7 @@ type TestAlertChannelJSONBody struct {
 	Description *string `json:"description,omitempty"`
 
 	// ProjectId The ID of the project the alert belongs to.
-	ProjectId  *openapi_types.UUID `json:"projectId,omitempty"`
+	ProjectId  *string `json:"projectId,omitempty"`
 	Recipients *[]struct {
 		PrincipalId   string                                          `json:"principalId"`
 		PrincipalType TestAlertChannelJSONBodyRecipientsPrincipalType `json:"principalType"`
