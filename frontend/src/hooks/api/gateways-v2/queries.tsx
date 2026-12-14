@@ -42,15 +42,19 @@ export const useGetGatewayConnectedResources = (gatewayId: string) => {
   return useQuery(gatewaysV2QueryKeys.connectedResources(gatewayId));
 };
 
-const UNHEALTHY_GATEWAY_REFETCH_MS = 30_000;
+const GATEWAY_REFETCH_MS = 30_000;
 
 export const useGetGatewayV2ById = (gatewayId: string) => {
   return useQuery({
     ...gatewaysV2QueryKeys.byId(gatewayId),
-    // A shown diagnosis should clear on its own once the gateway recovers.
-    refetchInterval: (query) =>
-      query.state.data && getGatewayDiagnosis(query.state.data).show
-        ? UNHEALTHY_GATEWAY_REFETCH_MS
-        : false
+    // Refresh while a diagnosis is shown, or while a new gateway waits for its first connection.
+    refetchInterval: (query) => {
+      const gateway = query.state.data;
+      if (!gateway) return false;
+      const awaitingFirstConnection = !gateway.relayId && !gateway.directAddress;
+      return awaitingFirstConnection || getGatewayDiagnosis(gateway).show
+        ? GATEWAY_REFETCH_MS
+        : false;
+    }
   });
 };
