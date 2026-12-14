@@ -3765,6 +3765,35 @@ describe("a saved service's own sign-in", () => {
     });
   });
 
+  test("a reconnect at another issuer keeps no saved client secret, so the next one can't send it there", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, {
+      ...notConnectedService({ redirectUri: API_REDIRECT_URI, clientId: "my-app" }),
+      encryptedCredential: sealBytes({ clientSecret: "admin-secret" })
+    });
+    await completeServiceSignIn(env, stateOf((await startServiceSignIn(env)).authorization!.authorizeUrl));
+    const row = env.rows.get(SERVICE_ID)!;
+    expect(openBytes<TAgentVaultOauthSecret>(row.encryptedCredential!).clientSecret).toBe("admin-secret");
+    // Connected at another issuer than the server now advertises, as after its metadata changed.
+    row.credentialConfig = {
+      ...(row.credentialConfig as TAgentVaultOauthServiceConfig),
+      issuer: "https://previous-issuer.example.com"
+    };
+
+    const { authorization } = await startServiceSignIn(env);
+    expect(
+      openBytes<{ clientSecret?: string }>(
+        Buffer.from(storedAuthorization(env, authorization!.id).sealedPending, "base64")
+      ).clientSecret
+    ).toBeUndefined();
+    await completeServiceSignIn(env, stateOf(authorization!.authorizeUrl));
+
+    expect(env.rows.get(SERVICE_ID)!.credentialConfig).toMatchObject({ issuer: "https://mcp.linear.app" });
+    expect(
+      openBytes<TAgentVaultOauthSecret>(env.rows.get(SERVICE_ID)!.encryptedCredential!).clientSecret
+    ).toBeUndefined();
+  });
+
   test("a client secret sent with the sign-in is the one it keeps", async () => {
     const env = setup();
     env.rows.set(SERVICE_ID, {

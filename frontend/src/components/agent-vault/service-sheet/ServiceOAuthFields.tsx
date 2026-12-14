@@ -53,9 +53,8 @@ import {
   defaultOAuthRedirectUri,
   hostOf,
   isCredentialMemberProvided,
-  isMemberProvidedOAuthService,
+  isMemberSwitchBackToSaved,
   isOAuthAuthorizationMissing,
-  isOAuthVariableService,
   newOAuthAuthorizationId,
   OAUTH_OWN_APP_REQUIRED_ERROR,
   OAUTH_STATUS_LABELS,
@@ -117,6 +116,8 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
   const layout = useOAuthSettingsLayout("oauthSettings.");
   const [notice, setNotice] = useState<TNotice | null>(null);
   const memberSwitchId = useId();
+  // The sign-in source chosen before members started signing in for themselves, which can't be through a variable.
+  const usesVariableBeforeMemberRef = useRef(oauthUsesVariable);
   // What the sign-in was started with, so an edit made while it is open doesn't count as authorized.
   const startedWithRef = useRef("");
 
@@ -184,13 +185,15 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
       setValue("oauthAuthorizationId", "");
       setValue("oauthAuthorizationRejection", "");
       // An OAuth variable's sign-in is shared, so members can't each use their own through one.
+      usesVariableBeforeMemberRef.current = oauthUsesVariable;
       setValue("oauthUsesVariable", false, { shouldDirty: true });
-    } else if (service && !isMemberProvidedOAuthService(service)) {
-      setValue("oauthUsesVariable", isOAuthVariableService(service), { shouldDirty: true });
+    } else {
+      setValue("oauthUsesVariable", usesVariableBeforeMemberRef.current, { shouldDirty: true });
     }
-    setValue("oauthSettings", oauthSettingsAfterMemberSwitch(service, isOn, settings), {
-      shouldDirty: true
-    });
+    const nextSettings = oauthSettingsAfterMemberSwitch(service, isOn, settings);
+    setValue("oauthSettings", nextSettings, { shouldDirty: true });
+    if (isMemberSwitchBackToSaved(service, isOn))
+      layout.setOwnApp(Boolean(nextSettings.clientId.trim()));
     setValue(
       "memberProvidedFields",
       isOn ? [AgentVaultVariableReferenceField.CredentialValue] : [],

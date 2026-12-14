@@ -19,6 +19,7 @@ import {
   defaultOAuthRedirectUri,
   hostOf,
   isMemberProvidedOAuthService,
+  isMemberSwitchBackToSaved,
   newOAuthAuthorizationId,
   OAUTH_OWN_APP_REQUIRED_ERROR,
   oauthAuthorizedSettingsOf,
@@ -152,12 +153,15 @@ export const ServiceOAuthSignIn = ({
   const changeMemberProvided = (isOn: boolean) => {
     cancel();
     setNotice(null);
+    const nextSettings = oauthSettingsAfterMemberSwitch(service, isOn, settings);
     patch({
       memberProvidedFields: isOn ? [AgentVaultVariableReferenceField.CredentialValue] : [],
       oauthAuthorizationId: "",
       oauthAuthorizationRejection: "",
-      oauthSettings: oauthSettingsAfterMemberSwitch(service, isOn, settings)
+      oauthSettings: nextSettings
     });
+    if (isMemberSwitchBackToSaved(service, isOn))
+      setIsOwnApp(Boolean(nextSettings.clientId.trim()));
     setErrors({});
   };
 

@@ -1016,7 +1016,9 @@ variable (see [OAuth variables](#oauth-variables)), or leave the sign-in to memb
   the service's own route also 409s when another sign-in, import or save connected the service after it started
   (`serviceAuthorizedAt`), so an older one never replaces newer tokens. When it completes, it keeps the client secret
   saved on the service at that moment rather than the one it started with (`withSavedClientSecret`), unless it was
-  started with a secret of its own, so a secret changed while it was open is never put back. A save that reseals the
+  started with a secret of its own or completed at another issuer than the connection's (which sent no saved secret,
+  and so keeps none), so a secret changed while it was open is never put back and a secret is never stored against an
+  issuer it wasn't sent to. A save that reseals the
   stored secret 409s when the locked row's secret is no longer the one it read (`reusesStoredSecret`), for the same
   reason.
 - **Imported tokens need a provider set up by hand** (`describeServiceOauthImportProblem`), since refresh needs a token

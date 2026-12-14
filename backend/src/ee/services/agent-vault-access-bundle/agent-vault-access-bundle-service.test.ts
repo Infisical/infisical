@@ -1366,5 +1366,10 @@ describe("a service's own OAuth sign-in", () => {
     const rescoped = withMemberOauth();
     await updateHttpOauth(rescoped.service, { scopes: ["drive"] });
     expect(writtenColumns(rescoped.agentVaultServiceDAL)).not.toHaveProperty("encryptedCredential");
+
+    // A public client has no secret to send again, so the move to one clears the stored secret instead.
+    const publicClient = withMemberOauth();
+    await updateHttpOauth(publicClient.service, { tokenEndpointAuthMethod: "none" });
+    expect(writtenColumns(publicClient.agentVaultServiceDAL).encryptedCredential).toBeNull();
   });
 });

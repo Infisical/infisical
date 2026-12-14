@@ -718,6 +718,13 @@ export const oauthProviderHostOf = (service?: TAgentVaultService | null) => {
 export const oauthFormSettingsOf = (service: TAgentVaultService | null | undefined) =>
   oauthVariableFormValuesOf(storedOAuthSettings(service) ?? storedMemberOAuthSettings(service));
 
+/** Whether flipping the member switch puts the service back in the mode it was saved in. */
+export const isMemberSwitchBackToSaved = (
+  service: TAgentVaultService | null | undefined,
+  isOn: boolean
+): service is TAgentVaultService =>
+  service ? isOn === isMemberProvidedOAuthService(service) : false;
+
 /**
  * The sign-in settings once the member switch flips: back in the mode the service was saved in, the ones it was saved
  * with, or else the current ones less the admin's callback URL when members start signing in for themselves.
@@ -727,7 +734,7 @@ export const oauthSettingsAfterMemberSwitch = (
   isOn: boolean,
   settings: TOAuthVariableFormValues
 ): TOAuthVariableFormValues =>
-  service && isOn === isMemberProvidedOAuthService(service)
+  isMemberSwitchBackToSaved(service, isOn)
     ? oauthFormSettingsOf(service)
     : { ...settings, redirectUri: isOn ? "" : settings.redirectUri };
 

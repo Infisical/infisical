@@ -28,6 +28,7 @@ import {
   OAUTH_CLIENT_VARIABLES_MESSAGE,
   oauthFormSettingsOf,
   oauthProviderHostOf,
+  isMemberSwitchBackToSaved,
   oauthSettingsAfterMemberSwitch,
   oauthSettingsFingerprint,
   oauthStatusLabel,
@@ -284,6 +285,15 @@ describe("oauthSettingsAfterMemberSwitch", () => {
       ...typed,
       redirectUri: ""
     });
+  });
+});
+
+describe("isMemberSwitchBackToSaved", () => {
+  it("is true only when the switch returns a saved service to the mode it was saved in", () => {
+    const service = storedOAuthService();
+    expect(isMemberSwitchBackToSaved(service, false)).toBe(true);
+    expect(isMemberSwitchBackToSaved(service, true)).toBe(false);
+    expect(isMemberSwitchBackToSaved(undefined, false)).toBe(false);
   });
 });
 

@@ -88,6 +88,7 @@ import {
 import {
   AGENT_VAULT_OAUTH_HEADER_NAME,
   AGENT_VAULT_OAUTH_HEADER_PREFIX,
+  AgentVaultOauthClientAuthMethod,
   AgentVaultOauthRegistration,
   TAgentVaultOauthConfig,
   TAgentVaultOauthMemberConfig,
@@ -1951,12 +1952,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         target: memberTarget,
         storedTarget: service
       });
-      // A stored secret only goes where it went before: never to another issuer or token endpoint.
+      // A stored secret only goes where it went before: never to another issuer or token endpoint. A public client
+      // sends none, so its stored one just goes.
       if (
         storedMemberOauth &&
         !sameClient &&
         !memberOauth.clientSecret &&
         memberOauth.config.registration === AgentVaultOauthRegistration.Manual &&
+        memberOauth.config.settings?.tokenEndpointAuthMethod !== AgentVaultOauthClientAuthMethod.None &&
         memberOauth.config.clientId === storedMemberOauth.clientId &&
         service.encryptedCredential
       ) {

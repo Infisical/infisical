@@ -1413,8 +1413,12 @@ export const agentVaultOauthServiceFactory = ({
       if (oauthServiceSignInFingerprintOf(settings, locked) !== record.serviceSettingsFingerprint) {
         throw new ConflictError({ message: AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE });
       }
+      // A sign-in at another issuer than the connection's went without the saved secret, so it stays without it: kept,
+      // it would be sent to that issuer at the next reconnect.
       const { config, encryptedCredential } = buildCredentialFromAuthorization(
-        cipher ? withSavedClientSecret(cipher, record, locked.encryptedCredential) : record,
+        cipher && (!previous || previous.issuer === record.issuer)
+          ? withSavedClientSecret(cipher, record, locked.encryptedCredential)
+          : record,
         { previousRequiredScopes: previous?.issuer === record.issuer ? previous.requiredScopes : [] }
       );
       const method = previous

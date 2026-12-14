@@ -100,6 +100,7 @@ export const useOAuthSettingsLayout = (prefix: TOAuthSettingsPrefix) => {
   return {
     isOwnApp,
     hasManualEndpoint,
+    setOwnApp: setIsOwnApp,
     openItem,
     setOpenItem,
     showOwnApp: () => setIsOwnApp(true),
