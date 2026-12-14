@@ -22228,7 +22228,7 @@ type ListAlerts200JSONResponseBodyAlertsLastRunStatus string
 
 // CreateAlertJSONBody defines parameters for CreateAlert.
 type CreateAlertJSONBody struct {
-	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`.
+	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`. On a Certificate Manager alert, set `config.sendOneEmailToAllRecipients` to true on an `email` channel to send one email to up to 50 recipient addresses at a time, so recipients can see each other's addresses, instead of one email each; it defaults to false.
 	Channels []struct {
 		ChannelType CreateAlertJSONBodyChannelsChannelType `json:"channelType"`
 		Config      *map[string]interface{}                `json:"config,omitempty"`

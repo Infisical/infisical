@@ -243,3 +243,4 @@ backend/src/services/certificate-policy/certificate-policy-service.test.ts:gener
 backend/src/services/certificate-v3/certificate-v3-service.test.ts:generic-api-key:3406
 backend/src/services/certificate-v3/certificate-v3-service.test.ts:generic-api-key:5423
 docs/documentation/platform/pki/ca/private-ca.mdx:generic-api-key:366
+backend/src/domains/platform/gateway/ee/clients/gateway-agent/client.test.ts:generic-password:39
