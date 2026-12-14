@@ -41,6 +41,7 @@ import {
   INFRA_RUN_TRIGGER_LABELS,
   InfraRunKind,
   InfraRunStatus,
+  getInfraRunOutputTab,
   isInfraRunActive,
   isInfraRunRetryable,
   isInfraRunWithoutChanges,
@@ -51,6 +52,7 @@ import {
 import { useV4Adapter } from "../../data/adapters";
 import { useGo, v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
+import { RunLog } from "../resources/run-log";
 import {
   attempt,
   BADGE_TONE,
@@ -119,7 +121,8 @@ export const InfraRunDetailPage = () => {
   const { runs, isPending, loadError } = useInfraProject(projectId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
-  const [tab, setTab] = useState("changes");
+  // Until the reader picks a tab, the page shows whichever one the run's output is in.
+  const [pickedTab, setPickedTab] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const runsHref = infraHref(orgId, projectId, "/runs");
 
@@ -159,6 +162,7 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
   const confirm = () => {
+    setPickedTab(null);
     attempt(actions.confirmRun(projectId, run.id), "Apply started", "Couldn't confirm the run");
   };
 
@@ -173,6 +177,10 @@ export const InfraRunDetailPage = () => {
     );
   const title = run.pullRequestNumber ? `${run.message} (#${run.pullRequestNumber})` : run.message;
 
+  // A log still being written, or one that ended in an error, is read from its last lines.
+  const outputTab = getInfraRunOutputTab(run);
+  const tab = pickedTab ?? (outputTab === "plan" ? "changes" : outputTab);
+  const opensLogAtEnd = isInfraRunActive(run) || run.status === InfraRunStatus.Errored;
   return (
     <TooltipProvider>
       <PageTitle title={title} />
@@ -295,7 +303,7 @@ export const InfraRunDetailPage = () => {
             <Tabs
               label="Run output"
               value={tab}
-              onChange={setTab}
+              onChange={setPickedTab}
               tabs={[
                 { value: "changes", label: "Plan", count: run.resourceChanges.length },
                 { value: "plan-log", label: "Plan log" },
@@ -303,8 +311,12 @@ export const InfraRunDetailPage = () => {
               ]}
             />
             {tab === "changes" && <PlanChanges run={run} />}
-            {tab === "plan-log" && <CodeBlock label="Plan log" code={run.planLog} />}
-            {tab === "apply-log" && <CodeBlock label="Apply log" code={run.applyLog ?? ""} />}
+            {tab === "plan-log" && (
+              <RunLog label="Plan log" log={run.planLog} startAtEnd={opensLogAtEnd} />
+            )}
+            {tab === "apply-log" && (
+              <RunLog label="Apply log" log={run.applyLog ?? ""} startAtEnd={opensLogAtEnd} />
+            )}
           </Stack>
         </DetailLayout>
       </Stack>

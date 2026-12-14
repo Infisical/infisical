@@ -18,7 +18,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  CodeBlock,
   ConfirmationAlertDialog,
   Detail,
   DetailGroup,
@@ -46,6 +45,7 @@ import {
   infraManagerActions,
   InfraRunKind,
   InfraRunStatus,
+  getInfraRunOutputTab,
   isInfraRunActive,
   isInfraRunRetryable,
   isInfraRunWithoutChanges,
@@ -57,6 +57,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfraLoadError } from "../components/InfraLoadError";
 import { ChangeSummary, RunSourceLinks, RunStatusBadge } from "../components/RunBadges";
 import { runInfraAction } from "../components/runInfraAction";
+import { RunLog } from "../components/RunLog";
 
 const TONE_TEXT = {
   success: "text-success",
@@ -105,6 +106,8 @@ export const InfraRunDetailPage = () => {
   const { runId } = useParams({ strict: false }) as { runId: string };
   const { runs, isPending, loadError } = useInfraProject(projectId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  // Until the reader picks a tab, the page shows whichever one the run's output is in.
+  const [pickedTab, setPickedTab] = useState<string | null>(null);
   const run = runs.find((candidate) => candidate.id === runId);
   const params = { orgId: currentOrg.id, projectId };
 
@@ -146,6 +149,8 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
 
+  // A log still being written, or one that ended in an error, is read from its last lines.
+  const opensLogAtEnd = isInfraRunActive(run) || run.status === InfraRunStatus.Errored;
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
       <PageTitle title={run.message} />
@@ -175,15 +180,18 @@ export const InfraRunDetailPage = () => {
                 </Button>
                 <Button
                   variant={isDestroy ? "danger" : "project"}
-                  onClick={() =>
-                    isDestroy
-                      ? setIsConfirmOpen(true)
-                      : runInfraAction(
-                          infraManagerActions.confirmRun(projectId, run.id),
-                          "Apply started",
-                          "Couldn't confirm the run"
-                        )
-                  }
+                  onClick={() => {
+                    if (isDestroy) {
+                      setIsConfirmOpen(true);
+                      return;
+                    }
+                    setPickedTab(null);
+                    runInfraAction(
+                      infraManagerActions.confirmRun(projectId, run.id),
+                      "Apply started",
+                      "Couldn't confirm the run"
+                    );
+                  }}
                 >
                   <CheckIcon />
                   {isDestroy ? "Confirm Destroy" : "Confirm & Apply"}
@@ -301,7 +309,7 @@ export const InfraRunDetailPage = () => {
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="plan">
+      <Tabs value={pickedTab ?? getInfraRunOutputTab(run)} onValueChange={setPickedTab}>
         <TabsList>
           <TabsTrigger value="plan">Plan</TabsTrigger>
           <TabsTrigger value="plan-log">Plan Log</TabsTrigger>
@@ -356,10 +364,10 @@ export const InfraRunDetailPage = () => {
           </Card>
         </TabsContent>
         <TabsContent value="plan-log">
-          <CodeBlock value={run.planLog} label="Plan output" />
+          <RunLog label="Plan output" log={run.planLog} startAtEnd={opensLogAtEnd} />
         </TabsContent>
         <TabsContent value="apply-log">
-          <CodeBlock value={run.applyLog ?? ""} label="Apply output" />
+          <RunLog label="Apply output" log={run.applyLog ?? ""} startAtEnd={opensLogAtEnd} />
         </TabsContent>
       </Tabs>
 
@@ -371,6 +379,7 @@ export const InfraRunDetailPage = () => {
         confirmKey="destroy"
         confirmLabel="Destroy"
         onConfirm={() => {
+          setPickedTab(null);
           runInfraAction(
             infraManagerActions.confirmRun(projectId, run.id),
             "Destroy started",

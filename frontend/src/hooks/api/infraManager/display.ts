@@ -98,6 +98,21 @@ export const INFRA_TRIGGER_MODE_DISPLAY: Record<
 export const isInfraRunRetryable = (run: Pick<TInfraRun, "status">) =>
   [InfraRunStatus.Errored, InfraRunStatus.Discarded, InfraRunStatus.Canceled].includes(run.status);
 
+export type TInfraRunOutputTab = "plan" | "plan-log" | "apply-log";
+
+// Where a run's output is at this moment: its log while it executes or once it has failed, its plan otherwise.
+export const getInfraRunOutputTab = (
+  run: Pick<TInfraRun, "status" | "applyLog">
+): TInfraRunOutputTab => {
+  const isExecuting = [
+    InfraRunStatus.Pending,
+    InfraRunStatus.Planning,
+    InfraRunStatus.Applying
+  ].includes(run.status);
+  if (!isExecuting && run.status !== InfraRunStatus.Errored) return "plan";
+  return run.applyLog ? "apply-log" : "plan-log";
+};
+
 export const isInfraRunActive = (run: Pick<TInfraRun, "status">) =>
   [InfraRunStatus.Pending, InfraRunStatus.Planning, InfraRunStatus.Applying].includes(run.status);
 
