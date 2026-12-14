@@ -130,7 +130,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 			return e.State == "success"
 		})
 		require.Equal(t, sha, status.SHA)
-		require.Equal(t, "infisical/iac/"+proj.project.Slug, status.Context,
+		require.Equal(t, "infisical/iac/"+proj.project.ID, status.Context,
 			"projects tracking one repository would overwrite each other's status")
 		comment := proj.gh.ExpectEvent[github.CommentPosted](t, nil)
 		require.Equal(t, 7, comment.Number)
