@@ -1,11 +1,18 @@
 import { Knex } from "knex";
 
 import { ProjectType, TAgentVaultProxies } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import {
+  ResourceAuthMethodType,
+  ResourceType,
+  TResourceAuthMethodService,
+  TResourceTokenService
+} from "@app/domains/platform/resource-auth/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { canonicalizeOauthResourceUrl } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
@@ -26,11 +33,6 @@ import { TAgentVaultProxyScoped } from "../agent-vault-proxy/agent-vault-proxy-t
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
 import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
-import {
-  mintAgentVaultProxyJwt,
-  RESOURCE_TYPE_AGENT_VAULT_PROXY
-} from "../resource-auth-method/resource-auth-method-fns";
-import { TResourceAuthMethodServiceFactory } from "../resource-auth-method/resource-auth-method-service";
 import {
   TCreateMcpGatewayDTO,
   TListMcpGatewaysDTO,
@@ -55,7 +57,8 @@ type TAgentVaultMcpGatewayServiceFactoryDep = {
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "revokeActiveByMcpGatewayId">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
-  resourceAuthMethodService: Pick<TResourceAuthMethodServiceFactory, "initAtCreate" | "revokeAccess">;
+  resourceAuthMethodService: Pick<TResourceAuthMethodService, "findMethod" | "within">;
+  resourceTokenService: Pick<TResourceTokenService, "issueAccessToken">;
 };
 
 export type TAgentVaultMcpGatewayServiceFactory = ReturnType<typeof agentVaultMcpGatewayServiceFactory>;
@@ -66,7 +69,8 @@ export const agentVaultMcpGatewayServiceFactory = ({
   agentVaultProxyDAL,
   agentVaultSessionDAL,
   projectPermissionService,
-  resourceAuthMethodService
+  resourceAuthMethodService,
+  resourceTokenService
 }: TAgentVaultMcpGatewayServiceFactoryDep) => {
   const toMemberView = (gateway: TAgentVaultProxies) => ({
     id: gateway.id,
@@ -160,7 +164,11 @@ export const agentVaultMcpGatewayServiceFactory = ({
   };
 
   const $signToken = (mcpGatewayId: string, orgId: string, tokenVersion: number) =>
-    mintAgentVaultProxyJwt({ agentVaultProxyId: mcpGatewayId, orgId, tokenVersion, accessTokenTTL: 0 });
+    resourceTokenService.issueAccessToken({
+      resource: { type: ResourceType.AgentVaultProxy, id: mcpGatewayId },
+      orgId,
+      tokenVersion
+    });
 
   const listMcpGateways = async ({ search, orderBy, orderDirection, limit, offset, ...dto }: TListMcpGatewaysDTO) => {
     const { permission } = await $authorize(dto, ProjectPermissionAgentVaultProxyActions.Read);
@@ -230,10 +238,10 @@ export const agentVaultMcpGatewayServiceFactory = ({
           tx
         );
 
-        await resourceAuthMethodService.initAtCreate(
-          { resource: { type: RESOURCE_TYPE_AGENT_VAULT_PROXY, id: created.id }, authMethod: { method: "token" } },
-          tx
-        );
+        await resourceAuthMethodService.within(sealKnexTransaction(tx)).bind({
+          resource: { type: ResourceType.AgentVaultProxy, id: created.id },
+          authMethod: { method: ResourceAuthMethodType.Token }
+        });
 
         const withOrg = await agentVaultProxyDAL.findByIdWithOrg(created.id, tx);
         if (!withOrg) throw new InternalServerError({ message: "Failed to create the MCP gateway" });
@@ -363,9 +371,18 @@ export const agentVaultMcpGatewayServiceFactory = ({
   const revokeMcpGatewayAccess = async ({ projectId, ctx, mcpGatewayId }: TMcpGatewayByIdDTO) => {
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Revoke);
     const gateway = await $findMcpGatewayOr404({ projectId, mcpGatewayId });
-    await resourceAuthMethodService.revokeAccess({
-      resource: { type: RESOURCE_TYPE_AGENT_VAULT_PROXY, id: gateway.id },
-      actor: ctx
+    const resource = { type: ResourceType.AgentVaultProxy, id: gateway.id };
+    const method = await resourceAuthMethodService.findMethod(resource);
+    if (!method) throw new NotFoundError({ message: "MCP gateway has no auth method configured" });
+    // The gateway owns its tokenVersion: bumping it here invalidates the JWT it holds, and dropping the unused
+    // enrollment token in the same transaction stops it from enrolling again.
+    await agentVaultProxyDAL.transaction(async (tx) => {
+      await resourceAuthMethodService.within(sealKnexTransaction(tx)).dropPendingTokens(resource);
+      await agentVaultProxyDAL.updateById(
+        gateway.id,
+        { $incr: { tokenVersion: 1 }, heartbeat: null, heartbeatTTL: null },
+        tx
+      );
     });
     return toAdminView({ ...gateway, heartbeat: null });
   };

@@ -6,6 +6,7 @@ import RE2 from "re2";
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
@@ -29,8 +30,7 @@ import { TCertificateBodyDALFactory } from "@app/services/certificate/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
   extractExternallyIssuedCertificateFields,
-  linkRenewedCertificate,
-  splitPemChain
+  linkRenewedCertificate
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import {
@@ -56,7 +56,7 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { importKeyPairFromPrivateKeyPem, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TAzureAdCsCertificateAuthority,

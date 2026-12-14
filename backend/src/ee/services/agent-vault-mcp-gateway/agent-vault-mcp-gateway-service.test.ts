@@ -10,11 +10,6 @@ import { agentVaultMcpGatewayServiceFactory } from "./agent-vault-mcp-gateway-se
 const config: { SITE_URL?: string } = { SITE_URL: "https://app.infisical.com" };
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock("../resource-auth-method/resource-auth-method-fns", () => ({
-  RESOURCE_TYPE_AGENT_VAULT_PROXY: "agent-vault-proxy",
-  mintAgentVaultProxyJwt: ({ agentVaultProxyId, tokenVersion }: { agentVaultProxyId: string; tokenVersion: number }) =>
-    `token:${agentVaultProxyId}:${tokenVersion}`
-}));
 
 const PROJECT_ID = "project-1";
 const ORG_ID = "org-1";
@@ -44,18 +39,18 @@ const setup = ({
   count = 0,
   canEdit = true
 } = {}) => {
-  const tx = { raw: vi.fn(async () => undefined) };
+  const tx = { raw: vi.fn(async () => undefined), executionPromise: Promise.resolve() };
   const findMcpGatewaysByPublicUrlInOrgs = vi.fn(async () => taken);
   const updateById = vi.fn(async (_id: string, data: Record<string, unknown>) => ({ ...current, ...data }));
   const create = vi.fn(async (data: Record<string, unknown>) => ({ ...storedGateway, ...data, id: "gateway-2" }));
   const findByIdInProject = vi.fn(async () => (isMissing ? undefined : current));
   const countByProjectId = vi.fn(async () => count);
   const findForList = vi.fn(async () => ({ proxies: [storedGateway], totalCount: 1 }));
-  const initAtCreate = vi.fn(async () => undefined);
+  const bind = vi.fn(async () => undefined);
   const deleteById = vi.fn(async () => current);
   const findMcpGatewayForUpdate = vi.fn(async () => (isMissing ? undefined : current));
   const revokeActiveByMcpGatewayId = vi.fn(async () => 3);
-  const revokeAccess = vi.fn(async () => undefined);
+  const dropPendingTokens = vi.fn(async () => undefined);
   const service = agentVaultMcpGatewayServiceFactory({
     agentVaultProxyDAL: {
       transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
@@ -74,7 +69,14 @@ const setup = ({
     projectPermissionService: {
       getProjectPermission: async () => ({ assert: () => undefined, can: () => canEdit }) as never
     },
-    resourceAuthMethodService: { initAtCreate, revokeAccess } as never
+    resourceAuthMethodService: {
+      findMethod: async () => ({ method: "token" }),
+      within: () => ({ bind, dropPendingTokens })
+    } as never,
+    resourceTokenService: {
+      issueAccessToken: ({ resource, tokenVersion }: { resource: { id: string }; tokenVersion: number }) =>
+        `token:${resource.id}:${tokenVersion}`
+    } as never
   });
   const ctx = { principal: { type: "user", id: "user-1" }, org: { id: ORG_ID, rootOrgId } } as never;
   const update = (body: Record<string, unknown>) =>
@@ -99,17 +101,17 @@ const setup = ({
     findForList,
     findMcpGatewaysByPublicUrlInOrgs,
     updateById,
-    initAtCreate,
+    bind,
     deleteById,
     findMcpGatewayForUpdate,
     revokeActiveByMcpGatewayId,
-    revokeAccess
+    dropPendingTokens
   };
 };
 
 describe("creating an MCP gateway", () => {
   test("stores the canonical URL, no CA, type mcp-gateway, and issues a token", async () => {
-    const { createGateway, create, tx, initAtCreate } = setup();
+    const { createGateway, create, tx, bind } = setup();
     const result = await createGateway({ publicUrl: "https://MCP.example.com/" });
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -122,7 +124,7 @@ describe("creating an MCP gateway", () => {
     const [[stored]] = create.mock.calls as unknown as [[Record<string, unknown>]];
     expect(stored).not.toHaveProperty("rootCaCertificate");
     expect(stored).not.toHaveProperty("encryptedRootCaPrivateKey");
-    expect(initAtCreate).toHaveBeenCalled();
+    expect(bind).toHaveBeenCalled();
     expect(tx.raw).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(?)", [
       PgSqlLock.AgentVaultProxyPublicUrl(ORG_ID)
     ]);
@@ -274,7 +276,7 @@ describe("the MCP gateway routes only reach MCP gateways", () => {
   test.each(["deleteMcpGateway", "rotateMcpGatewayToken", "revokeMcpGatewayAccess"] as const)(
     "%s on a proxy's ID is a 404 that changes nothing",
     async (call) => {
-      const { service, ctx, updateById, deleteById, revokeAccess, revokeActiveByMcpGatewayId } = setup({
+      const { service, ctx, updateById, deleteById, dropPendingTokens, revokeActiveByMcpGatewayId } = setup({
         isMissing: true
       });
       await expect(service[call]({ projectId: PROJECT_ID, ctx, mcpGatewayId: "gateway-1" })).rejects.toThrow(
@@ -282,7 +284,7 @@ describe("the MCP gateway routes only reach MCP gateways", () => {
       );
       expect(updateById).not.toHaveBeenCalled();
       expect(deleteById).not.toHaveBeenCalled();
-      expect(revokeAccess).not.toHaveBeenCalled();
+      expect(dropPendingTokens).not.toHaveBeenCalled();
       expect(revokeActiveByMcpGatewayId).not.toHaveBeenCalled();
     }
   );

@@ -11,7 +11,6 @@ import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
 import { registerV1EERoutes } from "@app/ee/routes/v1";
 import { registerAgentVaultMcpOauthServerMetadataRouter } from "@app/ee/routes/v1/agent-vault-routers/agent-vault-mcp-oauth-router";
 import { registerV2EERoutes } from "@app/ee/routes/v2";
-import { registerV3EERoutes } from "@app/ee/routes/v3";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
@@ -163,7 +162,6 @@ export const registerApiRoutes = async (
     );
     await server.register(
       async (v3Server) => {
-        await v3Server.register(registerV3EERoutes);
         await v3Server.register(registerV3Routes, { domains });
       },
       { prefix: "/api/v3" }

@@ -623,6 +623,7 @@
                     "pages": [
                       "documentation/platform/pki/applications/alerting/email-alerts",
                       "documentation/platform/pki/applications/alerting/slack-alerts",
+                      "documentation/platform/pki/applications/alerting/microsoft-teams-alerts",
                       "documentation/platform/pki/applications/alerting/pagerduty-alerts",
                       "documentation/platform/pki/applications/alerting/webhook-alerts"
                     ]
@@ -864,14 +865,8 @@
                       }
                     ]
                   },
-                  {
-                    "group": "Variables",
-                    "root": "documentation/platform/agent-vault/variables",
-                    "pages": [
-                      "documentation/platform/agent-vault/text-variables",
-                      "documentation/platform/agent-vault/oauth-variables"
-                    ]
-                  },
+                  "documentation/platform/agent-vault/oauth-variables",
+                  "documentation/platform/agent-vault/moving-off-variables",
                   "documentation/platform/agent-vault/skills"
                 ]
               },

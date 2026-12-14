@@ -38,7 +38,7 @@ You add the MCP server to your agent with its real URL and no credentials. When 
     On the **Credential** step, pick a **Credential Type** and set up the [credential](#credential-types). Select **Continue**.
 
     <Frame>
-      <img src="/images/platform/agent-vault/mcp-service-credential.png" alt="The Credential step of the notion MCP service, with Bearer Token as the credential type, a token that uses the NOTION_TOKEN variable, and the Member provided toggle off" />
+      <img src="/images/platform/agent-vault/mcp-service-credential.png" alt="The Credential step of a Notion MCP service, with Bearer Token as the credential type, the token entered in the Token field, and the Member provided toggle off" />
     </Frame>
   </Step>
   <Step>
@@ -135,7 +135,7 @@ To renew the sign-in, [reauthorize the variable](/documentation/platform/agent-v
 
 With a Bearer token, you paste a token the MCP server accepts into **Token**, such as a [GitHub personal access token](https://github.com/settings/tokens) for GitHub MCP. The proxy sends the token as `Authorization: Bearer <token>`.
 
-To send the token in a different header or with a different prefix, expand **Advanced Options** and change **Header Name** or **Prefix**. To use a token that several services share, type `{{` in **Token** and select a [variable](/documentation/platform/agent-vault/variables).
+To send the token in a different header or with a different prefix, expand **Advanced Options** and change **Header Name** or **Prefix**.
 
 ## Member-provided credentials
 
@@ -163,7 +163,7 @@ If the MCP server needs another header besides the credential, such as an organi
     On the **Credential** step, expand **Advanced Options** and select **Add Custom Header**.
   </Step>
   <Step>
-    Enter the header's **Name**, an optional **Prefix**, and the **Value**. To use a [variable](/documentation/platform/agent-vault/variables), type `{{` in **Value**.
+    Enter the header's **Name**, an optional **Prefix**, and the **Value**.
   </Step>
 </Steps>
 

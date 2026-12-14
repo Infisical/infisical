@@ -80,8 +80,13 @@ import type {
   TSystemViewFilters
 } from "@app/hooks/api/certificateInventoryViews/types";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
-import { getEnrollmentTypeName, PQC_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
-import { CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
+import {
+  certKeyAlgorithmToNameMap,
+  getEnrollmentTypeName,
+  isCompositeAlgorithm,
+  PQC_KEY_ALGORITHMS
+} from "@app/hooks/api/certificates/constants";
+import { CertKeyAlgorithm, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
 import { useListPkiApplications } from "@app/hooks/api/pkiApplications";
 import { useGetPkiApplicationPermissions } from "@app/hooks/api/pkiApplications/queries";
 import {
@@ -152,6 +157,8 @@ type Props = {
       isRevocationApprovalRequired?: boolean;
       isDeletionApprovalRequired?: boolean;
       applicationId?: string | null;
+      keyAlgorithm?: string | null;
+      signatureAlgorithm?: string | null;
     }
   ) => void;
   externalFilter?: {
@@ -1114,7 +1121,12 @@ export const CertificatesTable = ({
                       {visibleColumns.has("algorithm") && (
                         <TableCell>
                           <span className="text-xs">
-                            {certificate.keyAlgorithm?.replace("_", "-") || <EmptyCell />}
+                            {(certificate.keyAlgorithm &&
+                            isCompositeAlgorithm(certificate.keyAlgorithm)
+                              ? certKeyAlgorithmToNameMap[
+                                  certificate.keyAlgorithm as CertKeyAlgorithm
+                                ]
+                              : certificate.keyAlgorithm?.replace("_", "-")) || <EmptyCell />}
                           </span>
                         </TableCell>
                       )}
@@ -1236,7 +1248,9 @@ export const CertificatesTable = ({
                                     e.stopPropagation();
                                     handlePopUpOpen("certificateExport", {
                                       certificateId: certificate.id,
-                                      serialNumber: certificate.serialNumber
+                                      serialNumber: certificate.serialNumber,
+                                      keyAlgorithm: certificate.keyAlgorithm,
+                                      signatureAlgorithm: certificate.signatureAlgorithm
                                     });
                                   }}
                                 >

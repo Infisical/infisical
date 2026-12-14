@@ -1,7 +1,7 @@
 import ldap from "@infisical/ldapjs";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { withCache } from "@app/lib/cache/with-cache";
 import { BadRequestError, GatewayTimeoutError } from "@app/lib/errors";
@@ -27,12 +27,15 @@ import { executeWithPotentialGateway, extractDomainFromDN } from "./ldap-connect
 import { TLdapConnectionConfig } from "./ldap-connection-types";
 
 type TLdapGatewayServices = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
 };
 
-export type TLdapDirectoryGatewayServices = Pick<TLdapGatewayServices, "gatewayV2Service" | "gatewayPoolService">;
+export type TLdapDirectoryGatewayServices = Pick<
+  TLdapGatewayServices,
+  "gatewayConnectionService" | "gatewayRoutingService"
+>;
 
 export type TDirectoryMachine = {
   hostname: string;
@@ -166,7 +169,7 @@ const resolveHostLoginFromDirectory = async (
 
   const resolved = await executeWithPotentialGateway(
     config,
-    gatewayServices.gatewayV2Service,
+    gatewayServices.gatewayConnectionService,
     async (client) => {
       const baseDN =
         (await readDefaultNamingContext(client).catch((err: unknown) => {
@@ -194,7 +197,7 @@ const resolveHostLoginFromDirectory = async (
       ]);
       return { netbiosDomainName, resolvedAccountName, baseDN };
     },
-    gatewayServices.gatewayPoolService
+    gatewayServices.gatewayRoutingService
   );
 
   const loginAccountName = resolved.resolvedAccountName ?? accountName;
@@ -296,7 +299,7 @@ const searchDomain = async (
 
   return executeWithPotentialGateway(
     config,
-    gatewayServices.gatewayV2Service,
+    gatewayServices.gatewayConnectionService,
     async (client) => {
       const baseDN =
         (await readDefaultNamingContext(client).catch((err: unknown) => {
@@ -306,7 +309,7 @@ const searchDomain = async (
 
       return searchDirectory(client, baseDN, options);
     },
-    gatewayServices.gatewayPoolService
+    gatewayServices.gatewayRoutingService
   );
 };
 
@@ -378,7 +381,8 @@ export const withActiveDirectoryErrors =
         error: err
       });
     }
-    const details = err instanceof BadRequestError ? ` Details: ${err.message}` : "";
+    const details =
+      err instanceof BadRequestError || err instanceof RuleViolationError ? ` Details: ${err.message}` : "";
     throw new BadRequestError({
       message: `Could not search Active Directory with the LDAP connection '${connection.name}'. Check that the directory is reachable and the connection's credentials are valid.${details}`
     });
@@ -430,7 +434,7 @@ export const readDirectoryComputerGroupSids = async (
 
   return executeWithPotentialGateway(
     config,
-    gatewayServices.gatewayV2Service,
+    gatewayServices.gatewayConnectionService,
     async (client) => {
       const baseDN =
         (await readDefaultNamingContext(client).catch((err: unknown) => {
@@ -459,6 +463,6 @@ export const readDirectoryComputerGroupSids = async (
       });
       return groups ? getLdapAttributeBuffers(groups, "tokenGroups").map(sidBufferToString) : [];
     },
-    gatewayServices.gatewayPoolService
+    gatewayServices.gatewayRoutingService
   );
 };

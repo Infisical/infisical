@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 
 import { AppConnection } from "../app-connection-enums";
 import { listJenkinsFolders } from "./jenkins-connection-fns";
@@ -14,13 +13,13 @@ type TGetAppConnectionFunc = (
 
 export const jenkinsConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const listFolders = async (connectionId: string, actor: TActorContext) => {
     const appConnection = await getAppConnection(AppConnection.Jenkins, connectionId, actor);
 
-    return listJenkinsFolders(appConnection, { gatewayV2Service, gatewayPoolService });
+    return listJenkinsFolders(appConnection, { gatewayConnectionService, gatewayRoutingService });
   };
 
   return {

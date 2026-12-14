@@ -2,21 +2,20 @@ import { vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import {
-  emitGatewayOffline,
   GATEWAY_OFFLINE_EVENT,
-  GATEWAY_RESOURCE_TYPE
-} from "@app/ee/services/gateway-v2/gateway-v2-events";
+  GATEWAY_RESOURCE_TYPE,
+  TGatewayOfflinePayload
+} from "@app/domains/platform/gateway/ce/module";
 
 import { formatUtcDate } from "../alert-format-fns";
 import { AlertPermissionAction, TAlertContext } from "../alert-types";
-import { TGatewayRef } from "./gateway-alert-dal";
 import { gatewayAlertProviderFactory } from "./gateway-alert-provider";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://app.infisical.com" })
 }));
 
-type TOrgGateway = TGatewayRef & { orgId?: string };
+type TOrgGateway = { id: string; name: string; orgId?: string };
 
 const PROD_EU: TOrgGateway = { id: "8a6f0d2e-1c4b-4f7a-9a3e-2b5d7c9e1f01", name: "prod-eu" };
 const PROD_US: TOrgGateway = { id: "8a6f0d2e-1c4b-4f7a-9a3e-2b5d7c9e1f02", name: "prod-us" };
@@ -24,10 +23,10 @@ const LAST_SEEN = new Date("2026-11-24T09:00:00.000Z");
 
 const buildProvider = (opts: { gateways?: TOrgGateway[]; rules?: { action: string; subject: string }[] } = {}) =>
   gatewayAlertProviderFactory({
-    gatewayAlertDAL: {
-      findGatewaysByIds: async (ids: string[], orgId: string) =>
+    gatewayReadService: {
+      listGatewayNamesForAlert: async ({ orgId, gatewayIds }: { orgId: string; gatewayIds: string[] }) =>
         (opts.gateways ?? [PROD_EU, PROD_US])
-          .filter((gateway) => ids.includes(gateway.id) && (gateway.orgId ?? "org-1") === orgId)
+          .filter((gateway) => gatewayIds.includes(gateway.id) && (gateway.orgId ?? "org-1") === orgId)
           .map(({ id, name }) => ({ id, name }))
     },
     orgPermissionService: {
@@ -52,18 +51,17 @@ const alertContext: TAlertContext = {
   condition: null
 };
 
-const captureEmitted = async (gateways: { id: string; lastSeenAt: Date }[]) => {
-  let emitted: Record<string, unknown> | undefined;
-  await emitGatewayOffline(
-    {
-      emit: async ([event]) => {
-        emitted = event.data;
-      }
-    },
-    { orgId: "org-1", gateways },
-    {} as never
-  );
-  return emitted!;
+// The payload GatewayHealthService emits for these gateways.
+const captureEmitted = async (gateways: { id: string; lastSeenAt: Date }[]): Promise<Record<string, unknown>> => {
+  const payload: TGatewayOfflinePayload = {
+    orgId: "org-1",
+    projectId: null,
+    resourceType: GATEWAY_RESOURCE_TYPE,
+    resourceId: null,
+    targetIds: gateways.map((gateway) => gateway.id),
+    gateways: gateways.map((gateway) => ({ id: gateway.id, lastSeenAt: gateway.lastSeenAt.toISOString() }))
+  };
+  return payload;
 };
 
 const offlineEvent = (payload: Record<string, unknown>) => ({

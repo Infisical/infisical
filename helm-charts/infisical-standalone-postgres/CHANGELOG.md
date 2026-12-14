@@ -1,3 +1,10 @@
+## 1.12.16
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.25` to `v0.167.26`.
+
+Upgrade notes:
+* Group member removal cleans up after it commits (`v0.167.26`): Removing a user or machine identity from a group (UI, API, SCIM or SSO group sync) now removes their leftover additional privileges, Agent Vault personal values, alert recipients and open PAM sessions a few seconds after the removal instead of in the same request. A member added back before that runs keeps their earlier privileges. No action required. Expect open PAM sessions of a removed member to end within seconds rather than immediately.
+
 ## 1.12.15
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.24` to `v0.167.25`.

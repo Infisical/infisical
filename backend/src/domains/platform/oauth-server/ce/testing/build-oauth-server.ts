@@ -177,6 +177,7 @@ export const buildOauthServer = ({
       enforceMfa: false,
       allowedMfaMethods: null,
       ssoMfaTrust: "none",
+      requireGatewayPools: false,
       ...settings
     };
     organizationsService.settings.set(org.id, orgSettings);
