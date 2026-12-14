@@ -120,9 +120,19 @@ describe("parseCliReleases", () => {
     expect(
       parseCliReleases([release({}), release({ tag_name: "v0.45.20", published_at: "2026-12-09T10:00:00Z" })])
     ).toEqual([
-      { version: "0.45.21", publishedAt: "2026-12-11T17:03:52.000Z" },
-      { version: "0.45.20", publishedAt: "2026-12-09T10:00:00.000Z" }
+      { version: "0.45.21", publishedAt: "2026-12-11T17:03:52.000Z", isUrgent: false },
+      { version: "0.45.20", publishedAt: "2026-12-09T10:00:00.000Z", isUrgent: false }
     ]);
+  });
+
+  test("marks a release urgent when its notes carry the CLI's #urgent marker", () => {
+    expect(
+      parseCliReleases([
+        release({ body: "Fixes a gateway crash.\n\n#urgent" }),
+        release({ body: "Fixes a typo." }),
+        release({ body: null })
+      ]).map((parsed) => parsed.isUrgent)
+    ).toEqual([true, false, false]);
   });
 
   test("drops drafts, prereleases, other tags and malformed entries", () => {
@@ -149,7 +159,7 @@ describe("parseCliReleases", () => {
 
 describe("parseCachedCliReleases", () => {
   test("reads what the refresh stored and nothing else", () => {
-    const releases = [{ version: "0.45.21", publishedAt: "2026-12-11T17:03:52.000Z" }];
+    const releases = [{ version: "0.45.21", publishedAt: "2026-12-11T17:03:52.000Z", isUrgent: true }];
     expect(parseCachedCliReleases(JSON.stringify(releases))).toEqual(releases);
     expect(parseCachedCliReleases("{")).toEqual([]);
     expect(parseCachedCliReleases(JSON.stringify([{ version: 1 }]))).toEqual([]);

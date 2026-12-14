@@ -4,12 +4,18 @@ const now = new Date("2026-12-12T00:00:00.000Z");
 const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
 const reported = (cliVersion: string | null) => ({ cliVersion, cliVersionReportedAt: new Date(daysAgo(0)) });
 
+const cliRelease = (version: string, publishedDaysAgo: number, isUrgent = false) => ({
+  version,
+  publishedAt: daysAgo(publishedDaysAgo),
+  isUrgent
+});
+
 const releases = [
-  { version: "0.45.21", publishedAt: daysAgo(1) },
-  { version: "0.45.20", publishedAt: daysAgo(3) },
-  { version: "0.45.19", publishedAt: daysAgo(31) },
-  { version: "0.45.18", publishedAt: daysAgo(40) },
-  { version: "0.44.15", publishedAt: daysAgo(60) }
+  cliRelease("0.45.21", 1),
+  cliRelease("0.45.20", 3),
+  cliRelease("0.45.19", 31),
+  cliRelease("0.45.18", 40),
+  cliRelease("0.44.15", 60)
 ];
 
 describe("getRecommendedCliVersion", () => {
@@ -37,17 +43,21 @@ describe("getRecommendedCliVersion", () => {
   });
 
   test("recommends a newer minor or major version as soon as it is out", () => {
-    const fresh = [{ version: "0.46.0", publishedAt: daysAgo(0) }, ...releases];
+    const fresh = [cliRelease("0.46.0", 0), ...releases];
     expect(getRecommendedCliVersion(reported("0.45.21"), fresh, now)).toBe("0.46.0");
-    expect(
-      getRecommendedCliVersion(reported("0.45.21"), [{ version: "1.0.0", publishedAt: daysAgo(0) }, ...releases], now)
-    ).toBe("1.0.0");
+    expect(getRecommendedCliVersion(reported("0.45.21"), [cliRelease("1.0.0", 0), ...releases], now)).toBe("1.0.0");
   });
 
   test("waits 30 days after the first newer patch release before recommending it", () => {
     expect(getRecommendedCliVersion(reported("0.45.20"), releases, now)).toBeNull();
     expect(getRecommendedCliVersion(reported("0.45.19"), releases, now)).toBeNull();
     expect(getRecommendedCliVersion(reported("0.45.18"), releases, now)).toBe("0.45.21");
+  });
+
+  test("recommends a newer patch release right away when any release newer than the gateway's is urgent", () => {
+    const urgent = [cliRelease("0.45.23", 0), cliRelease("0.45.22", 1, true), cliRelease("0.45.21", 5)];
+    expect(getRecommendedCliVersion(reported("0.45.21"), urgent, now)).toBe("0.45.23");
+    expect(getRecommendedCliVersion(reported("0.45.22"), urgent, now)).toBeNull();
   });
 
   test("counts a gateway older than every known release as superseded by the oldest one", () => {
@@ -57,10 +67,7 @@ describe("getRecommendedCliVersion", () => {
   });
 
   test("ignores releases whose version isn't a plain release", () => {
-    const odd = [
-      { version: "0.46.0-rc1", publishedAt: daysAgo(0) },
-      { version: "nightly", publishedAt: daysAgo(0) }
-    ];
+    const odd = [cliRelease("0.46.0-rc1", 0), cliRelease("nightly", 0)];
     expect(getRecommendedCliVersion(reported("0.45.21"), [...odd, ...releases], now)).toBeNull();
   });
 });

@@ -2,7 +2,8 @@ import { compareCliVersions, parseCliReleaseVersion } from "@app/lib/cli-version
 import { TCliRelease } from "@app/services/update-check/update-check-fns";
 
 // The CLI ships several releases a week and most don't change the gateway, so a newer patch release alone is worth an
-// update only once it has been out this long. A newer minor or major version is worth one right away.
+// update only once it has been out this long. A newer minor or major version, or a release marked urgent, is worth one
+// right away.
 const PATCH_UPDATE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
@@ -18,7 +19,9 @@ export const getRecommendedCliVersion = (
 
   const known = releases.flatMap((release) => {
     const version = parseCliReleaseVersion(release.version);
-    return version ? [{ name: release.version, version, publishedAtMs: Date.parse(release.publishedAt) }] : [];
+    return version
+      ? [{ name: release.version, version, publishedAtMs: Date.parse(release.publishedAt), isUrgent: release.isUrgent }]
+      : [];
   });
   if (!known.length) return null;
 
@@ -34,10 +37,9 @@ export const getRecommendedCliVersion = (
 
   if (latest.version[0] !== current[0] || latest.version[1] !== current[1]) return latest.name;
 
-  const supersededAtMs = Math.min(
-    ...known
-      .filter((release) => compareCliVersions(release.version, current) > 0)
-      .map((release) => release.publishedAtMs)
-  );
+  const newer = known.filter((release) => compareCliVersions(release.version, current) > 0);
+  if (newer.some((release) => release.isUrgent)) return latest.name;
+
+  const supersededAtMs = Math.min(...newer.map((release) => release.publishedAtMs));
   return now.getTime() - supersededAtMs >= PATCH_UPDATE_GRACE_MS ? latest.name : null;
 };

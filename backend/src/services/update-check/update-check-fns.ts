@@ -47,7 +47,10 @@ export type TCliReleaseCheckGateInput = Pick<TUpdateCheckGateInput, "isUpdateChe
 export const isCliReleaseCheckEnabled = (input: TCliReleaseCheckGateInput) =>
   !input.isUpdateCheckDisabled && !input.hasOfflineLicense;
 
-export type TCliRelease = { version: string; publishedAt: string };
+export type TCliRelease = { version: string; publishedAt: string; isUrgent: boolean };
+
+// The CLI's own update check treats a release whose notes contain this marker as urgent and prompts right away.
+const CLI_URGENT_RELEASE_MARKER = "#urgent";
 
 // Only plain vX.Y.Z tags: a draft, a prerelease or another release line in the repository isn't a CLI release a
 // gateway can update to.
@@ -57,7 +60,13 @@ export const parseCliReleases = (data: unknown): TCliRelease[] => {
   return data.flatMap((release: unknown) => {
     if (!release || typeof release !== "object") return [];
 
-    const { tag_name: tagName, published_at: publishedAt, draft, prerelease } = release as Record<string, unknown>;
+    const {
+      tag_name: tagName,
+      published_at: publishedAt,
+      draft,
+      prerelease,
+      body
+    } = release as Record<string, unknown>;
     if (draft !== false || prerelease !== false) return [];
     if (typeof tagName !== "string" || typeof publishedAt !== "string") return [];
 
@@ -65,11 +74,19 @@ export const parseCliReleases = (data: unknown): TCliRelease[] => {
     const publishedAtMs = Date.parse(publishedAt);
     if (!parseCliReleaseVersion(version) || Number.isNaN(publishedAtMs)) return [];
 
-    return [{ version, publishedAt: new Date(publishedAtMs).toISOString() }];
+    return [
+      {
+        version,
+        publishedAt: new Date(publishedAtMs).toISOString(),
+        isUrgent: typeof body === "string" && body.includes(CLI_URGENT_RELEASE_MARKER)
+      }
+    ];
   });
 };
 
-const CachedCliReleasesSchema = z.array(z.object({ version: z.string(), publishedAt: z.string() }));
+const CachedCliReleasesSchema = z.array(
+  z.object({ version: z.string(), publishedAt: z.string(), isUrgent: z.boolean() })
+);
 
 export const parseCachedCliReleases = (cached: string): TCliRelease[] => {
   try {
