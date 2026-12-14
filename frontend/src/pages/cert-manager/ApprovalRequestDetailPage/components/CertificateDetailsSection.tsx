@@ -32,6 +32,7 @@ import { useGetCertificateProfileById } from "@app/hooks/api/certificateProfiles
 import {
   certKeyAlgorithmToNameMap,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getAlgorithmDisplayName,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
@@ -170,7 +171,9 @@ export const CertificateDetailsSection = ({ request }: Props) => {
             {certRequest?.signatureAlgorithm && (
               <div>
                 <p className="text-xs text-muted">Signature Algorithm</p>
-                <p className="mt-0.5 text-sm text-foreground">{certRequest.signatureAlgorithm}</p>
+                <p className="mt-0.5 text-sm text-foreground">
+                  {getAlgorithmDisplayName(certRequest.signatureAlgorithm)}
+                </p>
               </div>
             )}
             {ttl && !notBefore && !notAfter && (

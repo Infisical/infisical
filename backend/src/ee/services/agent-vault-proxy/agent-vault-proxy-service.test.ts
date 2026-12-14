@@ -245,6 +245,7 @@ const setup = (
     licenseService,
     agentVaultAccessService,
     resourceAuthMethodService: {} as never,
+    resourceTokenService: {} as never,
     agentVaultOauthService: {
       refreshServiceToken: refreshServiceToken as never,
       reportMissingScopes: reportMissingScopes as never
@@ -721,6 +722,7 @@ describe("resolve for a session on a user's behalf", () => {
       licenseService: new FakeLicenseService(),
       agentVaultAccessService: agentVaultAccess(),
       resourceAuthMethodService: {} as never,
+      resourceTokenService: {} as never,
       agentVaultOauthService: {
         refreshServiceToken: vi.fn() as never,
         reportMissingScopes: vi.fn() as never

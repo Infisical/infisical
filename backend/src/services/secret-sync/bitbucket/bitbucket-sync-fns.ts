@@ -1,8 +1,10 @@
 import { request } from "@app/lib/config/request";
+import { logger } from "@app/lib/logger";
 import { createAuthHeader } from "@app/services/app-connection/bitbucket";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import {
   TBitbucketListVariables,
+  TBitbucketListVariablesResponse,
   TBitbucketSyncWithCredentials,
   TBitbucketVariable,
   TDeleteBitbucketVariable,
@@ -14,6 +16,10 @@ import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payloa
 import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
 
 import { SECRET_SYNC_NAME_MAP } from "../secret-sync-maps";
+
+const BITBUCKET_VARIABLES_PAGE_SIZE = 100;
+const BITBUCKET_VARIABLES_MAX_PAGES = 50;
+const BITBUCKET_API_ORIGIN = new URL(IntegrationUrls.BITBUCKET_API_URL).origin;
 
 const buildVariablesUrl = (workspace: string, repository: string, environment?: string, uuid?: string): string => {
   const baseUrl = `${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(repository)}`;
@@ -31,16 +37,47 @@ const listVariables = async ({
   environmentId,
   authHeader
 }: TBitbucketListVariables): Promise<TBitbucketVariable[]> => {
-  const url = buildVariablesUrl(workspaceSlug, repositorySlug, environmentId);
+  const variables: TBitbucketVariable[] = [];
+  const kind = environmentId ? "deployment" : "pipeline";
+  const repository = `'${workspaceSlug}/${repositorySlug}'`;
+  const requested = new Set<string>();
+  let url = `${buildVariablesUrl(workspaceSlug, repositorySlug, environmentId)}?pagelen=${BITBUCKET_VARIABLES_PAGE_SIZE}`;
 
-  const { data } = await request.get<{ values: TBitbucketVariable[] }>(url, {
-    headers: {
-      Authorization: authHeader,
-      Accept: "application/json"
+  for (let page = 0; page < BITBUCKET_VARIABLES_MAX_PAGES; page += 1) {
+    requested.add(new URL(url).href);
+    // eslint-disable-next-line no-await-in-loop
+    const { data } = await request.get<TBitbucketListVariablesResponse>(url, {
+      headers: {
+        Authorization: authHeader,
+        Accept: "application/json"
+      }
+    });
+
+    variables.push(...data.values);
+
+    if (!data.next || data.values.length === 0) return variables;
+
+    // Every page request carries the connection's API token, and Bitbucket has sent next links on hosts other than
+    // its API, so a link that leaves the API origin is never followed. A link back to a page already read would
+    // never end.
+    const nextUrl = new URL(data.next);
+    const isOtherHost = nextUrl.origin !== BITBUCKET_API_ORIGIN;
+    if (isOtherHost || requested.has(nextUrl.href)) {
+      logger.warn(
+        `Bitbucket sync refused a next-page link [reason=${isOtherHost ? "other-host" : "repeated-page"}] [host=${nextUrl.host}] [workspace=${workspaceSlug}] [repository=${repositorySlug}] [environmentId=${environmentId ?? ""}] [pagesRead=${page + 1}]`
+      );
+      throw new Error(
+        `Could not read the Bitbucket ${kind} variables of repository ${repository}: Bitbucket returned an invalid link to the next page. Sync again later, and contact Infisical support if it keeps failing.`
+      );
     }
-  });
+    url = data.next;
+  }
 
-  return data.values;
+  // Returning a partial list would make variables past the cap look absent: the sync would try to
+  // create them (Bitbucket answers 409) and skip deleting the ones it owns.
+  throw new Error(
+    `Could not sync repository ${repository}: it has more than ${(BITBUCKET_VARIABLES_PAGE_SIZE * BITBUCKET_VARIABLES_MAX_PAGES).toLocaleString("en-US")} Bitbucket ${kind} variables, the most Infisical reads. Remove unused variables and sync again.`
+  );
 };
 
 const upsertVariable = async ({

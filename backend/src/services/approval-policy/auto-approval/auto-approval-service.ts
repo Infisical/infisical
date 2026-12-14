@@ -2,10 +2,9 @@ import { Knex } from "knex";
 
 import { AccessScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError } from "@app/lib/errors";
@@ -151,8 +150,8 @@ type TAutoApprovalServiceFactoryDep = {
   >;
   aiService: Pick<TAiServiceFactory, "getOrgAiModel" | "runJudge">;
   kmsDataKeyService: TKmsDataKeyService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "runWithPoolFailover">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   membershipDAL: Pick<TMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
@@ -192,14 +191,14 @@ export const autoApprovalServiceFactory = ({
   appConnectionService,
   aiService,
   kmsDataKeyService,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   membershipDAL,
   userDAL,
   groupDAL,
   userGroupMembershipDAL
 }: TAutoApprovalServiceFactoryDep) => {
-  const providerDeps: TAutoApprovalProviderDeps = { gatewayV2Service, gatewayPoolService };
+  const providerDeps: TAutoApprovalProviderDeps = { gatewayConnectionService, gatewayRoutingService };
 
   const $loadConnection = async ({
     connectionId,
@@ -883,7 +882,7 @@ export const autoApprovalServiceFactory = ({
               `${getAppName(connection.app)} didn't respond in time`
             );
           } catch (error) {
-            if (!(error instanceof BadRequestError)) {
+            if (!(error instanceof BadRequestError || error instanceof RuleViolationError)) {
               logger.error(error, `Auto-approval subject resolution failed [connectionId=${target.connectionId}]`);
             }
             return [
@@ -893,7 +892,10 @@ export const autoApprovalServiceFactory = ({
                 label,
                 definition,
                 facts: null,
-                error: error instanceof BadRequestError ? error.message : `Couldn't reach ${getAppName(connection.app)}`
+                error:
+                  error instanceof BadRequestError || error instanceof RuleViolationError
+                    ? error.message
+                    : `Couldn't reach ${getAppName(connection.app)}`
               }
             ];
           }

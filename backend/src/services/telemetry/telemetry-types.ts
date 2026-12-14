@@ -1,4 +1,5 @@
 import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schemas";
+import { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import {
   AgentVaultCredentialType,
   AgentVaultMemberType,
@@ -24,7 +25,6 @@ import {
   UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
-import { TSettableAuthMethod } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   SecretScanningDataSource,
@@ -999,7 +999,7 @@ export type TResourceAuthMethodEvent = {
     resourceType: "gateway";
     resourceId: string;
     orgId: string;
-    method: TSettableAuthMethod;
+    method: `${TSettableAuthMethod}`;
   };
 };
 
@@ -2220,6 +2220,19 @@ export type TAgentVaultOauthVariableConnectedEvent = {
   properties: TAgentVaultEventBase & { variableId: string; method: string };
 };
 
+// Backend-owned: a machine identity's request to a variables route that succeeded. Finds the scripts that still read
+// or write variables before they are removed. operation: the route's operationId.
+export type TAgentVaultVariableApiCalledEvent = {
+  event: PostHogEventTypes.AgentVaultVariableApiCalled;
+  properties: TAgentVaultEventBase & { operation: string };
+};
+
+// Backend-owned: a text or personal variable create refused because its project has no text variables.
+export type TAgentVaultVariableCreateRefusedEvent = {
+  event: PostHogEventTypes.AgentVaultVariableCreateRefused;
+  properties: TAgentVaultEventBase & { scope: string };
+};
+
 export type TAgentVaultVariableUpdatedEvent = {
   event: PostHogEventTypes.AgentVaultVariableUpdated;
   properties: TAgentVaultEventBase & {
@@ -2458,6 +2471,8 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultVariableUpdatedEvent
   | TAgentVaultVariableDeletedEvent
   | TAgentVaultOauthVariableConnectedEvent
+  | TAgentVaultVariableApiCalledEvent
+  | TAgentVaultVariableCreateRefusedEvent
   | TAgentVaultSkillCreatedEvent
   | TAgentVaultSkillVersionPublishedEvent
   | TAgentVaultSkillDeletedEvent

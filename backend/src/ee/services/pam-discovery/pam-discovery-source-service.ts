@@ -8,14 +8,17 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import type {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
@@ -87,11 +90,15 @@ type TPamDiscoverySourceServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   orgPermissionService: TOrgPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveEffectiveGatewayId" | "resolveAttachableGatewayFromPool"
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
   >;
   orgDAL: Pick<TOrgDALFactory, "findById">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
@@ -185,8 +192,8 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     projectPermissionService,
     pamPermissionService,
     kmsDataKeyService,
-    gatewayV2Service,
-    gatewayPoolService,
+    gatewayConnectionService,
+    gatewayRoutingService,
     queueService,
     cronJob,
     auditLogService,
@@ -531,7 +538,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       );
       if (!credentialAccounts.length) throw new BadRequestError({ message: "No credential accounts available" });
 
-      const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: source.gatewayId,
         gatewayPoolId: source.gatewayPoolId
       });
@@ -542,7 +549,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
         gatewayId,
         configuration,
         credentialAccounts,
-        gatewayV2Service
+        gatewayConnectionService
       });
 
       const controller = new AbortController();

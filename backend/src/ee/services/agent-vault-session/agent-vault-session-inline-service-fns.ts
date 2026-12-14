@@ -451,7 +451,7 @@ export const bindInlineOauthVariables = (
     const variable = byKey.get(key);
     if (!variable) {
       throw new BadRequestError({
-        message: `${label}: There's no global variable named '${key}'. Add it under Variables as an OAuth variable, or correct the name.`
+        message: `${label}: There's no global variable named '${key}'. Create it as an OAuth variable first, or correct the name.`
       });
     }
     if (variable.type !== AgentVaultVariableType.OAuth) {
