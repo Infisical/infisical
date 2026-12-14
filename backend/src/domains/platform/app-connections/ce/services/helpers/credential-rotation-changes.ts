@@ -7,6 +7,7 @@ import {
 } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TAppConnection } from "../../models/app-connection-types";
+import { ConnectionScope } from "../../models/connection-scope";
 import { AppConnectionCredentialRotationStrategy } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
 import {
   TCreateAppConnectionCredentialRotationDTO,
@@ -100,8 +101,7 @@ export const storeConnectionCredentials = async (
 ) => {
   const connection = await findConnection(stores, connectionId);
   const encryptedCredentials = await encryptAppConnectionCredentials({
-    orgId: connection.orgId,
-    projectId: connection.projectId,
+    scope: ConnectionScope.of(connection),
     credentials,
     kmsDataKeyService: dataKeyService
   });
@@ -137,8 +137,7 @@ export const createCredentialRotation = async (
   }
 
   const credentials = (await decryptAppConnectionCredentials({
-    orgId: connection.orgId,
-    projectId: connection.projectId,
+    scope: ConnectionScope.of(connection),
     encryptedCredentials: connection.encryptedCredentials,
     kmsDataKeyService: dataKeyService
   })) as Record<string, unknown>;

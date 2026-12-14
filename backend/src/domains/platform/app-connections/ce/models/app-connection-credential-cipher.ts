@@ -6,19 +6,15 @@ import { ConnectionScope } from "./connection-scope";
 export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
 
 export const encryptAppConnectionCredentials = async ({
-  orgId,
+  scope,
   credentials,
-  kmsDataKeyService,
-  projectId
+  kmsDataKeyService
 }: {
-  orgId: string;
+  scope: ConnectionScope;
   credentials: TAppConnection["credentials"];
   kmsDataKeyService: TCipherPairSource;
-  projectId: string | null | undefined;
 }) => {
-  const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    ConnectionScope.of({ orgId, projectId }).dataKey()
-  );
+  const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(scope.dataKey());
 
   const { cipherTextBlob: encryptedCredentialsBlob } = encryptor({
     plainText: Buffer.from(JSON.stringify(credentials))
@@ -28,19 +24,15 @@ export const encryptAppConnectionCredentials = async ({
 };
 
 export const decryptAppConnectionCredentials = async ({
-  orgId,
+  scope,
   encryptedCredentials,
-  kmsDataKeyService,
-  projectId
+  kmsDataKeyService
 }: {
-  orgId: string;
+  scope: ConnectionScope;
   encryptedCredentials: Buffer;
   kmsDataKeyService: TCipherPairSource;
-  projectId: string | null | undefined;
 }) => {
-  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    ConnectionScope.of({ orgId, projectId }).dataKey()
-  );
+  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(scope.dataKey());
 
   const decryptedPlainTextBlob = decryptor({
     cipherTextBlob: encryptedCredentials
@@ -50,21 +42,17 @@ export const decryptAppConnectionCredentials = async ({
 };
 
 export const encryptAppConnectionConfiguration = async ({
-  orgId,
+  scope,
   configuration,
-  kmsDataKeyService,
-  projectId
+  kmsDataKeyService
 }: {
-  orgId: string;
+  scope: ConnectionScope;
   configuration: TAppConnectionConfiguration;
   kmsDataKeyService: TCipherPairSource;
-  projectId: string | null | undefined;
 }) => {
   if (!configuration) return null;
 
-  const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    ConnectionScope.of({ orgId, projectId }).dataKey()
-  );
+  const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(scope.dataKey());
 
   const { cipherTextBlob: encryptedConfigurationBlob } = encryptor({
     plainText: Buffer.from(JSON.stringify(configuration))
@@ -74,21 +62,17 @@ export const encryptAppConnectionConfiguration = async ({
 };
 
 export const decryptAppConnectionConfiguration = async ({
-  orgId,
+  scope,
   encryptedConfiguration,
-  kmsDataKeyService,
-  projectId
+  kmsDataKeyService
 }: {
-  orgId: string;
+  scope: ConnectionScope;
   encryptedConfiguration: Buffer | null | undefined;
   kmsDataKeyService: TCipherPairSource;
-  projectId: string | null | undefined;
 }): Promise<TAppConnectionConfiguration> => {
   if (!encryptedConfiguration) return undefined;
 
-  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-    ConnectionScope.of({ orgId, projectId }).dataKey()
-  );
+  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(scope.dataKey());
 
   const decryptedPlainTextBlob = decryptor({
     cipherTextBlob: encryptedConfiguration

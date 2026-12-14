@@ -7,6 +7,7 @@ import {
   TCipherPairSource
 } from "../../models/app-connection-credential-cipher";
 import { TAppConnection } from "../../models/app-connection-types";
+import { ConnectionScope } from "../../models/connection-scope";
 import { AppConnectionCredentialRotationStatus } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
 import { decryptRotationMessage } from "../credential-rotation/app-connection-credential-rotation-fns";
 
@@ -27,6 +28,7 @@ export const decryptAppConnection = async (
   kmsDataKeyService: TCipherPairSource
 ) => {
   const { encryptedCredentials, encryptedConfiguration, ...connectionWithoutEncrypted } = appConnection;
+  const scope = ConnectionScope.of(appConnection);
 
   return {
     ...connectionWithoutEncrypted,
@@ -45,14 +47,12 @@ export const decryptAppConnection = async (
       : undefined,
     credentials: await decryptAppConnectionCredentials({
       encryptedCredentials,
-      orgId: appConnection.orgId,
-      projectId: appConnection.projectId,
+      scope,
       kmsDataKeyService
     }),
     configuration: await decryptAppConnectionConfiguration({
       encryptedConfiguration,
-      orgId: appConnection.orgId,
-      projectId: appConnection.projectId,
+      scope,
       kmsDataKeyService
     }),
     credentialsHash: hashEncryptedCredentials(encryptedCredentials)

@@ -11,6 +11,7 @@ import type { QueueJobs, QueueName } from "@app/queue";
 import { TAppConnectionRecord } from "../../models/app-connection";
 import { decryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { TAppConnection } from "../../models/app-connection-types";
+import { ConnectionScope } from "../../models/connection-scope";
 import { AppConnectionCredentialRotationStrategy } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
 import {
   TAppConnectionCredentialCredentials,
@@ -144,7 +145,8 @@ export class CredentialRotationService {
 
         const scope = { orgId, projectId: connection.projectId, kmsDataKeyService };
         const credentials = (await decryptAppConnectionCredentials({
-          ...scope,
+          scope: ConnectionScope.of(connection),
+          kmsDataKeyService,
           encryptedCredentials: connection.encryptedCredentials
         })) as Record<string, unknown>;
         const config = await decryptStrategyConfig<TAppConnectionCredentialRotationStrategyConfig>({

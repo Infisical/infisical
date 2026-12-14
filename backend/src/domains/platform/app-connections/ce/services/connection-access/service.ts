@@ -120,8 +120,7 @@ const saveRefreshed = async (
 
   const encryptedCredentials = await encryptAppConnectionCredentials({
     credentials,
-    orgId: connection.orgId,
-    projectId: connection.projectId,
+    scope: connection.scope,
     kmsDataKeyService
   });
   await appConnectionStore.replaceCredentials(

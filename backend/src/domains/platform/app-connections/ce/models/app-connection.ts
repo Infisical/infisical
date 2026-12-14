@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { AppConnectionProvider } from "./app-connection-enums";
+import { ConnectionMethod } from "./connection-method";
 import { ConnectionScope } from "./connection-scope";
 import { GatewayRoute } from "./gateway-route";
 
@@ -36,6 +37,8 @@ type TMutableField =
 
 export type TAppConnectionChanges = Partial<Pick<TAppConnectionRecord, TMutableField>>;
 
+type TRequestedRoute = { gatewayId?: string | null; gatewayPoolId?: string | null };
+
 // Version 1 connections always used the organization ID as their AWS external ID. Version 2 uses an ID from the scope.
 const CURRENT_VERSION = 2;
 
@@ -56,80 +59,99 @@ type TCreateAppConnection = {
 export class AppConnection {
   private readonly changedFields = new Set<TMutableField>();
 
-  private constructor(private record: TAppConnectionRecord) {}
+  private constructor(
+    readonly id: string,
+    private connectionName: string,
+    private description: string | null,
+    readonly provider: AppConnectionProvider,
+    readonly method: string,
+    private storedCredentials: Buffer,
+    private encryptedConfiguration: Buffer | null,
+    readonly version: number,
+    readonly orgId: string,
+    readonly projectId: string | null,
+    private gatewayId: string | null,
+    private gatewayPoolId: string | null,
+    private isPlatformManagedCredentials: boolean | null,
+    private readonly isAutoRotationEnabled: boolean,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {}
 
   static create(input: TCreateAppConnection) {
+    GatewayRoute.assertSingleTarget(input.route);
     const now = new Date();
-    return new AppConnection({
-      id: randomUUID(),
-      name: input.name,
-      description: input.description ?? null,
-      app: input.provider,
-      method: input.method,
-      encryptedCredentials: input.encryptedCredentials,
-      encryptedConfiguration: input.encryptedConfiguration,
-      version: CURRENT_VERSION,
-      orgId: input.scope.orgId,
-      projectId: input.scope.projectId,
-      gatewayId: input.route.gatewayPoolId ? null : input.route.gatewayId,
-      gatewayPoolId: input.route.gatewayPoolId,
-      isPlatformManagedCredentials: input.isPlatformManagedCredentials ?? false,
-      isAutoRotationEnabled: input.isAutoRotationEnabled ?? false,
-      createdAt: now,
-      updatedAt: now
-    });
+    return new AppConnection(
+      randomUUID(),
+      input.name,
+      input.description ?? null,
+      input.provider,
+      input.method,
+      input.encryptedCredentials,
+      input.encryptedConfiguration,
+      CURRENT_VERSION,
+      input.scope.orgId,
+      input.scope.projectId,
+      input.route.gatewayId,
+      input.route.gatewayPoolId,
+      input.isPlatformManagedCredentials ?? false,
+      input.isAutoRotationEnabled ?? false,
+      now,
+      now
+    );
   }
 
   static restore(record: TAppConnectionRecord) {
-    return new AppConnection(record);
-  }
-
-  get id() {
-    return this.record.id;
+    return new AppConnection(
+      record.id,
+      record.name,
+      record.description,
+      record.app,
+      record.method,
+      record.encryptedCredentials,
+      record.encryptedConfiguration,
+      record.version,
+      record.orgId,
+      record.projectId,
+      record.gatewayId,
+      record.gatewayPoolId,
+      record.isPlatformManagedCredentials,
+      record.isAutoRotationEnabled,
+      record.createdAt,
+      record.updatedAt
+    );
   }
 
   get name() {
-    return this.record.name;
-  }
-
-  get provider() {
-    return this.record.app;
-  }
-
-  get method() {
-    return this.record.method;
-  }
-
-  get version() {
-    return this.record.version;
-  }
-
-  get orgId() {
-    return this.record.orgId;
-  }
-
-  get projectId() {
-    return this.record.projectId;
+    return this.connectionName;
   }
 
   get encryptedCredentials() {
-    return this.record.encryptedCredentials;
+    return this.storedCredentials;
+  }
+
+  get scope() {
+    return ConnectionScope.of(this);
   }
 
   get route() {
-    return GatewayRoute.of(this.record);
+    return GatewayRoute.of({ gatewayId: this.gatewayId, gatewayPoolId: this.gatewayPoolId });
+  }
+
+  get connectionMethod() {
+    return ConnectionMethod.of(this.provider, this.method);
   }
 
   /** Outside the caller's org or the route's project reads as missing. */
   isVisibleIn(orgId: string, projectScope?: { projectId: string }) {
-    if (this.record.orgId !== orgId) return false;
-    return !projectScope || this.record.projectId === projectScope.projectId;
+    if (this.orgId !== orgId) return false;
+    return !projectScope || this.projectId === projectScope.projectId;
   }
 
   assertProvider(provider: AppConnectionProvider) {
-    if (this.record.app !== provider) {
+    if (this.provider !== provider) {
       throw new RuleViolationError({
-        message: `App Connection with ID ${this.record.id} is not for App "${provider}"`
+        message: `App Connection with ID ${this.id} is not for App "${provider}"`
       });
     }
   }
@@ -137,7 +159,7 @@ export class AppConnection {
   /** Only Infisical knows platform managed creds, so nobody can replace or take them over. */
   assertCredentialsEditable(request: { hasCredentials: boolean; isPlatformManagedCredentials?: boolean }) {
     if (
-      this.record.isPlatformManagedCredentials &&
+      this.isPlatformManagedCredentials &&
       (request.isPlatformManagedCredentials === false || request.hasCredentials)
     ) {
       throw new RuleViolationError({
@@ -146,55 +168,134 @@ export class AppConnection {
     }
   }
 
-  describe(details: { name?: string; description?: string | null; isPlatformManagedCredentials?: boolean }) {
-    if (details.name !== undefined) this.set("name", details.name);
-    if (details.description !== undefined) this.set("description", details.description);
-    if (details.isPlatformManagedCredentials !== undefined) {
-      this.set("isPlatformManagedCredentials", details.isPlatformManagedCredentials);
+  /**
+   * Checks a move to `route` against what the method needs. `validatesGatewayAsCredentials` means the new gateway has
+   * to be validated like new credentials, because it is this connection's credential.
+   */
+  planReroute(route: GatewayRoute, request: { hasCredentials: boolean }) {
+    const { connectionMethod } = this;
+    const { providerName, methodName } = connectionMethod;
+    const isGatewayChanging = this.route.differsFrom(route);
+
+    if (connectionMethod.requiresGateway && route.isDirect) {
+      throw new RuleViolationError({
+        message: connectionMethod.authenticatesAsGateway
+          ? `${providerName} Connection '${this.connectionName}' uses the ${methodName} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`
+          : `${providerName} Connection '${this.connectionName}' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it.`
+      });
+    }
+
+    if (connectionMethod.handsCredentialsToGateway && isGatewayChanging && !route.isDirect && !request.hasCredentials) {
+      throw new RuleViolationError({
+        message: `${providerName} Connection '${this.connectionName}' hands its credentials to its gateway, so moving it to another gateway or gateway pool needs them again. Send the credentials in the same request.`
+      });
+    }
+
+    return {
+      isGatewayChanging,
+      validatesGatewayAsCredentials: connectionMethod.authenticatesAsGateway && isGatewayChanging
+    };
+  }
+
+  /** Refuses to save when `current`, read again under the row lock, is on another route than this one was read on. */
+  assertRouteUnchangedIn(current: AppConnection) {
+    if (this.route.differsFrom(current.route)) {
+      throw new RuleViolationError({
+        message: `${this.connectionMethod.providerName} Connection '${this.connectionName}' moved to another gateway or gateway pool while this update was being saved. Send the update again.`
+      });
+    }
+  }
+
+  describe(details: { name?: string; description?: string | null }) {
+    if (details.name !== undefined) {
+      this.connectionName = details.name;
+      this.mark("name");
+    }
+    if (details.description !== undefined) {
+      this.description = details.description;
+      this.mark("description");
     }
   }
 
   replaceCredentials(encryptedCredentials: Buffer) {
-    this.set("encryptedCredentials", encryptedCredentials);
+    this.storedCredentials = encryptedCredentials;
+    this.mark("encryptedCredentials");
   }
 
   replaceConfiguration(encryptedConfiguration: Buffer | null) {
-    this.set("encryptedConfiguration", encryptedConfiguration);
+    this.encryptedConfiguration = encryptedConfiguration;
+    this.mark("encryptedConfiguration");
+  }
+
+  /** From here on only Infisical knows the credentials, so they can't be read, replaced or taken back. */
+  handCredentialsToPlatform(encryptedCredentials: Buffer) {
+    this.replaceCredentials(encryptedCredentials);
+    this.isPlatformManagedCredentials = true;
+    this.mark("isPlatformManagedCredentials");
+  }
+
+  keepCredentialsUserManaged() {
+    this.assertCredentialsEditable({ hasCredentials: false, isPlatformManagedCredentials: false });
+    this.isPlatformManagedCredentials = false;
+    this.mark("isPlatformManagedCredentials");
   }
 
   /**
    * Writes the requested target and clears the other one even when it already reads null, since the row may be stale.
    * A target the request leaves out keeps whatever another writer stored.
    */
-  reroute(requested: { gatewayId?: string | null; gatewayPoolId?: string | null }) {
+  reroute(requested: TRequestedRoute) {
+    GatewayRoute.assertSingleTarget(requested);
     const { gatewayId, gatewayPoolId } = requested;
-    if (gatewayId !== undefined && gatewayPoolId !== undefined) {
-      this.set("gatewayId", gatewayId);
-      this.set("gatewayPoolId", gatewayPoolId);
-    } else if (gatewayId !== undefined) {
-      this.set("gatewayId", gatewayId);
-      if (gatewayId !== null) this.set("gatewayPoolId", null);
-    } else if (gatewayPoolId !== undefined) {
-      this.set("gatewayPoolId", gatewayPoolId);
-      if (gatewayPoolId !== null) this.set("gatewayId", null);
+    if (gatewayId !== undefined) {
+      this.gatewayId = gatewayId;
+      this.mark("gatewayId");
+      if (gatewayId !== null && gatewayPoolId === undefined) this.clearTarget("gatewayPoolId");
+    }
+    if (gatewayPoolId !== undefined) {
+      this.gatewayPoolId = gatewayPoolId;
+      this.mark("gatewayPoolId");
+      if (gatewayPoolId !== null && gatewayId === undefined) this.clearTarget("gatewayId");
     }
   }
 
   /** The store writes only these. */
   pendingChanges(): TAppConnectionChanges {
+    const record = this.toJSON();
     const changes: TAppConnectionChanges = {};
     this.changedFields.forEach((field) => {
-      Object.assign(changes, { [field]: this.record[field] });
+      Object.assign(changes, { [field]: record[field] });
     });
     return changes;
   }
 
   toJSON(): TAppConnectionRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      name: this.connectionName,
+      description: this.description,
+      app: this.provider,
+      method: this.method,
+      encryptedCredentials: this.storedCredentials,
+      encryptedConfiguration: this.encryptedConfiguration,
+      version: this.version,
+      orgId: this.orgId,
+      projectId: this.projectId,
+      gatewayId: this.gatewayId,
+      gatewayPoolId: this.gatewayPoolId,
+      isPlatformManagedCredentials: this.isPlatformManagedCredentials,
+      isAutoRotationEnabled: this.isAutoRotationEnabled,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 
-  private set<TField extends TMutableField>(field: TField, value: TAppConnectionRecord[TField]) {
-    this.record = { ...this.record, [field]: value };
+  private clearTarget(field: "gatewayId" | "gatewayPoolId") {
+    this[field] = null;
+    this.mark(field);
+  }
+
+  private mark(field: TMutableField) {
     this.changedFields.add(field);
   }
 }

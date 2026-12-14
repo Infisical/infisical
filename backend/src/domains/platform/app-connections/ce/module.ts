@@ -144,7 +144,6 @@ export * from "./models/connection-scope";
 export * from "./models/app-connection-credential-schema-map";
 export * from "./models/app-connection-federated-credential";
 export * from "./models/app-connection-method-names";
-export * from "./models/app-connection-rules";
 export * from "./models/app-connection-schemas";
 export * from "./models/app-connection-types";
 export * from "./models/providers/shared-azure/azure-managed-identity-schemas";

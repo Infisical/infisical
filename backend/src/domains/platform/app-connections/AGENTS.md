@@ -36,7 +36,8 @@ catalog, and the code that talks to each provider.
 ## Inside
 
 - `models/`: `AppConnection` (the entity: scope, gateway route, credential and rotation changes), `ConnectionScope`,
-  `GatewayRoute`, `ProductConnectionCatalog`, and each provider's enums, schemas and types under `providers/<name>/`.
+  `GatewayRoute`, `ConnectionMethod` (what a provider and auth method require: a gateway, re-entered credentials on
+  a gateway move, a GitHub App), `ProductConnectionCatalog`, and each provider's enums, schemas and types under `providers/<name>/`.
   `models/credential-rotation/`: `CredentialRotation` (one method per change: `pause`, `resume`, `reschedule`,
   `recordSuccess`, `recordFailure`) and `RotationSchedule` (when the next run is). The connection's
   `isAutoRotationEnabled` lives on `app_connections`, so a service writes it beside `pause` and `resume` and passes
@@ -55,8 +56,6 @@ catalog, and the code that talks to each provider.
   code. It implements `TConnectionProviderRegistry` (`services/dependencies.ts`): list options, validate credentials,
   gateway pool filter, hand credentials to the platform, add the federated credential. A core service never imports
   `clients/`; when it needs something new from providers, add a method to that interface.
-- `models/app-connection-rules.ts`: rules that depend only on the provider and method
-  (`isGatewayAuthenticatedConnectionMethod`, `requiresCredentialsOnGatewayChange`, `requiresGateway`).
 - `ee/`: Chef, OCI and OracleDB.
 - `ce/module.ts` and `ee/module.ts` are generated: the class at the bottom is hand-written, the `export *` lines are
   ordered so that a file comes after the files it imports. Keep that order when adding a file.
@@ -77,7 +76,7 @@ Add its folder under `models/providers/` and `clients/`, then register it in `ap
 `getAppConnectionMethodName`, the maps in `clients/connection-provider-registry.ts` (`listAppConnectionOptions`,
 `validateAppConnectionCredentials`, `TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM`),
 `clients/provider-connection-services.ts`, and `router/index.ts`. A method that authenticates as its gateway goes in
-`isGatewayAuthenticatedConnectionMethod`.
+`ConnectionMethod.authenticatesAsGateway`.
 
 Write its service as a class that takes `TConnectAppConnection` and its other dependencies in the constructor, and
 throw domain errors from `@app/domains/lib/errors`: lint refuses the HTTP classes anywhere in this domain. Wrap a

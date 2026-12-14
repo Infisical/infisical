@@ -31,11 +31,6 @@ import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import {
-  isGatewayAuthenticatedConnectionMethod,
-  requiresCredentialsOnGatewayChange,
-  requiresGateway
-} from "../../models/app-connection-rules";
-import {
   TAppConnection,
   TAppConnectionConfig,
   TAppConnectionRaw,
@@ -44,10 +39,10 @@ import {
   TGetAppConnectionByNameDTO,
   TUpdateAppConnectionDTO
 } from "../../models/app-connection-types";
+import { ConnectionMethod } from "../../models/connection-method";
 import { ConnectionScope } from "../../models/connection-scope";
 import { groupConnectionUsageByProject } from "../../models/connection-usage";
 import { GatewayRoute } from "../../models/gateway-route";
-import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TCredentialRotationService } from "../credential-rotation/service";
 import {
   TAppConnectionsStores,
@@ -79,9 +74,6 @@ const notFound = (connectionId: string) =>
   new EntityNotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
 
 const gitHubAppIdOf = (credentials: unknown) => (credentials as { gitHubAppId?: string | null }).gitHubAppId;
-
-const usesGitHubApp = (provider: AppConnectionProvider, method: string) =>
-  provider === AppConnectionProvider.GitHub && method === GitHubConnectionMethod.App;
 
 // FKs that block a delete, and what the admin has to change to unblock it.
 const DELETE_BLOCKERS: Record<string, string> = {
@@ -215,14 +207,9 @@ export class AppConnectionsService {
   ) {
     GatewayRoute.assertSingleTarget({ gatewayId, gatewayPoolId });
     const ports = this.legacyPorts.get();
-
-    if (requiresGateway(app, method) && !gatewayId && !gatewayPoolId) {
-      throw new RuleViolationError({
-        message: isGatewayAuthenticatedConnectionMethod(app, method)
-          ? `${APP_CONNECTION_NAME_MAP[app]} Connections that use the ${getAppConnectionMethodName(method)} method authenticate as their gateway. Set gatewayId or gatewayPoolId.`
-          : `${APP_CONNECTION_NAME_MAP[app]} Connections need a gateway to reach the service they connect to. Set gatewayId or gatewayPoolId to a gateway that can reach it.`
-      });
-    }
+    const connectionMethod = ConnectionMethod.of(app, method);
+    connectionMethod.assertRoutable(GatewayRoute.of({ gatewayId, gatewayPoolId }));
+    const { usesGitHubApp } = connectionMethod;
 
     const orgPermission = await this.orgPermissionService.getOrgPermission({ actor });
     const projectType = projectId ? await this.requireProjectType(projectId) : undefined;
@@ -271,7 +258,7 @@ export class AppConnectionsService {
       "Failed to create app connection due to plan restriction. Upgrade plan to access enterprise app connections."
     );
 
-    if (usesGitHubApp(app, method) && projectId) {
+    if (usesGitHubApp && projectId) {
       const gitHubAppId = gitHubAppIdOf(credentials);
       if (gitHubAppId) await this.assertMayUseGitHubApp(gitHubAppId, actor.org.id, orgPermission);
     }
@@ -300,16 +287,14 @@ export class AppConnectionsService {
 
           const encryptedCredentials = await encryptAppConnectionCredentials({
             credentials: connectionCredentials,
-            orgId: actor.org.id,
-            kmsDataKeyService: txDataKeyService,
-            projectId
+            scope,
+            kmsDataKeyService: txDataKeyService
           });
 
           const encryptedConfiguration = await encryptAppConnectionConfiguration({
             configuration,
-            orgId: actor.org.id,
-            kmsDataKeyService: txDataKeyService,
-            projectId
+            scope,
+            kmsDataKeyService: txDataKeyService
           });
 
           const created = await stores.appConnectionStore.insert(
@@ -333,7 +318,7 @@ export class AppConnectionsService {
             revokeReplacedCredential = createdRotation.postCommitCallback;
           }
 
-          if (usesGitHubApp(app, method)) {
+          if (usesGitHubApp) {
             await stores.appConnectionStore.linkGitHubApp(created.id, gitHubAppIdOf(connectionCredentials) ?? null);
           }
 
@@ -429,27 +414,12 @@ export class AppConnectionsService {
     });
 
     const { method, name } = connection;
-    const providerName = APP_CONNECTION_NAME_MAP[app];
-    const isGatewayChanging = currentRoute.differsFrom(route);
-
-    if (requiresGateway(app, method) && route.isDirect) {
-      throw new RuleViolationError({
-        message: isGatewayAuthenticatedConnectionMethod(app, method)
-          ? `${providerName} Connection '${name}' uses the ${getAppConnectionMethodName(method as TAppConnection["method"])} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`
-          : `${providerName} Connection '${name}' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it.`
-      });
-    }
+    const { usesGitHubApp, handsCredentialsToGateway, providerName } = connection.connectionMethod;
+    const { validatesGatewayAsCredentials } = connection.planReroute(route, { hasCredentials: Boolean(credentials) });
 
     let credentialsInput = credentials;
-    // The gateway is this connection's credential, so a new one gets validated like new creds.
-    if (isGatewayAuthenticatedConnectionMethod(app, method) && !credentialsInput && isGatewayChanging) {
+    if (validatesGatewayAsCredentials && !credentialsInput) {
       credentialsInput = {} as TUpdateAppConnectionDTO["credentials"];
-    }
-
-    if (requiresCredentialsOnGatewayChange(app, method) && isGatewayChanging && !route.isDirect && !credentials) {
-      throw new RuleViolationError({
-        message: `${providerName} Connection '${name}' hands its credentials to its gateway, so moving it to another gateway or gateway pool needs them again. Send the credentials in the same request.`
-      });
     }
 
     let updatedCredentials: undefined | TAppConnection["credentials"];
@@ -457,14 +427,14 @@ export class AppConnectionsService {
 
     if (credentialsInput) {
       // Only when an app is explicitly picked, so existing connections (gitHubAppId undefined) stay editable.
-      if (usesGitHubApp(app, method) && connection.projectId) {
+      if (usesGitHubApp && connection.projectId) {
         const requestedGitHubAppId = gitHubAppIdOf(credentials);
         if (requestedGitHubAppId) await this.assertMayUseGitHubApp(requestedGitHubAppId, actor.org.id, orgPermission);
       }
 
       let credentialsToValidate = credentialsInput;
 
-      if (usesGitHubApp(app, method) && gitHubAppIdOf(credentialsInput) === undefined) {
+      if (usesGitHubApp && gitHubAppIdOf(credentialsInput) === undefined) {
         const existingGitHubAppId = gitHubAppIdOf(await this.decryptCredentials(connection));
         if (existingGitHubAppId) {
           credentialsToValidate = { ...credentialsInput, gitHubAppId: existingGitHubAppId } as typeof credentialsInput;
@@ -522,48 +492,48 @@ export class AppConnectionsService {
       }
 
       const updatedConnection = await this.transactionRunner.run(async ({ stores, tx }) => {
-        const saveConnection = async (connectionCredentials: TAppConnection["credentials"] | undefined) => {
-          const txDataKeyService = this.kmsDataKeyService.within(tx);
+        const txDataKeyService = this.kmsDataKeyService.within(tx);
+        const encryptCredentials = (connectionCredentials: TAppConnection["credentials"]) =>
+          encryptAppConnectionCredentials({
+            credentials: connectionCredentials,
+            scope: connection.scope,
+            kmsDataKeyService: txDataKeyService
+          });
 
-          if (connectionCredentials) {
-            connection.replaceCredentials(
-              await encryptAppConnectionCredentials({
-                credentials: connectionCredentials,
-                orgId: actor.org.id,
-                kmsDataKeyService: txDataKeyService,
-                projectId: connection.projectId
-              })
-            );
+        const saveConnection = async (
+          connectionCredentials: TAppConnection["credentials"] | undefined,
+          { platformManaged }: { platformManaged: boolean }
+        ) => {
+          if (connectionCredentials && platformManaged) {
+            connection.handCredentialsToPlatform(await encryptCredentials(connectionCredentials));
+          } else if (connectionCredentials) {
+            connection.replaceCredentials(await encryptCredentials(connectionCredentials));
           }
 
           if (configuration !== undefined) {
             connection.replaceConfiguration(
               await encryptAppConnectionConfiguration({
                 configuration,
-                orgId: actor.org.id,
-                kmsDataKeyService: txDataKeyService,
-                projectId: connection.projectId
+                scope: connection.scope,
+                kmsDataKeyService: txDataKeyService
               })
             );
           }
 
           connection.reroute({ gatewayId, gatewayPoolId });
-          connection.describe(params);
+          connection.describe({ name: params.name, description: params.description });
+          if (params.isPlatformManagedCredentials === false) connection.keepCredentialsUserManaged();
 
           const saved = await stores.appConnectionStore.save(connection);
           if (!saved) throw notFound(connectionId);
           return saved.toJSON();
         };
 
-        if (requiresCredentialsOnGatewayChange(app, method)) {
+        if (handsCredentialsToGateway) {
           await stores.appConnectionStore.lockForUpdate(connectionId);
           const current = await stores.appConnectionStore.findById(connectionId);
           if (!current) throw notFound(connectionId);
-          if (currentRoute.differsFrom(current.route)) {
-            throw new RuleViolationError({
-              message: `${providerName} Connection '${name}' moved to another gateway or gateway pool while this update was being saved. Send the update again.`
-            });
-          }
+          connection.assertRouteUnchangedIn(current);
         }
 
         // New creds end the rotation that issued the old ones, before we replace them.
@@ -581,13 +551,13 @@ export class AppConnectionsService {
               method,
               gatewayId: validationGatewayId
             } as TAppConnectionConfig,
-            (platformCredentials) => saveConnection(platformCredentials)
+            (platformCredentials) => saveConnection(platformCredentials, { platformManaged: true })
           );
         } else {
-          saved = await saveConnection(updatedCredentials);
+          saved = await saveConnection(updatedCredentials, { platformManaged: false });
         }
 
-        if (updatedCredentials && usesGitHubApp(app, method)) {
+        if (updatedCredentials && usesGitHubApp) {
           await stores.appConnectionStore.linkGitHubApp(connectionId, gitHubAppIdOf(updatedCredentials) ?? null);
         }
 
@@ -902,8 +872,7 @@ export class AppConnectionsService {
 
   private decryptCredentials(connection: AppConnection) {
     return decryptAppConnectionCredentials({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
+      scope: connection.scope,
       encryptedCredentials: connection.encryptedCredentials,
       kmsDataKeyService: this.kmsDataKeyService
     });
