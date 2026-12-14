@@ -356,10 +356,7 @@ export class GatewayService implements TGatewayService {
     if (gateways.length === 0) return [];
 
     const counts = await this.gatewayUsageReader.countForGateways(gateways.map((gateway) => gateway.id));
-    return gateways.map((gateway) => ({
-      ...gateway,
-      connectedResourcesCount: counts.get(gateway.id) ?? 0
-    }));
+    return gateways.map((gateway) => ({ ...gateway, connectedResourcesCount: counts.get(gateway.id) ?? 0 }));
   }
 
   async getConnectedResources({
@@ -418,10 +415,7 @@ export class GatewayService implements TGatewayService {
     name,
     tokenVersion,
     userAgent
-  }: TAgentConnectInput & {
-    actor: TActorContext;
-    name?: string;
-  }): Promise<TGatewayAgentCredentials> {
+  }: TAgentConnectInput & { actor: TActorContext; name?: string }): Promise<TGatewayAgentCredentials> {
     await this.assertDirectAddressAllowed(directAddress);
     const orgId = actor.org.id;
     const actorId = actor.principal.id;
@@ -479,26 +473,14 @@ export class GatewayService implements TGatewayService {
     directAddress,
     tokenVersion,
     userAgent
-  }: TAgentConnectInput & {
-    orgId: string;
-    actorId: string;
-    actorType: ActorType;
-  }): Promise<TGatewayAgentCredentials> {
+  }: TAgentConnectInput & { orgId: string; actorId: string; actorType: ActorType }): Promise<TGatewayAgentCredentials> {
     await this.assertDirectAddressAllowed(directAddress);
     const orgCas = await this.orgGatewayCaService.getOrgCas(orgId);
 
     if (actorType !== ActorType.GATEWAY) {
       throw new RuleViolationError({ message: "Invalid actor type for gateway connect" });
     }
-    return this.connectAgent({
-      orgId,
-      gatewayId: actorId,
-      orgCas,
-      relayName,
-      directAddress,
-      tokenVersion,
-      userAgent
-    });
+    return this.connectAgent({ orgId, gatewayId: actorId, orgCas, relayName, directAddress, tokenVersion, userAgent });
   }
 
   async heartbeat({
@@ -530,14 +512,9 @@ export class GatewayService implements TGatewayService {
 
     await this.assertOrgPermission(actor, OrgPermissionGatewayActions.CreateGateways);
 
-    const gateway = await this.gatewayStore.findByIdentity({
-      identityId: actor.principal.id,
-      orgId: actor.org.id
-    });
+    const gateway = await this.gatewayStore.findByIdentity({ identityId: actor.principal.id, orgId: actor.org.id });
     if (!gateway) {
-      throw new EntityNotFoundError({
-        message: `Gateway for identity ${actor.principal.id} not found.`
-      });
+      throw new EntityNotFoundError({ message: `Gateway for identity ${actor.principal.id} not found.` });
     }
 
     await this.gatewayStore.saveAgentReport(gateway.id, report);
@@ -557,9 +534,7 @@ export class GatewayService implements TGatewayService {
       });
     } catch (error) {
       if (!probeResults) throw error;
-      throw new RuleViolationError({
-        message: describeProbeFailures({ transports: probeResults })
-      });
+      throw new RuleViolationError({ message: describeProbeFailures({ transports: probeResults }) });
     }
   }
 
@@ -576,16 +551,11 @@ export class GatewayService implements TGatewayService {
     } else {
       // An identity whose gateway permission was revoked must not keep steering pool routing.
       await this.assertOrgPermission(actor, OrgPermissionGatewayActions.CreateGateways);
-      gateway = await this.gatewayStore.findByIdentity({
-        identityId: actor.principal.id,
-        orgId: actor.org.id
-      });
+      gateway = await this.gatewayStore.findByIdentity({ identityId: actor.principal.id, orgId: actor.org.id });
     }
 
     if (!gateway || gateway.orgId !== actor.org.id) {
-      throw new EntityNotFoundError({
-        message: `Gateway with ID '${actor.principal.id}' not found`
-      });
+      throw new EntityNotFoundError({ message: `Gateway with ID '${actor.principal.id}' not found` });
     }
 
     // Not a liveness signal: a load report only proves the gateway can reach us, while the heartbeat proves we can
@@ -675,9 +645,7 @@ export class GatewayService implements TGatewayService {
   private async assertDirectAddressAllowed(directAddress: string | undefined) {
     if (!directAddress) return;
     if (this.isCloud) {
-      throw new RuleViolationError({
-        message: "Direct gateway connections are not available on Infisical Cloud"
-      });
+      throw new RuleViolationError({ message: "Direct gateway connections are not available on Infisical Cloud" });
     }
     // Once per address change rather than once per dial, since this resolves DNS.
     await this.hostValidationClient.assertDirectAddressDialable(directAddress);
@@ -716,9 +684,7 @@ export class GatewayService implements TGatewayService {
       relay = await this.relayStore.findById(gateway.relayId);
       if (!relay) throw new EntityNotFoundError({ message: "No relay associated with this gateway" });
     } else if (!directAddress) {
-      throw new EntityNotFoundError({
-        message: "No connection transport associated with this gateway"
-      });
+      throw new EntityNotFoundError({ message: "No connection transport associated with this gateway" });
     }
 
     // Revoking clears a gateway's transports and bumps its token version, so the write lands only while the version
@@ -817,9 +783,7 @@ export class GatewayService implements TGatewayService {
       transport
     });
     if (!connectionDetails) {
-      throw new EntityNotFoundError({
-        message: `Gateway connection details for gateway ${gatewayId} not found.`
-      });
+      throw new EntityNotFoundError({ message: `Gateway connection details for gateway ${gatewayId} not found.` });
     }
 
     const reply = await this.gatewayProbeClient.probe(connectionDetails);
@@ -846,9 +810,7 @@ export class GatewayService implements TGatewayService {
 
     const transports = gateway.transports();
     if (transports.length === 0) {
-      throw new RuleViolationError({
-        message: `Gateway ${gatewayId} has no configured connection transport`
-      });
+      throw new RuleViolationError({ message: `Gateway ${gatewayId} has no configured connection transport` });
     }
 
     const results = await Promise.allSettled(transports.map((transport) => this.probeTransport(gatewayId, transport)));
@@ -879,16 +841,10 @@ export class GatewayService implements TGatewayService {
     }
 
     if (results.every((result) => result.status === "rejected")) {
-      await this.gatewayStore.recordProbe(gatewayId, {
-        transport: "none",
-        at: new Date(),
-        heartbeatTTL: 0
-      });
+      await this.gatewayStore.recordProbe(gatewayId, { transport: "none", at: new Date(), heartbeatTTL: 0 });
       const failure = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
       if (failure?.reason instanceof Error) throw failure.reason;
-      throw new RuleViolationError({
-        message: `Gateway ${gatewayId} is not reachable on any configured transport`
-      });
+      throw new RuleViolationError({ message: `Gateway ${gatewayId} is not reachable on any configured transport` });
     }
   }
 }
