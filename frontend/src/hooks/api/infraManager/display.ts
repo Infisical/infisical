@@ -7,7 +7,9 @@ import {
   InfraTriggerMode,
   InfraVariableCategory,
   InfraVcsProvider,
-  TInfraRun
+  TInfraProject,
+  TInfraRun,
+  TInfraSettings
 } from "./types";
 
 export type InfraTone = "success" | "info" | "warning" | "danger" | "neutral";
@@ -142,3 +144,57 @@ export const infraVariableKeyError = (category: InfraVariableCategory, key: stri
 
 export const INFRA_UNMARK_SENSITIVE_ERROR =
   "Enter a new value to make this variable non-sensitive. The stored value stays hidden.";
+
+export enum InfraSetupStep {
+  Repository = "repository",
+  Executor = "executor",
+  FirstRun = "first-run"
+}
+
+export type TInfraSetupStep = {
+  step: InfraSetupStep;
+  title: string;
+  description: string;
+  isComplete: boolean;
+};
+
+export const getInfraStartRunSetupBlocker = (
+  settings: Pick<TInfraSettings, "vcs" | "executor">
+) => {
+  if (!settings.vcs) return "Connect a repository in Settings first.";
+  if (!settings.executor) return "Choose a gateway to run on in Settings first.";
+  return null;
+};
+
+/** The steps a new project needs before it can run, or null once they are done or while they cannot be known. */
+export const getInfraSetupSteps = ({
+  settings,
+  runs,
+  isPending,
+  loadError
+}: Pick<TInfraProject, "settings" | "runs" | "isPending" | "loadError">):
+  | TInfraSetupStep[]
+  | null => {
+  if (isPending || loadError) return null;
+  const steps = [
+    {
+      step: InfraSetupStep.Repository,
+      title: "Connect a repository",
+      description: "Runs plan and apply the configuration in a GitHub repository.",
+      isComplete: Boolean(settings.vcs)
+    },
+    {
+      step: InfraSetupStep.Executor,
+      title: "Choose a gateway",
+      description: "Runs execute on a gateway deployed in your network.",
+      isComplete: Boolean(settings.executor)
+    },
+    {
+      step: InfraSetupStep.FirstRun,
+      title: "Start your first run",
+      description: "A run plans your configuration and, once confirmed, applies it.",
+      isComplete: runs.length > 0
+    }
+  ];
+  return steps.every((step) => step.isComplete) ? null : steps;
+};

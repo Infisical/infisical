@@ -10,7 +10,11 @@ export const Route = createFileRoute(
   component: InfraSettingsPage,
   // Set when the GitHub authorization flow returns with the connection it just created.
   validateSearch: zodValidator(
-    z.object({ connectionId: z.string().optional(), connectionName: z.string().optional() })
+    z.object({
+      connectionId: z.string().optional(),
+      connectionName: z.string().optional(),
+      selectedTab: z.enum(["execution", "version-control", "general"]).optional()
+    })
   ),
   beforeLoad: ({ context }) => {
     return { breadcrumbs: [...context.breadcrumbs, { label: "Settings" }] };

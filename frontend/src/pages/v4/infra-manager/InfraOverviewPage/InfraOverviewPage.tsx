@@ -16,6 +16,8 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   formatInfraRelativeTime,
   getInfraEngineLabel,
+  getInfraSetupSteps,
+  getInfraStartRunSetupBlocker,
   INFRA_TRIGGER_MODE_DISPLAY,
   InfraRunStatus,
   InfraStateBackendType
@@ -26,6 +28,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useGo, v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
 import { RunsTable } from "../resources/runs-table";
+import { SetupChecklist } from "../resources/setup-checklist";
 import { infraHref } from "../resources/shared";
 import { StartRunDialog } from "../resources/start-run-dialog";
 
@@ -41,6 +44,10 @@ export const InfraOverviewPage = () => {
   const lastApplied = applied[0];
   const awaiting = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const { vcs, stateBackend } = settings;
+  const setupSteps = getInfraSetupSteps(infraProject);
+  const startRunBlocker = infraProject.isPending ? null : getInfraStartRunSetupBlocker(settings);
+  // A project with nothing run yet has only zeros to show.
+  const isUnused = Boolean(setupSteps) && runs.length === 0 && resources.length === 0;
 
   return (
     <TooltipProvider>
@@ -53,6 +60,7 @@ export const InfraOverviewPage = () => {
             <Button
               variant={awaiting.length ? "outline" : "accent"}
               icon="plus"
+              disabledReason={startRunBlocker ?? undefined}
               onClick={() => setStarting(true)}
             >
               Start run
@@ -60,6 +68,15 @@ export const InfraOverviewPage = () => {
           }
         />
         <InfraLoadError message={infraProject.loadError} />
+        {setupSteps && (
+          <SetupChecklist
+            orgId={orgId}
+            projectId={projectId}
+            steps={setupSteps}
+            startRunBlocker={startRunBlocker}
+            onStartRun={() => setStarting(true)}
+          />
+        )}
         {awaiting.length > 0 && (
           <Card
             title="Awaiting confirmation"
@@ -81,39 +98,41 @@ export const InfraOverviewPage = () => {
             {settings.lock.reason || "Runs that change state are blocked until it is unlocked."}
           </Alert>
         )}
-        <StatGroup>
-          <StatCard
-            label="Resources"
-            value={resources.length}
-            icon="layers"
-            link={go.link(infraHref(orgId, projectId, "/state"))}
-          />
-          <StatCard
-            label="Last applied"
-            value={lastApplied ? formatInfraRelativeTime(lastApplied.createdAt) : <EmptyValue />}
-            note={lastApplied?.message}
-            icon="history"
-            link={
-              lastApplied
-                ? go.link(infraHref(orgId, projectId, `/runs/${lastApplied.id}`))
-                : undefined
-            }
-          />
-          <StatCard
-            label="Runs"
-            value={runs.length}
-            note={`${applied.length} applied`}
-            icon="list-checks"
-            link={go.link(infraHref(orgId, projectId, "/runs"))}
-          />
-          <StatCard
-            label="Variables"
-            value={variables.length}
-            note={`${variables.filter((variable) => variable.sensitive).length} sensitive`}
-            icon="braces"
-            link={go.link(infraHref(orgId, projectId, "/variables"))}
-          />
-        </StatGroup>
+        {!isUnused && (
+          <StatGroup>
+            <StatCard
+              label="Resources"
+              value={resources.length}
+              icon="layers"
+              link={go.link(infraHref(orgId, projectId, "/state"))}
+            />
+            <StatCard
+              label="Last applied"
+              value={lastApplied ? formatInfraRelativeTime(lastApplied.createdAt) : <EmptyValue />}
+              note={lastApplied?.message}
+              icon="history"
+              link={
+                lastApplied
+                  ? go.link(infraHref(orgId, projectId, `/runs/${lastApplied.id}`))
+                  : undefined
+              }
+            />
+            <StatCard
+              label="Runs"
+              value={runs.length}
+              note={`${applied.length} applied`}
+              icon="list-checks"
+              link={go.link(infraHref(orgId, projectId, "/runs"))}
+            />
+            <StatCard
+              label="Variables"
+              value={variables.length}
+              note={`${variables.filter((variable) => variable.sensitive).length} sensitive`}
+              icon="braces"
+              link={go.link(infraHref(orgId, projectId, "/variables"))}
+            />
+          </StatGroup>
+        )}
         <Grid columns={2} gap={24}>
           <Card
             title="Version control"
@@ -188,29 +207,31 @@ export const InfraOverviewPage = () => {
             />
           </Card>
         </Grid>
-        <Card
-          title="Recent runs"
-          flush
-          action={
-            <Button variant="outline" size="sm" asChild>
-              <Link {...go.link(infraHref(orgId, projectId, "/runs"))}>View all</Link>
-            </Button>
-          }
-        >
-          <RunsTable
-            orgId={orgId}
-            projectId={projectId}
-            runs={runs.slice(0, 5)}
-            empty={
-              <EmptyState
-                size="sm"
-                icon="list-checks"
-                title="No runs yet"
-                description="Start a run to plan this project's infrastructure."
-              />
+        {!isUnused && (
+          <Card
+            title="Recent runs"
+            flush
+            action={
+              <Button variant="outline" size="sm" asChild>
+                <Link {...go.link(infraHref(orgId, projectId, "/runs"))}>View all</Link>
+              </Button>
             }
-          />
-        </Card>
+          >
+            <RunsTable
+              orgId={orgId}
+              projectId={projectId}
+              runs={runs.slice(0, 5)}
+              empty={
+                <EmptyState
+                  size="sm"
+                  icon="list-checks"
+                  title="No runs yet"
+                  description="Start a run to plan this project's infrastructure."
+                />
+              }
+            />
+          </Card>
+        )}
       </Stack>
       {starting && (
         <StartRunDialog orgId={orgId} projectId={projectId} onOpenChange={setStarting} />

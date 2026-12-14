@@ -3,21 +3,22 @@ import { PlayIcon } from "lucide-react";
 
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import { useProject } from "@app/context";
-import { useInfraProject } from "@app/hooks/api/infraManager";
+import { getInfraStartRunSetupBlocker, useInfraProject } from "@app/hooks/api/infraManager";
 
 import { StartRunDialog } from "./StartRunDialog";
 
 const blockedReason = (settings: ReturnType<typeof useInfraProject>["settings"]) => {
-  if (!settings.executor) return "Choose a gateway to run on in Settings first.";
+  const setupBlocker = getInfraStartRunSetupBlocker(settings);
+  if (setupBlocker) return setupBlocker;
   if (settings.lock) return `State is locked by ${settings.lock.lockedBy}.`;
   return null;
 };
 
 export const StartRunButton = ({ variant = "project" }: { variant?: "project" | "outline" }) => {
   const { projectId } = useProject();
-  const { settings } = useInfraProject(projectId);
+  const { settings, isPending } = useInfraProject(projectId);
   const [isOpen, setIsOpen] = useState(false);
-  const reason = blockedReason(settings);
+  const reason = isPending ? null : blockedReason(settings);
 
   return (
     <>

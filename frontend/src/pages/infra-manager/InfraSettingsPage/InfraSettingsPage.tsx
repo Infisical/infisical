@@ -15,7 +15,7 @@ import { VersionControlSection } from "./components/VersionControlSection";
 
 export const InfraSettingsPage = () => {
   const { projectId } = useProject();
-  const { connectionId, connectionName } = useSearch({
+  const { connectionId, connectionName, selectedTab } = useSearch({
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings"
   });
   const createdConnection = connectionId ? { id: connectionId, name: connectionName ?? "" } : null;
@@ -32,7 +32,7 @@ export const InfraSettingsPage = () => {
         title="Settings"
         description="How this project runs and where its configuration comes from."
       />
-      <Tabs defaultValue={createdConnection ? "version-control" : "execution"}>
+      <Tabs defaultValue={selectedTab ?? (createdConnection ? "version-control" : "execution")}>
         <TabsList>
           <TabsTrigger value="execution">Execution</TabsTrigger>
           <TabsTrigger value="version-control">Version Control</TabsTrigger>

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { LayoutDashboardIcon, LockIcon, TriangleAlertIcon } from "lucide-react";
+import { LayoutDashboardIcon, LockIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -32,6 +32,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   formatInfraRelativeTime,
   getInfraEngineLabel,
+  getInfraSetupSteps,
   INFRA_TRIGGER_MODE_DISPLAY,
   INFRA_VCS_PROVIDER_LABELS,
   InfraRunStatus,
@@ -41,6 +42,7 @@ import {
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { InfraLoadError } from "../components/InfraLoadError";
+import { InfraSetupChecklist } from "../components/InfraSetupChecklist";
 import { RunsTable } from "../components/RunsTable";
 import { StartRunButton } from "../components/StartRunButton";
 
@@ -57,7 +59,11 @@ const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; h
 export const InfraOverviewPage = () => {
   const { projectId, currentProject } = useProject();
   const { currentOrg } = useOrganization();
-  const { runs, resources, settings, variables, loadError } = useInfraProject(projectId);
+  const infraProject = useInfraProject(projectId);
+  const { runs, resources, settings, variables, loadError } = infraProject;
+  const setupSteps = getInfraSetupSteps(infraProject);
+  // A project with nothing run yet has only zeros to show.
+  const isUnused = Boolean(setupSteps) && runs.length === 0 && resources.length === 0;
   const params = { orgId: currentOrg.id, projectId };
   const pending = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
@@ -101,25 +107,7 @@ export const InfraOverviewPage = () => {
           </AlertDescription>
         </Alert>
       )}
-      {!executor && (
-        <Alert variant="warning">
-          <TriangleAlertIcon />
-          <AlertTitle>No gateway selected</AlertTitle>
-          <AlertDescription>
-            <p>Runs execute on a gateway in your network. Choose one before starting a run.</p>
-            <AlertAction>
-              <Button variant="outline" size="sm" asChild>
-                <Link
-                  to="/organizations/$orgId/projects/infra-management/$projectId/settings"
-                  params={params}
-                >
-                  Open Settings
-                </Link>
-              </Button>
-            </AlertAction>
-          </AlertDescription>
-        </Alert>
-      )}
+      {setupSteps && <InfraSetupChecklist steps={setupSteps} />}
       {pending.length > 0 && (
         <Card>
           <CardHeader>
@@ -142,24 +130,26 @@ export const InfraOverviewPage = () => {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat
-          label="Resources"
-          value={resources.length}
-          hint={`${new Set(resources.map((resource) => resource.module)).size} modules`}
-        />
-        <Stat
-          label="Last Applied"
-          value={lastApplied ? formatInfraRelativeTime(lastApplied.createdAt) : "-"}
-          hint={lastApplied ? lastApplied.message : "Nothing applied yet"}
-        />
-        <Stat label="Runs" value={runs.length} hint={`${applied.length} applied`} />
-        <Stat
-          label="Variables"
-          value={variables.length}
-          hint={`${variables.filter((variable) => variable.sensitive).length} sensitive`}
-        />
-      </div>
+      {!isUnused && (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Stat
+            label="Resources"
+            value={resources.length}
+            hint={`${new Set(resources.map((resource) => resource.module)).size} modules`}
+          />
+          <Stat
+            label="Last Applied"
+            value={lastApplied ? formatInfraRelativeTime(lastApplied.createdAt) : "-"}
+            hint={lastApplied ? lastApplied.message : "Nothing applied yet"}
+          />
+          <Stat label="Runs" value={runs.length} hint={`${applied.length} applied`} />
+          <Stat
+            label="Variables"
+            value={variables.length}
+            hint={`${variables.filter((variable) => variable.sensitive).length} sensitive`}
+          />
+        </div>
+      )}
 
       <Card>
         <CardHeader>
@@ -237,35 +227,37 @@ export const InfraOverviewPage = () => {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Runs</CardTitle>
-          <CardAction>
-            <Button variant="outline" asChild>
-              <Link
-                to="/organizations/$orgId/projects/infra-management/$projectId/runs"
-                params={params}
-              >
-                View All
-              </Link>
-            </Button>
-          </CardAction>
-        </CardHeader>
-        {runs.length ? (
-          <RunsTable runs={runs.slice(0, 5)} />
-        ) : (
-          <CardContent>
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>No runs yet</EmptyTitle>
-                <EmptyDescription>
-                  Choose a gateway and connect a repository in Settings, then start a run.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </CardContent>
-        )}
-      </Card>
+      {!isUnused && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent Runs</CardTitle>
+            <CardAction>
+              <Button variant="outline" asChild>
+                <Link
+                  to="/organizations/$orgId/projects/infra-management/$projectId/runs"
+                  params={params}
+                >
+                  View All
+                </Link>
+              </Button>
+            </CardAction>
+          </CardHeader>
+          {runs.length ? (
+            <RunsTable runs={runs.slice(0, 5)} />
+          ) : (
+            <CardContent>
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyTitle>No runs yet</EmptyTitle>
+                  <EmptyDescription>
+                    Start a run to plan this project&apos;s infrastructure.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            </CardContent>
+          )}
+        </Card>
+      )}
     </div>
   );
 };

@@ -12,6 +12,7 @@ import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  getInfraStartRunSetupBlocker,
   InfraRunKind,
   InfraRunStatus,
   isInfraRunActive,
@@ -46,8 +47,9 @@ const VIEWS: { value: string; label: string; match: (run: TInfraRun) => boolean 
 
 export const InfraRunsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  const { runs, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
+  const { runs, settings, isPending, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
     useV4Adapter("infraManager").useInfraProject(projectId);
+  const startRunBlocker = isPending ? null : getInfraStartRunSetupBlocker(settings);
   const [view, setView] = useState("all");
   const [search, setSearch] = useState("");
   const [starting, setStarting] = useState(false);
@@ -68,7 +70,12 @@ export const InfraRunsPage = () => {
       title="No runs yet"
       description="A run plans your configuration and, once confirmed, applies it."
       actions={
-        <Button variant="accent" icon="plus" onClick={() => setStarting(true)}>
+        <Button
+          variant="accent"
+          icon="plus"
+          disabledReason={startRunBlocker ?? undefined}
+          onClick={() => setStarting(true)}
+        >
           Start run
         </Button>
       }
@@ -96,7 +103,12 @@ export const InfraRunsPage = () => {
           title="Runs"
           description="Plans and applies for this project, including speculative plans from pull requests."
           actions={
-            <Button variant="accent" icon="plus" onClick={() => setStarting(true)}>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={startRunBlocker ?? undefined}
+              onClick={() => setStarting(true)}
+            >
               Start run
             </Button>
           }
