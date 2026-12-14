@@ -598,8 +598,7 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
 - **One sign-in is one MCP session**: an `agent_vault_sessions` row with `source = 'app'`, no `tokenHash`, the user as
   owner (never an identity or on-behalf-of; DB checks enforce it), `oauthClientId` and `oauthClientName` snapshotted, and
   `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`) and `mcpGatewayId` at the
-  gateway it signed in through (no foreign key: a `SET NULL` would move `updatedAt`, the end time, of sessions that
-  already ended; deleting the gateway revokes its live sessions, and an id that no longer resolves is refused). `recordSignIn`
+  gateway it signed in through (`ON DELETE SET NULL`). `recordSignIn`
   (`agent-vault-mcp-endpoint-service.ts`) inserts it in Agent Vault's own transaction after re-reading the gateway
   `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
   sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
