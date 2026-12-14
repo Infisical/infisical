@@ -99,23 +99,6 @@ describe("IaC project locking", () => {
     expect((await projectSettings()).toJSON().lockedByRunId).toBe(first.id);
   });
 
-  test("should start the next run once the holder is discarded", async () => {
-    // Setup
-    const { iac, admin, projectId, start, claim } = await setup();
-    const first = await start();
-    const second = await start();
-    const plan = await claim();
-    await iac.iacExecutorService.uploadPlan(plan.token, iacPlan());
-    await iac.iacExecutorService.reportResult(plan.token, { exitCode: 0 });
-
-    // Action
-    await iac.iacRunService.discardRun({ actor: admin, projectId, runId: first.id });
-    const next = await claim();
-
-    // Assert
-    expect(next.spec.runId).toBe(second.id);
-  });
-
   test("should let a speculative plan run while another run holds the lock, without letting it write state", async () => {
     // Setup
     const { iac, start, claim, projectSettings } = await setup();

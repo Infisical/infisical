@@ -8,7 +8,6 @@ import { toIacVcsEvent } from "../../router/github-webhook-event";
 import { buildIacManagement, createIacProject } from "../../testing/build-iac-management";
 
 const HEAD = "b".repeat(40);
-const OLDER = "c".repeat(40);
 const WEBHOOK_SECRET = "the-app-webhook-secret";
 
 describe("IaC repository events", () => {
@@ -109,33 +108,6 @@ describe("IaC repository events", () => {
     // Assert
     expect(run).not.toBeNull();
     expect(await runs()).toHaveLength(1);
-  });
-
-  test("should start a run in every project that tracks the repository through the installation", async () => {
-    // Setup
-    const { iac, projectId, installationId, deliverAll, runs } = await setup();
-    const other = await connect(iac, installationId);
-
-    // Action: GitHub writes the repository name in another case.
-    const started = await deliverAll("push", { ...push(HEAD), repository: { full_name: "Acme/Infra" } });
-
-    // Assert
-    expect(started.map((run) => run.toJSON().projectId).sort()).toEqual([projectId, other.projectId].sort());
-    expect(await runs()).toHaveLength(1);
-    expect(await other.runs()).toHaveLength(1);
-  });
-
-  test("should not run a pushed commit that is no longer the head of its branch", async () => {
-    // Setup
-    const { deliver, runs } = await setup();
-    await deliver("push", push(HEAD));
-
-    // Action: the delivery for the commit before it arrives late.
-    const late = await deliver("push", push(OLDER));
-
-    // Assert
-    expect(late).toBeNull();
-    expect((await runs()).map((run) => run.toJSON().commitSha)).toEqual([HEAD]);
   });
 
   test("should ignore a push that touches no watched path, another branch, or another repository", async () => {

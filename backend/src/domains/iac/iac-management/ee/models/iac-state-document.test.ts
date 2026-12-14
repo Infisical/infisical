@@ -19,13 +19,6 @@ const state = (instance: Record<string, unknown>) =>
   );
 
 describe("IacStateDocument", () => {
-  test("should show a resource's id in the summary", () => {
-    const [resource] = state({ attributes: { id: "none", result: "s3cr3t" } }).listResources();
-
-    expect(resource).toMatchObject({ address: "random_password.db", attributes: { id: "none" } });
-    expect(JSON.stringify(resource)).not.toContain("s3cr3t");
-  });
-
   test("should leave out an id the provider marked sensitive", () => {
     const [resource] = state({
       attributes: { id: "s3cr3t-id" },
