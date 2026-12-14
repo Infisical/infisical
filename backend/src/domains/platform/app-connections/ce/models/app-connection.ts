@@ -162,11 +162,22 @@ export class AppConnection {
     this.set("encryptedConfiguration", encryptedConfiguration);
   }
 
-  /** Only writes what changed, so an untouched target keeps whatever another writer stored. */
+  /**
+   * Writes the requested target and clears the other one even when it already reads null, since the row may be stale.
+   * A target the request leaves out keeps whatever another writer stored.
+   */
   reroute(requested: { gatewayId?: string | null; gatewayPoolId?: string | null }) {
-    const next = this.route.withRequested(requested);
-    if (next.gatewayId !== this.route.gatewayId) this.set("gatewayId", next.gatewayId);
-    if (next.gatewayPoolId !== this.route.gatewayPoolId) this.set("gatewayPoolId", next.gatewayPoolId);
+    const { gatewayId, gatewayPoolId } = requested;
+    if (gatewayId !== undefined && gatewayPoolId !== undefined) {
+      this.set("gatewayId", gatewayId);
+      this.set("gatewayPoolId", gatewayPoolId);
+    } else if (gatewayId !== undefined) {
+      this.set("gatewayId", gatewayId);
+      if (gatewayId !== null) this.set("gatewayPoolId", null);
+    } else if (gatewayPoolId !== undefined) {
+      this.set("gatewayPoolId", gatewayPoolId);
+      if (gatewayPoolId !== null) this.set("gatewayId", null);
+    }
   }
 
   /** The store writes only these. */

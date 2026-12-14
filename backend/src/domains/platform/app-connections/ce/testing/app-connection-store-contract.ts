@@ -90,6 +90,20 @@ export const describeAppConnectionStoreContract = (name: string, setup: () => Pr
       expect(await store.listWithDetails({ orgId, provider: AppConnectionProvider.GCP })).toEqual([]);
     });
 
+    test("lists a provider's connections in one project, or only the organization's own", async () => {
+      const { store, newOrg, newProject } = await setup();
+      const orgId = await newOrg();
+      const projectId = await newProject(orgId);
+      const orgLevel = await store.insert(connectionIn({ orgId }));
+      const projectLevel = await store.insert(connectionIn({ orgId, projectId }));
+      await store.insert(connectionIn({ orgId }, { provider: AppConnectionProvider.GCP }));
+
+      const inOrg = await store.listByProvider({ provider: AppConnectionProvider.AWS, orgId });
+      expect(inOrg.map((c) => c.id)).toEqual([orgLevel.id]);
+      const inProject = await store.listByProvider({ provider: AppConnectionProvider.AWS, projectId });
+      expect(inProject.map((c) => c.id)).toEqual([projectLevel.id]);
+    });
+
     test("saves only the fields the connection changed", async () => {
       const { store, newOrg } = await setup();
       const created = await store.insert(connectionIn({ orgId: await newOrg() }, { name: "before" }));

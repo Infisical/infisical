@@ -109,7 +109,9 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
       .filter(
         (record) =>
           record.app === filter.provider &&
-          ("projectId" in filter ? record.projectId === filter.projectId : record.orgId === filter.orgId)
+          ("projectId" in filter
+            ? record.projectId === filter.projectId
+            : record.orgId === filter.orgId && !record.projectId)
       )
       .map((record) => AppConnection.restore({ ...record }));
   }
