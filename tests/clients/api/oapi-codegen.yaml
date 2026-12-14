@@ -568,7 +568,7 @@ output-options:
     - listScimGroups
     - claimIacJob
     - heartbeatIacJob
-    - downloadIacJobSource
+    - getIacJobSource
     - listIacJobVariables
     - uploadIacJobPlan
     - downloadIacJobPlan

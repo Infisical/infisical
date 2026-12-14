@@ -45,7 +45,7 @@ export type TIacIntegrations = {
   }): Promise<IacRun[]>;
   resolveExecutorScope(actor: TActorContext): Promise<TIacExecutorScope>;
   claimJob(scope: TIacExecutorScope): Promise<{ token: string; spec: TIacJobSpec } | null>;
-  downloadSource(token: string): Promise<Buffer>;
+  getSourceUrl(token: string): Promise<string>;
   // Tells the repository how a run stands (commit status, pull request comment). Never throws.
   reportRun(run: IacRun): Promise<void>;
 };

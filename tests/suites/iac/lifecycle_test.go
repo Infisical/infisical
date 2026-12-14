@@ -422,7 +422,7 @@ func TestIacVcsConnection(t *testing.T) {
 		plan := proj.claim(t)
 
 		// Action
-		source, err := plan.api.DownloadIacJobSourceWithResponse(t.Context())
+		source, err := plan.api.GetIacJobSourceWithResponse(t.Context())
 
 		// Assert
 		require.NoError(t, err)

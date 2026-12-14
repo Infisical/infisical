@@ -1,14 +1,10 @@
 package github
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 func (a *Account) repoRoutes(mux *http.ServeMux) {
@@ -60,37 +56,21 @@ func (a *Account) branch(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// tarball answers with the archive itself. GitHub redirects to a download host first;
-// the client under test accepts either.
+// tarball redirects to the download host, as GitHub does. The link is all Infisical reads:
+// the run's executor downloads from it, so the fake serves no archive.
 func (a *Account) tarball(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	repo := a.existing(w, r)
-	if repo == nil {
+	if a.existing(w, r) == nil {
 		return
 	}
-	ref := r.PathValue("ref")
-	root := strings.ReplaceAll(repoName(r), "/", "-") + "-" + ref[:min(7, len(ref))] + "/"
+	w.Header().Set("Location", ArchiveURL(repoName(r), r.PathValue("ref")))
+	w.WriteHeader(http.StatusFound)
+}
 
-	var archive bytes.Buffer
-	zipped := gzip.NewWriter(&archive)
-	out := tar.NewWriter(zipped)
-	_ = out.WriteHeader(&tar.Header{Name: root, Typeflag: tar.TypeDir, Mode: 0o755})
-	paths := make([]string, 0, len(repo.Files))
-	for path := range repo.Files {
-		paths = append(paths, path)
-	}
-	slices.Sort(paths)
-	for _, path := range paths {
-		content := repo.Files[path]
-		_ = out.WriteHeader(&tar.Header{Name: root + path, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(content))})
-		_, _ = out.Write([]byte(content))
-	}
-	_ = out.Close()
-	_ = zipped.Close()
-
-	w.Header().Set("Content-Type", "application/x-gzip")
-	_, _ = w.Write(archive.Bytes())
+// ArchiveURL is where the fake says a repository's archive at ref is downloaded from.
+func ArchiveURL(repository, ref string) string {
+	return "https://codeload.github.com/" + repository + "/legacy.tar.gz/" + ref
 }
 
 // branches lists a repository's branches by name, a page at a time.

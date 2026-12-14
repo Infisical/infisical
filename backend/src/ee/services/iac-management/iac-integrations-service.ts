@@ -278,7 +278,7 @@ export const iacIntegrationsServiceFactory = ({
     return job;
   };
 
-  const downloadSource: TIacIntegrations["downloadSource"] = async (token) => {
+  const getSourceUrl: TIacIntegrations["getSourceUrl"] = async (token) => {
     const source = await iacExecutorService.getSource(token);
     const connection = await iacVcsConnectionService.findConnectionForProject(source.projectId);
     if (!connection) {
@@ -289,7 +289,7 @@ export const iacIntegrationsServiceFactory = ({
       throw new BadRequestError({ message: "This project's repository was changed after the run was queued." });
     }
     const { client } = await loadGitHubClient(connection);
-    return client.downloadArchive(connection.repository, source.commitSha);
+    return client.getArchiveUrl(connection.repository, source.commitSha);
   };
 
   const expireLeases = async () => {
@@ -306,7 +306,7 @@ export const iacIntegrationsServiceFactory = ({
     receiveGitHubWebhook,
     resolveExecutorScope,
     claimJob,
-    downloadSource,
+    getSourceUrl,
     reportRun,
     expireLeases
   };

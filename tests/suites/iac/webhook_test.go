@@ -31,9 +31,10 @@ func TestIacGitHubWebhook(t *testing.T) {
 		require.Len(t, res.JSON200.RunIds, 1, "the push queued no run")
 		plan := proj.claim(t)
 		require.Equal(t, res.JSON200.RunIds[0], plan.runID)
-		source, err := plan.api.DownloadIacJobSourceWithResponse(t.Context())
+		source, err := plan.api.GetIacJobSourceWithResponse(t.Context())
 		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, source.StatusCode(), "downloading the source: %s", apierr.Body(source.Body))
+		require.NotNilf(t, source.JSON200, "reading the source returned %d: %s", source.StatusCode(), apierr.Body(source.Body))
+		require.Equal(t, github.ArchiveURL(proj.repo, proj.head), source.JSON200.Url)
 		require.Equal(t, 1, proj.gh.Received(t, "GET", "/repos/"+proj.repo+"/tarball/"+proj.head),
 			"the source was not fetched at the pushed commit")
 	})

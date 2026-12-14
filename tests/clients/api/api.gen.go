@@ -128068,16 +128068,19 @@ func (c *ClientWithResponses) ReportIacJobResultWithBodyWithResponse(ctx context
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// DownloadIacJobSourceResponse is the answer to DownloadIacJobSource.
-type DownloadIacJobSourceResponse struct {
+// GetIacJobSourceResponse is the answer to GetIacJobSource.
+type GetIacJobSourceResponse struct {
 	Response
+	JSON200 *struct {
+		Url string `json:"url"`
+	}
 }
 
-// DownloadIacJobSourceWithResponse calls GET /api/v1/iac/executor/job/source.
-func (c *ClientWithResponses) DownloadIacJobSourceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DownloadIacJobSourceResponse, error) {
+// GetIacJobSourceWithResponse calls GET /api/v1/iac/executor/job/source.
+func (c *ClientWithResponses) GetIacJobSourceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetIacJobSourceResponse, error) {
 	req := c.newRequest(http.MethodGet, "/api/v1/iac/executor/job/source")
-	res := new(DownloadIacJobSourceResponse)
-	return send(ctx, req, reqEditors, res)
+	res := new(GetIacJobSourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
 // GetIacJobStateResponse is the answer to GetIacJobState.

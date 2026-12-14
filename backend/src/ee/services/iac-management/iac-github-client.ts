@@ -5,14 +5,11 @@ import { request as httpRequest } from "@app/lib/config/request";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { getGitHubIacInstallationToken, TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 
-// A repository at one commit. Larger than this is refused rather than buffered.
-const MAX_SOURCE_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 30_000;
-const SOURCE_TIMEOUT_MS = 120_000;
 const GITHUB_API_URL = "https://api.github.com";
 
-// Where GitHub sends an archive download. Anything else in a redirect is refused, so a redirect can never point
-// this server at an internal address.
+// Where GitHub sends an archive download. Anything else in a redirect is refused, so an executor is never pointed
+// at another address.
 const isGitHubDownloadUrl = (location: string | undefined): location is string => {
   if (!location) return false;
   let url: URL;
@@ -85,36 +82,20 @@ export const iacGitHubClient = async (
       return { commitSha: data.commit.sha, message: data.commit.commit.message };
     },
 
-    downloadArchive: async (repository: string, commitSha: string): Promise<Buffer> => {
-      const options = {
+    // GitHub answers an archive request with a redirect to a download URL that is short-lived for a private
+    // repository. The executor fetches it, so the archive never passes through this server.
+    getArchiveUrl: async (repository: string, commitSha: string): Promise<string> => {
+      const { headers } = await request("download the repository", {
         method: "GET",
-        responseType: "arraybuffer",
-        timeout: SOURCE_TIMEOUT_MS,
-        maxContentLength: MAX_SOURCE_ARCHIVE_BYTES,
+        path: `${repo(repository)}/tarball/${encodeURIComponent(commitSha)}`,
         maxRedirects: 0,
-        // GitHub answers with a redirect to a short-lived download URL, which is fetched below without the token.
-        validateStatus: (status: number) => status === 200 || status === 302
-      } as const;
-      const first = await request<ArrayBuffer>("download the repository", {
-        ...options,
-        path: `${repo(repository)}/tarball/${encodeURIComponent(commitSha)}`
+        validateStatus: (status: number) => status === 302
       });
-      if (first.status === 200) return Buffer.from(first.data);
-
-      const location = first.headers.location as string | undefined;
+      const location = headers.location as string | undefined;
       if (!isGitHubDownloadUrl(location)) {
         throw new BadRequestError({ message: "GitHub did not say where to download the repository from." });
       }
-      try {
-        const download = await httpRequest.request<ArrayBuffer>({
-          ...options,
-          url: location,
-          validateStatus: (status: number) => status === 200
-        });
-        return Buffer.from(download.data);
-      } catch (error) {
-        throw new BadRequestError({ message: describeFailure(error, "download the repository") });
-      }
+      return location;
     },
 
     setCommitStatus: async (

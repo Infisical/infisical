@@ -100,11 +100,8 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     method: "GET",
     url: "/job/source",
     config: { rateLimit: readLimit },
-    schema: { operationId: "downloadIacJobSource" },
-    handler: async (req, reply) => {
-      const archive = await services.iacIntegrations.downloadSource(jobToken(req));
-      return reply.header("Content-Type", "application/gzip").send(archive);
-    }
+    schema: { operationId: "getIacJobSource", response: { 200: z.object({ url: z.string() }) } },
+    handler: async (req) => ({ url: await services.iacIntegrations.getSourceUrl(jobToken(req)) })
   });
 
   server.route({
