@@ -5,8 +5,7 @@ import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService,
-  WinRmRpcEndpoint,
-  WinRmRunCommandResult
+  WinRmRpcEndpoint
 } from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";

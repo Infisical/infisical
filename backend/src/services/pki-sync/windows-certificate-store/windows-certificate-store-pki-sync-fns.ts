@@ -1,13 +1,18 @@
 /* eslint-disable no-await-in-loop */
 import RE2 from "re2";
 
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService,
+  WinRmRpcEndpoint,
+  WinRmRunCommandResult
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { WinRmRpcEndpoint, WinRmRunCommandResult } from "@app/lib/gateway-v2/winrm-rpc";
 import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
@@ -17,8 +22,7 @@ import { TCertificateDALFactory } from "@app/services/certificate/certificate-da
 import {
   generatePkcs12FromCertificate,
   getCertificateCredentials,
-  Pkcs12KeyEncryption,
-  splitPemChain
+  Pkcs12KeyEncryption
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 
@@ -109,8 +113,12 @@ type TWindowsCertificateStorePkiSyncFactoryDeps = {
     | "updateDestinationState"
     | "primaryNode"
   >;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne">;
@@ -582,14 +590,15 @@ export const windowsCertificateStorePkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
   pkiSyncDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService,
   keyStore,
   kmsDataKeyService,
   certificateSecretDAL,
   kmsKeyService
 }: TWindowsCertificateStorePkiSyncFactoryDeps) => {
-  const gatewayDeps = { gatewayV2Service, gatewayPoolService, keyStore };
+  const gatewayDeps = { gatewayConnectionService, gatewayRoutingService, gatewayReadService, keyStore };
 
   // The record and the sync's certificate links are read from the primary: the previous run, or a renewal, wrote
   // them moments ago, and a replica that lags would hand this run a state without them.
@@ -785,7 +794,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
     }
 
     const target = await buildWinRMTarget(pkiSync, gatewayDeps);
-    const gatewayLabel = await resolveGatewayLabel(gatewayV2Service, target.gatewayId);
+    const gatewayLabel = await resolveGatewayLabel(gatewayReadService, target.gatewayId);
     const describeFailure = (error: unknown) =>
       error instanceof PkiSyncError
         ? error.message

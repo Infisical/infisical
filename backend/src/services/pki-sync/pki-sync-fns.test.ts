@@ -509,7 +509,7 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
       { destination, syncOptions } as never,
       Object.fromEntries(names.map((name) => [name, certificates[name]])),
       {
-        gatewayV2Service: {},
+        gatewayConnectionService: {},
         certificateSyncDAL: { findByPkiSyncId: vi.fn().mockResolvedValue(syncRecords), setSyncMetadataFlag },
         certificateDAL: {
           findById: vi.fn(async (id: string) => certificatesById[id]),

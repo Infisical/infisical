@@ -1,4 +1,4 @@
-import { WinRmRpcEndpoint, WinRmRunCommandResult } from "@app/lib/gateway-v2/winrm-rpc";
+import { WinRmRpcEndpoint, WinRmRunCommandResult } from "@app/domains/platform/gateway/ce/module";
 import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
 
 import { PkiSyncError } from "./pki-sync-errors";
@@ -46,7 +46,7 @@ export const testWinRMReachability = async (
       executeWinRMGatewayOperation({ ...target, endpoint: WinRmRpcEndpoint.Test }, gatewayDeps)
     );
   } catch (err) {
-    const gatewayLabel = await resolveGatewayLabel(gatewayDeps.gatewayV2Service, target.gatewayId);
+    const gatewayLabel = await resolveGatewayLabel(gatewayDeps.gatewayReadService, target.gatewayId);
     throw new PkiSyncError({
       shouldRetry: false,
       message: describeHostFailure({ error: err, host: getHost(target), gatewayLabel, transport: "WinRM" })

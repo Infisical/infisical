@@ -454,7 +454,8 @@ describe("Windows Certificate Store sync model check", () => {
         return save;
       }
     },
-    gatewayV2Service: { getGatewayById: async () => ({ name: "gateway" }) },
+    gatewayConnectionService: {},
+    gatewayReadService: { getGatewayById: async () => ({ name: "gateway" }) },
     keyStore: {},
     certificateSecretDAL: {
       findOne: async ({ certId }: { certId: TCertId }) => ({

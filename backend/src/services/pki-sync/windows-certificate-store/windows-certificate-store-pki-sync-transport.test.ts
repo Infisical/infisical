@@ -142,7 +142,8 @@ const harness = (server: TServer) => {
         update(syncRow.destinationState)
       )
     },
-    gatewayV2Service: { getGatewayById: vi.fn(async () => ({ name: "gateway" })) },
+    gatewayConnectionService: {},
+    gatewayReadService: { getGatewayById: vi.fn(async () => ({ name: "gateway" })) },
     keyStore: {},
     kmsDataKeyService: {},
     certificateSecretDAL: { findOne: vi.fn() },

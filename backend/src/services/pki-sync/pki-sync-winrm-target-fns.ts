@@ -1,5 +1,8 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
@@ -18,8 +21,12 @@ export type TWinRMSyncTarget = {
 };
 
 export type TGatewayServices = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
 };
 
@@ -45,8 +52,8 @@ const buildLdapBackedWinRMTarget = async (
   const credentials = await resolveLdapBackedHostCredentials(
     { connection, host },
     {
-      gatewayV2Service: gatewayServices.gatewayV2Service,
-      gatewayPoolService: gatewayServices.gatewayPoolService,
+      gatewayConnectionService: gatewayServices.gatewayConnectionService,
+      gatewayRoutingService: gatewayServices.gatewayRoutingService,
       keyStore: gatewayServices.keyStore
     }
   ).catch((err: unknown) => {

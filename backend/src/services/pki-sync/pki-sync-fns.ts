@@ -608,15 +608,16 @@ const syncCertificatesToDestination = async (
     }
     case PkiSync.WindowsCertificateStore: {
       checkPkiSyncDestination(pkiSync, PkiSync.WindowsCertificateStore as PkiSync);
-      if (!dependencies.gatewayV2Service) {
+      if (!dependencies.gatewayConnectionService) {
         throw new Error("Windows Server Certificate Store sync requires a gateway to reach the host.");
       }
       return windowsCertificateStorePkiSyncFactory({
         certificateSyncDAL: dependencies.certificateSyncDAL,
         certificateDAL: dependencies.certificateDAL,
         pkiSyncDAL: dependencies.pkiSyncDAL,
-        gatewayV2Service: dependencies.gatewayV2Service,
-        gatewayPoolService: dependencies.gatewayPoolService,
+        gatewayConnectionService: dependencies.gatewayConnectionService,
+        gatewayRoutingService: dependencies.gatewayRoutingService,
+        gatewayReadService: dependencies.gatewayReadService,
         keyStore: dependencies.keyStore,
         kmsDataKeyService: dependencies.kmsDataKeyService,
         certificateSecretDAL: dependencies.certificateSecretDAL,
@@ -857,15 +858,16 @@ export const PkiSyncFns = {
         return windowsServerPkiSync.runHealthCheck(pkiSync, certificateMap);
       }
       case PkiSync.WindowsCertificateStore: {
-        if (!dependencies.gatewayV2Service) {
+        if (!dependencies.gatewayConnectionService) {
           throw new PkiSyncError({
             shouldRetry: false,
             message: "Windows Server Certificate Store sync requires a gateway to reach the host."
           });
         }
         return runWindowsCertificateStoreHealthCheck(pkiSync, certificateMap, {
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore
         });
       }
@@ -934,15 +936,16 @@ export const PkiSyncFns = {
     }
 
     if (pkiSync.destination === PkiSync.WindowsCertificateStore) {
-      if (!dependencies.gatewayV2Service) {
+      if (!dependencies.gatewayConnectionService) {
         throw new PkiSyncError({
           shouldRetry: false,
           message: "Windows Server Certificate Store sync requires a gateway to reach the host."
         });
       }
       await testWindowsCertificateStoreReachability(pkiSync as unknown as TPkiSyncWithCredentials, {
-        gatewayV2Service: dependencies.gatewayV2Service,
-        gatewayPoolService: dependencies.gatewayPoolService,
+        gatewayConnectionService: dependencies.gatewayConnectionService,
+        gatewayRoutingService: dependencies.gatewayRoutingService,
+        gatewayReadService: dependencies.gatewayReadService,
         keyStore: dependencies.keyStore
       });
     }
@@ -1170,15 +1173,16 @@ export const PkiSyncFns = {
       }
       case PkiSync.WindowsCertificateStore: {
         checkPkiSyncDestination(pkiSync, PkiSync.WindowsCertificateStore as PkiSync);
-        if (!dependencies.gatewayV2Service) {
+        if (!dependencies.gatewayConnectionService) {
           throw new Error("Windows Server Certificate Store sync requires a gateway to reach the host.");
         }
         await windowsCertificateStorePkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
           certificateDAL: dependencies.certificateDAL,
           pkiSyncDAL: dependencies.pkiSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore,
           kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateSecretDAL: dependencies.certificateSecretDAL,
