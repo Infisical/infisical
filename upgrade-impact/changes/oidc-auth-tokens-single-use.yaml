@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: OIDC Auth accepts each identity provider token once
-description: The OIDC Auth login endpoint (POST /api/v1/auth/oidc-auth/login) returns 401 when a token with a jti claim was already used to log in to any machine identity in the organization. Tokens without a jti claim are not affected.
-action: Before upgrading, change jobs that log in more than once with the same token, such as one GitLab id_tokens value used by several commands, to log in once and reuse the access token, or to request a new token for each login.
