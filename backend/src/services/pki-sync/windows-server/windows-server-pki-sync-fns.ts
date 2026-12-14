@@ -16,6 +16,7 @@ import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certi
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 
+import { findProtectedDeliveredCertificates, getSyncRecordDeliveredPaths } from "../pki-sync-delivered-files-fns";
 import { PkiSyncError } from "../pki-sync-errors";
 import {
   buildFileCollisionMessage,
@@ -45,6 +46,7 @@ import {
 import { describeHostFailure, resolveGatewayLabel, withReachabilityDeadline } from "../pki-sync-host-error-fns";
 import { buildPostSyncCommandPlan, runPostSyncCommand, TPostSyncCommandPlan } from "../pki-sync-post-sync-command-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
+import { WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT } from "./windows-server-pki-sync-constants";
 import { TWindowsServerPkiSyncConfig } from "./windows-server-pki-sync-types";
 
 type TWindowsServerPkiSyncFactoryDeps = {
@@ -52,7 +54,7 @@ type TWindowsServerPkiSyncFactoryDeps = {
     TCertificateSyncDALFactory,
     "findByPkiSyncId" | "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "removeCertificates"
   >;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
@@ -73,7 +75,7 @@ type TWindowsServerSyncOptions = {
 };
 
 const resolveWindowsExportOptions = (options: TWindowsServerSyncOptions) => ({
-  format: options.exportFormat ?? PkiSyncExportFormat.Pkcs12,
+  format: options.exportFormat ?? WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT,
   includePrivateKey: options.includePrivateKey ?? true,
   pemCertificateExtension: options.pemCertificateExtension,
   combineCertificateChain: options.combineCertificateChain,
@@ -166,13 +168,13 @@ const buildWinRMTarget = async (
 // Deletes files for tracked certificates that are no longer in the active set (revoked, expired, or
 // unlinked from the sync) and drops their tracking rows. Paths just (re)written this run are skipped
 // so a renewal that reuses a file name does not delete its own freshly delivered file.
-const reconcileWindowsServerRemovals = async (args: {
+export const reconcileWindowsServerRemovals = async (args: {
   pkiSync: TPkiSyncWithCredentials;
   certificateMap: TCertificateMap;
   deliveredPaths: Set<string>;
   target: TWinRMSyncTarget;
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "removeCertificates">;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
   gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1];
 }): Promise<{ removed: number; failedRemovals: Array<{ name: string; error: string }> }> => {
   const { pkiSync, certificateMap, deliveredPaths, target, certificateSyncDAL, certificateDAL, gatewayDeps } = args;
@@ -186,27 +188,30 @@ const reconcileWindowsServerRemovals = async (args: {
   );
   const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
 
-  const untrackCandidateIds = existingSyncRecords
-    .map((record) => record.certificateId)
-    .filter((id): id is string => Boolean(id) && !activeCertificateIds.has(id));
-  const stillActiveIds = new Set(
-    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds)).map((cert) => cert.id)
-  );
+  const { protectedCertificateIds: stillActiveIds, protectedPaths } = await findProtectedDeliveredCertificates({
+    pkiSync,
+    syncRecords: existingSyncRecords,
+    activeCertificateIds,
+    certificateDAL
+  });
 
   const orphans = existingSyncRecords.filter(
     (record) =>
       record.certificateId &&
       !activeCertificateIds.has(record.certificateId) &&
-      !stillActiveIds.has(record.certificateId)
+      !stillActiveIds.has(record.certificateId) &&
+      !(record.externalIdentifier && pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier))
   );
   if (orphans.length === 0) return { removed, failedRemovals };
 
   const orphanPaths = orphans
-    .flatMap((record) => {
-      const files = (record.syncMetadata as TSyncMetadata)?.files;
-      return files?.length ? files : [record.externalIdentifier].filter((p): p is string => Boolean(p));
-    })
-    .filter((filePath) => !deliveredPaths.has(filePath));
+    .flatMap((record) => getSyncRecordDeliveredPaths(record))
+    .filter(
+      (filePath) =>
+        !deliveredPaths.has(filePath) &&
+        !protectedPaths.has(filePath) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(filePath)
+    );
 
   try {
     if (orphanPaths.length > 0) {

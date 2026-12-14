@@ -56,6 +56,7 @@ import { TPkiAlertV2QueueServiceFactory } from "../pki-alert-v2/pki-alert-v2-que
 import { TPkiSubscriberDALFactory } from "../pki-subscriber/pki-subscriber-dal";
 import { TPkiSyncDALFactory } from "../pki-sync/pki-sync-dal";
 import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
+import { TRenewedCertificateSyncDAL } from "../pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TTelemetryServiceFactory } from "../telemetry/telemetry-service";
@@ -214,14 +215,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   kmsKeyService: TKmsKeyService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   pkiApplicationProfileDAL: NonNullable<TAsyncIssuedCertificateSettingsDeps["pkiApplicationProfileDAL"]>;
@@ -883,7 +877,8 @@ export const certificateAuthorityServiceFactory = ({
             configuration: {
               ...ca.internalCa,
               keySource: caSecret?.keySource,
-              externalKeyId: caSecret?.externalKeyId ?? undefined
+              externalKeyId: caSecret?.externalKeyId ?? undefined,
+              postQuantumExternalKeyId: caSecret?.postQuantumExternalKeyId ?? undefined
             },
             status: ca.status
           };

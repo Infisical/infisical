@@ -607,6 +607,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
     for (const name of possibleOrphans) {
       if (
         !activeNames.has(name) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(name) &&
         existingCertificates.has(name) &&
         (await isIssuedByInfisical(client, config, pkiSync.projectId, name))
       ) {
@@ -729,9 +730,13 @@ export const paloAltoNetworksPkiSyncFactory = ({
         .filter((upload) => upload.replacedName && !importedKeys.has(upload.mapKey))
         .forEach((upload) => activeNames.add(upload.replacedName as string));
 
-      const profileTarget = config.sslTlsServiceProfileName
-        ? getNewestLinkedUpload(imports.succeeded, syncRecordsByCertId)
-        : undefined;
+      const isProfileCertificateRetained = Boolean(
+        profileCertificate && pkiSync.retainedDestinationIdentifiers?.has(profileCertificate)
+      );
+      const profileTarget =
+        config.sslTlsServiceProfileName && !isProfileCertificateRetained
+          ? getNewestLinkedUpload(imports.succeeded, syncRecordsByCertId)
+          : undefined;
       if (!profileTarget && profileCertificate) activeNames.add(profileCertificate);
       if (profileTarget && profileCertificate !== profileTarget.name) {
         await deployPending.mark();

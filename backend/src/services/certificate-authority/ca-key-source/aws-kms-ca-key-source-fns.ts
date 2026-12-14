@@ -1,6 +1,7 @@
 import { KeySpec, SigningAlgorithmSpec } from "@aws-sdk/client-kms";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { CompositeClassicalAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
@@ -17,6 +18,28 @@ export const AWS_KMS_KEY_SPEC_BY_ALGORITHM: Partial<Record<CertKeyAlgorithm, Key
   [CertKeyAlgorithm.ML_DSA_44]: KeySpec.ML_DSA_44,
   [CertKeyAlgorithm.ML_DSA_65]: KeySpec.ML_DSA_65,
   [CertKeyAlgorithm.ML_DSA_87]: KeySpec.ML_DSA_87
+};
+
+export const AWS_KMS_COMPOSITE_CLASSICAL_KEYS: Record<
+  CompositeClassicalAlgorithm,
+  { keySpec: KeySpec; signingAlgorithm: SigningAlgorithmSpec }
+> = {
+  [CompositeClassicalAlgorithm.EcdsaP256]: {
+    keySpec: KeySpec.ECC_NIST_P256,
+    signingAlgorithm: SigningAlgorithmSpec.ECDSA_SHA_256
+  },
+  [CompositeClassicalAlgorithm.EcdsaP384]: {
+    keySpec: KeySpec.ECC_NIST_P384,
+    signingAlgorithm: SigningAlgorithmSpec.ECDSA_SHA_384
+  },
+  [CompositeClassicalAlgorithm.Rsa3072Pss]: {
+    keySpec: KeySpec.RSA_3072,
+    signingAlgorithm: SigningAlgorithmSpec.RSASSA_PSS_SHA_256
+  },
+  [CompositeClassicalAlgorithm.Ed25519]: {
+    keySpec: KeySpec.ECC_NIST_EDWARDS25519,
+    signingAlgorithm: SigningAlgorithmSpec.ED25519_SHA_512
+  }
 };
 
 const AWS_KMS_DIGEST_SIGNING_BY_HASH: Record<
@@ -58,12 +81,17 @@ export const resolveAwsKmsDigestSigning = (keyAlgorithm: CertKeyAlgorithm, hash:
   return { signingAlgorithmSpec: isEcdsa ? signing.ecdsa : signing.rsa, nodeHash: signing.nodeHash };
 };
 
-export const computeMlDsaExternalMu = (rawPublicKey: Uint8Array, message: Buffer): Buffer => {
+export const computeMlDsaExternalMu = (
+  rawPublicKey: Uint8Array,
+  message: Buffer,
+  context = Buffer.alloc(0)
+): Buffer => {
   const tr = crypto.nativeCrypto.createHash("shake256", { outputLength: 64 }).update(rawPublicKey).digest();
   return crypto.nativeCrypto
     .createHash("shake256", { outputLength: 64 })
     .update(tr)
-    .update(Buffer.from([0, 0]))
+    .update(Buffer.from([0, context.length]))
+    .update(context)
     .update(message)
     .digest();
 };
