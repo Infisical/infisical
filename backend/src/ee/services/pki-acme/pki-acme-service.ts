@@ -1124,12 +1124,14 @@ export const pkiAcmeServiceFactory = ({
             })
           }
     };
+    // Read before converting domain components, as the order path does.
+    const encodedNames = extractCsrEncodedNames(csr);
     // Policy check only. DigiCert and GoDaddy fall back to the first SAN when commonName is empty,
     // so forwarding a defaulted one would replace the identifier the client just validated.
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       policy.id,
       withAsciiDomainComponents(applyProfileDefaults(updatedCertificateRequest, profile.defaults)),
-      { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames: extractCsrEncodedNames(csr) }
+      { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames }
     );
     if (!validationResult.isValid) {
       throw new AcmeBadCSRError({ message: `Invalid CSR: ${joinPolicyViolations(validationResult.errors)}` });

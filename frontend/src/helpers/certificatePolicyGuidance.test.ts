@@ -44,6 +44,16 @@ describe("evaluateSubjectStep with a required common name SAN", () => {
     expect(sans.isBlocking).toBe(false);
   });
 
+  it("matches a Unicode DNS SAN against an xn-- common name", () => {
+    const sans = sanSection(
+      CertSubjectAlternativeNameType.DNS_NAME,
+      "xn--bcher-kva.example.com",
+      "bücher.example.com"
+    );
+
+    expect(sans.isBlocking).toBe(false);
+  });
+
   it("still blocks when the SAN is a different name", () => {
     const sans = sanSection(
       CertSubjectAlternativeNameType.DNS_NAME,
@@ -192,6 +202,23 @@ describe("evaluateSubjectStep with IP address rules", () => {
       true
     );
     expect(ipSans({ allowed: ["10.0.0.1"] }, "010.000.000.001").isBlocking).toBe(false);
+  });
+
+  it("locks a required row whose address is written in another spelling", () => {
+    const { sans } = evaluateSubjectStep({
+      rules: buildPolicyRules({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, required: ["2001:db8::1"] }]
+      } as unknown as TCertificatePolicy),
+      subjectAttributes: [],
+      subjectAltNames: [
+        { type: CertSubjectAlternativeNameType.IP_ADDRESS, value: "2001:DB8:0::1" }
+      ],
+      isSubjectSectionShown: true,
+      isSanSectionShown: true
+    });
+
+    expect(sans.isBlocking).toBe(false);
+    expect(sans.rows[0].isLocked).toBe(true);
   });
 
   it("matches wildcard rules written with padding or zero groups", () => {

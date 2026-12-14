@@ -191,7 +191,8 @@ const matchesAny = (
       const resolved = request.commonName;
       const referenceType = sanType ?? (isUri ? CertSubjectAlternativeNameType.URI : undefined);
       return resolved
-        ? normalizeSanValue(value, referenceType) === normalizeSanValue(resolved, referenceType)
+        ? normalizeSanValue(toAsciiName(value, referenceType), referenceType) ===
+            normalizeSanValue(toAsciiName(resolved, referenceType), referenceType)
         : false;
     })
   );
@@ -1012,7 +1013,7 @@ export const evaluateSubjectStep = ({
     rule.required.forEach((pattern) => {
       if (isRequestReference(pattern)) return;
       const isSatisfiedBy = (san: SubjectAltName) =>
-        Boolean(san.value.trim()) && matchesAny(san.value.trim(), [pattern], isUri);
+        Boolean(san.value.trim()) && matchesAny(san.value.trim(), [pattern], isUri, {}, type);
       if (!claim(isSatisfiedBy)) claim((san) => !san.value.trim());
     });
   });

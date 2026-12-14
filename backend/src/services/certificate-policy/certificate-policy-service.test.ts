@@ -897,7 +897,7 @@ describe("CertificatePolicyService", () => {
       ).toBe(false);
     });
 
-    it("matches wildcard IP rules against every spelling of the address", () => {
+    it("matches wildcard IP rules written with leading zeros or written-out zero groups", () => {
       const policy = policyWith({
         sans: [
           {

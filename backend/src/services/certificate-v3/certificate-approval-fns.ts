@@ -456,6 +456,9 @@ export const certificateApprovalServiceFactory = (
       ),
       profile.defaults
     );
+    // Read before converting domain components, as the order path does. An issuer name override
+    // replaces the CSR's names, so they are never signed.
+    const csrEncodedNames = issuerNameOverride ? undefined : extractCsrEncodedNames(csr || "");
     if (reconstructedRequest.domainComponents) {
       reconstructedRequest.domainComponents = toAsciiDomainComponents(reconstructedRequest.domainComponents);
     }
@@ -510,8 +513,7 @@ export const certificateApprovalServiceFactory = (
       profile.certificatePolicyId,
       mappedReconstructedRequest,
       {
-        // An issuer name override replaces the CSR's names, so they are never signed.
-        encodedNames: issuerNameOverride ? undefined : extractCsrEncodedNames(csr || ""),
+        encodedNames: csrEncodedNames,
         issuerAddedExtensions: readStoredCustomExtensions(certRequest.customExtensions).filter(
           (extension) => extension.issuerAdded
         )
@@ -712,6 +714,8 @@ export const certificateApprovalServiceFactory = (
 
     const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";
 
+    // Read before buildRevalidationRequest converts domain components, as the order path does.
+    const csrEncodedNames = certRequest.csr ? extractCsrEncodedNames(certRequest.csr) : undefined;
     const mappedReconstructedRequest = buildRevalidationRequest({
       csr: certRequest.csr,
       commonName: certRequest.commonName,
@@ -747,7 +751,7 @@ export const certificateApprovalServiceFactory = (
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       mappedReconstructedRequest,
-      certRequest.csr ? { encodedNames: extractCsrEncodedNames(certRequest.csr) } : undefined
+      csrEncodedNames ? { encodedNames: csrEncodedNames } : undefined
     );
     if (!revalidationResult.isValid) {
       throw new BadRequestError({

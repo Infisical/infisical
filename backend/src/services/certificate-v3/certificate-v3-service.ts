@@ -1447,6 +1447,9 @@ export const certificateV3ServiceFactory = ({
       })
     };
     const certificateRequest = applyProfileDefaults(requestedCertificate, profile.defaults);
+    // Read before converting domain components, as the order path does. An issuer name override
+    // replaces the CSR's names, so they are never signed.
+    const csrEncodedNames = issuerNameOverride ? undefined : extractCsrEncodedNames(csr);
     // Domain components a profile supplies are written by Infisical, so they are converted like a request body's.
     if (certificateRequest.domainComponents) {
       certificateRequest.domainComponents = toAsciiDomainComponents(certificateRequest.domainComponents);
@@ -1529,8 +1532,7 @@ export const certificateV3ServiceFactory = ({
       profile.certificatePolicyId,
       mappedCertificateRequest,
       {
-        // An issuer name override replaces the CSR's names, so they are never signed.
-        encodedNames: issuerNameOverride ? undefined : extractCsrEncodedNames(csr),
+        encodedNames: csrEncodedNames,
         profileCustomExtensions: profile.defaults?.customExtensions,
         issuerAddedExtensions: additionalExtensions?.map((extension) => ({
           oid: extension.oid,

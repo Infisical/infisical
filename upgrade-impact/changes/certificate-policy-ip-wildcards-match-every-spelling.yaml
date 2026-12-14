@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: Certificate policy IP wildcard rules match every spelling of an address
-description: Wildcard IP address SAN rules now match an address however it is written, so `010.0.0.*` covers `10.0.0.1` and `2001:db8:0:0:*` covers `2001:db8::1`. A denied rule like these can now refuse a request or renewal that it let through before, and an allowed one can accept a request it refused.
-action: Check certificate policies whose IP rules use wildcards with leading zeros or written-out zero groups, and adjust any that should not cover those addresses.

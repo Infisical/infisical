@@ -1016,6 +1016,8 @@ export const pkiScepServiceFactory = ({
 
     const certRequest = extractCertificateRequestFromCSR(csrPem);
     const { keyAlgorithm, signatureAlgorithm } = extractAlgorithmsFromCSR(csrPem);
+    // Read before converting domain components, as the order path does.
+    const encodedNames = extractCsrEncodedNames(csrPem);
     const certRequestWithDefaults = withAsciiDomainComponents(
       applyProfileDefaults(
         {
@@ -1052,7 +1054,7 @@ export const pkiScepServiceFactory = ({
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       certRequestWithDefaults,
-      { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames: extractCsrEncodedNames(csrPem) }
+      { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames }
     );
     if (!validationResult.isValid) {
       throw new BadRequestError({

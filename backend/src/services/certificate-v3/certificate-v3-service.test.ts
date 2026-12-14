@@ -2122,6 +2122,26 @@ describe("CertificateV3Service", () => {
       );
     });
 
+    it("reports the CSR's own domain component error before converting the merged domain components", async () => {
+      const csrNameError = new BadRequestError({ message: "Write the domain component as xn--citt-1na." });
+      vi.mocked(extractCsrEncodedNames).mockImplementation(() => {
+        throw csrNameError;
+      });
+      const csrRequest = { commonName: "app.example.com", domainComponents: ["cittÃ "] };
+      // Only sets up the profile, CA and CSR mocks; the call itself stops at the CSR's name error.
+      await signCsrAndReadQuotaKey({}, csrRequest).catch(() => undefined);
+
+      await expect(
+        service.signCertificateFromProfile({
+          profileId: "profile-123",
+          csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC...",
+          validity: { ttl: "30d" },
+          enrollmentType: EnrollmentType.API,
+          ...mockActorContext
+        })
+      ).rejects.toBe(csrNameError);
+    });
+
     it("counts and signs the common name SAN the profile default adds to a CSR that has no SANs", async () => {
       vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
         isValid: true,
