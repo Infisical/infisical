@@ -3,12 +3,12 @@ import RE2 from "re2";
 import { TPamSessions } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -46,7 +46,7 @@ type TPamSessionChunkServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   eventBusService: Pick<TEventBusService, "publish">;
 };
@@ -69,7 +69,7 @@ export const pamSessionChunkServiceFactory = ({
   instanceConfigService,
   appConnectionDAL,
   keyStore,
-  gatewayV2Service,
+  gatewayConnectionService,
   auditLogService,
   eventBusService
 }: TPamSessionChunkServiceFactoryDep) => {
@@ -313,7 +313,7 @@ export const pamSessionChunkServiceFactory = ({
               actorId: sessionActorId,
               actorType: session.identityId ? ActorType.IDENTITY : ActorType.USER,
               actorEmail: session.actorEmail,
-              gatewayV2Service
+              gatewayConnectionService
             });
           }
           await auditLogService

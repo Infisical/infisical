@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { logger } from "@app/lib/logger";
 
 const UNREACHABLE_PATTERN = new RE2(
@@ -9,13 +9,13 @@ const UNREACHABLE_PATTERN = new RE2(
 );
 
 export const resolveGatewayLabel = async (
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getGatewayById"> | undefined,
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById"> | undefined,
   gatewayId: string | null | undefined
 ): Promise<string | undefined> => {
-  if (!gatewayV2Service || !gatewayId) return undefined;
+  if (!gatewayReadService || !gatewayId) return undefined;
 
   try {
-    const gateway = await gatewayV2Service.getGatewayById({ gatewayId });
+    const gateway = await gatewayReadService.getGatewayById(gatewayId);
     return gateway?.name;
   } catch (err) {
     logger.warn({ err }, `Unable to read the Gateway name for an unreachable host [gatewayId=${gatewayId}]`);

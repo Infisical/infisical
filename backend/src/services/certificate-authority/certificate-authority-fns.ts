@@ -9,6 +9,7 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { derivePublicKeyFromSecret, getPqcCrypto, isPqcAlgorithm, PqcCryptoKey } from "@app/lib/crypto/pqc";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -25,7 +26,6 @@ import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 
-import { CERT_CLOCK_SKEW_MS } from "../certificate-common/certificate-constants";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import {
   ECDSA_SIGNATURE_ALGORITHMS,
@@ -52,17 +52,6 @@ import {
   TRebuildCaCrlDTO
 } from "./internal/internal-certificate-authority-types";
 
-/* eslint-disable no-bitwise */
-export const createSerialNumber = () => {
-  const randomBytes = crypto.randomBytes(20); // 20 bytes = 160 bits
-  randomBytes[0] = randomBytes[0] & 0x7f || 0x01;
-  return randomBytes.toString("hex");
-};
-
-// on anything short-lived these belong together: backdating the start without pushing out the
-// expiry leaves the certificate rejected as expired by a host whose clock runs ahead of ours
-export const getNotBeforeWithClockSkew = (issuedAt: Date) => new Date(issuedAt.getTime() - CERT_CLOCK_SKEW_MS);
-
 export const assertPathLengthMatchesCa = ({
   storedPathLength,
   requestedPathLength,
@@ -80,8 +69,6 @@ export const assertPathLengthMatchesCa = ({
     message: `Path length ${requestedPathLength} doesn't match this CA's current certificate (${stored}). Use ${stored} or leave it out.`
   });
 };
-
-export const getNotAfterWithClockSkew = (expiresAt: Date) => new Date(expiresAt.getTime() + CERT_CLOCK_SKEW_MS);
 
 export const assertCaInProfileProject = (ca: { projectId: string }, profile: { projectId: string }) => {
   if (ca.projectId !== profile.projectId) {
@@ -244,83 +231,6 @@ export const hasSamePublicKey = (a: x509.X509Certificate, b: x509.X509Certificat
 export const isSameCertificateIdentity = (a: x509.X509Certificate, b: x509.X509Certificate) =>
   a.subject === b.subject && hasSamePublicKey(a, b);
 
-export const keyAlgorithmToAlgCfg = (keyAlgorithm: CertKeyAlgorithm) => {
-  switch (keyAlgorithm) {
-    case CertKeyAlgorithm.RSA_3072:
-      return {
-        name: "RSASSA-PKCS1-v1_5",
-        hash: "SHA-256",
-        publicExponent: new Uint8Array([1, 0, 1]),
-        modulusLength: 3072
-      };
-    case CertKeyAlgorithm.RSA_4096:
-      return {
-        name: "RSASSA-PKCS1-v1_5",
-        hash: "SHA-256",
-        publicExponent: new Uint8Array([1, 0, 1]),
-        modulusLength: 4096
-      };
-    case CertKeyAlgorithm.ECDSA_P256:
-      return {
-        name: "ECDSA",
-        namedCurve: "P-256",
-        hash: "SHA-256"
-      };
-    case CertKeyAlgorithm.ECDSA_P384:
-      return {
-        name: "ECDSA",
-        namedCurve: "P-384",
-        hash: "SHA-384"
-      };
-    case CertKeyAlgorithm.ECDSA_P521:
-      return {
-        name: "ECDSA",
-        namedCurve: "P-521",
-        hash: "SHA-512"
-      };
-    // PQC: hash/namedCurve set to satisfy the TypeScript union return type; only `name` is used
-    case CertKeyAlgorithm.ML_DSA_44:
-      return { name: "ML-DSA-44", hash: "ML-DSA-44", namedCurve: "ML-DSA-44" };
-    case CertKeyAlgorithm.ML_DSA_65:
-      return { name: "ML-DSA-65", hash: "ML-DSA-65", namedCurve: "ML-DSA-65" };
-    case CertKeyAlgorithm.ML_DSA_87:
-      return { name: "ML-DSA-87", hash: "ML-DSA-87", namedCurve: "ML-DSA-87" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_128F:
-      return { name: "SLH-DSA-SHA2-128f", hash: "SLH-DSA-SHA2-128f", namedCurve: "SLH-DSA-SHA2-128f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_128S:
-      return { name: "SLH-DSA-SHA2-128s", hash: "SLH-DSA-SHA2-128s", namedCurve: "SLH-DSA-SHA2-128s" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_192F:
-      return { name: "SLH-DSA-SHA2-192f", hash: "SLH-DSA-SHA2-192f", namedCurve: "SLH-DSA-SHA2-192f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_192S:
-      return { name: "SLH-DSA-SHA2-192s", hash: "SLH-DSA-SHA2-192s", namedCurve: "SLH-DSA-SHA2-192s" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_256F:
-      return { name: "SLH-DSA-SHA2-256f", hash: "SLH-DSA-SHA2-256f", namedCurve: "SLH-DSA-SHA2-256f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_256S:
-      return { name: "SLH-DSA-SHA2-256s", hash: "SLH-DSA-SHA2-256s", namedCurve: "SLH-DSA-SHA2-256s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_128F:
-      return { name: "SLH-DSA-SHAKE-128f", hash: "SLH-DSA-SHAKE-128f", namedCurve: "SLH-DSA-SHAKE-128f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_128S:
-      return { name: "SLH-DSA-SHAKE-128s", hash: "SLH-DSA-SHAKE-128s", namedCurve: "SLH-DSA-SHAKE-128s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_192F:
-      return { name: "SLH-DSA-SHAKE-192f", hash: "SLH-DSA-SHAKE-192f", namedCurve: "SLH-DSA-SHAKE-192f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_192S:
-      return { name: "SLH-DSA-SHAKE-192s", hash: "SLH-DSA-SHAKE-192s", namedCurve: "SLH-DSA-SHAKE-192s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_256F:
-      return { name: "SLH-DSA-SHAKE-256f", hash: "SLH-DSA-SHAKE-256f", namedCurve: "SLH-DSA-SHAKE-256f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_256S:
-      return { name: "SLH-DSA-SHAKE-256s", hash: "SLH-DSA-SHAKE-256s", namedCurve: "SLH-DSA-SHAKE-256s" };
-    default: {
-      // RSA_2048
-      return {
-        name: "RSASSA-PKCS1-v1_5",
-        hash: "SHA-256",
-        publicExponent: new Uint8Array([1, 0, 1]),
-        modulusLength: 2048
-      };
-    }
-  }
-};
-
 export const keyAlgorithmToDefaultSignatureAlgorithm = (keyAlgorithm: CertKeyAlgorithm): CertSignatureAlgorithm => {
   const { name, hash } = keyAlgorithmToAlgCfg(keyAlgorithm);
   if (name === "RSASSA-PKCS1-v1_5") return RSA_SIGNATURE_ALGORITHMS[hash];
@@ -366,7 +276,7 @@ const SIGNATURE_HASHES: Record<string, string> = {
 };
 
 export const signatureAlgorithmToAlgCfg = (signatureAlgorithm: string, keyAlgorithm: CertKeyAlgorithm | string) => {
-  if (signatureAlgorithm.startsWith("ML-DSA-") || signatureAlgorithm.startsWith("SLH-DSA-")) {
+  if (isPqcAlgorithm(signatureAlgorithm)) {
     return { name: signatureAlgorithm, hash: signatureAlgorithm, namedCurve: signatureAlgorithm };
   }
 
@@ -1124,6 +1034,7 @@ const CA_KEY_SOURCE_AUDIT_FIELDS = [
   "appConnectionId",
   "appConnectionName",
   "externalKeyId",
+  "postQuantumExternalKeyId",
   "region"
 ] as const;
 

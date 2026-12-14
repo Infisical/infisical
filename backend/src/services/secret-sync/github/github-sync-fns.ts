@@ -2,8 +2,7 @@ import { AxiosError, isAxiosError } from "axios";
 import sodium from "libsodium-wrappers";
 import RE2 from "re2";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import {
@@ -32,8 +31,8 @@ import { TGitHubPublicKey, TGitHubSecret, TGitHubSecretPayload, TGitHubSyncWithC
 type TGitHubSyncDestinationConfig = TGitHubSyncWithCredentials["destinationConfig"];
 
 type TGitHubSyncDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 type TGitHubSecretTypeDefinition = {
@@ -218,25 +217,25 @@ export const toGitHubSecretsError = (
 
 const requestGitHubSecretsApi = async <T>(
   secretSync: TGitHubSyncWithCredentials,
-  { gatewayV2Service, gatewayPoolService }: TGitHubSyncDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TGitHubSyncDeps,
   token: string,
   { method, path = "", data }: { method: "GET" | "PUT" | "DELETE"; path?: string; data?: Record<string, unknown> }
 ) => {
   const { connection, destinationConfig } = secretSync;
 
   const apiBaseUrl = await getGitHubInstanceApiUrl(connection);
-  const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+  const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: connection.gatewayId,
     gatewayPoolId: connection.gatewayPoolId
   });
   const gatewayConnectionDetails = effectiveGatewayId
-    ? await getGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayV2Service)
+    ? await getGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
     : undefined;
 
   try {
     const response = await requestWithGitHubGateway<T>(
       { gatewayId: effectiveGatewayId },
-      gatewayV2Service,
+      gatewayConnectionService,
       {
         url: `https://${apiBaseUrl}${getGitHubSecretsBasePath(destinationConfig)}${path}`,
         method,
@@ -258,7 +257,7 @@ const requestGitHubSecretsApi = async <T>(
 
 const getEncryptedSecrets = async (
   secretSync: TGitHubSyncWithCredentials,
-  { gatewayV2Service, gatewayPoolService }: TGitHubSyncDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TGitHubSyncDeps,
   gitHubAppDeps: TGitHubAppCredentialResolverDeps
 ) => {
   const { destinationConfig, connection } = secretSync;
@@ -266,8 +265,8 @@ const getEncryptedSecrets = async (
   try {
     return await makePaginatedGitHubRequest<TGitHubSecret, { secrets: TGitHubSecret[] }>(
       connection,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       getGitHubSecretsBasePath(destinationConfig),
       gitHubAppDeps,
       (data) => data.secrets
@@ -331,7 +330,7 @@ const putSecret = (
 
 const resolveGitHubSyncConnection = async (
   secretSync: TGitHubSyncWithCredentials,
-  { gatewayV2Service, gatewayPoolService }: TGitHubSyncDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TGitHubSyncDeps,
   gitHubAppDeps: TGitHubAppCredentialResolverDeps
 ) => {
   const { connection: rawConnection } = secretSync;
@@ -343,7 +342,7 @@ const resolveGitHubSyncConnection = async (
     throw new SecretSyncError({ message: CODESPACES_ON_GITHUB_SERVER_MESSAGE, shouldRetry: false });
   }
 
-  const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+  const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: rawConnection.gatewayId,
     gatewayPoolId: rawConnection.gatewayPoolId
   });
@@ -358,7 +357,7 @@ const resolveGitHubSyncConnection = async (
       token = connection.credentials.personalAccessToken;
       break;
     default:
-      token = await getGitHubAppAuthToken(connection, gatewayV2Service, gatewayPoolService, gitHubAppDeps);
+      token = await getGitHubAppAuthToken(connection, gatewayConnectionService, gatewayRoutingService, gitHubAppDeps);
   }
 
   return { resolvedSync: { ...secretSync, connection }, token };
@@ -393,11 +392,11 @@ export const GithubSyncFns = {
   syncSecrets: async (
     secretSync: TGitHubSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
     gitHubAppDeps: TGitHubAppCredentialResolverDeps
   ) => {
-    const deps = { gatewayV2Service, gatewayPoolService };
+    const deps = { gatewayConnectionService, gatewayRoutingService };
     const ogSecretMap = payload.flatten();
     const secretMap = Object.fromEntries(Object.entries(ogSecretMap).map(([i, v]) => [i.toUpperCase(), v]));
 
@@ -462,11 +461,11 @@ export const GithubSyncFns = {
   removeSecrets: async (
     secretSync: TGitHubSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
     gitHubAppDeps: TGitHubAppCredentialResolverDeps
   ) => {
-    const deps = { gatewayV2Service, gatewayPoolService };
+    const deps = { gatewayConnectionService, gatewayRoutingService };
     const ogSecretMap = payload.flatten();
     const secretMap = Object.fromEntries(Object.entries(ogSecretMap).map(([i, v]) => [i.toUpperCase(), v]));
 

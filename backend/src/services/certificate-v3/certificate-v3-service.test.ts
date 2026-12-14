@@ -46,8 +46,11 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { ApprovalPolicyType, CertRequestPolicyOperation } from "../approval-policy/approval-policy-enums";
 import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import {
+  assertCompositeCsrSignature,
+  assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  parseCsr
 } from "../certificate-common/certificate-csr-utils";
 import { encodeCustomExtensionValue } from "../certificate-common/certificate-extension-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
@@ -57,6 +60,9 @@ import { certificateV3ServiceFactory, TCertificateV3ServiceFactory } from "./cer
 import { CertificateRenewalKeySource } from "./certificate-v3-types";
 
 vi.mock("../certificate-common/certificate-csr-utils", () => ({
+  assertCsrKeyIssuable: vi.fn(),
+  assertCompositeCsrSignature: vi.fn(),
+  parseCsr: vi.fn(),
   extractCertificateRequestFromCSR: vi.fn(),
   extractAlgorithmsFromCSR: vi.fn(),
   buildSubjectOverrideForCsr: vi.fn()
@@ -379,6 +385,7 @@ describe("CertificateV3Service", () => {
         addCertificates: vi.fn().mockResolvedValue([]),
         findByPkiSyncAndCertificate: vi.fn().mockResolvedValue(null),
         updateSyncMetadata: vi.fn().mockResolvedValue(null),
+        clearSyncMetadataFlag: vi.fn().mockResolvedValue(undefined),
         primaryNode: vi.fn()
       },
       pkiSyncDAL: {
@@ -631,6 +638,238 @@ describe("CertificateV3Service", () => {
           })
         })
       );
+    });
+
+    it("refuses an encryption key usage on a request that inherits its composite CA's key", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.CA,
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "test-profile",
+        apiConfigId: "api-config-legacy"
+      } as never);
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        name: "Composite CA",
+        internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 }
+      } as never);
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId: "profile-123",
+          certificateRequest: {
+            commonName: "test.example.com",
+            keyUsages: [CertKeyUsageType.KEY_ENCIPHERMENT],
+            validity: { ttl: "30d" }
+          },
+          ...mockActorContext
+        })
+      ).rejects.toThrow(
+        /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
+      );
+      expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+    });
+
+    it("refuses a self-signed composite key with a different signature algorithm before any approval hold", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.SELF_SIGNED,
+        caId: null,
+        certificatePolicyId: "policy-123",
+        slug: "test-profile",
+        apiConfigId: "api-config-legacy"
+      } as never);
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId: "profile-123",
+          certificateRequest: {
+            commonName: "test.example.com",
+            keyAlgorithm: CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512,
+            signatureAlgorithm: CertSignatureAlgorithm.RSA_SHA256,
+            validity: { ttl: "30d" }
+          },
+          ...mockActorContext
+        })
+      ).rejects.toThrow("own MLDSA65-RSA3072-PSS-SHA512 key, which can't produce a RSA-SHA256 signature");
+    });
+
+    it("gives a self-signed composite default signature with no key algorithm the same-named key", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.SELF_SIGNED,
+        caId: null,
+        certificatePolicyId: "policy-123",
+        slug: "test-profile",
+        apiConfigId: "api-config-legacy",
+        defaults: {
+          signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+        }
+      } as never);
+      vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue({
+        id: "approval-policy-1"
+      } as never);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({ id: "policy-123" } as never);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: false,
+        errors: ["stop after policy validation"]
+      } as never);
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId: "profile-123",
+          certificateRequest: {
+            commonName: "test.example.com",
+            validity: { ttl: "30d" }
+          },
+          ...mockActorContext
+        })
+      ).rejects.toThrow("stop after policy validation");
+      expect(mockCertificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
+        "policy-123",
+        expect.objectContaining({
+          keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+          signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+        }),
+        expect.anything()
+      );
+    });
+
+    it("resolves the composite signature algorithm before policy validation on a self-signed approval request", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.SELF_SIGNED,
+        caId: null,
+        certificatePolicyId: "policy-123",
+        slug: "test-profile",
+        apiConfigId: "api-config-legacy"
+      } as never);
+      vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue({
+        id: "approval-policy-1"
+      } as never);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+        id: "policy-123"
+      } as never);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: false,
+        errors: ["Signature algorithm not allowed"]
+      } as never);
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId: "profile-123",
+          certificateRequest: {
+            commonName: "test.example.com",
+            keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+            validity: { ttl: "30d" }
+          },
+          ...mockActorContext
+        })
+      ).rejects.toThrow("Signature algorithm not allowed");
+      expect(mockCertificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
+        "policy-123",
+        expect.objectContaining({
+          signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+        }),
+        expect.anything()
+      );
+      expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+    });
+
+    it("refuses an approval request without a key algorithm when the policy restricts key algorithms", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.CA,
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "test-profile",
+        apiConfigId: "api-config-legacy"
+      } as never);
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        name: "Composite CA",
+        internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 }
+      } as never);
+      vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue({
+        id: "approval-policy-1"
+      } as never);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+        id: "policy-123",
+        algorithms: { keyAlgorithm: ["RSA-2048"] }
+      } as never);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: true,
+        errors: []
+      } as never);
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId: "profile-123",
+          certificateRequest: {
+            commonName: "test.example.com",
+            validity: { ttl: "30d" }
+          },
+          ...mockActorContext
+        })
+      ).rejects.toThrow("The certificate policy restricts key algorithms, so the request must set one");
+      expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+    });
+
+    it("refuses an approval request whose signature algorithm the composite CA can't sign with, before holding it", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.CA,
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "test-profile",
+        apiConfigId: "api-config-legacy"
+      } as never);
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        name: "Composite CA",
+        internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 }
+      } as never);
+      vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue({
+        id: "approval-policy-1"
+      } as never);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({ id: "policy-123" } as never);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: true,
+        errors: []
+      } as never);
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId: "profile-123",
+          certificateRequest: {
+            commonName: "test.example.com",
+            keyAlgorithm: CertKeyAlgorithm.RSA_2048,
+            signatureAlgorithm: CertSignatureAlgorithm.RSA_SHA256,
+            validity: { ttl: "30d" }
+          },
+          ...mockActorContext
+        })
+      ).rejects.toThrow(
+        "Requested signature algorithm RSA-SHA256 does not match CA key algorithm MLDSA87-ECDSA-P384-SHA512"
+      );
+      expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(mockCertificateRequestDAL.transaction).not.toHaveBeenCalled();
     });
 
     describe("read-private-key permission scoping", () => {
@@ -1563,6 +1802,70 @@ describe("CertificateV3Service", () => {
       );
     });
 
+    it.each([
+      [EnrollmentType.API, "names"],
+      [EnrollmentType.SCEP, "hides"]
+    ])(
+      "refuses a composite CSR on a classical CA through the real key check (%s %s the CA)",
+      async (enrollmentType, naming) => {
+        const actual = await vi.importActual<typeof import("../certificate-common/certificate-csr-utils")>(
+          "../certificate-common/certificate-csr-utils"
+        );
+        vi.mocked(assertCsrKeyIssuable).mockImplementationOnce(actual.assertCsrKeyIssuable);
+        vi.mocked(parseCsr).mockReturnValueOnce({
+          publicKey: { algorithm: { name: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 } }
+        } as any);
+        vi.mocked(extractAlgorithmsFromCSR).mockReturnValueOnce({
+          keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512,
+          signatureAlgorithm: "RSA-SHA256" as any
+        });
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+          id: "profile-123",
+          projectId: "project-123",
+          enrollmentType,
+          issuerType: IssuerType.CA,
+          caId: "ca-123",
+          certificatePolicyId: "policy-123",
+          slug: "test-profile-sign",
+          apiConfigId: "api-config-legacy"
+        } as any);
+        vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+          id: "ca-123",
+          projectId: "project-123",
+          name: "Classical CA",
+          status: "ACTIVE",
+          internalCa: { id: "internal-ca-123", keyAlgorithm: CertKeyAlgorithm.ECDSA_P256, activeCaCertId: "cert-123" }
+        } as any);
+        vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+          id: "policy-123",
+          projectId: "project-123"
+        } as any);
+        vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+          isValid: true,
+          errors: [],
+          warnings: []
+        });
+
+        const result = service.signCertificateFromProfile({
+          profileId: "profile-123",
+          csr: mockCSR,
+          validity: mockValidity,
+          enrollmentType,
+          ...mockActorContext
+        });
+
+        await expect(result).rejects.toBeInstanceOf(BadRequestError);
+        await expect(result).rejects.toThrow("Only a composite certificate authority");
+        if (naming === "names") {
+          await expect(result).rejects.toThrow("certificate authority 'Classical CA'");
+        } else {
+          await expect(result).rejects.toThrow("this profile's certificate authority");
+          await expect(result).rejects.not.toThrow("Classical CA");
+        }
+        expect(mockInternalCaService.signCertFromCa).not.toHaveBeenCalled();
+      }
+    );
+
     it("should throw ForbiddenRequestError when profile is not configured for API enrollment", async () => {
       const profileId = "profile-123";
       const mockProfile = {
@@ -1731,7 +2034,8 @@ describe("CertificateV3Service", () => {
     const signCsrAndReadQuotaKey = async (
       defaults: object,
       csrRequest: { commonName: string; subjectAlternativeNames?: { type: string; value: string }[] },
-      renewalCommonNameSanTypes?: CertSubjectAlternativeNameType[]
+      renewalCommonNameSanTypes?: CertSubjectAlternativeNameType[],
+      enrollmentType = EnrollmentType.API
     ) => {
       const profileWithDefaultSans = {
         id: "profile-123",
@@ -1739,7 +2043,7 @@ describe("CertificateV3Service", () => {
         caId: "ca-123",
         certificatePolicyId: "policy-123",
         status: "active",
-        enrollmentType: EnrollmentType.API,
+        enrollmentType,
         apiConfigId: "api-config-123",
         defaults
       };
@@ -1763,7 +2067,7 @@ describe("CertificateV3Service", () => {
           profileId: "profile-123",
           csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC...",
           validity: { ttl: "30d" },
-          enrollmentType: EnrollmentType.API,
+          enrollmentType,
           renewalCommonNameSanTypes,
           ...mockActorContext
         })
@@ -1806,6 +2110,22 @@ describe("CertificateV3Service", () => {
           altNameEntries: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "app.example.com" }]
         })
       );
+    });
+
+    it.each([
+      [EnrollmentType.API, false],
+      [EnrollmentType.EST, true]
+    ])("asks the CA signer to hide the CA name for %s enrollment: %s", async (enrollmentType, hideCaName) => {
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: true,
+        errors: [],
+        warnings: []
+      });
+      vi.mocked(mockInternalCaService.signCertFromCa).mockRejectedValue(new Error("stop after signing"));
+
+      await signCsrAndReadQuotaKey({}, { commonName: "app.example.com" }, undefined, enrollmentType);
+
+      expect(mockInternalCaService.signCertFromCa).toHaveBeenCalledWith(expect.objectContaining({ hideCaName }));
     });
 
     it("limits a protocol renewal to the SAN types its certificate has, even when the profile default adds more", async () => {
@@ -3889,6 +4209,20 @@ describe("CertificateV3Service", () => {
         );
       });
 
+      it("refuses a renewal into a composite key under a classical CA before holding it for approval", async () => {
+        setupRenewal({ ...mockOriginalCert, keyUsages: ["digital_signature"] });
+
+        await expect(
+          service.renewCertificate({
+            certificateId: "cert-123",
+            ...mockActorContext,
+            attributes: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 }
+          })
+        ).rejects.toThrow(/Only a composite certificate authority can issue MLDSA65-ECDSA-P256-SHA512 keys/);
+        expect(mockCertificateRequestService.createCertificateRequest).not.toHaveBeenCalled();
+        expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      });
+
       it("names a held renewal of a certificate with no common name or SANs by its profile", async () => {
         setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported, commonName: "", altNames: "" });
 
@@ -4357,6 +4691,151 @@ describe("CertificateV3Service", () => {
         expect(result.status).toBe(CertificateRequestStatus.ISSUED);
       });
 
+      it("lets a self-signed renewal onto a composite key default to the key's own signature algorithm", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({ ...mockOriginalCert, caId: null } as never);
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+
+        const outcome = await service
+          .renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.New,
+            attributes: {
+              keyAlgorithm: CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512,
+              keyUsages: [CertKeyUsageType.DIGITAL_SIGNATURE]
+            },
+            ...mockActorContext
+          })
+          .catch((error: Error) => error);
+
+        expect((outcome as Error).message).toMatch(/requires approval/);
+      });
+
+      it("checks the policy against the signature a self-signed renewal off a composite key actually gets", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({
+          ...mockOriginalCert,
+          caId: null,
+          keyAlgorithm: CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256,
+          signatureAlgorithm: CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256
+        } as never);
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+        vi.mocked(mockCertificatePolicyService.validateRequestAgainstPolicy).mockImplementation(
+          (_policy, request) =>
+            (request.signatureAlgorithm === CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256
+              ? { isValid: true, errors: [], warnings: [] }
+              : { isValid: false, errors: ["Signature algorithm not allowed"], warnings: [] }) as never
+        );
+
+        await expect(
+          service.renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.New,
+            attributes: { keyAlgorithm: CertKeyAlgorithm.RSA_2048 },
+            ...mockActorContext
+          })
+        ).rejects.toThrow(/Signature algorithm not allowed/);
+        expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ signatureAlgorithm: CertSignatureAlgorithm.RSA_SHA256 })
+        );
+      });
+
+      it.each([
+        [CertKeyAlgorithm.ECDSA_P384, CertSignatureAlgorithm.ECDSA_SHA256],
+        [CertKeyAlgorithm.ML_DSA_65, CertSignatureAlgorithm.ML_DSA_65]
+      ])(
+        "labels a self-signed renewal off a composite key onto %s with the signature it gets",
+        async (keyAlgorithm, expectedSignature) => {
+          const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+          setupRenewal({
+            ...mockOriginalCert,
+            caId: null,
+            keyAlgorithm: CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256,
+            signatureAlgorithm: CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256
+          } as never);
+          vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+
+          await service
+            .renewCertificate({
+              certificateId: "cert-123",
+              renewalKeySource: CertificateRenewalKeySource.New,
+              attributes: { keyAlgorithm },
+              ...mockActorContext
+            })
+            .catch(() => undefined);
+
+          expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ signatureAlgorithm: expectedSignature })
+          );
+        }
+      );
+
+      it("checks the key a self-signed renewal derives from its signature when the original key is unrecognized", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({
+          ...mockOriginalCert,
+          caId: null,
+          keyAlgorithm: "ED25519",
+          signatureAlgorithm: "ED25519"
+        } as never);
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+        vi.mocked(mockCertificatePolicyService.validateRequestAgainstPolicy).mockReturnValue({
+          isValid: false,
+          errors: ["Key algorithm not allowed"],
+          warnings: []
+        } as never);
+
+        await expect(
+          service.renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.New,
+            attributes: { signatureAlgorithm: CertSignatureAlgorithm.ML_DSA_65 },
+            ...mockActorContext
+          })
+        ).rejects.toThrow(/Key algorithm not allowed/);
+        expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ keyAlgorithm: CertKeyAlgorithm.ML_DSA_65 })
+        );
+      });
+
+      it("still renews a self-signed certificate from an RSA key onto an ECDSA key, as before composite keys", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({ ...mockOriginalCert, caId: null } as never);
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+
+        const outcome = await service
+          .renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.New,
+            attributes: { keyAlgorithm: CertKeyAlgorithm.ECDSA_P256 },
+            ...mockActorContext
+          })
+          .catch((error: Error) => error);
+
+        expect((outcome as Error).message).toMatch(/requires approval/);
+      });
+
+      it("refuses a self-signed renewal that asks for a signature its new key can't produce", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({ ...mockOriginalCert, caId: null } as never);
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+
+        await expect(
+          service.renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.New,
+            attributes: {
+              keyAlgorithm: CertKeyAlgorithm.RSA_2048,
+              signatureAlgorithm: CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256
+            },
+            ...mockActorContext
+          })
+        ).rejects.toThrow("can't produce a MLDSA44-ECDSA-P256-SHA256 signature");
+      });
+
       it("stops automatic renewal of an imported certificate when its renewal is rejected", async () => {
         vi.mocked(mockCertificateDAL.findById).mockResolvedValue({
           ...mockOriginalCert,
@@ -4805,6 +5284,22 @@ describe("CertificateV3Service", () => {
             ...mockActorContext
           })
         ).rejects.toThrow(PermissionDeniedError);
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+      });
+
+      it("refuses a CSR whose composite signature does not verify before holding or issuing anything", async () => {
+        setupKeylessRenewal({ caType: CaType.INTERNAL, importedCsr: STORED_CSR });
+        vi.mocked(assertCompositeCsrSignature).mockRejectedValueOnce(new BadRequestError({ message: "bad signature" }));
+
+        await expect(
+          service.renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.Csr,
+            csr: STORED_CSR,
+            ...mockActorContext
+          })
+        ).rejects.toThrow("bad signature");
+        expect(mockCertificateDAL.transaction).not.toHaveBeenCalled();
         expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
       });
 

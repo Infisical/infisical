@@ -599,7 +599,11 @@ export const awsCertificateManagerPkiSyncFactory = ({
 
     if (canRemoveCertificates) {
       existingSyncRecords.forEach((syncRecord) => {
-        if (syncRecord.externalIdentifier && !activeExternalIdentifiers.has(syncRecord.externalIdentifier)) {
+        if (
+          syncRecord.externalIdentifier &&
+          !activeExternalIdentifiers.has(syncRecord.externalIdentifier) &&
+          !pkiSync.retainedDestinationIdentifiers?.has(syncRecord.externalIdentifier)
+        ) {
           const acmCert = acmCertificatesByArn.get(syncRecord.externalIdentifier);
           if (acmCert?.arn) {
             certificatesToRemove.push(acmCert.arn);
@@ -618,7 +622,13 @@ export const awsCertificateManagerPkiSyncFactory = ({
               (record) => record.externalIdentifier === acmCert.arn
             );
             const isInActiveSet = activeExternalIdentifiers.has(acmCert.arn);
-            if (!isTrackedInSyncRecords && !isInActiveSet && !certificatesToRemove.includes(acmCert.arn)) {
+            const isRetained = Boolean(pkiSync.retainedDestinationIdentifiers?.has(acmCert.arn));
+            if (
+              !isTrackedInSyncRecords &&
+              !isInActiveSet &&
+              !isRetained &&
+              !certificatesToRemove.includes(acmCert.arn)
+            ) {
               certificatesToRemove.push(acmCert.arn);
             }
           }

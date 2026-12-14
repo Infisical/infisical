@@ -1,16 +1,17 @@
 import { AxiosRequestConfig, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { PowerDnsConnectionMethod } from "./powerdns-connection-enums";
@@ -21,8 +22,8 @@ export const POWERDNS_REQUEST_TIMEOUT_MS = 30_000;
 const POWERDNS_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export type TPowerDnsGatewayDeps = {
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 type TPowerDnsRequest = {
@@ -79,23 +80,23 @@ export const getPowerDnsErrorMessage = (error: unknown, fallback: string) => {
 export const powerDnsRequest = async <T>(
   config: Pick<TPowerDnsConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">,
   { method, path, data, params }: TPowerDnsRequest,
-  { gatewayV2Service, gatewayPoolService }: TPowerDnsGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TPowerDnsGatewayDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
   const { apiUrl, apiKey, serverId, sslCertificate, sslRejectUnauthorized } = credentials;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This PowerDNS connection uses a Gateway pool, which is not supported on this operation"
     });
   }
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
-  if (gatewayId && !gatewayV2Service) {
+  if (gatewayId && !gatewayConnectionService) {
     throw new BadRequestError({
       message: "This PowerDNS connection uses a Gateway, which is not supported on this operation"
     });
@@ -117,7 +118,7 @@ export const powerDnsRequest = async <T>(
     maxBodyLength: POWERDNS_MAX_RESPONSE_BYTES
   };
 
-  if (!gatewayId || !gatewayV2Service) {
+  if (!gatewayId || !gatewayConnectionService) {
     const { data: responseData } = await safeRequest.request<T>({
       ...baseRequestConfig,
       url: url.toString(),
@@ -133,7 +134,7 @@ export const powerDnsRequest = async <T>(
   const isHttps = url.protocol === "https:";
   const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
 
-  const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort
@@ -143,7 +144,7 @@ export const powerDnsRequest = async <T>(
     throw new BadRequestError({ message: "Unable to connect to the Gateway assigned to this PowerDNS connection" });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
       const proxiedUrl = new URL(url.toString());
       proxiedUrl.host = `localhost:${proxyPort}`;
@@ -243,10 +244,10 @@ export const patchPowerDnsZoneRrsets = async (
 
 export const validatePowerDnsConnectionCredentials = async (
   config: TPowerDnsConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
-    await powerDnsRequest(config, { method: "GET", path: "/zones" }, { gatewayV2Service });
+    await powerDnsRequest(config, { method: "GET", path: "/zones" }, { gatewayConnectionService });
   } catch (error) {
     if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
 

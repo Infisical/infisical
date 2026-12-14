@@ -9199,6 +9199,7 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
+        resourceTokenService: {} as never,
         agentVaultOauthService: {} as never,
         ...overrides
       });
@@ -9317,6 +9318,7 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
+        resourceTokenService: {} as never,
         agentVaultOauthService: {} as never
       });
 
@@ -9581,6 +9583,7 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
+        resourceTokenService: {} as never,
         agentVaultOauthService: {} as never
       });
       const resolve = () =>
@@ -13101,6 +13104,7 @@ describe("Agent Vault V1 Router", async () => {
           } as never,
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
+          resourceTokenService: {} as never,
           agentVaultOauthService: {} as never
         });
         const resolve = () =>
@@ -13205,6 +13209,7 @@ describe("Agent Vault V1 Router", async () => {
           } as never,
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
+          resourceTokenService: {} as never,
           agentVaultOauthService: {} as never
         });
         const resolve = () =>

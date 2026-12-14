@@ -3,15 +3,16 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import { XMLParser } from "fast-xml-parser";
 import RE2 from "re2";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { delay } from "@app/lib/delay";
 import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { RETRYABLE_NETWORK_ERRORS } from "@app/lib/retry/network-errors";
 import { safeRequest } from "@app/lib/validator";
 import { getSharedHttpsAgent } from "@app/lib/validator/safe-request";
@@ -103,7 +104,9 @@ const executePaloAltoNetworksOperationWithGateway = async <T>(
     gatewayId?: string | null;
     credentials: TPaloAltoNetworksCredentials;
   },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (makeRequest: TRequestFn) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -111,11 +114,11 @@ const executePaloAltoNetworksOperationWithGateway = async <T>(
   const port = credentials.port ?? PAN_OS_DEFAULT_PORT;
 
   if (gatewayId) {
-    if (!gatewayV2Service) {
+    if (!gatewayConnectionService) {
       throw new BadRequestError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -125,7 +128,7 @@ const executePaloAltoNetworksOperationWithGateway = async <T>(
       throw new BadRequestError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = getSharedHttpsAgent({
           servername: hostname,
@@ -362,16 +365,16 @@ export const describePanOsError = (error: unknown) => {
 export const withPanOsClient = async <T>(
   connection: Pick<TPaloAltoNetworksConnection, "credentials" | "gatewayId" | "gatewayPoolId">,
   {
-    gatewayV2Service,
-    gatewayPoolService
+    gatewayConnectionService,
+    gatewayRoutingService
   }: {
-    gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-    gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+    gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+    gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   },
   operation: (client: TPanOsClient) => Promise<T>
 ): Promise<T> => {
-  const gatewayId = gatewayPoolService
-    ? await gatewayPoolService.resolveEffectiveGatewayId({
+  const gatewayId = gatewayRoutingService
+    ? await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       })
@@ -379,17 +382,17 @@ export const withPanOsClient = async <T>(
 
   return executePaloAltoNetworksOperationWithGateway(
     { gatewayId, credentials: connection.credentials },
-    gatewayV2Service,
+    gatewayConnectionService,
     async (makeRequest) => operation(await createPanOsClient(connection.credentials, makeRequest))
   );
 };
 
 export const validatePaloAltoNetworksConnectionCredentials = async (
   config: TPaloAltoNetworksConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
-    await withPanOsClient(config, { gatewayV2Service }, isPanorama);
+    await withPanOsClient(config, { gatewayConnectionService }, isPanorama);
   } catch (error: unknown) {
     throw new BadRequestError({
       message: `Unable to validate connection: ${describePanOsError(error)}`
