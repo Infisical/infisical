@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { GatewaysV2Schema, TableName, TGatewaysV2 } from "@app/db/schemas";
+import { compareCliVersions, parseCliReleaseVersion, TCliVersion } from "@app/lib/cli-version/cli-version-fns";
 import { DatabaseError } from "@app/lib/errors";
 import { buildFindFilter, ormify, selectAllTableCols, TFindFilter, TFindOpt } from "@app/lib/knex";
 
@@ -45,19 +46,7 @@ export type TGatewayRootOrgUsage = {
 };
 
 // Reads the release number of a reported version ("0.43.131", "0.43.131-devel"); a source build reports "devel".
-const parseReleaseVersion = (version: string) => {
-  const parts = version.split("-")[0].split(".");
-  if (parts.length !== 3) return null;
-  const numbers = parts.map(Number);
-  return numbers.every((n, i) => parts[i] !== "" && Number.isInteger(n)) ? numbers : null;
-};
-
-const compareReleaseVersions = (a: number[], b: number[]) => {
-  for (let i = 0; i < 3; i += 1) {
-    if (a[i] !== b[i]) return a[i] - b[i];
-  }
-  return 0;
-};
+const parseReleaseVersion = (version: string) => parseCliReleaseVersion(version.split("-")[0]);
 
 export const gatewayV2DalFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.GatewayV2);
@@ -197,8 +186,8 @@ export const gatewayV2DalFactory = (db: TDbClient) => {
       return rows.map(({ cliVersions, ...counts }) => {
         const releases = cliVersions
           .map((version) => ({ version, release: parseReleaseVersion(version) }))
-          .filter((entry): entry is { version: string; release: number[] } => entry.release !== null)
-          .sort((a, b) => compareReleaseVersions(a.release, b.release));
+          .filter((entry): entry is { version: string; release: TCliVersion } => entry.release !== null)
+          .sort((a, b) => compareCliVersions(a.release, b.release));
 
         return {
           ...counts,

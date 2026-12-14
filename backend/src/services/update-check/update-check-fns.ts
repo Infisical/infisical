@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseCliReleaseVersion } from "@app/lib/cli-version/cli-version-fns";
+
 // Parses release tags / platform versions like "v0.162.10", "0.162.10" or
 // "0.162.10-nightly-20260721" (the base version is used). Returns null for anything
 // that is not semver-shaped (dev mode, dedicated instance hash versions, etc.)
@@ -49,8 +51,6 @@ export type TCliRelease = { version: string; publishedAt: string };
 
 // Only plain vX.Y.Z tags: a draft, a prerelease or another release line in the repository isn't a CLI release a
 // gateway can update to.
-const CLI_RELEASE_TAG_REGEX = /^v(\d+\.\d+\.\d+)$/;
-
 export const parseCliReleases = (data: unknown): TCliRelease[] => {
   if (!Array.isArray(data)) return [];
 
@@ -61,11 +61,11 @@ export const parseCliReleases = (data: unknown): TCliRelease[] => {
     if (draft !== false || prerelease !== false) return [];
     if (typeof tagName !== "string" || typeof publishedAt !== "string") return [];
 
-    const match = CLI_RELEASE_TAG_REGEX.exec(tagName);
+    const version = tagName.startsWith("v") ? tagName.slice(1) : "";
     const publishedAtMs = Date.parse(publishedAt);
-    if (!match || Number.isNaN(publishedAtMs)) return [];
+    if (!parseCliReleaseVersion(version) || Number.isNaN(publishedAtMs)) return [];
 
-    return [{ version: match[1], publishedAt: new Date(publishedAtMs).toISOString() }];
+    return [{ version, publishedAt: new Date(publishedAtMs).toISOString() }];
   });
 };
 
