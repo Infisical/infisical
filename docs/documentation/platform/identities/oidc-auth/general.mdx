@@ -130,6 +130,10 @@ In the following steps, we explore how to create and use identities to access th
     <Step title="Accessing the Infisical API with the identity">
         To access the Infisical API as the identity, you need to fetch an identity token from an identity provider and make a request to the `/api/v1/auth/oidc-auth/login` endpoint in exchange for an access token.
 
+        <Note>
+            If an identity token has a `jti` claim, you can log in with that token only once in your organization. To log in again, request a new identity token from the identity provider. To make more API requests, reuse the access token from the first login.
+        </Note>
+
         We provide an example below of how authentication is done with Infisical using OIDC. It is a snippet from the [official GitHub secrets action](https://github.com/Infisical/secrets-action).
 
         #### Sample usage

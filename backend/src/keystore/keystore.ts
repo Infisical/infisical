@@ -128,6 +128,8 @@ export const KeyStorePrefixes = {
   IdentityUaClientSecretUsageDebounce: (clientSecretId: string) =>
     `identity-ua-client-secret-usage-debounce:${clientSecretId}` as const,
   IdentityLastLoginDebounce: (identityId: string) => `identity-last-login-debounce:${identityId}` as const,
+  IdentityOidcTokenReplay: (rootOrgId: string, tokenIdHash: string) =>
+    `identity-oidc-token-replay:${rootOrgId}:${tokenIdHash}` as const,
   IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
   IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
     `identity-login-rate-limit:${scope}:${route}:${ip}` as const,

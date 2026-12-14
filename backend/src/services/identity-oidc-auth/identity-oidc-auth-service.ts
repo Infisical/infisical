@@ -51,7 +51,11 @@ import { recordIdentityLastLoginDebounced } from "../membership-identity/members
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 import { TIdentityOidcAuthDALFactory } from "./identity-oidc-auth-dal";
-import { doesAudValueMatchOidcPolicy, doesFieldValueMatchOidcPolicy } from "./identity-oidc-auth-fns";
+import {
+  claimOidcTokenUse,
+  doesAudValueMatchOidcPolicy,
+  doesFieldValueMatchOidcPolicy
+} from "./identity-oidc-auth-fns";
 import {
   TAttachOidcAuthDTO,
   TGetOidcAuthDTO,
@@ -505,6 +509,26 @@ export const identityOidcAuthServiceFactory = ({
 
           subOrganizationId = subOrg.id;
         }
+      }
+
+      // Last check before the access token is issued, so a token that fails another check is not used up.
+      const isFirstUse = await claimOidcTokenUse({
+        keyStore,
+        rootOrgId: org.rootOrgId ?? org.id,
+        issuer: identityOidcAuth.boundIssuer,
+        tokenData: verifiedTokenData
+      });
+      if (!isFirstUse) {
+        throw new UnauthorizedError({
+          message:
+            "Access denied: This OIDC token was already used to log in, and Infisical accepts each token one time. Request a new token from your identity provider, or reuse the access token from the first login.",
+          detail: {
+            reasonCode: "token_already_used",
+            identityId: identity.id,
+            orgId: identity.orgId,
+            identityName: identity.name
+          }
+        });
       }
 
       await recordIdentityLastLoginDebounced({
