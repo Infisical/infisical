@@ -6146,7 +6146,7 @@ describe("CertificateV3Service", () => {
       it("renews with a replacement for a name with no ASCII form", async () => {
         const replacement = { type: CertSubjectAlternativeNameType.EMAIL, value: "jose@example.com" };
         await expect(renewStoredNames("josé@example.com", { altNames: [replacement] })).rejects.toThrow(
-          /stop after the check/
+          "stop after the check"
         );
 
         expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
