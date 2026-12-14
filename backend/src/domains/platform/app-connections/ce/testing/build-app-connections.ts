@@ -33,13 +33,17 @@ type TBuildOptions = {
   licenseService?: FakeLicenseService;
   providers?: Partial<TConnectionProviderRegistry>;
   projectExists?: boolean;
+  keyStore?: Partial<TDomainKeyStore>;
+  queueService?: Pick<TDomainQueue, "queue">;
 };
 
-const unused = <T extends object>(name: string) =>
+const unused = <T extends object>(name: string, overrides: Partial<T> = {}) =>
   new Proxy({} as T, {
-    get: (_target, key) => () => {
-      throw new Error(`${name}.${String(key)} is not set up in this test`);
-    }
+    get: (_target, key) =>
+      (overrides as Record<PropertyKey, unknown>)[key] ??
+      (() => {
+        throw new Error(`${name}.${String(key)} is not set up in this test`);
+      })
   });
 
 // Real services on in-memory stores. Creds are plain JSON and other domains are fakes.
@@ -49,7 +53,9 @@ export const buildAppConnections = ({
   gateway,
   licenseService = new FakeLicenseService(),
   providers,
-  projectExists = true
+  projectExists = true,
+  keyStore: keyStoreOverrides,
+  queueService = unused<TDomainQueue>("queueService")
 }: TBuildOptions = {}) => {
   const state = new InMemoryAppConnectionsState();
   const stores = {
@@ -101,13 +107,13 @@ export const buildAppConnections = ({
     productConnectionCatalog: unused("productConnectionCatalog")
   });
 
-  const keyStore = unused<TDomainKeyStore>("keyStore");
+  const keyStore = unused<TDomainKeyStore>("keyStore", keyStoreOverrides);
   const credentialRotationService = new CredentialRotationService(
     stores,
     transactionRunner,
     kmsDataKeyService,
     keyStore,
-    unused<TDomainQueue>("queueService"),
+    queueService,
     gatewayServices,
     CREDENTIAL_ROTATION_PROVIDERS
   );
