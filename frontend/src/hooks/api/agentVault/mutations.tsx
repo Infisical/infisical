@@ -516,6 +516,8 @@ export const useCreateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
+    // The form shows these in the dialog, a taken name beside the Name field.
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async (params: TCreateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.post<TAgentVaultProxyWithToken>(
         "/api/v1/agent-vault/proxies",
@@ -533,6 +535,7 @@ export const useUpdateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async ({ proxyId, ...params }: TUpdateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.patch<{ proxy: TAgentVaultProxy }>(
         `/api/v1/agent-vault/proxies/${proxyId}`,
