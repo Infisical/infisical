@@ -116,8 +116,6 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
   const layout = useOAuthSettingsLayout("oauthSettings.");
   const [notice, setNotice] = useState<TNotice | null>(null);
   const memberSwitchId = useId();
-  // The sign-in source chosen before members started signing in for themselves, which can't be through a variable.
-  const usesVariableBeforeMemberRef = useRef(oauthUsesVariable);
   // What the sign-in was started with, so an edit made while it is open doesn't count as authorized.
   const startedWithRef = useRef("");
 
@@ -184,11 +182,6 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
       setNotice(null);
       setValue("oauthAuthorizationId", "");
       setValue("oauthAuthorizationRejection", "");
-      // An OAuth variable's sign-in is shared, so members can't each use their own through one.
-      usesVariableBeforeMemberRef.current = oauthUsesVariable;
-      setValue("oauthUsesVariable", false, { shouldDirty: true });
-    } else {
-      setValue("oauthUsesVariable", usesVariableBeforeMemberRef.current, { shouldDirty: true });
     }
     const nextSettings = oauthSettingsAfterMemberSwitch(service, isOn, settings);
     setValue("oauthSettings", nextSettings, { shouldDirty: true });
@@ -458,43 +451,46 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
 
   return (
     <>
-      <Field orientation="horizontal">
-        <FieldContent>
-          <FieldTitle>Each Member Connects Their Own Account</FieldTitle>
-          <FieldDescription>
-            A session uses the account of whoever started it, or of the user it was started on
-            behalf of. Members connect from the access bundle page.{" "}
-            <a
-              href={
-                isMcp
-                  ? AgentVaultDocsUrls.mcpMemberProvidedCredential
-                  : AgentVaultDocsUrls.httpMemberOAuthSignIn
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground"
-            >
-              Learn more
-              <ExternalLinkIcon className="size-3" />
-            </a>
-          </FieldDescription>
-        </FieldContent>
-        <Toggle
-          id={memberSwitchId}
-          aria-label="Each member connects their own account"
-          variant="av"
-          checked={isMemberProvided}
-          onCheckedChange={changeMemberProvided}
-          disabled={isWaiting}
-        />
-      </Field>
-
       {!isMemberProvided && (
         <OAuthSourceSelect
           projectId={projectId}
           usesVariable={oauthUsesVariable}
           onChange={selectOAuthSource}
         />
+      )}
+
+      {/* An OAuth variable's sign-in is shared, so members can't each connect their own account through one. */}
+      {!oauthUsesVariable && (
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldTitle>Each Member Connects Their Own Account</FieldTitle>
+            <FieldDescription>
+              A session uses the account of whoever started it, or of the user it was started on
+              behalf of. Members connect from the access bundle page.{" "}
+              <a
+                href={
+                  isMcp
+                    ? AgentVaultDocsUrls.mcpMemberProvidedCredential
+                    : AgentVaultDocsUrls.httpMemberOAuthSignIn
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground"
+              >
+                Learn more
+                <ExternalLinkIcon className="size-3" />
+              </a>
+            </FieldDescription>
+          </FieldContent>
+          <Toggle
+            id={memberSwitchId}
+            aria-label="Each member connects their own account"
+            variant="av"
+            checked={isMemberProvided}
+            onCheckedChange={changeMemberProvided}
+            disabled={isWaiting}
+          />
+        </Field>
       )}
 
       {oauthUsesVariable ? (
