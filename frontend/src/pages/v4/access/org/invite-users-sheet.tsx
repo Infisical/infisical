@@ -5,7 +5,6 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack, Inline } from "@infisical/cipher/ui/layout";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -20,6 +19,7 @@ import { TagsInput } from "@infisical/cipher/ui/tags-input";
 import { isValidEmail, MAX_INVITE_EMAILS, normalizeEmail } from "@app/helpers/email";
 import { findOrgMembershipRole } from "@app/helpers/roles";
 
+import { OptionSelect } from "../../components/option-select";
 import { RoleSelect } from "../../components/role-select";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -275,7 +275,7 @@ export const InviteUsersSheet = ({
                   />
                 </Field>
                 <Field label="Assign users to a product" optional>
-                  <Select
+                  <OptionSelect
                     label="Assign users to a product"
                     placeholder="Select a product..."
                     value={product}
