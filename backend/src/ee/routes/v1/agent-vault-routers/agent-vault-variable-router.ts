@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { AgentVaultVariableScope, AgentVaultVariableType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import {
+  AGENT_VAULT_MOVING_OFF_VARIABLES_URL,
   AGENT_VAULT_VARIABLE_KEY_MAX_LENGTH,
   AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
 } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
@@ -36,8 +37,7 @@ import {
 
 const AGENT_VAULT_LIST_MAX_KEYS = 100;
 
-const RETIRING =
-  "Variables are being retired: enter values directly in services instead. See [Moving off variables](https://infisical.com/docs/documentation/platform/agent-vault/moving-off-variables).";
+const RETIRING = `Variables are being retired: enter values directly in services instead. See [Moving off variables](${AGENT_VAULT_MOVING_OFF_VARIABLES_URL}).`;
 
 export const registerAgentVaultVariableRouter = async (server: FastifyZodProvider) => {
   // Counts every successful call a machine identity makes here, reads included, to find the scripts that still use

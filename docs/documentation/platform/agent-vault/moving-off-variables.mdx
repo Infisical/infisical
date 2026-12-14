@@ -53,8 +53,9 @@ To replace a text variable with its value in the services that use it:
     </Steps>
   </Tab>
   <Tab title="API">
-    1. Call the [Get service](/api-reference/endpoints/agent-vault-services/get) endpoint for each service (the response's `variableReferences` lists the fields that use each variable)
-    2. Call the [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint with the value in each of those fields
+    1. Call the [List variables](/api-reference/endpoints/agent-vault-variables/list) endpoint with `scope=global` and `keys=<KEY>` (the variable's `usedByServices` lists the services that use it)
+    2. Call the [Get service](/api-reference/endpoints/agent-vault-services/get) endpoint for each service (the response's `variableReferences` lists the fields that use each variable)
+    3. Call the [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint with the value in each of those fields
 
     For example, to replace the variable in an HTTP service's Bearer token:
 
@@ -76,7 +77,7 @@ To replace a text variable with its value in the services that use it:
 
 ## Rotate a value in its services
 
-If a script rotates a value by updating a variable, change the script to call the [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint for each service that uses the value. Before you delete the variable, call the [List variables](/api-reference/endpoints/agent-vault-variables/list) endpoint and save the service IDs in the variable's `usedByServices`.
+If a script rotates a value by updating a variable, change the script to call the [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint for each service that uses the value. Before you delete the variable, call the [List variables](/api-reference/endpoints/agent-vault-variables/list) endpoint with the variable's `scope` and `keys=<KEY>`, and save the service IDs in its `usedByServices`.
 
 The proxy starts using the new value within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval).
 
@@ -105,7 +106,9 @@ To replace a personal variable with its value:
     </Steps>
   </Tab>
   <Tab title="API">
-    Call the [Set personal values](/api-reference/endpoints/agent-vault-services/set-personal-values) endpoint for each service, with the value in place of the reference:
+    Call the [List variables](/api-reference/endpoints/agent-vault-variables/list) endpoint with `scope=personal` and `keys=<KEY>`. The variable's `usedByServices` lists the services that use it.
+
+    Then call the [Set personal values](/api-reference/endpoints/agent-vault-services/set-personal-values) endpoint for each service, with the value in place of the reference:
 
     ```bash
     curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id>/personal-values \
@@ -123,7 +126,7 @@ To replace a personal variable with its value:
 You can still create [OAuth variables](/documentation/platform/agent-vault/oauth-variables), but only HTTP services need them:
 
 - **MCP servers:** An MCP service doesn't need an OAuth variable, because it can [sign in to the provider](/documentation/platform/agent-vault/mcp-servers#oauth) itself or [leave the sign-in to each member](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials)
-- **HTTP APIs:** An HTTP service can use OAuth only through an [OAuth variable](/documentation/platform/agent-vault/http-apis#oauth)
+- **HTTP APIs:** An HTTP service in the project can use OAuth only through an [OAuth variable](/documentation/platform/agent-vault/http-apis#oauth)
 
 ## Sign-ins for the users of your app
 

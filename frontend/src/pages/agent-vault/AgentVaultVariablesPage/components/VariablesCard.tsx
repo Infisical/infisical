@@ -61,7 +61,7 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
-import { MAX_PERSONAL_VARIABLES, MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
+import { MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -348,8 +348,7 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
   };
 
   const hasVariables = totalCount > 0 || Boolean(searchTerm);
-  const maxVariables = isPersonal ? MAX_PERSONAL_VARIABLES : MAX_VARIABLES;
-  const isAtLimit = (unfilteredData?.totalCount ?? 0) >= maxVariables;
+  const isAtLimit = (unfilteredData?.totalCount ?? 0) >= MAX_VARIABLES;
 
   const openForm = (
     variable: TAgentVaultVariable | null,
@@ -423,19 +422,19 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
                 <span tabIndex={0}>
                   <Button variant="av" isDisabled>
                     <PlusIcon />
-                    Add OAuth Variable
+                    Create OAuth Variable
                   </Button>
                 </span>
               </TooltipTrigger>
               <TooltipContent className="max-w-xs">
-                {`This project can hold at most ${maxVariables} global variables. Delete an unused one first.`}
+                {`This project can hold at most ${MAX_VARIABLES} global variables. Delete an unused one first.`}
               </TooltipContent>
             </Tooltip>
           )}
           {canAdd && !isAtLimit && (
             <Button variant="av" onClick={() => openForm(null)}>
               <PlusIcon />
-              Add OAuth Variable
+              Create OAuth Variable
             </Button>
           )}
         </CardAction>

@@ -147,6 +147,14 @@ const buildService = ({
       expiresAt: "2026-11-18T00:10:00.000Z"
     }))
   };
+  const kmsDataKeyService = {
+    createCipherPairWithDataKey: vi.fn().mockResolvedValue({
+      encryptor: ({ plainText }: { plainText: Buffer }) => ({
+        cipherTextBlob: Buffer.concat([Buffer.from("sealed:"), plainText])
+      }),
+      decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob.subarray("sealed:".length)
+    })
+  };
   const service = agentVaultVariableServiceFactory({
     agentVaultVariableDAL,
     agentVaultPersonalValueDAL: { delete: vi.fn() },
@@ -156,17 +164,10 @@ const buildService = ({
       rules: rules as unknown as TProjectRule[],
       reachesEveryBundle: true
     }),
-    kmsDataKeyService: {
-      createCipherPairWithDataKey: vi.fn().mockResolvedValue({
-        encryptor: ({ plainText }: { plainText: Buffer }) => ({
-          cipherTextBlob: Buffer.concat([Buffer.from("sealed:"), plainText])
-        }),
-        decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob.subarray("sealed:".length)
-      })
-    },
+    kmsDataKeyService,
     agentVaultOauthService
   } as unknown as Parameters<typeof agentVaultVariableServiceFactory>[0]);
-  return { service, agentVaultVariableDAL, agentVaultOauthService };
+  return { service, agentVaultVariableDAL, agentVaultOauthService, kmsDataKeyService };
 };
 
 const writtenColumns = (dal: ReturnType<typeof buildService>["agentVaultVariableDAL"]) =>
@@ -232,10 +233,11 @@ describe("createVariable, text, while variables are being retired", () => {
   test.each([AgentVaultVariableScope.Global, AgentVaultVariableScope.Personal])(
     "refuses a %s text variable in a project with no text variables, before sealing anything",
     async (scope) => {
-      const { service, agentVaultVariableDAL } = buildService({ rows: [] });
+      const { service, agentVaultVariableDAL, kmsDataKeyService } = buildService({ rows: [] });
 
       await expect(createText(service, scope)).rejects.toThrow(AGENT_VAULT_VARIABLES_RETIRED_MESSAGE);
       expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
+      expect(kmsDataKeyService.createCipherPairWithDataKey).not.toHaveBeenCalled();
     }
   );
 

@@ -198,7 +198,6 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
     if (isOpen) reset({ secret: "", username: "" });
   }, [isOpen, service?.id, service?.credential.type, reset]);
 
-  // One dialog for every field, settled once it has closed, as in the service sheet.
   const [isRemoveOpen, setIsRemoveOpen] = useState(false);
   const formValues = formMethods.watch();
   const referencedKeys = fields.flatMap((field) =>

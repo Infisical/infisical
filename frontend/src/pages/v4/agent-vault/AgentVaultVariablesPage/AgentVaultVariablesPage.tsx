@@ -512,7 +512,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
       disabledReason={isAtLimit ? limitReason : undefined}
       onClick={openCreate}
     >
-      Add OAuth variable
+      Create OAuth variable
     </Button>
   );
 

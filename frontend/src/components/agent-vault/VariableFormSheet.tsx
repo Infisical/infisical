@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import axios from "axios";
@@ -19,11 +19,6 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -74,11 +69,6 @@ import {
 // zod reports a refine as "custom", and the taken-key check is the key's only one, so this tells a taken key apart
 // from the key's other errors. The API's duplicate is flagged with it too.
 const TAKEN_KEY_ERROR_TYPE = "custom";
-
-const TYPE_LABELS: Record<AgentVaultVariableType, string> = {
-  [AgentVaultVariableType.Text]: "Text",
-  [AgentVaultVariableType.OAuth]: "OAuth"
-};
 
 // A stored value never comes back, so on edit its field starts empty and empty keeps it. Taken keys are read
 // when the form validates, as the lookup of the typed key answers after it was typed.
@@ -165,14 +155,13 @@ export type TVariableFormProps = {
   showHeader?: boolean;
 };
 
+// A new variable is always an OAuth one: text and personal variables can only be edited.
 export const variableFormTitle = ({
   variable,
-  type,
   scope = AgentVaultVariableScope.Global
-}: Pick<TVariableFormProps, "variable" | "type" | "scope">) => {
-  if (type === AgentVaultVariableType.OAuth && !variable) return CREATE_OAUTH_VARIABLE_TITLE;
-  const scopeLabel = scope === AgentVaultVariableScope.Personal ? "Personal" : "Global";
-  return `${variable ? "Edit" : "Add"} ${scopeLabel} Variable`;
+}: Pick<TVariableFormProps, "variable" | "scope">) => {
+  if (!variable) return CREATE_OAUTH_VARIABLE_TITLE;
+  return `Edit ${scope === AgentVaultVariableScope.Personal ? "Personal" : "Global"} Variable`;
 };
 
 export const variableFormDescription = ({
@@ -207,7 +196,6 @@ export const VariableForm = ({
   const isPersonal = scope === AgentVaultVariableScope.Personal;
   const createVariable = useCreateAgentVaultVariable(projectId);
   const updateVariable = useUpdateAgentVaultVariable(projectId);
-  const typeLabelId = useId();
   const [isValueVisible, setIsValueVisible] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   // The variable as last saved: an OAuth sign-in saves it first, so a new one can exist before the dialog closes.
@@ -215,8 +203,6 @@ export const VariableForm = ({
   const isCreatedHere = !variable && Boolean(saved);
   const isUpdate = Boolean(saved);
   const usedByCount = saved?.usedByServices.length ?? 0;
-  // A personal variable can only be text.
-  const canChooseType = !variable && !fixedType && !isPersonal;
 
   const takenKeysRef = useRef<ReadonlySet<string>>(new Set());
   const schema = useMemo(
@@ -431,9 +417,7 @@ export const VariableForm = ({
     }
   };
 
-  let submitLabel = `Add ${isPersonal ? "Personal" : "Global"} Variable`;
-  if (isUpdate) submitLabel = "Save";
-  else if (fixedType === AgentVaultVariableType.OAuth) submitLabel = CREATE_OAUTH_VARIABLE_TITLE;
+  const submitLabel = isUpdate ? "Save" : CREATE_OAUTH_VARIABLE_TITLE;
   // A variable an OAuth sign-in already created has nothing left to add unless it was changed since.
   const isDone = isCreatedHere && !isDirty && isConnected;
 
@@ -452,44 +436,12 @@ export const VariableForm = ({
     <FormProvider {...formMethods}>
       {showHeader && (
         <SheetHeader>
-          <SheetTitle>{variableFormTitle({ ...headerProps, type: fixedType })}</SheetTitle>
+          <SheetTitle>{variableFormTitle(headerProps)}</SheetTitle>
           <SheetDescription>{variableFormDescription({ ...headerProps, type })}</SheetDescription>
         </SheetHeader>
       )}
       <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-          {canChooseType && !isCreatedHere && (
-            <Controller
-              control={control}
-              name="type"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel id={typeLabelId}>Type</FieldLabel>
-                  <FieldContent>
-                    <Select
-                      value={field.value}
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        clearErrors();
-                      }}
-                      disabled={isSigningIn}
-                    >
-                      <SelectTrigger aria-labelledby={typeLabelId} className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {Object.values(AgentVaultVariableType).map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {TYPE_LABELS[value]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </FieldContent>
-                </Field>
-              )}
-            />
-          )}
           <Controller
             control={control}
             name="key"
@@ -650,15 +602,9 @@ export const VariableForm = ({
 
 type SheetProps = Omit<TVariableFormProps, "onClose" | "onPendingChange" | "onDirtyChange"> & {
   onOpenChange: (isOpen: boolean) => void;
-  onCloseAutoFocus?: (event: Event) => void;
 };
 
-export const VariableFormSheet = ({
-  isOpen,
-  onOpenChange,
-  onCloseAutoFocus,
-  ...formProps
-}: SheetProps) => {
+export const VariableFormSheet = ({ isOpen, onOpenChange, ...formProps }: SheetProps) => {
   const [isPending, setIsPending] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const close = () => onOpenChange(false);
@@ -675,10 +621,9 @@ export const VariableFormSheet = ({
       <SheetContent
         size="form"
         isPending={isPending}
-        onCloseAutoFocus={(event) => {
+        onCloseAutoFocus={() => {
           setIsPending(false);
           setIsDirty(false);
-          onCloseAutoFocus?.(event);
         }}
       >
         <VariableForm
