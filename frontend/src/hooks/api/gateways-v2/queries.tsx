@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 
 import { TGatewayConnectedResources, TGatewayV2WithAuthMethod } from "./types";
-import { isGatewayHealthy } from "./utils";
+import { getGatewayDiagnosis } from "./utils";
 
 export const gatewaysV2QueryKeys = {
   allKey: () => ["gateways-v2"],
@@ -47,8 +47,10 @@ const UNHEALTHY_GATEWAY_REFETCH_MS = 30_000;
 export const useGetGatewayV2ById = (gatewayId: string) => {
   return useQuery({
     ...gatewaysV2QueryKeys.byId(gatewayId),
-    // An unhealthy gateway's diagnosis should clear on its own once it recovers.
+    // A shown diagnosis should clear on its own once the gateway recovers.
     refetchInterval: (query) =>
-      query.state.data && !isGatewayHealthy(query.state.data) ? UNHEALTHY_GATEWAY_REFETCH_MS : false
+      query.state.data && getGatewayDiagnosis(query.state.data).show
+        ? UNHEALTHY_GATEWAY_REFETCH_MS
+        : false
   });
 };

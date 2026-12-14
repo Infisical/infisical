@@ -230,7 +230,7 @@ export const getGatewayDiagnosis = (gateway: TGatewayV2WithAuthMethod) => {
   const hasTransport = Boolean(gateway.relayId || gateway.directAddress);
   const lastReportedAt = gateway.reportedStatusAt ?? null;
   // A gateway's heartbeat carries its status, so one that was heard from without a status runs an older CLI.
-  const runsOldCli = !reported && Boolean(gateway.heartbeat);
+  const runsOldCli = !reported && Boolean(getLastSeenHeartbeat(gateway));
 
   let summary = "The gateway hasn't reported its own status yet.";
   if (lastReportedAt) {
@@ -241,7 +241,7 @@ export const getGatewayDiagnosis = (gateway: TGatewayV2WithAuthMethod) => {
   }
 
   return {
-    show: hasTransport && (!healthy || hasProbeFailure),
+    show: hasTransport && (!healthy || hasProbeFailure || findings.length > 0),
     healthy,
     findings,
     summary,

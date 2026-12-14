@@ -1377,7 +1377,7 @@ Run an Infisical [gateway](/documentation/platform/gateways/overview), which let
 infisical gateway diagnostics [name] [flags]
 ```
 
-Write a zip file with the results of [infisical gateway doctor](#gateway-doctor), the running gateway's recent logs and its view of each connection, host details, and the command's own environment variables that a gateway reads. Tokens, keys, passwords, credentials, and the queries and commands run against resources are removed, and `MANIFEST.txt` in the zip describes each file. Nothing is uploaded. Run it on the gateway's host, or inside its container. If no gateway is running, the zip has no logs, so also attach the gateway's service logs.
+Write a zip file with the results of [`infisical gateway doctor`](#gateway-doctor), the running gateway's recent logs and its view of each connection, host details, and the command's own environment variables that a gateway reads. Tokens, keys, passwords, credentials, and the queries and commands run against resources are removed, and `MANIFEST.txt` in the zip describes each file. Nothing is uploaded. Run it on the gateway's host, or inside its container. If no gateway is running, the zip has no logs, so also attach the gateway's service logs.
 
 ### Arguments
 
