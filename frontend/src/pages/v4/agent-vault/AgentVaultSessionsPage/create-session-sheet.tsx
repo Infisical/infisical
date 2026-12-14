@@ -64,7 +64,7 @@ import { isNoUniversalAuthError } from "../../data/agent-vault/contract";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
-import { ServiceGlyph, ServiceIcon } from "../resources/shared";
+import { ServiceIcon } from "../resources/shared";
 import { useIdentityCreation } from "./create-identity-dialog";
 import {
   codeLanguageForFile,
@@ -457,7 +457,7 @@ const ServicesField = ({
           value: service.id,
           label: service.name,
           description: service.description ?? undefined,
-          media: <ServiceGlyph hostPattern={hostPatternOf(service)} serviceType={service.type} />
+          media: <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
         }))}
         value={value.map((service) => service.id)}
         onChange={(ids) => {
@@ -622,7 +622,7 @@ const NeedsSetupNotice = ({
                     serviceType={service.type}
                   />
                 ) : (
-                  <Skeleton width={24} height={24} />
+                  <Skeleton width={16} height={16} />
                 )
               }
               actions={

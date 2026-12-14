@@ -3,13 +3,17 @@ import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TEMPLATE_VALIDATION_MESSAGES } from "@app/ee/services/identity-auth-template/identity-auth-template-enums";
+import {
+  getKubernetesServerName,
+  handleAxiosError,
+  KubernetesAuthErrorContext,
+  withKubernetesHostScheme
+} from "@app/lib/credential-checks/kubernetes";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator/safe-request";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 
-import { handleAxiosError, KubernetesAuthErrorContext } from "./identity-kubernetes-auth-error-handlers";
-import { getKubernetesServerName, withKubernetesHostScheme } from "./identity-kubernetes-auth-fns";
 import { IdentityKubernetesAuthTokenReviewMode } from "./identity-kubernetes-auth-types";
 
 const VALIDATION_TIMEOUT_MS = 10_000;

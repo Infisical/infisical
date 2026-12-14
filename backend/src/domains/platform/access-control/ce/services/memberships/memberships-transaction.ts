@@ -28,6 +28,14 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 export type TMembershipsTransaction = {
   // Reads in the transaction, so it sees the caller's own writes.
   findMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
+  // The scope's memberships among these ids, ordered by id, read in the transaction. Missing ids are left out.
+  findMembersByIds(
+    scope: TMembershipScope,
+    ids: string[],
+    filter?: { actorType?: Actor["type"] }
+  ): Promise<Membership[]>;
+  // How many of these orgs the user holds an accepted, active org row of its own in.
+  countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
   // For a scope created in the same transaction (a new project's template roles).
   createRoles(roles: Role[]): Promise<Role[]>;
@@ -54,6 +62,9 @@ export type TMembershipsTransaction = {
   assertActiveOrgAccess(input: { scope: TMembershipScope; actors: Actor[]; rootOrgId: string }): Promise<void>;
   // Same locks, no recheck. For removals.
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }): Promise<void>;
+  // Deletes the actors' privileges in the orgs' projects they no longer reach, for a member who left a group. Hold the
+  // actors' org-access locks first, so a project or group add at the same time commits before the check or after it.
+  reapUnreachablePrivilegesInOrgs(input: TOrgActors): Promise<number>;
 };
 
 export class MembershipsTransaction implements TMembershipsTransaction {
@@ -68,6 +79,14 @@ export class MembershipsTransaction implements TMembershipsTransaction {
       const [membership] = await stores.membershipStore.findByActors(scope, [actor]);
       return membership ?? null;
     });
+  }
+
+  findMembersByIds(scope: TMembershipScope, ids: string[], filter: { actorType?: Actor["type"] } = {}) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.findByIds(scope, ids, filter));
+  }
+
+  countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.countAcceptedUserOrgs(input));
   }
 
   addMembers(input: TAddMembersInput) {
@@ -136,6 +155,10 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }) {
     return this.transactionRunner.run(({ stores }) => stores.accessControlLocks.orgAccess(input));
+  }
+
+  reapUnreachablePrivilegesInOrgs(input: TOrgActors) {
+    return this.transactionRunner.run(({ stores }) => stores.privilegeStore.deleteUnreachableForActorsInOrgs(input));
   }
 
   lockAndFindActorsWithOrgAccess(input: TOrgAccessCheckInput) {

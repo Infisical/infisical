@@ -11,8 +11,6 @@ import { PamAccessType, PamNotificationEvent } from "../pam/pam-enums";
 
 const SLACK_REQUEST_COLOR = "#1f6feb";
 
-export const escapeMarkdown = (text: string) => text.replace(/[\\`*_[\]()#+\-!>|~]/g, "\\$&");
-
 const NotificationChannelsSchema = z.array(z.object({ id: z.string(), name: z.string() }));
 const NotificationEventsSchema = z.array(z.nativeEnum(PamNotificationEvent));
 

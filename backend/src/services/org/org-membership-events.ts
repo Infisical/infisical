@@ -2,7 +2,6 @@ import { Knex } from "knex";
 
 import {
   buildGroupLinkRemovedEvents,
-  buildGroupMembershipRemovedEvents,
   buildGroupRemovedEvents,
   buildOrgMembershipRemovedEvents,
   TOrgMembershipActor
@@ -27,16 +26,6 @@ export {
 } from "@app/domains/platform/access-control/ce/module";
 export type { TOrgMembershipActor, TOrgMembershipEventPayload } from "@app/domains/platform/access-control/ce/module";
 
-export const emitGroupMembershipRemoved = async (
-  eventEmitter: TEventEmitter,
-  input: { groupId: string; orgIds: string[]; actors: TOrgMembershipActor[] },
-  tx?: Knex
-) => {
-  const events = buildGroupMembershipRemovedEvents(input);
-  if (!events.length) return;
-  await eventEmitter.emit(events, tx);
-};
-
 export const emitGroupLinkRemoved = (
   eventEmitter: TEventEmitter,
   input: { orgId: string; groupId: string; members: TOrgMembershipActor[] },
@@ -49,6 +38,7 @@ export const emitGroupRemoved = (
   tx?: Knex
 ) => eventEmitter.emit(buildGroupRemovedEvents(input), tx);
 
+// The group exit sweeper also emits this for an actor who may still be in the org, so consumers re-check access.
 export const emitOrgMembershipRemoved = (
   eventEmitter: TEventEmitter,
   input: { orgId: string; actors: TOrgMembershipActor[] },

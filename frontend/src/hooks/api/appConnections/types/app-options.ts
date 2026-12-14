@@ -331,6 +331,10 @@ export type TGoDaddyConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GoDaddy;
 };
 
+export type TZeroSslConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.ZeroSSL;
+};
+
 export type TTravisCIConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.TravisCI;
 };
@@ -431,6 +435,10 @@ export type TRfc2136ConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Rfc2136;
 };
 
+export type TKubernetesConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Kubernetes;
+};
+
 export type TAppConnectionOption =
   | TAwsConnectionOption
   | TGitHubConnectionOption
@@ -508,6 +516,7 @@ export type TAppConnectionOption =
   | TOnaConnectionOption
   | TDigiCertConnectionOption
   | TGoDaddyConnectionOption
+  | TZeroSslConnectionOption
   | TTravisCIConnectionOption
   | TSalesforceConnectionOption
   | TSnowflakeConnectionOption
@@ -535,7 +544,8 @@ export type TAppConnectionOption =
   | TJenkinsConnectionOption
   | TCoolifyConnectionOption
   | TBuildkiteConnectionOption
-  | TRfc2136ConnectionOption;
+  | TRfc2136ConnectionOption
+  | TKubernetesConnectionOption;
 
 export type TAppConnectionOptionMap = {
   [AppConnection.AWS]: TAwsConnectionOption;
@@ -614,6 +624,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Ona]: TOnaConnectionOption;
   [AppConnection.DigiCert]: TDigiCertConnectionOption;
   [AppConnection.GoDaddy]: TGoDaddyConnectionOption;
+  [AppConnection.ZeroSSL]: TZeroSslConnectionOption;
   [AppConnection.TravisCI]: TTravisCIConnectionOption;
   [AppConnection.Salesforce]: TSalesforceConnectionOption;
   [AppConnection.Snowflake]: TSnowflakeConnectionOption;
@@ -642,4 +653,5 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Coolify]: TCoolifyConnectionOption;
   [AppConnection.Buildkite]: TBuildkiteConnectionOption;
   [AppConnection.Rfc2136]: TRfc2136ConnectionOption;
+  [AppConnection.Kubernetes]: TKubernetesConnectionOption;
 };

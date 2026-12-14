@@ -109,9 +109,11 @@ jobs:
   # The suites don't wait for lint-and-unit: they need nothing it produces, and waiting
   # added its whole run to every PR's wait.
   #
-  # One job per product, each running its shared packages on its own stack and then its
-  # isolated ones. A group lists its packages by a regex on the import path; Platform takes
-  # every package no other group claims, so a new package always runs somewhere.
+  # One job per product for its shared packages, on their own stack, and separate jobs for
+  # the isolated packages, which boot a stack each and so run one at a time; on the same
+  # job they doubled its length. A group lists its packages by a regex on the import path;
+  # Platform takes every package no other group claims, so a new package always runs
+  # somewhere. Platform's isolated packages are split in two jobs, licensing and the rest.
   suites:
     name: "Suites: ${{ matrix.group }}"
     runs-on: ubuntu-latest
@@ -122,17 +124,22 @@ jobs:
         include:
           - group: Secrets
             shared: "/suites/secretmanager(/|$)"
-            isolated: ""
           - group: PKI
             shared: "/suites/pki(/|$)"
+          - group: PKI isolated
             isolated: "/suitesisolated/pki(/|$)"
           - group: PAM
             shared: "/suites/pam(/|$)"
+          - group: PAM isolated
             isolated: "/suitesisolated/pam(/|$)"
           - group: Platform
             invert: true
             shared: "/suites/(secretmanager|pki|pam)(/|$)"
-            isolated: "/suitesisolated/(pki|pam)(/|$)"
+          - group: Platform isolated licensing
+            isolated: "/suitesisolated/licensing(/|$)"
+          - group: Platform isolated
+            invert: true
+            isolated: "/suitesisolated/(pki|pam|licensing)(/|$)"
     env:
       INFISICAL_TEST_IMAGE: infisical-test:ci
     steps:
@@ -192,8 +199,10 @@ jobs:
             echo "::error::Listing the $GROUP group's $1 packages failed or found none" >&2
             return 1
           }
-          shared=$(list shared "$SHARED" ./suites/...)
-          echo "SHARED_PKGS=$shared" >> "$GITHUB_ENV"
+          if [ -n "$SHARED" ]; then
+            shared=$(list shared "$SHARED" ./suites/...)
+            echo "SHARED_PKGS=$shared" >> "$GITHUB_ENV"
+          fi
           if [ -n "$ISOLATED" ]; then
             isolated=$(list isolated "$ISOLATED" ./suitesisolated/... ./harnesstest/isolated/...)
             echo "ISOLATED_PKGS=$isolated" >> "$GITHUB_ENV"
@@ -203,23 +212,14 @@ jobs:
       # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
       # they fail by design until it does (tests/AGENTS.md).
       - name: Run suites
+        if: ${{ env.SHARED_PKGS != '' }}
         run: make test-suites PKGS="$SHARED_PKGS" TEST_FLAGS="-skip KnownIssues"
         working-directory: tests
 
-      # The shared stack is gone once the step above ends (its make target takes it
-      # down). Prune what it left so the isolated run starts with the disk it needs.
-      - name: Free disk before isolated suites
-        if: ${{ !cancelled() && env.ISOLATED_PKGS != '' }}
-        run: |
-          docker volume prune -af
-          docker builder prune -af
-          df -h /
-
       # Each isolated package boots its own Postgres, Redis and Infisical, so they run
-      # one at a time. Runs even when the shared suites failed, so one red run does
-      # not hide the other.
+      # one at a time.
       - name: Run isolated suites
-        if: ${{ !cancelled() && env.ISOLATED_PKGS != '' }}
+        if: ${{ env.ISOLATED_PKGS != '' }}
         run: make test-isolated ISOLATED_PKGS="$ISOLATED_PKGS"
         working-directory: tests
 

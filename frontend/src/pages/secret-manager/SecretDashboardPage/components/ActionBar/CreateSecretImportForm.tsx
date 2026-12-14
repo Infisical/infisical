@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
 import {
+  Badge,
   Button,
   Combobox,
   Dialog,
@@ -229,7 +230,7 @@ export const CreateSecretImportForm = ({
           const selectedItem = environments.find((e) => e.slug === field.value?.slug);
           return (
             <Field>
-              <FieldLabel htmlFor="secret-import-environment">Environment</FieldLabel>
+              <FieldLabel htmlFor="secret-import-environment">Source Environment</FieldLabel>
               <FieldContent>
                 <Combobox
                   id="secret-import-environment"
@@ -253,7 +254,7 @@ export const CreateSecretImportForm = ({
         name="secretPath"
         render={({ field }) => (
           <Field>
-            <FieldLabel>Secret Path</FieldLabel>
+            <FieldLabel>Source Secret Path</FieldLabel>
             <FieldContent>
               <SecretPathInput {...field} environment={selectedEnvironment?.slug} />
             </FieldContent>
@@ -353,7 +354,7 @@ export const CreateSecretImportForm = ({
     return (
       <div className="space-y-4">
         <Field>
-          <FieldLabel htmlFor="secret-import-source-project">Project</FieldLabel>
+          <FieldLabel htmlFor="secret-import-source-project">Source Project</FieldLabel>
           <FieldContent>
             <Combobox
               id="secret-import-source-project"
@@ -377,7 +378,7 @@ export const CreateSecretImportForm = ({
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="secret-import-source-environment">Environment</FieldLabel>
+          <FieldLabel htmlFor="secret-import-source-environment">Source Environment</FieldLabel>
           <FieldContent>
             <Combobox
               id="secret-import-source-environment"
@@ -402,7 +403,7 @@ export const CreateSecretImportForm = ({
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="secret-import-source-folder">Folder path</FieldLabel>
+          <FieldLabel htmlFor="secret-import-source-folder">Source Folder Path</FieldLabel>
           <FieldContent>
             <Combobox
               id="secret-import-source-folder"
@@ -488,8 +489,16 @@ export const CreateSecretImportForm = ({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Add Secret Import</DialogTitle>
-          <DialogDescription>
-            Import secrets from this project or from another project that has granted you access.
+          <DialogDescription className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0">Into</span>
+            <Badge variant="neutral" isTruncatable>
+              <span className="truncate">
+                {environments.find((env) => env.slug === environment)?.name ?? environment}
+              </span>
+            </Badge>
+            <span className="truncate" title={secretPath}>
+              {secretPath}
+            </span>
           </DialogDescription>
         </DialogHeader>
         {showSourceStep ? (
