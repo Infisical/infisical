@@ -74,13 +74,13 @@ import {
   SHORT_UUID_NAME_REGEX_FRAGMENT,
   UUID_NAME_REGEX_FRAGMENT
 } from "./pki-sync-certificate-name-fns";
+import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import {
   getOwnDeliveredFiles,
   hasOwnDeliveredFiles,
   isCertificateRetired,
   MAX_RENEWAL_HOPS_CHECKED
 } from "./pki-sync-delivered-files-fns";
-import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { PkiSync } from "./pki-sync-enums";
 import { PkiSyncError } from "./pki-sync-errors";
 import { isExportFormatBlockedByFips, isKeystoreExportFormat, PkiSyncExportFormat } from "./pki-sync-export-fns";
