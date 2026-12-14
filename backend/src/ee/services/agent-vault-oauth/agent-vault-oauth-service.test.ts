@@ -32,6 +32,7 @@ import {
 import { MAX_OAUTH_SCOPES } from "./agent-vault-oauth-discovery-fns";
 import { TOauthHttpClient, TOauthHttpResponse } from "./agent-vault-oauth-http-fns";
 import {
+  AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE,
   AGENT_VAULT_OAUTH_VARIABLE_CHANGED_MESSAGE,
   AGENT_VAULT_SERVICE_MOVED_MESSAGE,
   AGENT_VAULT_SERVICE_VARIABLE_CHANGED_MESSAGE,
@@ -46,7 +47,8 @@ import {
   AgentVaultOauthRegistration,
   TAgentVaultOauthAuthorization,
   TAgentVaultOauthConfig,
-  TAgentVaultOauthSecret
+  TAgentVaultOauthSecret,
+  TAgentVaultOauthServiceConfig
 } from "./agent-vault-oauth-types";
 
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ SITE_URL: "https://app.infisical.test" }) }));
@@ -3681,6 +3683,111 @@ describe("a saved service's own sign-in", () => {
       ConflictError
     );
     expect(env.rows.get(SERVICE_ID)!.encryptedCredential).toBeNull();
+  });
+
+  test("a move to another MCP server after the sign-in started is a 409, even with a provider set up by hand", async () => {
+    const env = setup();
+    const manual = {
+      issuer: "https://mcp.linear.app",
+      authorizationEndpoint: "https://mcp.linear.app/authorize",
+      tokenEndpoint: "https://mcp.linear.app/token",
+      clientId: "my-app",
+      scopes: ["read"],
+      redirectUri: API_REDIRECT_URI
+    };
+    env.rows.set(SERVICE_ID, notConnectedService(manual));
+    const { authorization } = await startServiceSignIn(env);
+    env.rows.set(SERVICE_ID, {
+      ...notConnectedService(manual),
+      config: { serverUrl: "https://mcp.other.example/mcp", transport: "streamable-http" }
+    });
+
+    await expect(completeServiceSignIn(env, stateOf(authorization!.authorizeUrl))).rejects.toThrow(
+      AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE
+    );
+    expect(env.rows.get(SERVICE_ID)!.encryptedCredential).toBeNull();
+  });
+
+  test("a sign-in that started before another one finished is a 409, and the newer tokens stay", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI }));
+    const { authorization: older } = await startServiceSignIn(env);
+    const { authorization: newer } = await startServiceSignIn(env);
+    await completeServiceSignIn(env, stateOf(newer!.authorizeUrl));
+    env.onToken(() => json(200, { access_token: "at-older", token_type: "Bearer", refresh_token: "rt-older" }));
+
+    await expect(completeServiceSignIn(env, stateOf(older!.authorizeUrl))).rejects.toThrow(ConflictError);
+    const row = env.rows.get(SERVICE_ID)!;
+    expect(row.credentialConfig).toMatchObject({
+      authorizationId: newer!.id,
+      accessTokenHash: hashAccessToken("at-1")
+    });
+    expect(openBytes<TAgentVaultOauthSecret>(row.encryptedCredential!)).toEqual({
+      accessToken: "at-1",
+      refreshToken: "rt-1"
+    });
+  });
+
+  test("a sign-in started while connected still writes after a refresh", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI }));
+    await completeServiceSignIn(env, stateOf((await startServiceSignIn(env)).authorization!.authorizeUrl));
+    const { authorization } = await startServiceSignIn(env);
+    const row = env.rows.get(SERVICE_ID)!;
+    row.credentialConfig = {
+      ...(row.credentialConfig as TAgentVaultOauthServiceConfig),
+      accessTokenHash: hashAccessToken("at-refreshed"),
+      lastRefreshedAt: new Date().toISOString()
+    };
+    env.onToken(() => json(200, { access_token: "at-2", token_type: "Bearer", refresh_token: "rt-2" }));
+
+    await completeServiceSignIn(env, stateOf(authorization!.authorizeUrl));
+    expect(env.rows.get(SERVICE_ID)!.credentialConfig).toMatchObject({
+      authorizationId: authorization!.id,
+      accessTokenHash: hashAccessToken("at-2")
+    });
+  });
+
+  describe("the dashboard's sign-in from a service's form", () => {
+    const realm = (name: string) => `https://sso.example.com/realms/${name}`;
+    const realmMetadata = (name: string) => ({
+      [`${realm(name)}/.well-known/openid-configuration`]: {
+        issuer: realm(name),
+        authorization_endpoint: `${realm(name)}/protocol/openid-connect/auth`,
+        token_endpoint: `${realm(name)}/protocol/openid-connect/token`,
+        scopes_supported: ["openid"],
+        code_challenge_methods_supported: ["S256"]
+      }
+    });
+    const startFromForm = (env: ReturnType<typeof setup>, settings: TAgentVaultOauthVariableSettingsInput) =>
+      env.service.createServiceSettingsAuthorization({
+        projectId: PROJECT_ID,
+        ctx: ctxOf(USER_ID),
+        serviceId: SERVICE_ID,
+        serviceType: AgentVaultServiceType.Http,
+        settings: toOauthVariableSettings(settings)
+      });
+    const sentSecretOf = (env: ReturnType<typeof setup>, authorizationId: string) =>
+      openBytes<{ clientSecret?: string }>(
+        Buffer.from(storedAuthorization(env, authorizationId).sealedPending, "base64")
+      ).clientSecret;
+
+    test("sends the saved client secret only to the provider it was saved for", async () => {
+      const env = setup({ challenge: null, metadata: { ...realmMetadata("acme"), ...realmMetadata("other") } });
+      env.rows.set(SERVICE_ID, {
+        ...notConnectedService({ serverUrl: realm("acme"), clientId: "my-app" }),
+        type: AgentVaultServiceType.Http,
+        hostPattern: "api.acme.test",
+        config: {},
+        encryptedCredential: sealBytes({ clientSecret: "acme-secret" })
+      });
+
+      const same = await startFromForm(env, { serverUrl: realm("acme"), clientId: "my-app", scopes: ["openid"] });
+      expect(sentSecretOf(env, same.authorization!.id)).toBe("acme-secret");
+
+      const moved = await startFromForm(env, { serverUrl: realm("other"), clientId: "my-app" });
+      expect(sentSecretOf(env, moved.authorization!.id)).toBeUndefined();
+    });
   });
 
   test("a sign-in started on the service's route can't be sent with a save", async () => {

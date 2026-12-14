@@ -1006,10 +1006,14 @@ variable (see [OAuth variables](#oauth-variables)), or leave the sign-in to memb
   `serverUrl`, since it discovers from its own (`signInSettingsForService`).
 - **A save that changes what the tokens belong to disconnects the service** (`prepareOwnOauth`): the provider, the
   issuer, the client or the MCP server, as `oauthServiceSignInFingerprintOf` compares them. Scopes, the client name
-  and the redirect URI keep the tokens. A client change also drops the stored client secret
-  (`isOauthVariableClientChanged`). The not-connected state and the settings are re-checked under the bundle lock
-  (`sameServiceOauthSettings` in `reconcileWithLockedRow`), so a concurrent sign-in or edit 409s rather than being
-  overwritten.
+  and the redirect URI keep the tokens. An MCP server URL counts even with a provider set up by hand. A change of
+  client, or of where its token endpoint is or is found (a discovered provider's `serverUrl` and `issuer`, an MCP
+  service's own server URL), also drops the stored client secret (`isServiceOauthClientChanged`), in a save and in a
+  dashboard sign-in from the form (`storedServiceSignIn`), so it is never sent to another provider. The not-connected
+  state and the settings are re-checked under the bundle lock (`sameServiceOauthSettings` in
+  `reconcileWithLockedRow`), so a concurrent sign-in or edit 409s rather than being overwritten. A sign-in started on
+  the service's own route also 409s when another sign-in, import or save connected the service after it started
+  (`serviceAuthorizedAt`), so an older one never replaces newer tokens.
 - **Imported tokens need a provider set up by hand** (`describeServiceOauthImportProblem`), since refresh needs a token
   endpoint, a client and an issuer that only a sign-in would otherwise supply.
 

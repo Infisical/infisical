@@ -623,6 +623,39 @@ export const storedOAuthCredential = (
   return service.credential as TAgentVaultSharedOauthCredentialSummary;
 };
 
+/**
+ * A sign-in for the service itself that expired or was refused while its saved login could stand in for it. Saving
+ * then would keep the old account without saying so, so the admin authorizes again or keeps the current login. A
+ * service with no login yet just stays not connected.
+ */
+export const isOAuthAuthorizationRejected = (
+  form: Pick<
+    TServiceForm,
+    | "serviceType"
+    | "serverUrl"
+    | "credentialType"
+    | "oauthUsesVariable"
+    | "memberProvidedFields"
+    | "oauthAuthorizationId"
+    | "oauthAuthorizationRejection"
+  >,
+  service: TAgentVaultService | null | undefined
+) => {
+  if (
+    !isOAuthSettingsCredential(form) ||
+    isCredentialMemberProvided(form) ||
+    !form.oauthAuthorizationRejection ||
+    form.oauthAuthorizationId
+  ) {
+    return false;
+  }
+  const stored = storedOAuthCredential(
+    service,
+    form.serviceType === AgentVaultServiceType.Mcp ? form.serverUrl : ""
+  );
+  return Boolean(stored && stored.status !== AgentVaultOauthStatus.NotConnected);
+};
+
 /** The settings an HTTP or MCP service signs itself in with, as saved. */
 export const storedOAuthSettings = (service: TAgentVaultService | null | undefined) =>
   storedOAuthCredential(
@@ -900,23 +933,24 @@ export const buildServiceSchema = (
         if (
           data.credentialType === AgentVaultCredentialType.OAuth &&
           !data.oauthUsesVariable &&
-          !isCredentialMemberProvided(data)
+          !isCredentialMemberProvided(data) &&
+          !isOAuthAuthorizationRejected(data, service) &&
+          isOAuthAuthorizationMissing(data, service)
         ) {
-          if (data.oauthAuthorizationRejection && !data.oauthAuthorizationId) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["oauthAuthorizationId"],
-              message: data.oauthAuthorizationRejection
-            });
-          } else if (isOAuthAuthorizationMissing(data, service)) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["oauthAuthorizationId"],
-              message:
-                "The server URL changed, so authorize the server again. Its sign-in is for the old URL."
-            });
-          }
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["oauthAuthorizationId"],
+            message:
+              "The server URL changed, so authorize the server again. Its sign-in is for the old URL."
+          });
         }
+      }
+      if (isOAuthAuthorizationRejected(data, service)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["oauthAuthorizationId"],
+          message: data.oauthAuthorizationRejection!
+        });
       }
 
       if (isMcp && data.toolScope === McpToolScope.Selected) {

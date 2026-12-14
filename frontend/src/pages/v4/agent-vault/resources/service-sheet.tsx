@@ -43,6 +43,7 @@ import {
   isCredentialMemberProvided,
   isOAuthSettingsCredential,
   isOAuthAuthorizationMissing,
+  isOAuthAuthorizationRejected,
   isOAuthVariableCredential,
   MCP_SERVICE_STEP_FIELDS,
   McpToolScope,
@@ -1284,12 +1285,7 @@ export const ServiceSheet = ({
   ];
 
   const isAuthorizationMissing = isOAuthAuthorizationMissing(form, service);
-  const isAuthorizationRejected =
-    isMcp &&
-    form.credentialType === AgentVaultCredentialType.OAuth &&
-    !form.oauthUsesVariable &&
-    !isMemberProvided &&
-    Boolean(form.oauthAuthorizationRejection);
+  const isAuthorizationRejected = isOAuthAuthorizationRejected(form, service);
   const signingInReason = signingIn ? "Finish or cancel signing in first." : undefined;
 
   const customName = (() => {

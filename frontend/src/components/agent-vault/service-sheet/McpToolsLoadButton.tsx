@@ -21,12 +21,13 @@ import {
   ItemContent,
   Spinner
 } from "@app/components/v3";
-import { AgentVaultCredentialType } from "@app/hooks/api/agentVault";
+import { AgentVaultCredentialType, AgentVaultServiceType } from "@app/hooks/api/agentVault";
 import {
   TAgentVaultService,
   TCreateAgentVaultOauthAuthorizationDTO
 } from "@app/hooks/api/agentVault/types";
 
+import { buildOAuthVariableSettings, isOAuthVariableSignInChanged } from "../oauthVariableForm";
 import { TMcpToolsOwnCredential } from "./serviceRequest";
 import { hostOf, serverUrlOf, storedMemberOAuthSettings, TServiceForm } from "./serviceSchema";
 import { useOAuthAuthorize } from "./useOAuthAuthorize";
@@ -60,9 +61,9 @@ export const McpToolsLoadButton = ({
   onSignInChange
 }: Props) => {
   const { control } = useFormContext<TServiceForm>();
-  const [credentialType, serverUrl, clientId = "", clientSecret = ""] = useWatch({
+  const [credentialType, serverUrl, oauthSettings] = useWatch({
     control,
-    name: ["credentialType", "serverUrl", "oauthSettings.clientId", "oauthSettings.clientSecret"]
+    name: ["credentialType", "serverUrl", "oauthSettings"]
   });
   const trimmedUrl = serverUrl.trim();
   const host = hostOf(trimmedUrl);
@@ -96,24 +97,30 @@ export const McpToolsLoadButton = ({
   }, [isWaiting, onSignInChange]);
   useEffect(() => () => onSignInChange?.(false), [onSignInChange]);
 
-  const typedClientId = clientId.trim();
-  const savedClientId = storedMemberOAuthSettings(service)?.clientId ?? null;
-  const isSavedClientKept =
-    Boolean(savedClientId) && typedClientId === savedClientId && !clientSecret;
+  const typedSettings = { ...oauthSettings, redirectUri: "" };
+  const savedSettings = storedMemberOAuthSettings(service);
+  const isSavedClientKept = Boolean(
+    savedSettings?.clientId &&
+    !typedSettings.clientSecret &&
+    !isOAuthVariableSignInChanged(savedSettings, typedSettings)
+  );
   // The saved secret is sent only for the server the service was saved with, so a new URL needs it typed again.
   const isSecretNeededAgain = isSavedClientKept && serverUrlOf(service) !== trimmedUrl;
 
   // A saved admin-entered client signs the admin in the way it signs in a member, since only the server holds its
-  // secret. Otherwise the client on the Credential step is the one the save stores, and a refused registration
+  // secret. Otherwise the settings on the Credential step are the ones the save stores, and a refused registration
   // comes back as registrationRequired, which a member's sign-in can't offer.
   const signInParams = (): TCreateAgentVaultOauthAuthorizationDTO => {
     if (service && isSavedClientKept && !isSecretNeededAgain) {
       return { projectId, serverUrl: trimmedUrl, serviceId: service.id, personal: true };
     }
+    const clientSecret = typedSettings.clientId.trim() ? typedSettings.clientSecret : "";
     return {
       projectId,
       serverUrl: trimmedUrl,
-      ...(typedClientId ? { clientId: typedClientId, clientSecret: clientSecret || undefined } : {})
+      serviceType: AgentVaultServiceType.Mcp,
+      settings: buildOAuthVariableSettings(typedSettings),
+      ...(clientSecret ? { clientSecret } : {})
     };
   };
 

@@ -38,7 +38,8 @@ const AUTOMATIC_AUTH_METHOD = "automatic";
 /** Where the OAuth settings sit in the form: at its root, or under one key. */
 export type TOAuthSettingsPrefix = "" | "oauthSettings.";
 
-type TField = keyof TOAuthVariableFormValues;
+// The resource has no field: it is set only through the API.
+type TField = Exclude<keyof TOAuthVariableFormValues, "resource">;
 
 const ADVANCED_FIELDS: TField[] = [
   "authorizationEndpoint",

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import {
   describeOauthVariableSettingsProblem,
   isManualOauthVariable,
+  isOauthVariableClientChanged,
   mergeOauthVariableSettings,
   oauthVariableSignInSettingsOf,
   toImportedOauthVariableConnection,
@@ -69,13 +70,31 @@ export const describeServiceOauthSettingsProblem = (
 
 /**
  * What a sign-in started for a saved service is checked against when it completes. Tokens for a provider, client or
- * MCP server an edit has since changed are never written. Scopes, the client name and the redirect URI don't count.
+ * MCP server an edit has since changed are never written. An MCP service's server URL counts even when its provider is
+ * set up by hand, since its tokens are sent there. Scopes, the client name and the redirect URI don't count.
  */
 export const oauthServiceSignInFingerprintOf = (settings: TAgentVaultOauthServiceSettings, service: TOauthService) =>
   crypto
     .createHash("sha256")
-    .update(JSON.stringify([service.type, oauthVariableSignInSettingsOf(signInSettingsForService(settings, service))]))
+    .update(
+      JSON.stringify([
+        service.type,
+        service.type === AgentVaultServiceType.Mcp ? getServiceServerUrl(service.config) : null,
+        oauthVariableSignInSettingsOf(signInSettingsForService(settings, service))
+      ])
+    )
     .digest("hex");
+
+// Whether a client secret stored for one service sign-in may be sent by another (`isOauthVariableClientChanged`). An
+// MCP service that discovers its provider finds it from its own server URL, so that counts too.
+export const isServiceOauthClientChanged = (
+  before: { settings: TAgentVaultOauthServiceSettings; service: TOauthService },
+  after: { settings: TAgentVaultOauthServiceSettings; service: TOauthService }
+) =>
+  isOauthVariableClientChanged(
+    signInSettingsForService(before.settings, before.service),
+    signInSettingsForService(after.settings, after.service)
+  );
 
 export const toServiceOauthNotConnectedConfig = (
   settings: TAgentVaultOauthServiceSettings

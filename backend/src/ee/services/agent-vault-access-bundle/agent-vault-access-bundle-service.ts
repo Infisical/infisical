@@ -65,6 +65,7 @@ import {
   describeServiceOauthImportProblem,
   describeServiceOauthSettingsProblem,
   nextServiceOauthSettings,
+  isServiceOauthClientChanged,
   oauthServiceSignInFingerprintOf,
   sameServiceOauthSettings,
   sendsOauthSettings,
@@ -102,7 +103,7 @@ import {
   sameMemberProvidedFields
 } from "../agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TAgentVaultPersonalValueServiceFactory } from "../agent-vault-personal-value/agent-vault-personal-value-service";
-import { isOauthVariableClientChanged } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
+import { toOauthVariableSettings } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
 import {
   TAgentVaultOauthVariableRow,
   TAgentVaultVariableDALFactory
@@ -906,6 +907,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     ) {
       return undefined;
     }
+    // An MCP service saved before settings were kept has only its client, which the first edit of them keeps.
+    if (!storedSettings && storedMember?.registration === AgentVaultOauthRegistration.Manual) {
+      storedSettings = toOauthVariableSettings({ clientId: storedMember.clientId ?? undefined });
+    }
     if (credential?.registration) {
       throw oauthFieldError({
         field: "registration",
@@ -932,7 +937,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
    * A service's own sign-in as a save leaves it, when the save sends no authorization: tokens it imports, settings to
    * sign in with later, or the stored tokens kept under new scopes, client name or redirect URI. Settings that change
    * the provider, client or MCP server disconnect it, since its tokens belong to the old one. A client secret is kept
-   * while the client is the same. Opens the stored blob only to keep its secret, so call it before the lock.
+   * while the client and the token endpoint it is sent to stay the same. Opens the stored blob only to keep its secret,
+   * so call it before the lock.
    */
   const prepareOwnOauth = async ({
     credential,
@@ -1001,7 +1007,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const signInChanged =
       !storedSettings ||
       oauthServiceSignInFingerprintOf(storedSettings, stored!) !== oauthServiceSignInFingerprintOf(settings, target);
-    const keepsClient = Boolean(storedSettings) && !isOauthVariableClientChanged(storedSettings!, settings);
+    const keepsClient =
+      Boolean(storedSettings) &&
+      !isServiceOauthClientChanged({ settings: storedSettings!, service: stored! }, { settings, service: target });
 
     if (!connected || signInChanged) {
       const clientSecret =

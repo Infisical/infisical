@@ -195,7 +195,7 @@ const buildService = ({
     agentVaultServiceVariableReferenceDAL,
     agentVaultVariableDAL,
     agentVaultOauthService,
-    agentVaultPersonalValueDAL: { delete: vi.fn(), deleteForServiceExceptFields: vi.fn() },
+    agentVaultPersonalValueDAL: { delete: vi.fn().mockResolvedValue([]), deleteForServiceExceptFields: vi.fn() },
     accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
       actorId: ctx.principal.id,
       projectId: PROJECT_ID,
@@ -1183,6 +1183,33 @@ describe("a service's own OAuth sign-in", () => {
     expect(columns.encryptedCredential).toBeNull();
   });
 
+  test("moving a discovered provider to another server drops the stored client secret", async () => {
+    const discovered = settingsOf({
+      serverUrl: "https://sso.example.com/realms/acme",
+      authorizationEndpoint: null,
+      tokenEndpoint: null
+    });
+    const row = httpOauthRow(
+      { type: AgentVaultCredentialType.OAuth, status: "not-connected", settings: discovered },
+      Buffer.from(`sealed:${JSON.stringify({ clientSecret: "stored-secret" })}`)
+    );
+
+    const rescoped = buildService({ firstRead: row, locked: row });
+    await updateHttpOauth(rescoped.service, { scopes: ["openid"] });
+    expect(sealedJson(writtenColumns(rescoped.agentVaultServiceDAL).encryptedCredential)).toEqual({
+      clientSecret: "stored-secret"
+    });
+
+    const moved = buildService({ firstRead: row, locked: row });
+    await updateHttpOauth(moved.service, { serverUrl: "https://sso.example.com/realms/other" });
+    const columns = writtenColumns(moved.agentVaultServiceDAL);
+    expect(columns.credentialConfig).toMatchObject({
+      status: "not-connected",
+      settings: { serverUrl: "https://sso.example.com/realms/other", clientId: MANUAL.clientId }
+    });
+    expect(columns.encryptedCredential).toBeNull();
+  });
+
   test("registration is refused on the service's own sign-in, which sends clientId null instead", async () => {
     const built = buildService({ firstRead: connectedRow(), locked: connectedRow() });
 
@@ -1231,5 +1258,52 @@ describe("a service's own OAuth sign-in", () => {
       } as never)
     ).rejects.toMatchObject({ details: { field: "credential.redirectUri" } });
     expect(built.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("the first settings edit of an MCP service whose members sign in keeps the client it was saved with", async () => {
+    const memberRow: TAgentVaultServices = {
+      ...plainService(),
+      name: "linear",
+      type: AgentVaultServiceType.Mcp,
+      hostPattern: "mcp.linear.app",
+      config: { serverUrl: "https://mcp.linear.app/mcp", transport: AgentVaultMcpTransport.StreamableHttp },
+      credentialType: AgentVaultCredentialType.OAuth,
+      credentialConfig: {
+        type: AgentVaultCredentialType.OAuth,
+        serverUrl: "https://mcp.linear.app/mcp",
+        issuer: "https://mcp.linear.app",
+        registration: "manual",
+        clientId: "admin-app"
+      },
+      encryptedCredential: Buffer.from(`sealed:${JSON.stringify({ clientSecret: "admin-secret" })}`),
+      memberProvidedFields: ["credential-value"]
+    };
+    const built = buildService({ firstRead: memberRow, locked: memberRow });
+    const prepareMemberOauth = vi.fn(async ({ settings }: { settings: { clientId: string | null } }) => ({
+      config: {
+        ...(memberRow.credentialConfig as Record<string, unknown>),
+        clientId: settings.clientId,
+        registration: settings.clientId ? "manual" : "dynamic",
+        settings
+      },
+      clientSecret: undefined
+    }));
+    Object.assign(built.agentVaultOauthService, { prepareMemberOauth });
+
+    await built.service.updateService({
+      projectId: PROJECT_ID,
+      ctx,
+      serviceId: SERVICE_ID,
+      type: AgentVaultServiceType.Mcp,
+      credential: { type: AgentVaultCredentialType.OAuth, scopes: ["read", "write"] }
+    } as never);
+
+    expect(prepareMemberOauth.mock.calls[0][0].settings).toMatchObject({
+      clientId: "admin-app",
+      scopes: ["read", "write"]
+    });
+    const columns = writtenColumns(built.agentVaultServiceDAL);
+    expect(columns.credentialConfig).toMatchObject({ clientId: "admin-app", registration: "manual" });
+    expect(columns).not.toHaveProperty("encryptedCredential");
   });
 });

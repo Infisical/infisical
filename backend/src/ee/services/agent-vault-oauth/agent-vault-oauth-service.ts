@@ -22,7 +22,6 @@ import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-valu
 import { TAgentVaultSessionInlineServiceDALFactory } from "../agent-vault-session/agent-vault-session-inline-service-dal";
 import {
   isManualOauthVariable,
-  isOauthVariableClientChanged,
   oauthVariableIssuerOf,
   oauthVariableSettingsFingerprintOf
 } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
@@ -60,9 +59,11 @@ import {
 import { agentVaultOauthHttpClient, TOauthHttpClient } from "./agent-vault-oauth-http-fns";
 import {
   describeServiceOauthSettingsProblem,
+  isServiceOauthClientChanged,
   oauthServiceSignInFingerprintOf,
   serviceOauthSettingsOf,
-  signInSettingsForService
+  signInSettingsForService,
+  TOauthService
 } from "./agent-vault-oauth-service-settings-fns";
 import {
   buildAuthorizeUrl,
@@ -227,6 +228,9 @@ export const AGENT_VAULT_OAUTH_VARIABLE_CHANGED_MESSAGE =
 
 export const AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE =
   "The service's OAuth settings changed after this sign-in started, so its tokens weren't saved. Start a new sign-in.";
+
+export const AGENT_VAULT_OAUTH_SERVICE_RECONNECTED_MESSAGE =
+  "Another sign-in or save connected this service after this sign-in started, and that newer connection was kept. Start a new sign-in if you still want to replace it.";
 
 // Endpoints discovery found but can't vouch for: guessed at the server's origin, or published under another issuer.
 // Nothing is sent to them; they only prefill the variable's own endpoints, which someone checks first.
@@ -599,8 +603,8 @@ export const agentVaultOauthServiceFactory = ({
     }
 
     // A reconnect keeps the secret stored with the tokens it replaces, or with the settings before any sign-in. A change
-    // of client disconnects, which deletes that secret, so a stored one belongs to the current client. It is still
-    // only sent to the issuer it was used with.
+    // of client, or of where its token endpoint is or is found, deletes that secret, so a stored one belongs to the
+    // current client. It is still only sent to the issuer it was used with.
     const clientSecret =
       requestedClientSecret ??
       (settings.clientId && encryptedValue && (!connection || connection.issuer === provider.issuer)
@@ -1380,6 +1384,9 @@ export const agentVaultOauthServiceFactory = ({
           scopes: previous.grantedScopes
         };
       }
+      if (previous && (previous.authorizedAt ?? null) !== (record.serviceAuthorizedAt ?? null)) {
+        throw new ConflictError({ message: AGENT_VAULT_OAUTH_SERVICE_RECONNECTED_MESSAGE });
+      }
       const settings = serviceOauthSettingsOf(stored);
       if (oauthServiceSignInFingerprintOf(settings, locked) !== record.serviceSettingsFingerprint) {
         throw new ConflictError({ message: AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE });
@@ -1737,23 +1744,26 @@ export const agentVaultOauthServiceFactory = ({
 
   // What a service's own sign-in can reuse from what it stores: the tokens' issuer and the scopes a service reported
   // missing, and the client secret, sealed with the tokens or alone before any sign-in. The secret only while the
-  // client is the one it belongs to.
+  // client and the token endpoint it is sent to are the ones it was saved for.
   const storedServiceSignIn = (
     service: Pick<
       TAgentVaultServices,
-      "credentialType" | "credentialConfig" | "memberProvidedFields" | "encryptedCredential"
+      "type" | "config" | "credentialType" | "credentialConfig" | "memberProvidedFields" | "encryptedCredential"
     >,
-    settings: TAgentVaultOauthServiceSettings
+    settings: TAgentVaultOauthServiceSettings,
+    target: TOauthService
   ) => {
     if (!isOwnServiceOauth(service)) return { connection: null, encryptedValue: null };
     const stored = service.credentialConfig as
       | TAgentVaultOauthServiceConfig
       | TAgentVaultOauthServiceNotConnectedConfig;
+    const clientChanged = isServiceOauthClientChanged(
+      { settings: serviceOauthSettingsOf(stored), service },
+      { settings, service: target }
+    );
     return {
       connection: isServiceOauthNotConnected(service) ? null : (stored as TAgentVaultOauthServiceConfig),
-      encryptedValue: isOauthVariableClientChanged(serviceOauthSettingsOf(stored), settings)
-        ? null
-        : (service.encryptedCredential ?? null)
+      encryptedValue: clientChanged ? null : (service.encryptedCredential ?? null)
     };
   };
 
@@ -1808,7 +1818,7 @@ export const agentVaultOauthServiceFactory = ({
           message: `The service '${service.name}' is a ${service.type.toUpperCase()} service, not ${serviceType.toUpperCase()}. Reload it and authorize again.`
         });
       }
-      stored = storedServiceSignIn(service, settings);
+      stored = storedServiceSignIn(service, settings, target);
     }
 
     const { prepared, ...start } = await prepareSignIn({
@@ -1865,7 +1875,7 @@ export const agentVaultOauthServiceFactory = ({
     const settings = serviceOauthSettingsOf(
       service.credentialConfig as TAgentVaultOauthServiceConfig | TAgentVaultOauthServiceNotConnectedConfig
     );
-    const stored = storedServiceSignIn(service, settings);
+    const stored = storedServiceSignIn(service, settings, service);
     const { prepared, ...start } = await prepareSignIn({
       projectId,
       ctx,
@@ -1883,6 +1893,7 @@ export const agentVaultOauthServiceFactory = ({
       serviceSettings: settings,
       serviceWrite: true,
       serviceSettingsFingerprint: oauthServiceSignInFingerprintOf(settings, service),
+      serviceAuthorizedAt: stored.connection?.authorizedAt ?? null,
       serverUrl: getServiceServerUrl(service.config) ?? prepared.record.serverUrl
     };
     await saveAuthorization(record);

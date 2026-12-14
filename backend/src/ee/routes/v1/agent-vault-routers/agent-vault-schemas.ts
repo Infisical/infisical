@@ -414,7 +414,7 @@ const oauthCredentialFields = ({ mcp, update }: { mcp: boolean; update: boolean 
   variable: oauthVariableKeyReferenceSchema.optional().describe(AGENT_VAULT.SERVICE.oauthVariable),
   memberProvidedFields: bearerMemberProvidedFieldsSchema
     .optional()
-    .describe(docsFor(mcp, AGENT_VAULT.SERVICE.oauthMemberProvidedFields)),
+    .describe(AGENT_VAULT.SERVICE.oauthMemberProvidedFields),
   // An MCP service discovers its provider from its own server URL.
   serverUrl: (update ? oauthVariableServerUrlSchema.nullable() : oauthVariableServerUrlSchema)
     .optional()

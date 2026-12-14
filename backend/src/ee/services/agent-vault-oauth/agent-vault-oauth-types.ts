@@ -146,6 +146,9 @@ export type TAgentVaultOauthAuthorization = {
   // `oauthServiceSignInFingerprintOf` the service when a `serviceWrite` sign-in started, so tokens for settings an edit
   // has since changed are never written.
   serviceSettingsFingerprint?: string;
+  // `authorizedAt` of the service's tokens when a `serviceWrite` sign-in started, null when it had none, so the tokens
+  // of a sign-in, import or save that connected it since are never overwritten by this older one.
+  serviceAuthorizedAt?: string | null;
   // Who started it. Records written before identities could start one hold only `actorUserId`, and read as that user.
   actor?: TAgentVaultOauthAuthorizationActor;
   actorUserId?: string;

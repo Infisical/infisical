@@ -414,6 +414,21 @@ export const ServiceOAuthSignIn = ({
               description={status.detail}
               actions={authorizeAction}
             />
+            {form.oauthAuthorizationRejection && isStoredConnected && !isWaiting && (
+              <div>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={() => {
+                    patch({ oauthAuthorizationRejection: "" });
+                    setErrors((current) => ({ ...current, oauthAuthorizationId: undefined }));
+                  }}
+                >
+                  Keep current login
+                </Button>
+              </div>
+            )}
           </Stack>
         </Field>
       )}

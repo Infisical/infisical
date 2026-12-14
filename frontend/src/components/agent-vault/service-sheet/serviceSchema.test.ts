@@ -451,6 +451,33 @@ describe("buildServiceSchema with OAuth", () => {
     ).toBe(true);
   });
 
+  it("refuses an HTTP service's refused sign-in only while its saved login could stand in for it", () => {
+    const REFUSED = "This authorization expired before the service was saved.";
+    const storedHttp = (status: AgentVaultOauthStatus) =>
+      ({
+        ...storedOAuthService(),
+        type: AgentVaultServiceType.Http,
+        serverUrl: null,
+        credential: { ...storedOAuthService().credential, status }
+      }) as unknown as TAgentVaultService;
+    const httpForm = mcpForm({
+      serviceType: AgentVaultServiceType.Http,
+      serverUrl: "",
+      oauthSettings: {
+        ...BLANK_OAUTH_VARIABLE_FORM,
+        serverUrl: "https://sso.example.com/realms/acme"
+      },
+      oauthAuthorizationRejection: REFUSED
+    });
+    const refusalsOf = (service: TAgentVaultService) =>
+      (buildServiceSchema(service).safeParse(httpForm).error?.issues ?? [])
+        .filter(({ path }) => path.join(".") === "oauthAuthorizationId")
+        .map(({ message }) => message);
+
+    expect(refusalsOf(storedHttp(AgentVaultOauthStatus.Connected))).toEqual([REFUSED]);
+    expect(refusalsOf(storedHttp(AgentVaultOauthStatus.NotConnected))).toEqual([]);
+  });
+
   it("ignores the bearer header fields and reserves Authorization for the token", () => {
     const authorized = AUTHORIZED;
     expect(

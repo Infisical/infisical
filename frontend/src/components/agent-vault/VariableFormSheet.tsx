@@ -106,7 +106,8 @@ const buildSchema = (
         z.literal("")
       ]),
       clientName: z.string(),
-      redirectUri: z.string()
+      redirectUri: z.string(),
+      resource: z.string()
     })
     .superRefine((data, ctx) => {
       const issue = (path: keyof TVariableFormValues, message: string) =>

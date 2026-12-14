@@ -136,7 +136,7 @@ If you change any of these settings and save the service without authorizing it 
 - **Token Auth Method**
 - **Client ID**
 
-If you change the client ID, the token URL, or the token auth method, enter the client secret again before you authorize the service. Changing the scopes keeps the current sign-in, and the new scopes apply the next time you authorize the service.
+If you change the client ID, the token URL, or the token auth method, enter the client secret again before you authorize the service. If Infisical finds the sign-in endpoints from the server URL, you also need to enter the client secret again when you change the server URL or the issuer. Changing the scopes keeps the current sign-in, and the new scopes apply the next time you authorize the service.
 
 If [each member signs in](#oauth-sign-in-for-each-member), the same edits disconnect every member's account, and so does a new client secret. Each member then has to connect again.
 

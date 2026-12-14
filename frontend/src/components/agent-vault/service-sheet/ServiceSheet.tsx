@@ -98,6 +98,7 @@ import {
   isCredentialMemberProvided,
   isNativeService,
   isOAuthAuthorizationMissing,
+  isOAuthAuthorizationRejected,
   isOAuthSettingsCredential,
   isOAuthVariableCredential,
   isOAuthVariableService,
@@ -1023,14 +1024,19 @@ export const ServiceSheet = ({
     service
   );
   const isAwaitingAuthorization = current.step === ServiceStep.Credential && isAuthorizationMissing;
-  // Set once a sign-in expired or was refused, even when a saved login could stand in for it; only authorizing
-  // again or keeping the current login on the Credential step clears it.
-  const isAuthorizationRejected =
-    isMcp &&
-    credentialType === AgentVaultCredentialType.OAuth &&
-    !oauthUsesVariable &&
-    !isMcpCredentialMemberProvided &&
-    Boolean(oauthAuthorizationRejection);
+  // Only authorizing again or keeping the current login on the Credential step clears it.
+  const isAuthorizationRejected = isOAuthAuthorizationRejected(
+    {
+      serviceType: isMcp ? AgentVaultServiceType.Mcp : AgentVaultServiceType.Http,
+      serverUrl,
+      credentialType,
+      oauthUsesVariable,
+      memberProvidedFields,
+      oauthAuthorizationId,
+      oauthAuthorizationRejection
+    },
+    service
+  );
   const isTemplateStep = current.step === ServiceStep.Template;
   const saveLabel = isUpdate ? "Save" : "Add Service";
 

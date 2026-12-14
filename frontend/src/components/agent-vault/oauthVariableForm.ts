@@ -27,6 +27,9 @@ export type TOAuthVariableFormValues = {
   tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod | "";
   clientName: string;
   redirectUri: string;
+  // Set only through the API, with endpoints set up by hand. The form has no field for it, and carries it so a sign-in
+  // or save from the form keeps it.
+  resource: string;
 };
 
 /** The whole variable form: a text variable uses key and value, an OAuth variable key and the OAuth fields. */
@@ -46,7 +49,8 @@ export const BLANK_OAUTH_VARIABLE_FORM: TOAuthVariableFormValues = {
   issuer: "",
   tokenEndpointAuthMethod: "",
   clientName: "",
-  redirectUri: ""
+  redirectUri: "",
+  resource: ""
 };
 
 export const oauthVariableFormValuesOf = (
@@ -63,7 +67,8 @@ export const oauthVariableFormValuesOf = (
         issuer: oauth.issuer ?? "",
         tokenEndpointAuthMethod: oauth.tokenEndpointAuthMethod ?? "",
         clientName: oauth.clientName ?? "",
-        redirectUri: oauth.redirectUri ?? ""
+        redirectUri: oauth.redirectUri ?? "",
+        resource: oauth.resource ?? ""
       }
     : BLANK_OAUTH_VARIABLE_FORM;
 
@@ -210,7 +215,9 @@ export const buildOAuthVariableSettings = (
     tokenEndpointAuthMethod: values.tokenEndpointAuthMethod || undefined,
     scopes: scopes.length ? scopes : undefined,
     clientName: text(values.clientName),
-    redirectUri: text(values.redirectUri)
+    redirectUri: text(values.redirectUri),
+    // The API takes a resource only with endpoints set up by hand, so switching to discovery clears it.
+    resource: manual ? text(values.resource) : undefined
   };
   return Object.fromEntries(
     Object.entries(settings).filter(([, value]) => value !== undefined)
@@ -232,7 +239,8 @@ export const buildOAuthVariableSettingsUpdate = (
     "clientId",
     "tokenEndpointAuthMethod",
     "clientName",
-    "redirectUri"
+    "redirectUri",
+    "resource"
   ] as const;
   textFields.forEach((field) => {
     const before = current[field] ?? null;
@@ -241,10 +249,6 @@ export const buildOAuthVariableSettingsUpdate = (
   });
   const scopes = next.scopes ?? [];
   if (scopes.join(" ") !== current.scopes.join(" ")) update.scopes = scopes;
-  // The form has no resource field, and the API takes one only with endpoints set by hand, so switching to discovery
-  // has to clear it too.
-  if (current.resource && !next.authorizationEndpoint && !next.tokenEndpoint)
-    update.resource = null;
   return Object.keys(update).length ? update : undefined;
 };
 
