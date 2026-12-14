@@ -2,9 +2,10 @@ import net from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GatewayProxyProtocol } from "@app/domains/platform/gateway/ce/module";
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { DnsRcode, DnsUpdateError, DnsUpdateErrorReason, TsigAlgorithm, TsigError } from "@app/lib/dns-update";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 
 import { Rfc2136ConnectionMethod } from "./rfc2136-connection-enums";
 import {
@@ -15,19 +16,13 @@ import {
 } from "./rfc2136-connection-fns";
 import { TRfc2136ConnectionConfig } from "./rfc2136-connection-types";
 
-const state = vi.hoisted(() => ({ checkedHosts: [] as unknown[], proxyOptions: [] as unknown[], proxyPort: 0 }));
+const state = vi.hoisted(() => ({ checkedHosts: [] as unknown[] }));
 
 // Resolves every host to loopback, so the tests prove the client dials the checked address, not the hostname.
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async (args: unknown) => {
     state.checkedHosts.push(args);
     return ["127.0.0.1"];
-  }
-}));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: async (callback: (port: number) => Promise<unknown>, options: unknown) => {
-    state.proxyOptions.push(options);
-    return callback(state.proxyPort);
   }
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -99,7 +94,6 @@ describe("executeWithRfc2136Client", () => {
 
   beforeEach(() => {
     state.checkedHosts = [];
-    state.proxyOptions = [];
   });
 
   afterEach(async () => {
@@ -137,24 +131,33 @@ describe("executeWithRfc2136Client", () => {
 
   it("sends every message of an operation through one Gateway proxy over TCP", async () => {
     server = await startServer("echo-in-single-bytes");
-    state.proxyPort = server.port;
-    const getPlatformConnectionDetailsByGatewayId = vi.fn(async () => ({ gatewayId: GATEWAY_ID }));
+    const gatewayConnectionService = new FakeGatewayConnectionService();
+    const dialPort = server.port;
+    // The fake tunnels to a fixed port; this test needs the proxy to land on its own DNS server.
+    vi.spyOn(gatewayConnectionService, "withProxy").mockImplementation(async (callback, options) => {
+      gatewayConnectionService.proxyRequests.push(options);
+      return callback(dialPort);
+    });
 
     await executeWithRfc2136Client(
       connection(53, { gatewayId: GATEWAY_ID }),
-      { gatewayV2Service: { getPlatformConnectionDetailsByGatewayId } as never },
+      { gatewayConnectionService },
       async (client) => {
         await client.checkKey();
         await client.checkKey();
       }
     );
 
-    expect(getPlatformConnectionDetailsByGatewayId).toHaveBeenCalledWith({
-      gatewayId: GATEWAY_ID,
-      targetHost: "127.0.0.1",
-      targetPort: 53
-    });
-    expect(state.proxyOptions).toEqual([{ protocol: GatewayProxyProtocol.Tcp, gatewayId: GATEWAY_ID }]);
+    expect(gatewayConnectionService.platformRequests).toEqual([
+      {
+        gatewayId: GATEWAY_ID,
+        targetHost: "127.0.0.1",
+        targetPort: 53
+      }
+    ]);
+    expect(gatewayConnectionService.proxyRequests).toMatchObject([
+      { protocol: GatewayProxyProtocol.Tcp, gatewayId: GATEWAY_ID }
+    ]);
   });
 
   it("gives up at the deadline even while the server keeps sending data", async () => {
@@ -171,11 +174,11 @@ describe("executeWithRfc2136Client", () => {
   });
 
   it("never falls back to a direct connection when the Gateway is missing", async () => {
+    const gatewayConnectionService = new FakeGatewayConnectionService();
+    gatewayConnectionService.missing.add(GATEWAY_ID);
     await expect(
-      executeWithRfc2136Client(
-        connection(53, { gatewayId: GATEWAY_ID }),
-        { gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: async () => undefined } as never },
-        (client) => client.checkKey()
+      executeWithRfc2136Client(connection(53, { gatewayId: GATEWAY_ID }), { gatewayConnectionService }, (client) =>
+        client.checkKey()
       )
     ).rejects.toBeInstanceOf(NotFoundError);
 

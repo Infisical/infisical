@@ -11,6 +11,7 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
 import { TCertificateAuthorityCrossSignedCertDALFactory } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-dal";
+import { createSerialNumber, keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
@@ -20,11 +21,9 @@ import { TCertificateAuthorityDALFactory } from "../certificate-authority/certif
 import { CaStatus } from "../certificate-authority/certificate-authority-enums";
 import {
   buildCrlDistributionPointUrls,
-  createSerialNumber,
   expandInternalCa,
   getCaCredentials,
   getIssuedCaCertChain,
-  keyAlgorithmToAlgCfg,
   parseDistinguishedName
 } from "../certificate-authority/certificate-authority-fns";
 import { TCertificateAuthoritySecretDALFactory } from "../certificate-authority/certificate-authority-secret-dal";

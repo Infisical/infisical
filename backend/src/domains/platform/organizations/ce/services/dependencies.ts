@@ -41,6 +41,7 @@ export type TOrganizationSettings = {
   enforceMfa: boolean;
   allowedMfaMethods: string[] | null;
   ssoMfaTrust: string;
+  requireGatewayPools: boolean;
 };
 
 // rootOrgId is null for a root org.

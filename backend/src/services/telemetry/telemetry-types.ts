@@ -1,4 +1,5 @@
 import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schemas";
+import { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import {
   AgentVaultCredentialType,
   AgentVaultMemberType,
@@ -24,7 +25,6 @@ import {
   UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
-import { TSettableAuthMethod } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   SecretScanningDataSource,
@@ -999,7 +999,7 @@ export type TResourceAuthMethodEvent = {
     resourceType: "gateway";
     resourceId: string;
     orgId: string;
-    method: TSettableAuthMethod;
+    method: `${TSettableAuthMethod}`;
   };
 };
 
@@ -2299,6 +2299,28 @@ export type TAgentVaultAccessBundleMemberRemovedEvent = {
   properties: TAgentVaultEventBase & { accessBundleId: string; memberType: AgentVaultMemberType };
 };
 
+// A grant of one service or skill, outside an access bundle. Weighed against the bundle member events to see which
+// way teams grant access.
+export type TAgentVaultServiceMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberAdded;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultServiceMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberRemoved;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberAdded;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberRemoved;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
+};
+
 export type TAgentVaultSessionCreatedEvent = {
   event: PostHogEventTypes.AgentVaultSessionCreated;
   properties: TAgentVaultEventBase & {
@@ -2445,6 +2467,10 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultAccessBundleServiceRemovedEvent
   | TAgentVaultSkillsDeliveredEvent
   | TAgentVaultAccessBundleMemberAddedEvent
+  | TAgentVaultServiceMemberAddedEvent
+  | TAgentVaultServiceMemberRemovedEvent
+  | TAgentVaultSkillMemberAddedEvent
+  | TAgentVaultSkillMemberRemovedEvent
   | TAgentVaultAccessBundleMemberRemovedEvent
   | TAgentVaultSessionCreatedEvent
   | TAgentVaultSessionRevokedEvent

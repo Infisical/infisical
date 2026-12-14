@@ -212,6 +212,10 @@ output-options:
     - createInternalCertificateAuthorityV1
     - getCertificateAuthorityQuotaV1
     - importCertificate
+    - createAgentVaultProxy
+    - agentVaultProxyHeartbeat
+    - revokeAgentVaultProxyAccess
+    - rotateAgentVaultProxyToken
     - listBillableOrganizations
     - getBillingUsageBreakdown
     - getBillingOverview
@@ -467,6 +471,7 @@ output-options:
     - listHoneyTokenEvents
     - listIdentityFolderAccess
     - listOrgIdentityMemberships
+    - countOrganizationAuditLogs
     - listOrganizationAuditLogs
     - listOrganizationProjects
     - listPostgreSQLCredentialsRotations

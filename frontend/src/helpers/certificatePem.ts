@@ -1,5 +1,11 @@
 import * as x509 from "@peculiar/x509";
 
+import {
+  certKeyAlgorithmToNameMap,
+  compositeAlgorithmOidMap,
+  isCompositeAlgorithm
+} from "@app/hooks/api/certificates/constants";
+
 const MAX_SUBJECT_LENGTH = 512;
 
 export type TCertificatePemSummary = {
@@ -20,7 +26,59 @@ const describePublicKey = (cert: x509.X509Certificate) => {
   };
   if (algorithm.modulusLength) return `RSA ${algorithm.modulusLength}`;
   if (algorithm.namedCurve) return `EC ${algorithm.namedCurve}`;
+  const compositeAlgorithm = compositeAlgorithmOidMap[algorithm.name];
+  if (compositeAlgorithm) return certKeyAlgorithmToNameMap[compositeAlgorithm];
   return algorithm.name;
+};
+
+export const hasCompositeCertificateInPem = (...pemTexts: (string | null | undefined)[]) =>
+  pemTexts
+    .flatMap(
+      (pemText) =>
+        pemText?.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? []
+    )
+    .some((certificatePem) => {
+      try {
+        return (
+          new x509.X509Certificate(certificatePem).signatureAlgorithm.name in
+          compositeAlgorithmOidMap
+        );
+      } catch {
+        return false;
+      }
+    });
+
+export const COMPOSITE_PKCS12_BLOCK =
+  "Certificates with a composite certificate anywhere in their chain export only as PEM.";
+
+type TCertificateAlgorithms = {
+  keyAlgorithm?: string | null;
+  signatureAlgorithm?: string | null;
+};
+
+type TCertificatePemBody = {
+  certificate?: string | null;
+  certificateChain?: string | null;
+};
+
+export const isCompositeCertificate = ({
+  keyAlgorithm,
+  signatureAlgorithm
+}: TCertificateAlgorithms) =>
+  [keyAlgorithm, signatureAlgorithm].some(
+    (algorithm) => algorithm && isCompositeAlgorithm(algorithm)
+  );
+
+export const getCompositeExportEligibility = (
+  cert: TCertificateAlgorithms,
+  body?: TCertificatePemBody
+) => {
+  const isComposite = isCompositeCertificate(cert);
+  return {
+    isComposite,
+    hasCompositeInChain:
+      isComposite || hasCompositeCertificateInPem(body?.certificate, body?.certificateChain)
+  };
 };
 
 const readAltNames = (cert: x509.X509Certificate) => {

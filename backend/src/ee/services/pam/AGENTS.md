@@ -204,7 +204,8 @@ clamps every grant, break glass included, to the template's current max.
 
 **Output masking fails closed**: an older gateway would silently ignore the rule, so
 `assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
-gateway capability must also be added to the heartbeat body schema in `ee/routes/v2/gateway-router.ts`, which
+gateway capability must also be added to the heartbeat body schema in
+`domains/platform/gateway/ee/router/gateway-v2-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
 
 **External recording storage** is the `aws-s3` backend for both AWS and S3-Compatible Storage connections
@@ -242,7 +243,7 @@ for import into a folder. Type registry is `DISCOVERY_TYPE_CONFIGS`; providers r
 `{ validateConnection, scan }` and never touch the DB — the service owns encryption, staging, and
 fingerprint dedupe. Discovery runs everything **through the gateway** (SSH-exec / port-sweep / WinRM RPCs),
 so `ssh2` is never used on the backend and scans produce no session rows, recordings, or session audits.
-Current types: Active Directory, Unix, PostgreSQL, and Microsoft SQL Server. `withGatewayV2Proxy` rethrows a callback's
+Current types: Active Directory, Unix, PostgreSQL, and Microsoft SQL Server. `gatewayConnectionService.withProxy` rethrows a callback's
 error as a `BadRequestError` carrying only its message, so a provider maps driver error codes inside the callback.
 
 **Staleness (Windows).** After a completed scan, discovered accounts it no longer finds are reconciled:

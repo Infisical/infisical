@@ -2,12 +2,13 @@ import { AxiosRequestConfig } from "axios";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -28,7 +29,7 @@ export const getF5BigIpConnectionListItem = () => {
 
 const requestWithF5BigIpGateway = async <T>(
   config: TF5BigIpConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   requestConfig: AxiosRequestConfig
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -38,7 +39,7 @@ const requestWithF5BigIpGateway = async <T>(
   if (gatewayId) {
     await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -48,7 +49,7 @@ const requestWithF5BigIpGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = new https.Agent({
           ...getTlsServerNameOptions(hostname),
@@ -100,7 +101,7 @@ type TF5BigIpLoginResponse = {
 
 export const validateF5BigIpConnectionCredentials = async (
   config: TF5BigIpConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { hostname, port, username, password } = config.credentials;
 
@@ -109,7 +110,7 @@ export const validateF5BigIpConnectionCredentials = async (
   let authToken: string | undefined;
 
   try {
-    const loginData = await requestWithF5BigIpGateway<TF5BigIpLoginResponse>(config, gatewayV2Service, {
+    const loginData = await requestWithF5BigIpGateway<TF5BigIpLoginResponse>(config, gatewayConnectionService, {
       method: "POST",
       url: `${baseUrl}/mgmt/shared/authn/login`,
       data: {
@@ -128,7 +129,7 @@ export const validateF5BigIpConnectionCredentials = async (
       });
     }
 
-    await requestWithF5BigIpGateway(config, gatewayV2Service, {
+    await requestWithF5BigIpGateway(config, gatewayConnectionService, {
       method: "GET",
       url: `${baseUrl}/mgmt/tm/sys/version`,
       headers: {
@@ -146,7 +147,7 @@ export const validateF5BigIpConnectionCredentials = async (
   } finally {
     if (authToken) {
       try {
-        await requestWithF5BigIpGateway(config, gatewayV2Service, {
+        await requestWithF5BigIpGateway(config, gatewayConnectionService, {
           method: "DELETE",
           url: `${baseUrl}/mgmt/shared/authz/tokens/${encodeURIComponent(authToken)}`,
           headers: {
@@ -168,7 +169,9 @@ export const executeF5BigIpOperationWithGateway = async <T>(
     gatewayId?: string | null;
     credentials: TF5BigIpConnectionConfig["credentials"];
   },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (makeRequest: <R>(requestCfg: AxiosRequestConfig) => Promise<R>) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -178,13 +181,13 @@ export const executeF5BigIpOperationWithGateway = async <T>(
   if (gatewayId) {
     // the service is optional on this overload, but a pinned gateway must never fall through to
     // the direct-dial branch below, so a missing one is an error rather than a silent bypass
-    if (!gatewayV2Service) {
+    if (!gatewayConnectionService) {
       throw new BadRequestError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
     await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -194,7 +197,7 @@ export const executeF5BigIpOperationWithGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = new https.Agent({
           ...getTlsServerNameOptions(hostname),

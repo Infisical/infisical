@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -36,8 +37,14 @@ import {
 import { Heading, Meta } from "@infisical/cipher/ui/text";
 
 import { actorIdsPayload } from "@app/helpers/agentVaultMembers";
-import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultMember, TAgentVaultProductActor } from "@app/hooks/api/agentVault/types";
+import { AgentVaultGrantTargetType, AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
+import type {
+  TAgentVaultGrantCandidate,
+  TAgentVaultGrantMember,
+  TAgentVaultGrantTarget,
+  TAgentVaultProductActor
+} from "@app/hooks/api/agentVault/types";
+import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { PendingInvitationBadge } from "../../access/product/agent-vault/shared";
@@ -47,7 +54,8 @@ import {
   AgentVaultDocs,
   MEMBER_KIND,
   memberDisplayName,
-  memberSubtitle
+  memberSubtitle,
+  nameList
 } from "./agent-vault-utils";
 import { DateCell } from "./shared";
 
@@ -55,7 +63,7 @@ const PER_PAGE = 20;
 const AVAILABLE_PREVIEW_LIMIT = 20;
 const ALL = "all";
 
-type TActor = TAgentVaultMember | TAgentVaultProductActor;
+type TActor = TAgentVaultGrantMember | TAgentVaultGrantCandidate;
 
 const memberKey = (member: TActor) => `${member.type}:${member.id}`;
 
@@ -74,19 +82,112 @@ const pendingInvitation = (member: TActor) =>
     <PendingInvitationBadge />
   ) : null;
 
+// How a member can use the target without a grant of their own, so an admin sees that granting it adds nothing, or
+// that revoking it leaves them that access.
+const otherAccessBadge = (member: TActor, noun: string) => {
+  if (
+    member.otherAccess?.isAdmin ||
+    ("role" in member && member.role === ProjectMembershipRole.Admin)
+  ) {
+    return (
+      <Badge tone="soft" reason={`Admins can use every ${noun} without a grant.`}>
+        Admin
+      </Badge>
+    );
+  }
+  const { accessBundles = [], groups = [] } = member.otherAccess ?? {};
+  const first = accessBundles[0] ?? groups[0];
+  if (!first) return null;
+  const others = accessBundles.length + groups.length - 1;
+  const through = [
+    accessBundles.length > 0 &&
+      `the ${nameList(accessBundles.map(({ name }) => name))} access bundle${accessBundles.length === 1 ? "" : "s"}`,
+    groups.length > 0 &&
+      `the ${nameList(groups.map(({ name }) => name))} group${groups.length === 1 ? "" : "s"}`
+  ].filter(Boolean);
+  return (
+    <Badge
+      tone="soft"
+      icon={accessBundles.length > 0 ? "package" : "users"}
+      reason={`Can use this ${noun} through ${through.join(" and ")}.`}
+    >
+      {`Via ${first.name}${others > 0 ? ` +${others}` : ""}`}
+    </Badge>
+  );
+};
+
+export type TManageAccessTarget = TAgentVaultGrantTarget & { name: string };
+
+// A service or skill lists only its own grants, so those who reach it through a bundle sit among the candidates, and
+// the copy says what the grant is rather than calling them people without access.
+const TARGET_COPY = {
+  [AgentVaultGrantTargetType.AccessBundle]: {
+    noun: "access bundle",
+    docsUrl: AgentVaultDocs.accessBundles,
+    docsSubject: "access bundles",
+    description: (name: string) => `Who can create sessions with ${name}.`,
+    grantedTitle: "Has access",
+    candidatesTitle: "No access",
+    grantedLabel: "Members with access to",
+    candidatesLabel: "Members without access to",
+    grantedError: "Couldn't load members with access",
+    candidatesError: "Couldn't load members without access",
+    emptyTitle: "No one has access yet",
+    everyoneHolds: "Everyone in this project already has this bundle.",
+    alreadyHolds: "already has this access bundle",
+    revokeDescription:
+      "Any active session they hold stops reaching its hosts at the next proxy poll."
+  },
+  [AgentVaultGrantTargetType.Service]: {
+    noun: "service",
+    docsUrl: AgentVaultDocs.serviceDirectGrants,
+    docsSubject: "direct grants",
+    description: (name: string) => `Who holds ${name} on its own, without an access bundle.`,
+    grantedTitle: "Granted",
+    candidatesTitle: "Not granted",
+    grantedLabel: "Members granted",
+    candidatesLabel: "Members not granted",
+    grantedError: "Couldn't load granted members",
+    candidatesError: "Couldn't load members to grant",
+    emptyTitle: "No one is granted yet",
+    everyoneHolds: "Everyone in this project is already granted this service.",
+    alreadyHolds: "is already granted this service",
+    revokeDescription:
+      "They keep this service if an access bundle, a group, or the Admin role still gives it to them. Otherwise their sessions lose it at the next proxy poll, and their personal values for it are deleted."
+  },
+  [AgentVaultGrantTargetType.Skill]: {
+    noun: "skill",
+    docsUrl: AgentVaultDocs.skillDirectGrants,
+    docsSubject: "direct grants",
+    description: (name: string) => `Who holds ${name} on its own, without an access bundle.`,
+    grantedTitle: "Granted",
+    candidatesTitle: "Not granted",
+    grantedLabel: "Members granted",
+    candidatesLabel: "Members not granted",
+    grantedError: "Couldn't load granted members",
+    candidatesError: "Couldn't load members to grant",
+    emptyTitle: "No one is granted yet",
+    everyoneHolds: "Everyone in this project is already granted this skill.",
+    alreadyHolds: "is already granted this skill",
+    revokeDescription:
+      "They keep this skill if an access bundle, a group, or the Admin role still gives it to them. Otherwise their agents stop receiving it the next time one starts."
+  }
+};
+
 const ManageAccessContent = ({
   projectId,
-  accessBundle
+  target
 }: {
   projectId: string;
-  accessBundle: { id: string; name: string };
+  target: TManageAccessTarget;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
+  const copy = TARGET_COPY[target.type];
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [page, setPage] = useState(1);
   const [type, setType] = useState<AgentVaultMemberType | typeof ALL>(ALL);
-  const [revoking, setRevoking] = useState<TAgentVaultMember>();
+  const [revoking, setRevoking] = useState<TAgentVaultGrantMember>();
   const searchParam = debouncedSearch.trim() || undefined;
   const actorType = type === ALL ? undefined : type;
 
@@ -95,7 +196,7 @@ const ManageAccessContent = ({
     isPending,
     isPlaceholderData: isMembersPlaceholder,
     error: membersError
-  } = resources.useAccessBundleMembers(projectId, accessBundle.id, {
+  } = resources.useGrantMembers(projectId, target, {
     actorType,
     search: searchParam,
     limit: PER_PAGE,
@@ -107,14 +208,14 @@ const ManageAccessContent = ({
     isPlaceholderData: isAvailablePlaceholder,
     isFetching: isAvailableFetching,
     error: availableError
-  } = resources.useAvailableAccessBundleMembers(
+  } = resources.useAvailableGrantMembers(
     projectId,
-    accessBundle.id,
+    target,
     { actorType, search: searchParam, limit: AVAILABLE_PREVIEW_LIMIT },
     true
   );
-  const addMembers = resources.useAddAccessBundleMembers(projectId);
-  const revokeMembers = resources.useRevokeAccessBundleMembers(projectId);
+  const addMembers = resources.useAddGrants(projectId);
+  const revokeMembers = resources.useRevokeGrants(projectId);
 
   const matchesType = (member: TActor) => !actorType || member.type === actorType;
   const shownMembers = data?.members ?? [];
@@ -133,21 +234,21 @@ const ManageAccessContent = ({
     const name = memberDisplayName(member);
     try {
       const { members: granted } = await addMembers.mutateAsync({
-        accessBundleId: accessBundle.id,
+        target,
         ...actorIdsPayload([member])
       });
-      if (granted.length) saved(`Granted ${name} access to ${accessBundle.name}`);
+      if (granted.length) saved(`Granted ${name} access to ${target.name}`);
       else
         toast({
           tone: "neutral",
-          title: `${name} already has this access bundle`
+          title: `${name} ${copy.alreadyHolds}`
         });
     } catch (error) {
       failed(`Failed to grant ${name} access`, error);
     }
   };
 
-  const revokeActions: DataTableRowActions<TAgentVaultMember> = {
+  const revokeActions: DataTableRowActions<TAgentVaultGrantMember> = {
     renderMenu: (member) => (
       <DropdownMenuItem
         variant="destructive"
@@ -160,7 +261,16 @@ const ManageAccessContent = ({
     )
   };
 
-  const memberColumns: DataTableColumn<TAgentVaultMember>[] = [
+  const otherAccessColumn: DataTableColumn<TActor> = {
+    id: "otherAccess",
+    header: "Other access",
+    hideHeader: true,
+    align: "end",
+    // The table draws a dash in a cell that renders null, which in this headerless column would read as a value.
+    render: (member) => otherAccessBadge(member, copy.noun) ?? <span />
+  };
+
+  const memberColumns: DataTableColumn<TAgentVaultGrantMember>[] = [
     {
       id: "member",
       header: "Member",
@@ -169,6 +279,7 @@ const ManageAccessContent = ({
       render: (member) => <MemberCell member={member} />,
       badges: pendingInvitation
     },
+    otherAccessColumn,
     {
       id: "granted",
       header: "Granted",
@@ -177,7 +288,7 @@ const ManageAccessContent = ({
     }
   ];
 
-  const candidateColumns: DataTableColumn<TAgentVaultProductActor>[] = [
+  const candidateColumns: DataTableColumn<TAgentVaultGrantCandidate>[] = [
     {
       id: "member",
       header: "Member",
@@ -186,6 +297,7 @@ const ManageAccessContent = ({
       render: (member) => <MemberCell member={member} />,
       badges: pendingInvitation
     },
+    otherAccessColumn,
     {
       id: "grant",
       header: "Grant access",
@@ -224,14 +336,10 @@ const ManageAccessContent = ({
   return (
     <>
       <SheetHeader>
-        <SheetTitle
-          badges={
-            <DocumentationLink href={AgentVaultDocs.accessBundles} subject="access bundles" />
-          }
-        >
+        <SheetTitle badges={<DocumentationLink href={copy.docsUrl} subject={copy.docsSubject} />}>
           Manage access
         </SheetTitle>
-        <SheetDescription>{`Who can create sessions with ${accessBundle.name}.`}</SheetDescription>
+        <SheetDescription>{copy.description(target.name)}</SheetDescription>
       </SheetHeader>
       <SheetBody>
         <Stack gap={24}>
@@ -268,11 +376,11 @@ const ManageAccessContent = ({
           </Inline>
           <Stack gap={8}>
             <Heading level={3} size="subsection">
-              Has access
+              {copy.grantedTitle}
             </Heading>
             <DataTable
               ghost={false}
-              label={`Members with access to ${accessBundle.name}`}
+              label={`${copy.grantedLabel} ${target.name}`}
               rows={members}
               columns={memberColumns}
               getRowId={memberKey}
@@ -282,15 +390,10 @@ const ManageAccessContent = ({
               rowActions={revokeActions}
               empty={
                 membersError ? (
-                  <EmptyState
-                    size="sm"
-                    media="bare"
-                    icon="alert"
-                    title="Couldn't load members with access"
-                  />
+                  <EmptyState size="sm" media="bare" icon="alert" title={copy.grantedError} />
                 ) : (
                   (noResults ?? (
-                    <EmptyState size="sm" media="bare" icon="users" title="No one has access yet" />
+                    <EmptyState size="sm" media="bare" icon="users" title={copy.emptyTitle} />
                   ))
                 )
               }
@@ -310,11 +413,11 @@ const ManageAccessContent = ({
           </Stack>
           <Stack gap={8}>
             <Heading level={3} size="subsection">
-              No access
+              {copy.candidatesTitle}
             </Heading>
             <DataTable
               ghost={false}
-              label={`Members without access to ${accessBundle.name}`}
+              label={`${copy.candidatesLabel} ${target.name}`}
               rows={candidates}
               columns={candidateColumns}
               getRowId={memberKey}
@@ -323,20 +426,10 @@ const ManageAccessContent = ({
               loadingRows={2}
               empty={
                 availableError ? (
-                  <EmptyState
-                    size="sm"
-                    media="bare"
-                    icon="alert"
-                    title="Couldn't load members without access"
-                  />
+                  <EmptyState size="sm" media="bare" icon="alert" title={copy.candidatesError} />
                 ) : (
                   (noResults ?? (
-                    <EmptyState
-                      size="sm"
-                      media="bare"
-                      icon="users"
-                      title="Everyone in this project already has this bundle."
-                    />
+                    <EmptyState size="sm" media="bare" icon="users" title={copy.everyoneHolds} />
                   ))
                 )
               }
@@ -363,9 +456,7 @@ const ManageAccessContent = ({
             <AlertDialogTitle>
               {`Revoke access for ${revoking ? memberDisplayName(revoking) : ""}?`}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Any active session they hold stops reaching its hosts at the next proxy poll.
-            </AlertDialogDescription>
+            <AlertDialogDescription>{copy.revokeDescription}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -376,10 +467,10 @@ const ManageAccessContent = ({
                 const name = memberDisplayName(revoking);
                 try {
                   await revokeMembers.mutateAsync({
-                    accessBundleId: accessBundle.id,
+                    target,
                     ...actorIdsPayload([revoking])
                   });
-                  saved(`Revoked ${name} from ${accessBundle.name}`);
+                  saved(`Revoked ${name} from ${target.name}`);
                   if (members.length === 1 && page > 1) setPage(page - 1);
                 } catch (error) {
                   failed(`Failed to revoke ${name}`, error);
@@ -396,22 +487,23 @@ const ManageAccessContent = ({
   );
 };
 
+// Grants an access bundle, or a service or skill on its own.
 export const ManageAccessSheet = ({
   projectId,
-  accessBundle,
+  target,
   onOpenChange
 }: {
   projectId: string;
-  accessBundle?: { id: string; name: string };
+  target?: TManageAccessTarget;
   onOpenChange: (open: boolean) => void;
 }) => (
-  <Sheet open={Boolean(accessBundle)} onOpenChange={onOpenChange}>
+  <Sheet open={Boolean(target)} onOpenChange={onOpenChange}>
     <SheetContent size="lg">
-      {accessBundle && (
+      {target && (
         <ManageAccessContent
-          key={accessBundle.id}
+          key={`${target.type}:${target.id}`}
           projectId={projectId}
-          accessBundle={accessBundle}
+          target={target}
         />
       )}
     </SheetContent>
