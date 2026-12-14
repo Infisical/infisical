@@ -42,9 +42,6 @@ export type THoneyTokenAlertProviderDep = {
 
 const providerName = (type: string) => HONEY_TOKEN_PROVIDER_MAP[type as HoneyTokenType]?.name ?? type;
 
-const isFirstUseProvider = (type: string) =>
-  HONEY_TOKEN_PROVIDER_MAP[type as HoneyTokenType]?.capabilities.signal === "first-use";
-
 // The provider's own timestamp for the call, which can be minutes earlier than triggeredAt because the
 // provider forwards events late. Shown as sent when it isn't a date, so the responder still sees it.
 const formatEventTime = (eventTime: string) => {
@@ -135,25 +132,18 @@ export const honeyTokenAlertProviderFactory = ({
       items: targets.map((target) => ({
         id: target.honeyTokenId,
         title: target.honeyTokenName,
-        fields: isFirstUseProvider(target.honeyTokenType)
-          ? [
-              { label: "Provider", value: providerName(target.honeyTokenType) },
-              { label: "Environment", value: target.envName },
-              { label: "Path", value: target.secretPath },
-              { label: "Action", value: target.trigger.eventName },
-              { label: "First Used At", value: formatEventTime(target.trigger.eventTime) },
-              { label: "Triggered At", value: formatUtcDate(target.trigger.triggeredAt) }
-            ]
-          : [
-              { label: "Provider", value: providerName(target.honeyTokenType) },
-              { label: "Environment", value: target.envName },
-              { label: "Path", value: target.secretPath },
-              { label: "Action", value: target.trigger.eventName },
-              { label: "Source IP", value: target.trigger.sourceIp || "Unknown" },
-              ...(target.trigger.awsRegion ? [{ label: "Region", value: target.trigger.awsRegion }] : []),
-              { label: "Event Time", value: formatEventTime(target.trigger.eventTime) },
-              { label: "Triggered At", value: formatUtcDate(target.trigger.triggeredAt) }
-            ]
+        fields: [
+          { label: "Provider", value: providerName(target.honeyTokenType) },
+          { label: "Environment", value: target.envName },
+          { label: "Path", value: target.secretPath },
+          { label: "Action", value: target.trigger.eventName },
+          ...(target.honeyTokenType === HoneyTokenType.AWS
+            ? [{ label: "Source IP", value: target.trigger.sourceIp || "Unknown" }]
+            : []),
+          ...(target.trigger.awsRegion ? [{ label: "Region", value: target.trigger.awsRegion }] : []),
+          { label: "Event Time", value: formatEventTime(target.trigger.eventTime) },
+          { label: "Triggered At", value: formatUtcDate(target.trigger.triggeredAt) }
+        ]
       }))
     };
   };

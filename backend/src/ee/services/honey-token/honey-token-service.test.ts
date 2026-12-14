@@ -343,7 +343,7 @@ describe("honey token polled trigger", () => {
     expect(harness.emitted).toHaveLength(1);
   });
 
-  test("the in-app notification for a first-use provider names no call or IP address", async () => {
+  test("the in-app notification for an OpenAI token names no call or IP address", async () => {
     const harness = buildService();
 
     await harness.recordPolledFirstUse();
@@ -353,7 +353,7 @@ describe("honey token polled trigger", () => {
     expect(notification.body).toBe("Honey token **prod-aws-decoy** was used for the first time.");
   });
 
-  test("the audit log for a first-use provider carries no source IP or region", async () => {
+  test("the audit log for an OpenAI token carries no source IP or region", async () => {
     const harness = buildService();
 
     await harness.recordPolledFirstUse();

@@ -105,12 +105,6 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<Record<string, string>>;
 };
 
-export type THoneyTokenProviderCapabilities = {
-  // "first-use" providers report only the first time a token is used, so a reset token could never trip again.
-  signal: "per-use" | "first-use";
-  supportsReset: boolean;
-};
-
 export type THoneyTokenTriggerDescription = {
   honeyTokenName: string;
   eventName: string;
@@ -121,7 +115,8 @@ export type THoneyTokenProviderDefinition<T extends HoneyTokenType = HoneyTokenT
   type: T;
   name: string;
   connectionApp: AppConnection;
-  capabilities: THoneyTokenProviderCapabilities;
+  // False for a provider that reports only a token's first use, since a reset token could never trip again.
+  supportsReset: boolean;
   // When set, secretsMapping may only name these credential fields, so internal ones never become secrets.
   mappableCredentialFields?: string[];
   describeTrigger: (input: THoneyTokenTriggerDescription) => string;

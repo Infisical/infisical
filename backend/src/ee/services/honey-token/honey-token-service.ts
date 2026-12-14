@@ -856,7 +856,7 @@ export const honeyTokenServiceFactory = ({
     });
 
     const resetProvider = getHoneyTokenProviderDefinition(assertSupportedHoneyTokenType(honeyToken.type));
-    if (!resetProvider.capabilities.supportsReset) {
+    if (!resetProvider.supportsReset) {
       throw new BadRequestError({
         message: `${resetProvider.name} honey tokens report only their first use, so a reset one could never trigger again. Revoke this honey token and create a new one instead.`
       });
@@ -1107,8 +1107,6 @@ export const honeyTokenServiceFactory = ({
     signal: THoneyTokenTriggerSignal;
     telemetryProperties: Omit<THoneyTokenTriggeredEvent["properties"], "type">;
   }) => {
-    const provider = getHoneyTokenProviderDefinition(honeyToken.type);
-
     // The cooldown is what keeps a burst of calls with the decoy key from flooding every channel, since
     // event-triggered alerts are never deduplicated.
     const updatedToken = await honeyTokenDAL.transaction(async (tx) => {
@@ -1153,6 +1151,13 @@ export const honeyTokenServiceFactory = ({
     void $triggerWebhookNotification({ orgId: honeyToken.orgId, honeyToken, signal });
     void $sendInAppTriggerNotification({ orgId: honeyToken.orgId, honeyToken, signal });
 
+    const auditMetadata = {
+      honeyTokenId: honeyToken.id,
+      name: honeyToken.name,
+      projectId: honeyToken.projectId,
+      eventName: signal.eventName,
+      eventTime: signal.eventTime
+    };
     await auditLogService.createAuditLog({
       actor: {
         type: ActorType.UNKNOWN_USER,
@@ -1162,17 +1167,15 @@ export const honeyTokenServiceFactory = ({
       projectId: honeyToken.projectId,
       event: {
         type: EventType.TRIGGER_HONEY_TOKEN,
-        metadata: {
-          honeyTokenId: honeyToken.id,
-          name: honeyToken.name,
-          type: honeyToken.type as HoneyTokenType,
-          projectId: honeyToken.projectId,
-          eventName: signal.eventName,
-          eventTime: signal.eventTime,
-          ...(provider.capabilities.signal === "per-use"
-            ? { sourceIp: signal.sourceIp ?? "Unknown", awsRegion: signal.region ?? "" }
-            : {})
-        }
+        metadata:
+          honeyToken.type === HoneyTokenType.AWS
+            ? {
+                ...auditMetadata,
+                type: HoneyTokenType.AWS,
+                sourceIp: signal.sourceIp ?? "Unknown",
+                awsRegion: signal.region ?? ""
+              }
+            : { ...auditMetadata, type: HoneyTokenType.OpenAI }
       }
     });
 

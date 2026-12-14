@@ -12,7 +12,7 @@ export const OPENAI_HONEY_TOKEN_PROVIDER_DEFINITION: THoneyTokenProviderDefiniti
   type: HoneyTokenType.OpenAI,
   name: "OpenAI",
   connectionApp: AppConnection.OpenAI,
-  capabilities: { signal: "first-use", supportsReset: false },
+  supportsReset: false,
   mappableCredentialFields: ["apiKey"],
   describeTrigger: ({ honeyTokenName }) => `Honey token **${honeyTokenName}** was used for the first time.`,
   credentialsResponseSchema: z.object({

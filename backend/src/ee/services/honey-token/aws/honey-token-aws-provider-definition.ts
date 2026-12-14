@@ -14,7 +14,7 @@ export const AWS_HONEY_TOKEN_PROVIDER_DEFINITION: THoneyTokenProviderDefinition<
   type: HoneyTokenType.AWS,
   name: "AWS",
   connectionApp: AppConnection.AWS,
-  capabilities: { signal: "per-use", supportsReset: true },
+  supportsReset: true,
   describeTrigger: ({ honeyTokenName, eventName, sourceIp }) =>
     `Honey token **${honeyTokenName}** was used to call \`${eventName}\` from ${sourceIp ?? "an unknown IP address"}.`,
   configSchema: AwsHoneyTokenConfigSchema,
