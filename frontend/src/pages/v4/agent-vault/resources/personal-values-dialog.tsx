@@ -50,7 +50,7 @@ import type {
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { PersonalOAuthConnection } from "./service-oauth";
-import { StoredVariableKeys, VariableSecretInput } from "./variable-input";
+import { StoredSecretInput, StoredVariableKeys } from "./variable-input";
 
 const MAX_USERNAME_LENGTH = 256;
 const MAX_LENGTH = 8192;
@@ -234,15 +234,13 @@ const PersonalValuesForm = ({
                       ) : undefined
                     }
                   >
-                    <VariableSecretInput
-                      projectId={projectId}
+                    <StoredSecretInput
                       label={label}
-                      scope={AgentVaultVariableScope.Personal}
                       hasStored={false}
                       placeholder={
                         savedFields.has(field)
                           ? "Leave blank to keep your saved value"
-                          : "Enter a value or a {{variable}}"
+                          : "Enter a value"
                       }
                       value={values[field] ?? ""}
                       invalid={Boolean(errors[field])}

@@ -34,15 +34,6 @@
   min-width: 0;
 }
 
-.variableKey {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--cipher-type-mono-font-family);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .fieldRow {
   display: flex;
   align-items: flex-start;

@@ -23,6 +23,7 @@ import {
   AgentVaultVariableScope,
   AgentVaultVariableType
 } from "../agent-vault/agent-vault-enums";
+import { AGENT_VAULT_VARIABLES_RETIRED_MESSAGE } from "../agent-vault/agent-vault-variable-fns";
 import { oauthVariableSettingsFingerprintOf, toOauthVariableSettings } from "./agent-vault-oauth-variable-fns";
 import { TAgentVaultVariable } from "./agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "./agent-vault-variable-service";
@@ -114,6 +115,7 @@ const buildService = ({
     lockByIdInProject: vi.fn(async ({ id }: { id: string }) => (locked && locked.id === id ? locked : byId.get(id))),
     findByKey: vi.fn().mockResolvedValue(undefined),
     findKeys: vi.fn(async () => rows.map(({ id, key, type }) => ({ id, key, type }))),
+    hasTextVariable: vi.fn(async () => rows.some((row) => row.type === AgentVaultVariableType.Text)),
     create: vi.fn(async (columns: Partial<TAgentVaultVariable>) => ({
       ...columns,
       id: "33333333-3333-4333-8333-333333333333",
@@ -145,6 +147,14 @@ const buildService = ({
       expiresAt: "2026-11-18T00:10:00.000Z"
     }))
   };
+  const kmsDataKeyService = {
+    createCipherPairWithDataKey: vi.fn().mockResolvedValue({
+      encryptor: ({ plainText }: { plainText: Buffer }) => ({
+        cipherTextBlob: Buffer.concat([Buffer.from("sealed:"), plainText])
+      }),
+      decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob.subarray("sealed:".length)
+    })
+  };
   const service = agentVaultVariableServiceFactory({
     agentVaultVariableDAL,
     agentVaultPersonalValueDAL: { delete: vi.fn() },
@@ -154,17 +164,10 @@ const buildService = ({
       rules: rules as unknown as TProjectRule[],
       reachesEveryBundle: true
     }),
-    kmsDataKeyService: {
-      createCipherPairWithDataKey: vi.fn().mockResolvedValue({
-        encryptor: ({ plainText }: { plainText: Buffer }) => ({
-          cipherTextBlob: Buffer.concat([Buffer.from("sealed:"), plainText])
-        }),
-        decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob.subarray("sealed:".length)
-      })
-    },
+    kmsDataKeyService,
     agentVaultOauthService
   } as unknown as Parameters<typeof agentVaultVariableServiceFactory>[0]);
-  return { service, agentVaultVariableDAL, agentVaultOauthService };
+  return { service, agentVaultVariableDAL, agentVaultOauthService, kmsDataKeyService };
 };
 
 const writtenColumns = (dal: ReturnType<typeof buildService>["agentVaultVariableDAL"]) =>
@@ -214,6 +217,50 @@ describe("createVariable, OAuth", () => {
     ).rejects.toThrow(BadRequestError);
     expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
   });
+});
+
+describe("createVariable, text, while variables are being retired", () => {
+  const createText = (service: TService, scope: AgentVaultVariableScope) =>
+    service.createVariable({
+      projectId: PROJECT_ID,
+      ctx,
+      scope,
+      key: "NEW_TOKEN",
+      type: AgentVaultVariableType.Text,
+      value: "secret"
+    });
+
+  test.each([AgentVaultVariableScope.Global, AgentVaultVariableScope.Personal])(
+    "refuses a %s text variable in a project with no text variables, before sealing anything",
+    async (scope) => {
+      const { service, agentVaultVariableDAL, kmsDataKeyService } = buildService({ rows: [] });
+
+      await expect(createText(service, scope)).rejects.toThrow(AGENT_VAULT_VARIABLES_RETIRED_MESSAGE);
+      expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
+      expect(kmsDataKeyService.createCipherPairWithDataKey).not.toHaveBeenCalled();
+    }
+  );
+
+  test("an OAuth variable doesn't let a project start adding text ones", async () => {
+    const { service, agentVaultVariableDAL } = buildService({ rows: [oauthRow()] });
+
+    await expect(createText(service, AgentVaultVariableScope.Global)).rejects.toThrow(
+      AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+    );
+    expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
+  });
+
+  test.each([AgentVaultVariableScope.Global, AgentVaultVariableScope.Personal])(
+    "a project that has a text variable can still add a %s one",
+    async (scope) => {
+      const { service, agentVaultVariableDAL } = buildService({ rows: [textRow()] });
+
+      const { variable } = await createText(service, scope);
+
+      expect(agentVaultVariableDAL.create).toHaveBeenCalledTimes(1);
+      expect(variable.key).toBe("NEW_TOKEN");
+    }
+  );
 });
 
 describe("updateVariable, OAuth", () => {
