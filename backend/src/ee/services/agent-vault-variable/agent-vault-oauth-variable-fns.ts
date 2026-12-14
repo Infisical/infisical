@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { hashAccessToken } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
 import {

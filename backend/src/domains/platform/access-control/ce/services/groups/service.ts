@@ -1,6 +1,8 @@
+import { TReadOptions } from "@app/domains/lib/data-access";
+
+import { Group } from "../../models/group";
 import {
   TGrantStore,
-  TGroup,
   TGroupMembershipFilter,
   TGroupMembershipScope,
   TGroupMembershipView,
@@ -8,13 +10,15 @@ import {
 } from "../dependencies";
 
 export type TGroupService = {
-  findGroupsByIds(input: { ids: string[] }): Promise<TGroup[]>;
+  findGroupsByIds(input: { ids: string[] }): Promise<Group[]>;
   // Callers authorize first.
   listGroupMemberships(
     scope: TGroupMembershipScope,
     filter: TGroupMembershipFilter
   ): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }>;
   findGroupMembership(scope: TGroupMembershipScope, groupId: string): Promise<TGroupMembershipView | null>;
+  // The groups the user is in that hold a membership in the org, its own or linked from its root.
+  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<Group[]>;
 };
 
 export class GroupService implements TGroupService {
@@ -33,5 +37,9 @@ export class GroupService implements TGroupService {
 
   findGroupMembership(scope: TGroupMembershipScope, groupId: string) {
     return this.membershipStore.findGroupMembership(scope, groupId);
+  }
+
+  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions) {
+    return this.membershipStore.findUserGroupsInOrg(input, options);
   }
 }

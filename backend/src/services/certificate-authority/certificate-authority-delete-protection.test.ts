@@ -100,6 +100,49 @@ describe("certificate authority delete protection", () => {
   });
 });
 
+describe("listing internal certificate authorities", () => {
+  test("returns the post-quantum external key id with the classical one", async () => {
+    const service = certificateAuthorityServiceFactory({
+      certificateAuthorityDAL: {
+        findWithAssociatedCa: vi.fn(async () => [
+          {
+            id: CA_ID,
+            name: "root-ca",
+            projectId: PROJECT_ID,
+            status: CaStatus.ACTIVE,
+            enableDirectIssuance: true,
+            hasDeleteProtection: false,
+            internalCa: { id: "internal-1" }
+          }
+        ])
+      },
+      certificateAuthoritySecretDAL: {
+        find: vi.fn(async () => [
+          {
+            caId: CA_ID,
+            keySource: "hsm",
+            externalKeyId: "classical-key-label",
+            postQuantumExternalKeyId: "ml-dsa-key-label"
+          }
+        ])
+      },
+      projectPermissionService: {
+        getProjectPermission: vi.fn(async () => ({ assert: vi.fn(), toAbility: () => ({ rules: [] }) }))
+      }
+    } as never);
+
+    const [ca] = await service.listCertificateAuthoritiesByProjectId(
+      { projectId: PROJECT_ID, type: CaType.INTERNAL },
+      actor
+    );
+
+    expect(ca.configuration).toMatchObject({
+      externalKeyId: "classical-key-label",
+      postQuantumExternalKeyId: "ml-dsa-key-label"
+    });
+  });
+});
+
 describe("deleteCaAndReleaseExternalKey", () => {
   const TX = { raw: vi.fn(async () => undefined) };
   const run = async (deletedRows: unknown[], remainingCa: unknown = { id: CA_ID }, orphanedAlertIds: string[] = []) => {

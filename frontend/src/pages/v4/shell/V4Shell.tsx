@@ -388,7 +388,7 @@ export const V4Shell = ({
               <TopBar
                 breadcrumb={breadcrumb}
                 notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
-                actions={chrome.versionBadge}
+                actions={chrome.topBarActions}
                 search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
                 account={chrome.account}
               />

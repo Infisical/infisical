@@ -8,8 +8,8 @@ import {
   TProjectRule
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { hashAccessToken } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
 import {

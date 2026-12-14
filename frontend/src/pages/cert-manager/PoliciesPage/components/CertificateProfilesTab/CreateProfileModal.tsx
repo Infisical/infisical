@@ -79,9 +79,12 @@ import {
 import { TProfileCustomExtension } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithms,
+  dropNonSigningKeyUsages,
+  getSelfSignedIssuedKeyAlgorithm,
   EXTENDED_KEY_USAGES_OPTIONS,
   KEY_USAGES_OPTIONS,
-  SIGNATURE_ALGORITHMS_OPTIONS
+  SIGNATURE_ALGORITHMS_OPTIONS,
+  toAlgorithmOptions
 } from "@app/hooks/api/certificates/constants";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
@@ -697,22 +700,16 @@ export const CreateProfileForm = ({
         ]
       : EXTENDED_KEY_USAGES_OPTIONS.map((option) => option.value);
 
-    const allowedSignatureAlgorithms = selectedPolicyData.algorithms?.signature?.length
-      ? selectedPolicyData.algorithms.signature.map((policyAlgorithm: string) => {
-          const apiAlgorithm = mapPolicySignatureAlgorithmToApi(policyAlgorithm);
-          return { value: apiAlgorithm, label: apiAlgorithm };
-        })
-      : SIGNATURE_ALGORITHMS_OPTIONS.map((option) => ({
-          value: option.value as string,
-          label: option.label
-        }));
-
-    const allowedKeyAlgorithms = selectedPolicyData.algorithms?.keyAlgorithm?.length
-      ? selectedPolicyData.algorithms.keyAlgorithm.map((policyAlgorithm: string) => {
-          const apiAlgorithm = mapPolicyKeyAlgorithmToApi(policyAlgorithm);
-          return { value: apiAlgorithm, label: apiAlgorithm };
-        })
-      : certKeyAlgorithms.map((option) => ({ value: option.value as string, label: option.label }));
+    const allowedSignatureAlgorithms = toAlgorithmOptions(
+      selectedPolicyData.algorithms?.signature,
+      mapPolicySignatureAlgorithmToApi,
+      SIGNATURE_ALGORITHMS_OPTIONS
+    );
+    const allowedKeyAlgorithms = toAlgorithmOptions(
+      selectedPolicyData.algorithms?.keyAlgorithm,
+      mapPolicyKeyAlgorithmToApi,
+      certKeyAlgorithms
+    );
 
     let allowedSubjectAttributeTypes: CertSubjectAttributeType[];
     if (selectedPolicyData.subject) {
@@ -770,6 +767,7 @@ export const CreateProfileForm = ({
   // Only internal CAs sign with a key Infisical holds; an external CA's signing key is its own concern.
   const caKeyAlgorithm =
     selectedCa?.type === CaType.INTERNAL ? selectedCa.configuration.keyAlgorithm : undefined;
+  const isExternalCa = Boolean(selectedCa && selectedCa.type !== CaType.INTERNAL);
   const isAzureAdcsCa = selectedCa?.type === CaType.AZURE_AD_CS;
   const isAdcsCa = selectedCa?.type === CaType.ADCS;
   // ACM Public CA issues certificates with a fixed 198-day validity, so pin the TTL default.
@@ -868,6 +866,18 @@ export const CreateProfileForm = ({
     }
     if (effectiveDefaults && !(isAzureAdcsCa || isAdcsCa)) {
       const nextDefaults = { ...effectiveDefaults };
+      if (nextDefaults.keyUsages) {
+        nextDefaults.keyUsages = dropNonSigningKeyUsages(
+          data.issuerType === IssuerType.SELF_SIGNED
+            ? getSelfSignedIssuedKeyAlgorithm(
+                nextDefaults.keyAlgorithm,
+                nextDefaults.signatureAlgorithm
+              )
+            : nextDefaults.keyAlgorithm,
+          nextDefaults.keyUsages,
+          policyConstraints.requiredKeyUsages
+        );
+      }
       if (policyConstraints.requiredKeyUsages.length) {
         const keyUsages = { ...(nextDefaults.keyUsages || {}) };
         policyConstraints.requiredKeyUsages.forEach((usage) => {
@@ -1395,6 +1405,8 @@ export const CreateProfileForm = ({
                   isExternalAdcsCa={isAzureAdcsCa || isAdcsCa}
                   caSupportsCustomExtensions={caSupportsCustomExtensions}
                   caKeyAlgorithm={caKeyAlgorithm}
+                  isExternalCa={isExternalCa}
+                  isSelfSigned={watchedIssuerType === IssuerType.SELF_SIGNED}
                 />
               )}
             </div>

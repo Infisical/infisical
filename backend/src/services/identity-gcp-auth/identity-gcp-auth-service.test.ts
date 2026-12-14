@@ -3,18 +3,18 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { TGcpIdentityDetails } from "@app/lib/credential-checks/gcp";
 import { logger } from "@app/lib/logger";
 
 import { identityGcpAuthServiceFactory } from "./identity-gcp-auth-service";
-import { TGcpIdentityDetails } from "./identity-gcp-auth-types";
 
 const { validateIamIdentity, validateIdTokenIdentity } = vi.hoisted(() => ({
   validateIamIdentity: vi.fn(),
   validateIdTokenIdentity: vi.fn()
 }));
 
-vi.mock("./identity-gcp-auth-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./identity-gcp-auth-fns")>()),
+vi.mock("@app/lib/credential-checks/gcp", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/credential-checks/gcp")>()),
   validateIamIdentity,
   validateIdTokenIdentity
 }));

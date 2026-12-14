@@ -143,10 +143,13 @@ const createService = ({
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
       })
     },
-    gatewayV2Service: {},
-    gatewayV2DAL: { find: vi.fn().mockResolvedValue([]) },
-    gatewayPoolService: { pickHealthyGateway: vi.fn(), runWithPoolFailover: vi.fn() },
-    gatewayPoolDAL: { findById: vi.fn().mockResolvedValue(null) },
+    gatewayConnectionService: {},
+    gatewayReadService: {
+      findGatewayById: vi.fn().mockResolvedValue(null),
+      findPoolById: vi.fn().mockResolvedValue(null)
+    },
+    gatewayRoutingService: { pickHealthyGateway: vi.fn(), runWithPoolFailover: vi.fn() },
+    gatewayAttachService: { assertIndividualGatewayAllowed: vi.fn().mockResolvedValue(undefined) },
     orgDAL: {
       findOne: vi.fn(),
       findEffectiveOrgMembership: vi.fn()

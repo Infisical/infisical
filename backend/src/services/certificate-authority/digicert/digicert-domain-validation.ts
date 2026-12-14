@@ -5,6 +5,7 @@ import { decryptAppConnection } from "@app/services/app-connection/app-connectio
 
 import { acquireDnsRecordLock } from "../acme/dns-providers/dns-record-lock";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsTxtRecordProviderDeps } from "../dns-providers/dns-txt-records";
+import { isNameUnder, stripWildcard } from "../dns-providers/external-ca-dns-zones";
 import { TDigiCertApiClient } from "./digicert-api-client";
 import {
   DIGICERT_EV_PRODUCT_NAME_IDS,
@@ -24,13 +25,7 @@ const DOMAIN_VALIDATION_HARD_STOP_GRACE_MS = 15_000;
 const PERSISTENT_TXT_RECORD_LABEL = "_validation-persist";
 export const DCV_RECHECK_INTERVAL_MS = 30_000;
 export const DCV_RECHECK_WINDOW_MS = 3 * 60_000;
-const WILDCARD_PREFIX = "*.";
-
-const isNameUnder = (name: string, domain: string) => name === domain || name.endsWith(`.${domain}`);
-
 const HTTP_DCV_METHOD_PREFIX = "http";
-
-const stripWildcard = (name: string) => (name.startsWith(WILDCARD_PREFIX) ? name.slice(WILDCARD_PREFIX.length) : name);
 
 const doesValidationCoverName = (domain: TDigiCertDomain, name: string) => {
   const domainName = domain.name.toLowerCase();

@@ -4,6 +4,7 @@ import { Knex } from "knex";
 
 import { TCertificates, TPkiSignerCertificateIssuanceJobs } from "@app/db/schemas";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { buildCsrWithExternalSigner } from "@app/lib/csr/build-csr-with-external-signer";
@@ -14,7 +15,6 @@ import { TAwsPcaCertificateOrderResume } from "../certificate-authority/aws-pca/
 import { TAzureAdCsCertificateOrderResume } from "../certificate-authority/azure-ad-cs/azure-ad-cs-certificate-authority-types";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority/certificate-authority-enums";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority/certificate-authority-fns";
 import { TCertificateIssuanceQueueFactory } from "../certificate-authority/certificate-issuance-queue";
 import { DIGICERT_BOUNDED_REQUEST_TIMEOUT_MS } from "../certificate-authority/digicert/digicert-api-client";
 import {

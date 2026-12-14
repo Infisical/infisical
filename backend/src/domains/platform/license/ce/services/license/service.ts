@@ -23,6 +23,9 @@ export type TLicenseService = {
   getInstanceEntitlements(): InstanceEntitlements;
   // Self-hosted online license only. Throws on failure and the current license stays.
   refreshInstanceEntitlements(): Promise<void>;
+  // After the instance's first org exists: a new key exchange sends it, so a license locked to one instance binds
+  // now rather than when the cached token expires. Never throws.
+  bindInstanceLicense(): Promise<void>;
   // Whether LICENSE_KEY or LICENSE_KEY_OFFLINE holds an offline key, whether or not it verifies.
   hasOfflineLicenseKey(): boolean;
   getPlan(orgId: string): Promise<Plan>;
@@ -121,6 +124,15 @@ export class LicenseService implements TLicenseService {
   async refreshInstanceEntitlements(): Promise<void> {
     const refreshed = await this.licensePolicyService.refreshInstanceEntitlements();
     if (refreshed) this.instanceEntitlementsCache.set(refreshed);
+  }
+
+  async bindInstanceLicense(): Promise<void> {
+    try {
+      const refreshed = await this.licensePolicyService.refreshInstanceEntitlements({ renewToken: true });
+      if (refreshed) this.instanceEntitlementsCache.set(refreshed);
+    } catch (error) {
+      logger.error(error, "bindInstanceLicense: failed to refresh the instance license with its org");
+    }
   }
 
   async closeDeletedOrg(orgId: string): Promise<TOrgDeletedResult> {

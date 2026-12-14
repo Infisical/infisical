@@ -17,7 +17,7 @@ vi.mock("@app/lib/config/env", () => ({
     SAFE_REQUEST_FORCE_DIRECT_EGRESS: true
   })
 }));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => undefined)
 }));
 vi.mock("@app/lib/logger", async () => ({

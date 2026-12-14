@@ -171,12 +171,18 @@ export const EnforcementSection = ({
     if (!currentOrg?.id || !enforcementTypeInModal) return;
     setConfirmPending(true);
     try {
-      if (bypassEnabledInModal && !currentOrg.bypassOrgAuthEnabled) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, bypassOrgAuthEnabled: true });
-      }
+      // One request, so a rejected enforcement does not leave bypass switched on.
+      const bypassChange =
+        bypassEnabledInModal && !currentOrg.bypassOrgAuthEnabled
+          ? { bypassOrgAuthEnabled: true }
+          : {};
 
       if (enforcementTypeInModal === EnforceAuthType.SAML) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          authEnforced: true,
+          ...bypassChange
+        });
         saved("Successfully enabled org-level SAML SSO enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
@@ -185,7 +191,11 @@ export const EnforcementSection = ({
         window.open(`/api/v1/sso/redirect/saml2/organizations/${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.GOOGLE) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, googleSsoAuthEnforced: true });
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          googleSsoAuthEnforced: true,
+          ...bypassChange
+        });
         saved("Successfully enabled org-level Google SSO enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
@@ -194,13 +204,30 @@ export const EnforcementSection = ({
         window.open(`/api/v1/sso/redirect/google?org_slug=${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.LDAP) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          authEnforced: true,
+          ...bypassChange
+        });
         saved("Successfully enabled org-level LDAP enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
         setEnforcementTypeInModal(null);
         await logout.mutateAsync();
         window.open(`/login/ldap?organizationSlug=${encodeURIComponent(currentOrg.slug)}`);
+        window.close();
+      } else if (enforcementTypeInModal === EnforceAuthType.OIDC) {
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          authEnforced: true,
+          ...bypassChange
+        });
+        saved("Successfully enabled org-level OIDC SSO enforcement");
+        setConfirmPending(false);
+        setBypassEnabledInModal(false);
+        setEnforcementTypeInModal(null);
+        await logout.mutateAsync();
+        window.open(`/api/v1/sso/oidc/login?orgSlug=${currentOrg.slug}`);
         window.close();
       }
     } catch (error) {
@@ -268,13 +295,14 @@ export const EnforcementSection = ({
       openUpgrade("OIDC SSO", "Enterprise");
       return;
     }
+    if (value) {
+      setBypassEnabledInModal(true);
+      setEnforcementTypeInModal(EnforceAuthType.OIDC);
+      return;
+    }
     await runSetting(type, async () => {
       await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
-      saved(`Successfully ${value ? "enabled" : "disabled"} org-level OIDC SSO enforcement`);
-      if (value) {
-        await logout.mutateAsync();
-        window.close();
-      }
+      saved("Successfully disabled org-level OIDC SSO enforcement");
     });
   };
 

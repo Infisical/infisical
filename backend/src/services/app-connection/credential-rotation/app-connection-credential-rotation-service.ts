@@ -2,9 +2,8 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -123,8 +122,8 @@ export type TAppConnectionCredentialRotationServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem">;
   queueService: TQueueServiceFactory;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export type TAppConnectionCredentialRotationServiceFactory = ReturnType<
@@ -137,10 +136,10 @@ export const appConnectionCredentialRotationServiceFactory = ({
   kmsDataKeyService,
   keyStore,
   queueService,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TAppConnectionCredentialRotationServiceFactoryDep) => {
-  const providerServices: TCredentialRotationProviderServices = { gatewayV2Service, gatewayPoolService };
+  const providerServices: TCredentialRotationProviderServices = { gatewayConnectionService, gatewayRoutingService };
   /**
    * Decrypt connection credentials.
    */

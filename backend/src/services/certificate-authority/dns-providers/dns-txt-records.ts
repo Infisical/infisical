@@ -136,18 +136,22 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
       )
   },
   [AcmeDnsProvider.PowerDns]: {
-    getZone: async (connection, zoneId, { gatewayV2Service, gatewayPoolService }) =>
+    getZone: async (connection, zoneId, { gatewayConnectionService, gatewayRoutingService }) =>
       findZone(
         await listPowerDnsZones(connection as unknown as TPowerDnsConnectionConfig, {
-          gatewayV2Service,
-          gatewayPoolService
+          gatewayConnectionService,
+          gatewayRoutingService
         }),
         zoneId
       ),
-    upsertTxtRecord: (connection, { zoneId, fqdn, value }, { gatewayV2Service, gatewayPoolService, keyStore }) =>
+    upsertTxtRecord: (
+      connection,
+      { zoneId, fqdn, value },
+      { gatewayConnectionService, gatewayRoutingService, keyStore }
+    ) =>
       powerDnsInsertTxtRecord(connection as TPowerDnsConnection, zoneId, fqdn, value, {
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore
       })
   },
@@ -179,10 +183,14 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
       const zoneName = toZoneName(zoneId.trim());
       return { id: zoneName, name: zoneName };
     },
-    upsertTxtRecord: (connection, { zoneId, fqdn, value }, { gatewayV2Service, gatewayPoolService, abortSignal }) =>
+    upsertTxtRecord: (
+      connection,
+      { zoneId, fqdn, value },
+      { gatewayConnectionService, gatewayRoutingService, abortSignal }
+    ) =>
       rfc2136InsertTxtRecord(connection as TRfc2136Connection, zoneId, fqdn, value, {
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         abortSignal
       })
   },

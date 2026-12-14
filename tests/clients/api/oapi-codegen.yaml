@@ -212,6 +212,10 @@ output-options:
     - createInternalCertificateAuthorityV1
     - getCertificateAuthorityQuotaV1
     - importCertificate
+    - createAgentVaultProxy
+    - agentVaultProxyHeartbeat
+    - revokeAgentVaultProxyAccess
+    - rotateAgentVaultProxyToken
     - listBillableOrganizations
     - getBillingUsageBreakdown
     - getBillingOverview
@@ -398,6 +402,7 @@ output-options:
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
+    - enableEmailAuthForUser
     - enableOrgWideSecretValueTracking
     - enableProjectSecretBlindIndex
     - getAWSIAMUserSecretRotation
@@ -466,6 +471,7 @@ output-options:
     - listHoneyTokenEvents
     - listIdentityFolderAccess
     - listOrgIdentityMemberships
+    - countOrganizationAuditLogs
     - listOrganizationAuditLogs
     - listOrganizationProjects
     - listPostgreSQLCredentialsRotations
