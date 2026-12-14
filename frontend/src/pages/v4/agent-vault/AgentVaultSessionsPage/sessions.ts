@@ -59,11 +59,6 @@ export const describeActor = (actor: TAgentVaultSessionActor) => {
   return name === subtitle ? subtitle : `${name} (${subtitle})`;
 };
 
-export const SESSION_SOURCE_LABELS: Record<AgentVaultSessionSource, string> = {
-  [AgentVaultSessionSource.App]: "App sign-in",
-  [AgentVaultSessionSource.Token]: "Session token"
-};
-
 // Signed in from an app through an MCP gateway rather than created with a session token.
 export const appOf = (session: Pick<TAgentVaultSession, "source" | "client">) =>
   session.source === AgentVaultSessionSource.App ? session.client : null;

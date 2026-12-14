@@ -47,7 +47,6 @@ import {
 import {
   AgentVaultMemberType,
   AgentVaultSessionScope,
-  AgentVaultSessionSource,
   AgentVaultSessionStatus
 } from "@app/hooks/api/agentVault/enums";
 import type {
@@ -92,7 +91,6 @@ import {
   isSameSessionMetadata,
   metadataRowsToRecord,
   SESSION_METADATA_MAX_KEYS,
-  SESSION_SOURCE_LABELS,
   SESSION_STATUS as STATUS,
   sessionInlineServices,
   sessionInlineSkills,
@@ -112,15 +110,6 @@ const FILTER_FIELDS: FilterBarField[] = [
     options: Object.values(AgentVaultSessionStatus).map((status) => ({
       value: status,
       label: STATUS[status].label
-    }))
-  },
-  {
-    key: "source",
-    label: "Source",
-    type: "multi-select",
-    options: [AgentVaultSessionSource.App, AgentVaultSessionSource.Token].map((source) => ({
-      value: source,
-      label: SESSION_SOURCE_LABELS[source]
     }))
   },
   { key: METADATA_FIELD, label: "Metadata", type: "key-value", max: SESSION_METADATA_MAX_KEYS }
@@ -653,14 +642,11 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
 
   const statuses = (filters.find((filter) => filter.field === "status")?.values ??
     []) as AgentVaultSessionStatus[];
-  const sources = (filters.find((filter) => filter.field === "source")?.values ??
-    []) as AgentVaultSessionSource[];
   const { metadataFilter, metadataFilterError } = useAppliedMetadataFilter(filters);
 
   const { data, isPending } = agentVault.useSessions(orgId, projectId, {
     scope: canReadAnySession ? scope : AgentVaultSessionScope.Mine,
     statuses,
-    sources: sources.length ? sources : undefined,
     search: debouncedSearch.trim() || undefined,
     metadata: metadataFilter,
     limit: perPage,
@@ -679,7 +665,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   const isFiltered =
     Boolean(debouncedSearch.trim()) ||
     statuses.length > 0 ||
-    sources.length > 0 ||
     Boolean(metadataFilter);
   useAgentVaultCreateIntent(() => setIsCreateOpen(true), canStartSession);
 

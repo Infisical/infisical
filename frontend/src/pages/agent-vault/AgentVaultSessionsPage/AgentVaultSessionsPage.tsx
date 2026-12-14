@@ -2,14 +2,12 @@ import { useMemo, useState } from "react";
 import { Link, linkOptions } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
-  AppWindowIcon,
   BanIcon,
   BookOpenTextIcon,
   CircleAlertIcon,
   FilterIcon,
   GlobeIcon,
   IdCardIcon,
-  KeyRoundIcon,
   LogsIcon,
   MoreHorizontalIcon,
   PackageIcon,
@@ -94,7 +92,6 @@ import {
 import { useDebounce, useResetPageHelper } from "@app/hooks";
 import {
   AgentVaultSessionScope,
-  AgentVaultSessionSource,
   AgentVaultSessionStatus,
   useGetAgentVaultSession,
   useGetAgentVaultSessionLogHealth,
@@ -120,8 +117,7 @@ import {
   APP_SESSION_ACCESS,
   appOf,
   appSessionAccessHint,
-  appSessionNeverHint,
-  SESSION_SOURCE_LABELS
+  appSessionNeverHint
 } from "./components/appSession";
 import { CreateSessionDialog } from "./components/CreateSessionDialog";
 import { EditSessionDialog } from "./components/EditSessionDialog";
@@ -148,8 +144,6 @@ const STATUS_OPTIONS = [
   AgentVaultSessionStatus.Revoked,
   AgentVaultSessionStatus.Expired
 ];
-
-const SOURCE_OPTIONS = [AgentVaultSessionSource.App, AgentVaultSessionSource.Token];
 
 const accessItemIcon = (item: TSessionAccessItem) => {
   if (item.kind === "bundle") return <PackageIcon />;
@@ -205,7 +199,6 @@ export const AgentVaultSessionsPage = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [statuses, setStatuses] = useState<AgentVaultSessionStatus[]>([]);
-  const [sources, setSources] = useState<AgentVaultSessionSource[]>([]);
   const [pendingMetadataFilters, setPendingMetadataFilters] = useState<MetadataFilterEntry[]>([]);
   const [appliedMetadataFilters, setAppliedMetadataFilters] = useState<MetadataFilterEntry[]>([]);
   const metadataFilter = useMemo(() => {
@@ -248,7 +241,6 @@ export const AgentVaultSessionsPage = () => {
   const { data, isPending } = useListAgentVaultSessions(projectId, {
     scope: canReadAnySession ? scope : AgentVaultSessionScope.Mine,
     statuses,
-    sources: sources.length ? sources : undefined,
     search: debouncedSearch.trim() || undefined,
     metadata: metadataFilter,
     limit: perPage,
@@ -303,7 +295,6 @@ export const AgentVaultSessionsPage = () => {
   const isFiltered =
     Boolean(debouncedSearch.trim()) ||
     statuses.length > 0 ||
-    sources.length > 0 ||
     Boolean(metadataFilter);
   const canStartSession =
     (accessBundles?.totalCount ?? 0) > 0 ||
@@ -315,7 +306,7 @@ export const AgentVaultSessionsPage = () => {
   let emptyDescription: string;
   if (isFiltered) {
     emptyTitle = "No sessions match these filters";
-    emptyDescription = "Try a different search term, status, source or metadata.";
+    emptyDescription = "Try a different search term, status or metadata.";
   } else if (!canStartSession) {
     emptyTitle = canManageServices ? "No sessions yet" : "No access bundles granted to you";
     emptyDescription = canManageServices
@@ -464,7 +455,7 @@ export const AgentVaultSessionsPage = () => {
               <PopoverTrigger asChild>
                 <IconButton
                   aria-label="Filter sessions"
-                  variant={statuses.length || sources.length || metadataFilter ? "av" : "outline"}
+                  variant={statuses.length || metadataFilter ? "av" : "outline"}
                 >
                   <FilterIcon />
                 </IconButton>
@@ -500,36 +491,6 @@ export const AgentVaultSessionsPage = () => {
                         <Label htmlFor={checkboxId}>
                           <Icon className={cn("size-4", iconClassName)} />
                           {label}
-                        </Label>
-                      </div>
-                    );
-                  })}
-                </div>
-                <Separator />
-                <div className="flex flex-col gap-2">
-                  <span className="text-xs font-medium text-accent">Source</span>
-                  {SOURCE_OPTIONS.map((option) => {
-                    const checkboxId = `session-source-filter-${option}`;
-                    const Icon =
-                      option === AgentVaultSessionSource.App ? AppWindowIcon : KeyRoundIcon;
-                    return (
-                      <div key={option} className="flex items-center gap-2">
-                        <Checkbox
-                          id={checkboxId}
-                          variant="av"
-                          isChecked={sources.includes(option)}
-                          onCheckedChange={() => {
-                            setSources((prev) =>
-                              prev.includes(option)
-                                ? prev.filter((s) => s !== option)
-                                : [...prev, option]
-                            );
-                            setPage(1);
-                          }}
-                        />
-                        <Label htmlFor={checkboxId}>
-                          <Icon className="size-4 text-muted" />
-                          {SESSION_SOURCE_LABELS[option]}
                         </Label>
                       </div>
                     );
