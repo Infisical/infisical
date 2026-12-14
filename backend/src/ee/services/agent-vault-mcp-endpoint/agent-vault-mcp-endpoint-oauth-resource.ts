@@ -41,8 +41,8 @@ export const agentVaultMcpEndpointOauthResourceFactory = ({
     }
 
     // A sign-in is bound to the MCP gateway it was made through and the URL it was made at. Deleting the gateway
-    // leaves no gateway id, and changing its URL revokes the session, so this refuses a session that slipped past
-    // either, and one created before sessions recorded their gateway.
+    // leaves an id that no longer resolves, and changing its URL revokes the session, so this refuses a session that
+    // slipped past either, and one created before sessions recorded their gateway.
     const publicUrl = fromMcpResource(resourceUrl);
     const gateway =
       session.mcpGatewayId && publicUrl

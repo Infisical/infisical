@@ -328,7 +328,7 @@ export const agentVaultMcpGatewayServiceFactory = ({
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Delete);
     const gateway = await $findMcpGatewayOr404({ projectId, mcpGatewayId });
     // The row is locked before the revoke, so no sign-in through the gateway is recorded between the revoke and the
-    // delete, whose SET NULL would leave that session unrevoked.
+    // delete, which would leave that session unrevoked.
     const disconnectedAppSessionCount = await agentVaultProxyDAL.transaction(async (tx) => {
       if (!(await agentVaultProxyDAL.findMcpGatewayForUpdate(gateway.id, tx))) throw $notFound(mcpGatewayId);
       const count = await agentVaultSessionDAL.revokeActiveByMcpGatewayId(gateway.id, new Date(), tx);
