@@ -108115,6 +108115,12 @@ type AgentVaultProxyHeartbeatResponse struct {
 			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
 			AllowedHosts *string `json:"allowedHosts"`
 
+			// Mcp An MCP gateway's settings: its public URL and the authorization server apps sign in at. Null for a proxy.
+			Mcp *struct {
+				AuthorizationServer string `json:"authorizationServer"`
+				PublicUrl           string `json:"publicUrl"`
+			} `json:"mcp"`
+
 			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
 			PollInterval float32 `json:"pollInterval"`
 
