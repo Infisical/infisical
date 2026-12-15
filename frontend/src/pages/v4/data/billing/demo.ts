@@ -314,7 +314,7 @@ const activeOverview: BillingOverview = {
   billing: {
     monthlyRecurring: 0,
     annualCommitted: 10800,
-    activeProductCount: 2,
+    activeProductCount: 3,
     nextCharge: {
       amount: 10800,
       at: "Mar 14, 2027",
@@ -385,6 +385,39 @@ const activeOverview: BillingOverview = {
       isTrialing: true,
       trialEndsAt: "Nov 24, 2026",
       dimensions: certDims
+    },
+    agent_vault: {
+      entitled: true,
+      planTier: "pro",
+      cadence: "monthly",
+      amount: 0,
+      status: "active",
+      renewsOn: "Jan 3, 2027",
+      dimensions: [
+        {
+          key: "agent_vault_brokered_requests",
+          label: "Brokered requests",
+          noun: "request",
+          unit: "request",
+          metered: true,
+          cadence: "monthly",
+          used: 95837,
+          limit: null,
+          committed: null,
+          commitAvailable: false,
+          onDemandAmount: 0,
+          usage: {
+            periodStart: "December 3, 2026",
+            periodEnd: "January 2, 2027",
+            asOf: null,
+            estimatedAmount: 9.08,
+            currentTier: 2,
+            nextTierAt: null,
+            earlierInPeriod: [],
+            trial: false
+          }
+        }
+      ]
     }
   },
   trialedProductKeys: ["cert_management"],

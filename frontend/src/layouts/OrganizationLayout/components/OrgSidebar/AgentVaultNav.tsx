@@ -15,7 +15,10 @@ import {
 } from "lucide-react";
 
 import { useAgentVaultIntro } from "@app/components/agent-vault/AgentVaultIntro";
-import { AgentVaultFreeUsageMeter } from "@app/components/agent-vault/FreeUsage";
+import {
+  AgentVaultBilledUsageMeter,
+  AgentVaultFreeUsageMeter
+} from "@app/components/agent-vault/FreeUsage";
 import {
   SetupChecklist,
   useAgentVaultSetupProgress
@@ -157,6 +160,7 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
       <div className="mt-auto" />
       <SetupChecklist progress={setupProgress} />
       <AgentVaultFreeUsageMeter />
+      <AgentVaultBilledUsageMeter />
       <SidebarMenu>
         {setupProgress.canRestore && (
           <SidebarMenuItem>
