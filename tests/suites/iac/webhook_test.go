@@ -165,7 +165,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Empty(t, res.JSON200.RunIds, "a late event for an older commit queued a plan")
-		require.Equal(t, "queued", proj.runStatus(t, headPlan),
+		require.Equal(t, "pending", proj.runStatus(t, headPlan),
 			"a late event for an older commit canceled the head's plan")
 	})
 
