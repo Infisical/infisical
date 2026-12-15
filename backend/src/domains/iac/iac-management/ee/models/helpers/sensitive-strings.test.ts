@@ -25,6 +25,19 @@ describe("sensitiveStringsOf", () => {
     expect(strings).toContain("first-line\n  second-line");
   });
 
+  test("strips Unicode spaces from an indented heredoc, one per character, as HCL does", () => {
+    const strings = sensitiveStringsOf("<<-EOT\n\u00a0secret-canary\n  second-line\nEOT", true);
+    expect(strings).toContain("secret-canary\n second-line\n");
+  });
+
+  test("keeps a quoted member after a heredoc whose quote never closes", () => {
+    const value = '{\n  a = <<EOT\n"\\\nEOT\n  b = "secret-canary"\n}';
+    expect(sensitiveStringsOf(value, true)).toContain("secret-canary");
+    expect(sensitiveStringsOf('{\n  a = <<EOT\nsay "hi\nEOT\n  b = "secret-canary"\n}', true)).toContain(
+      "secret-canary"
+    );
+  });
+
   test("decodes every heredoc of a collection, CRLF included", () => {
     const strings = sensitiveStringsOf("{\r\n  a = <<A\r\nalpha-one\r\nA\r\n  b = <<B\r\nbravo-two\r\nB\r\n}", true);
     expect(strings).toContain("alpha-one\n");

@@ -40,15 +40,18 @@ const decodeHclQuoted = (inner: string): string | undefined => {
 };
 
 // The text between every pair of quotes, escapes left as written. A value is user input of up to
-// IAC_VARIABLE_MAX_VALUE_BYTES, so this is one pass: a quote left open means no quote after it closes either.
+// IAC_VARIABLE_MAX_VALUE_BYTES, so this is one pass. HCL ends a quoted string at its line, so a quote left open (one
+// inside a heredoc) is dropped at the line break and the scan resumes there instead of swallowing a later member.
 const quotedMembersOf = (value: string): string[] => {
   const members: string[] = [];
   for (let open = value.indexOf('"'); open !== -1;) {
     let at = open + 1;
-    while (at < value.length && value[at] !== '"') at += value[at] === "\\" ? 2 : 1;
-    if (at >= value.length) break;
-    members.push(value.slice(open + 1, at));
-    open = value.indexOf('"', at + 1);
+    while (at < value.length && value[at] !== '"' && value[at] !== "\n") {
+      at += value[at] === "\\" && value[at + 1] !== "\n" ? 2 : 1;
+    }
+    const closed = at < value.length && value[at] === '"';
+    if (closed) members.push(value.slice(open + 1, at));
+    open = value.indexOf('"', closed ? at + 1 : at);
   }
   return members;
 };
@@ -63,9 +66,13 @@ const trimSpacesAndTabs = (text: string) => {
   return text.slice(start, end);
 };
 
-const indentOf = (line: string) => {
+// What Go's unicode.IsSpace accepts, which is what HCL strips from the lines of a `<<-` heredoc, one per character.
+// All of them are single UTF-16 units.
+const HCL_SPACE = /^[\t\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]$/;
+
+const leadingSpacesOf = (line: string) => {
   let width = 0;
-  while (width < line.length && isSpaceOrTab(line[width])) width += 1;
+  while (width < line.length && HCL_SPACE.test(line[width])) width += 1;
   return width;
 };
 
@@ -107,10 +114,11 @@ const heredocsOf = (value: string): string[] => {
       if (indented) {
         let strip = -1;
         for (const bodyLine of body) {
-          if (trimSpacesAndTabs(bodyLine) && (strip === -1 || indentOf(bodyLine) < strip)) strip = indentOf(bodyLine);
+          const width = leadingSpacesOf(bodyLine);
+          if (width < bodyLine.length && (strip === -1 || width < strip)) strip = width;
         }
         for (let at = 0; at < body.length; at += 1) {
-          body[at] = body[at].length >= strip ? body[at].slice(Math.max(strip, 0)) : trimSpacesAndTabs(body[at]);
+          body[at] = body[at].slice(Math.min(Math.max(strip, 0), leadingSpacesOf(body[at])));
         }
       }
       const content = unescapeTemplateMarkers(body.join("\n"));
