@@ -228,22 +228,33 @@ export const Mfa = ({
   };
 
   // Confirming a new authenticator doesn't spend its code, so the same code answers the challenge
-  // the re-run org selection raises and the user isn't asked for a second one. When it no longer
-  // verifies (its time window passed) the code entry is left for a fresh code, without counting
-  // it as a failed attempt.
+  // the re-run org selection raises and the user isn't asked for a second one. A code whose time
+  // window has passed is refused like a mistyped one, and the server counts it toward the lockout,
+  // so the refusal goes through the same handling as a typed code.
   const verifyWithEnrollmentCode = async (code: string) => {
     setIsLoading(true);
+
+    let sessionToken: string;
     try {
-      let sessionToken: string;
-      try {
-        ({ token: sessionToken } = await verifyMfaToken({
-          email,
-          mfaCode: code,
-          mfaMethod: MfaMethod.TOTP
-        }));
-      } catch {
+      ({ token: sessionToken } = await verifyMfaToken({
+        email,
+        mfaCode: code,
+        mfaMethod: MfaMethod.TOTP
+      }));
+    } catch (error) {
+      if (isMfaTokenExpiredError(error)) {
+        await handleMfaTokenExpired();
         return;
       }
+      toast.info("Enter the current code from your authenticator app to finish signing in.");
+      const isLocked = await countFailedAttempt(
+        "User is temporary locked due to multiple failed login attempts. Try again later. You can also reset your password now to proceed."
+      );
+      if (!isLocked) setIsLoading(false);
+      return;
+    }
+
+    try {
       await finalizeAfterMfaVerification(sessionToken, MfaMethod.TOTP, false);
     } finally {
       setIsLoading(false);
@@ -386,12 +397,12 @@ export const Mfa = ({
     return (
       <MfaEnrollment
         methods={enrollableMethods.length ? enrollableMethods : [activeMethod]}
-        onComplete={async ({ totp }) => {
+        onComplete={async (result) => {
           setShowEnrollment(false);
           await successCallback();
           const methods = await loadMethods();
-          if (totp && methods?.challengeMethod === MfaMethod.TOTP) {
-            await verifyWithEnrollmentCode(totp);
+          if (result.method === MfaMethod.TOTP && methods?.challengeMethod === MfaMethod.TOTP) {
+            await verifyWithEnrollmentCode(result.totpCode);
           }
         }}
         onUseRecoveryCode={hasRecoveryCodes ? switchToRecoveryCode : undefined}

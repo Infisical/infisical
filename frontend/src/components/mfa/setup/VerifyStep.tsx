@@ -64,7 +64,7 @@ const TotpVerify = ({
       const code = totp.trim();
       const { activationMfaSessionId } = await enrollMfa({ method: MfaMethod.TOTP, totp: code });
       createNotification({ text: "Authenticator app configured", type: "success" });
-      await onVerified({ method: MfaMethod.TOTP, activationMfaSessionId, totp: code });
+      await onVerified({ method: MfaMethod.TOTP, activationMfaSessionId, totpCode: code });
     } catch (error) {
       const challenge = getMfaStepUpChallenge(error);
       if (challenge) {

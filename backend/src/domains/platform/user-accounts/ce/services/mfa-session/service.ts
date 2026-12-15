@@ -6,7 +6,7 @@ import { MfaMethod } from "@app/lib/auth/actor-types";
 import { isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 
 import { MfaPolicy, TStepUpChallenge } from "../../models/mfa-policy";
-import { MfaSession, MfaSessionStatus, MfaStepUpResource } from "../../models/mfa-session";
+import { MfaSession, MfaSessionStatus, MfaStepUpResource, TMfaStepUpResource } from "../../models/mfa-session";
 import { TokenType } from "../../models/one-time-token";
 import { TMfaChallengeCache, TMfaSessionCache, TUserStore } from "../dependencies";
 import { TMfaFactorService } from "../mfa-factors/service";
@@ -35,7 +35,7 @@ export type TMfaSessionService = {
   // carries the same binding as one verified through a challenge: user, resource, method and login session.
   issueVerifiedMfaSession(input: {
     userId: string;
-    resourceId: string;
+    resourceId: TMfaStepUpResource;
     mfaMethod: MfaMethod;
     initiatingTokenVersionId: string;
   }): Promise<string>;
@@ -142,7 +142,7 @@ export class MfaSessionService implements TMfaSessionService {
     initiatingTokenVersionId
   }: {
     userId: string;
-    resourceId: string;
+    resourceId: TMfaStepUpResource;
     mfaMethod: MfaMethod;
     initiatingTokenVersionId: string;
   }): Promise<string> {

@@ -85,7 +85,7 @@ export const TotpVerify = ({ onVerified, api = liveEnrollment }: VerifyProps) =>
       const code = totp.trim();
       const { activationMfaSessionId } = await enrollMfa({ method: MfaMethod.TOTP, totp: code });
       toast.success("Authenticator app configured");
-      await onVerified({ method: MfaMethod.TOTP, activationMfaSessionId, totp: code });
+      await onVerified({ method: MfaMethod.TOTP, activationMfaSessionId, totpCode: code });
     } catch (error) {
       const challenge = getMfaStepUpChallenge(error);
       if (challenge) {

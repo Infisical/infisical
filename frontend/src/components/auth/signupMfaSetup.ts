@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 
 import type { TMfaEnrollResult } from "@app/components/mfa/setup/types";
 import { MfaMethod } from "@app/hooks/api/auth/types";
@@ -6,9 +7,22 @@ import { fetchOrganizations } from "@app/hooks/api/organization/queries";
 import { Organization, SsoMfaTrust } from "@app/hooks/api/organization/types";
 import { fetchUserDetails, useActivateMfa } from "@app/hooks/api/users/queries";
 import { AuthMethod, User } from "@app/hooks/api/users/types";
-import { analytics, AnalyticsEvent, SignupMfaPromptEntry } from "@app/lib/analytics";
+import {
+  analytics,
+  AnalyticsEvent,
+  SignupMfaPromptEntry,
+  SignupMfaPromptResolvedProperties
+} from "@app/lib/analytics";
 
-export const SIGNUP_MFA_METHODS = [MfaMethod.TOTP, MfaMethod.WEBAUTHN] as const;
+const SIGNUP_MFA_METHODS = [MfaMethod.TOTP, MfaMethod.WEBAUTHN] as const;
+
+export type TSignupMfaMethod = (typeof SIGNUP_MFA_METHODS)[number];
+
+export const getSignupMfaMethods = (): TSignupMfaMethod[] =>
+  SIGNUP_MFA_METHODS.filter((method) => method !== MfaMethod.WEBAUTHN || browserSupportsWebAuthn());
+
+export const SIGNUP_MFA_ENABLE_FAILED_MESSAGE =
+  "Could not turn on two-factor authentication. Your method is saved, so you can turn it on in Personal Settings.";
 
 // Sign-up offers two-factor setup unless something already covers it
 export const shouldOfferMfaSetup = (
@@ -20,11 +34,12 @@ export const shouldOfferMfaSetup = (
   !org?.enforceMfa &&
   org?.ssoMfaTrust !== SsoMfaTrust.Signal;
 
-// The prompt is optional, so a failed lookup skips it rather than blocking sign-up.
+// The MFA prompt is optional, so a failed lookup skips it rather than blocking sign-up. 
 export const resolveMfaSetupOffer = async (orgId?: string) => {
   try {
     const [user, orgs] = await Promise.all([fetchUserDetails(), fetchOrganizations()]);
-    const org = orgs.find((candidate) => candidate.id === orgId) ?? orgs[0];
+    const org = orgId ? orgs.find((candidate) => candidate.id === orgId) : orgs[0];
+    if (orgId && !org) return false;
     return shouldOfferMfaSetup(user, org);
   } catch {
     return false;
@@ -45,17 +60,18 @@ type Options = {
 export const useSignupMfaSetup = ({ orgId, entry, onDone, onEnableFailed }: Options) => {
   const { mutateAsync: activateMfa } = useActivateMfa();
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [isEnabling, setIsEnabling] = useState(false);
   const hasTrackedView = useRef(false);
 
   useEffect(() => {
     if (hasTrackedView.current || !orgId) return;
     hasTrackedView.current = true;
     analytics.captureForOrganization(AnalyticsEvent.SignupMfaPromptViewed, orgId, { entry });
-  }, [orgId]);
+  }, [orgId, entry]);
 
   const trackResolved = (
-    outcome: "enabled" | "skipped" | "failed",
-    method: "totp" | "webauthn" | "none"
+    outcome: SignupMfaPromptResolvedProperties["outcome"],
+    method: SignupMfaPromptResolvedProperties["method"]
   ) => {
     if (!orgId) return;
     analytics.captureForOrganization(AnalyticsEvent.SignupMfaPromptResolved, orgId, {
@@ -65,12 +81,15 @@ export const useSignupMfaSetup = ({ orgId, entry, onDone, onEnableFailed }: Opti
     });
   };
 
+  // Skipping while MFA is being turned on would leave it on after the user chose to skip.
   const skip = () => {
+    if (isEnabling) return;
     trackResolved("skipped", "none");
     onDone();
   };
 
   const enable = async ({ method, activationMfaSessionId }: TMfaEnrollResult) => {
+    setIsEnabling(true);
     try {
       const result = await activateMfa({
         selectedMfaMethod: method,
@@ -82,8 +101,10 @@ export const useSignupMfaSetup = ({ orgId, entry, onDone, onEnableFailed }: Opti
       trackResolved("failed", toMethodKey(method));
       onEnableFailed();
       onDone();
+    } finally {
+      setIsEnabling(false);
     }
   };
 
-  return { recoveryCodes, skip, enable };
+  return { recoveryCodes, isEnabling, skip, enable };
 };

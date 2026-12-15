@@ -1,5 +1,4 @@
 import { type JSX, useState } from "react";
-import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 
 import {
   MFA_METHOD_ICONS,
@@ -13,9 +12,14 @@ import { MfaMethod } from "@app/hooks/api/auth/types";
 import type { SignupMfaPromptEntry } from "@app/lib/analytics";
 
 import { AuthPagePanel } from "./AuthPagePanel";
-import { SIGNUP_MFA_METHODS, useSignupMfaSetup } from "./signupMfaSetup";
+import {
+  getSignupMfaMethods,
+  SIGNUP_MFA_ENABLE_FAILED_MESSAGE,
+  TSignupMfaMethod,
+  useSignupMfaSetup
+} from "./signupMfaSetup";
 
-const METHOD_DESCRIPTIONS: Record<(typeof SIGNUP_MFA_METHODS)[number], string> = {
+const METHOD_DESCRIPTIONS: Record<TSignupMfaMethod, string> = {
   [MfaMethod.TOTP]: "Enter a 6-digit code from an app such as 1Password or Google Authenticator.",
   [MfaMethod.WEBAUTHN]: "Use Face ID, Touch ID, Windows Hello or a security key."
 };
@@ -33,19 +37,14 @@ export default function MfaSetupPromptStep({
 }: MfaSetupPromptStepProps): JSX.Element {
   const [selectedMethod, setSelectedMethod] = useState<MfaMethod | null>(null);
   const [hasSavedCodes, setHasSavedCodes] = useState(false);
-  const { recoveryCodes, skip, enable } = useSignupMfaSetup({
+  const { recoveryCodes, isEnabling, skip, enable } = useSignupMfaSetup({
     orgId,
     entry,
     onDone: onComplete,
     onEnableFailed: () =>
-      createNotification({
-        type: "error",
-        text: "Could not turn on two-factor authentication. Your method is saved, so you can turn it on in Personal Settings."
-      })
+      createNotification({ type: "error", text: SIGNUP_MFA_ENABLE_FAILED_MESSAGE })
   });
-  const methods = SIGNUP_MFA_METHODS.filter(
-    (method) => method !== MfaMethod.WEBAUTHN || browserSupportsWebAuthn()
-  );
+  const methods = getSignupMfaMethods();
 
   const linkClassName =
     "cursor-pointer text-sm text-foreground/95 underline decoration-project/60 underline-offset-2 transition-colors duration-200 hover:decoration-project";
@@ -70,10 +69,15 @@ export default function MfaSetupPromptStep({
         <>
           <VerifyStep method={selectedMethod} onVerified={enable} />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button type="button" onClick={() => setSelectedMethod(null)} className={linkClassName}>
+            <button
+              type="button"
+              onClick={() => setSelectedMethod(null)}
+              disabled={isEnabling}
+              className={linkClassName}
+            >
               Choose a different method
             </button>
-            <Button variant="ghost" onClick={skip}>
+            <Button variant="ghost" onClick={skip} isDisabled={isEnabling}>
               Skip for now
             </Button>
           </div>

@@ -3,9 +3,12 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { toast } from "@infisical/cipher/ui/sonner";
 import { Text } from "@infisical/cipher/ui/text";
-import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 
-import { SIGNUP_MFA_METHODS, useSignupMfaSetup } from "@app/components/auth/signupMfaSetup";
+import {
+  getSignupMfaMethods,
+  SIGNUP_MFA_ENABLE_FAILED_MESSAGE,
+  useSignupMfaSetup
+} from "@app/components/auth/signupMfaSetup";
 import { MFA_METHOD_ICONS, MFA_METHOD_LABELS } from "@app/components/mfa/setup/types";
 import { MfaMethod } from "@app/hooks/api/auth/types";
 import type { SignupMfaPromptEntry } from "@app/lib/analytics";
@@ -25,20 +28,15 @@ type Props = {
 
 export const MfaSetupStep = ({ orgId, entry, onComplete, progress, isPreview }: Props) => {
   const [selectedMethod, setSelectedMethod] = useState<MfaMethod | null>(null);
-  const { recoveryCodes, skip, enable } = useSignupMfaSetup({
+  const { recoveryCodes, isEnabling, skip, enable } = useSignupMfaSetup({
     orgId,
     entry,
     onDone: onComplete,
-    onEnableFailed: () =>
-      toast.error(
-        "Could not turn on two-factor authentication. Your method is saved, so you can turn it on in Personal Settings."
-      )
+    onEnableFailed: () => toast.error(SIGNUP_MFA_ENABLE_FAILED_MESSAGE)
   });
   const enrollmentApi = isPreview ? personalDemo : undefined;
   const handleVerified = isPreview ? onComplete : enable;
-  const methods = SIGNUP_MFA_METHODS.filter(
-    (method) => method !== MfaMethod.WEBAUTHN || browserSupportsWebAuthn()
-  );
+  const methods = getSignupMfaMethods();
 
   if (recoveryCodes) {
     return (
@@ -81,13 +79,23 @@ export const MfaSetupStep = ({ orgId, entry, onComplete, progress, isPreview }: 
       )}
       <Inline justify="between">
         {selectedMethod ? (
-          <Button type="button" variant="link" onClick={() => setSelectedMethod(null)}>
+          <Button
+            type="button"
+            variant="link"
+            onClick={() => setSelectedMethod(null)}
+            disabledReason={isEnabling ? "Turning on two-factor authentication" : undefined}
+          >
             Choose a different method
           </Button>
         ) : (
           <Text muted>You can set this up later in Personal Settings.</Text>
         )}
-        <Button type="button" variant="ghost" onClick={isPreview ? onComplete : skip}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={isPreview ? onComplete : skip}
+          disabledReason={isEnabling ? "Turning on two-factor authentication" : undefined}
+        >
           Skip for now
         </Button>
       </Inline>
