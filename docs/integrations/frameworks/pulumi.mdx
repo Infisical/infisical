@@ -15,64 +15,81 @@ Use Pulumi's [Any Terraform Provider](https://www.pulumi.com/docs/iac/concepts/p
 
 ## Step 1: Set up the Pulumi project
 
-In an empty directory, create a Python project. Follow the prompts to name the project and create a stack.
+<Steps>
+  <Step>
+    Create a Python project in an empty directory. Follow the prompts to name the project and create a stack.
 
-```bash
-pulumi new python
-```
+    ```bash
+    pulumi new python
+    ```
+  </Step>
+  <Step>
+    Generate the Python SDK in the project directory.
 
-Generate the Python SDK in the project directory.
-
-```bash
-pulumi package add terraform-provider infisical/infisical 0.20.32
-```
+    ```bash
+    pulumi package add terraform-provider infisical/infisical 0.20.32
+    ```
+  </Step>
+</Steps>
 
 ## Step 2: Connect to Infisical
 
-In your Infisical project, go to **Settings** > **General** and copy the **Project ID**. Save it in your Pulumi stack configuration.
+<Steps>
+  <Step>
+    In your Infisical project, go to **Settings** > **General** and copy the **Project ID**.
+  </Step>
+  <Step>
+    Save the project ID in your Pulumi stack configuration.
 
-```bash
-pulumi config set projectId "<project-id>"
-```
+    ```bash
+    pulumi config set projectId "<project-id>"
+    ```
+  </Step>
+  <Step>
+    In Bash, enter the machine identity's access token at the prompt to keep it out of your shell history.
 
-In Bash, enter the machine identity's access token at the prompt to keep it out of your shell history.
-
-```bash
-export INFISICAL_AUTH_METHOD=token
-read -rsp "Infisical access token: " INFISICAL_TOKEN
-export INFISICAL_TOKEN
-```
-
-The provider connects to `https://app.infisical.com` by default. If you use another region or a self-hosted instance, set `INFISICAL_HOST` to its base URL without `/api`. For example, run `export INFISICAL_HOST=https://eu.infisical.com` for Infisical Cloud in Europe.
+    ```bash
+    export INFISICAL_AUTH_METHOD=token
+    read -rsp "Infisical access token: " INFISICAL_TOKEN
+    export INFISICAL_TOKEN
+    ```
+  </Step>
+  <Step>
+    If you use another region or a self-hosted instance, set `INFISICAL_HOST` to its base URL without `/api`. The default is `https://app.infisical.com`. For Infisical Cloud in Europe, run `export INFISICAL_HOST=https://eu.infisical.com`.
+  </Step>
+</Steps>
 
 ## Step 3: Fetch the secret
 
-Replace the contents of `__main__.py` with the following code. Pass your Infisical project ID as `workspace_id` to `get_secrets`.
+<Steps>
+  <Step>
+    Replace the contents of `__main__.py` with the following code. Pass your Infisical project ID as `workspace_id` to `get_secrets`.
 
-```python
-import pulumi
-import pulumi_infisical as infisical
+    ```python
+    import pulumi
+    import pulumi_infisical as infisical
 
-config = pulumi.Config()
-result = infisical.get_secrets(
-    workspace_id=config.require("projectId"),
-    env_slug="dev",
-    folder_path="/",
-)
+    config = pulumi.Config()
+    result = infisical.get_secrets(
+        workspace_id=config.require("projectId"),
+        env_slug="dev",
+        folder_path="/",
+    )
 
-api_key = pulumi.Output.secret(result.secrets["API_KEY"].value)
-pulumi.export("apiKey", api_key)
-```
+    api_key = pulumi.Output.secret(result.secrets["API_KEY"].value)
+    pulumi.export("apiKey", api_key)
+    ```
 
-`get_secrets` reads all the secrets in the folder. The program exports only `API_KEY` as a secret stack output.
+    `get_secrets` reads all the secrets in the folder. The program exports only `API_KEY` as a secret stack output.
+  </Step>
+  <Step>
+    Preview the stack in the same shell.
 
-## Step 4: Verify the output
-
-In the same shell, preview the stack.
-
-```bash
-pulumi preview
-```
+    ```bash
+    pulumi preview
+    ```
+  </Step>
+</Steps>
 
 <Check>
   The preview shows `apiKey: [secret]` under `Outputs`.
