@@ -1225,17 +1225,19 @@ deletes leave a folderless row (`folderId` is `SET NULL`) that the `HoneyTokenCl
 to the `projectId` cascade (so a failed delete leaves them, correctly marked revoked).
 
 **OpenAI honey tokens** (`ee/services/honey-token/openai/`) need no org setup: each token's `config` names its
-connection and project (`connectionId`, `openaiProjectId`), one the user picked or `createOpenAIProject`
-(`POST /api/v1/honey-tokens/openai/projects`) created. Create a project only on that explicit request, since OpenAI
+connection and project (`connectionId`, `openaiProjectId`). The project must be one `createOpenAIProject`
+(`POST /api/v1/honey-tokens/openai/projects`) created and recorded in `honey_token_openai_projects`; refuse any other,
+because a decoy key can read everything in its project. Create a project only on that explicit request, since OpenAI
 can only archive them. Both creates queue the lockdown (`queueOpenAIHoneyTokenProjectLockdown`), one request per model
 setting every rate limit to 0; nothing waits on it, since the key's spend limit covers the gap and every poll reruns
 it. It stops every key in the project, so refuse a project holding keys honey tokens didn't create
 (`findOpenAIProjectKeysNotFromHoneyTokens`). A cron queues one `HoneyTokenOpenAI` poll per connection and project,
-which reads each key's `last_used_at` (set by any request, even a refused one) and records problems in
-`lastCheckError`. Never call OpenAI with a decoy key, even to test the lockdown, since that spends its only signal;
-check the project through the admin API (`checkOpenAIHoneyTokenProject`). Revoke through the token's own
-`connectionId` and `openaiProjectId`, treating a 404 or `project_archived` as already revoked, or revocation and
-cleanup fail on every retry.
+which reads each key's `last_used_at` (set by any request, even a refused one) and records problems, including a
+failed poll, in `lastCheckError`. Never call OpenAI with a decoy key, even to test the lockdown, since that spends its
+only signal; check the project through the admin API (`checkOpenAIHoneyTokenProject`). The connection has no foreign
+key from the token, so `deleteAppConnection` refuses to delete one an unrevoked token uses
+(`findHoneyTokenUsage`). Revoke through the token's own `connectionId` and `openaiProjectId`, treating a 404 or
+`project_archived` as already revoked, or revocation and cleanup fail on every retry.
 
 **Gateways: there is only one generation.** Gateway v1 (`ee/services/gateway`, `lib/gateway`, the QUIC
 transport over `@infisical/quic`, and `/api/v1/gateways`) is gone; the Gateway domain

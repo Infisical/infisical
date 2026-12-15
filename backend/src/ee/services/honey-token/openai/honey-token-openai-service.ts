@@ -43,23 +43,32 @@ const $assertProjectHoldsOnlyHoneyTokenKeys = async (adminApiKey: string, projec
   const foreignKeys = findOpenAIProjectKeysNotFromHoneyTokens(apiKeys);
   if (foreignKeys.length) {
     throw new BadRequestError({
-      message: `The OpenAI project '${projectId}' has ${foreignKeys.length} API key${foreignKeys.length === 1 ? "" : "s"} that honey tokens did not create. Honey tokens set every rate limit of their project to 0, which would stop those keys. Choose a project nothing else uses, or create a new one.`
+      message: `The OpenAI project '${projectId}' has ${foreignKeys.length} API key${foreignKeys.length === 1 ? "" : "s"} that honey tokens did not create. Honey tokens set every rate limit of their project to 0, which would stop those keys. Remove those keys in OpenAI, or create a new project for honey tokens.`
     });
   }
 };
 
 export const honeyTokenOpenAIProviderHooksFactory = ({
   kmsDataKeyService,
-  queueService
+  queueService,
+  honeyTokenOpenAIProjectDAL
 }: THoneyTokenProviderHooksDep): THoneyTokenProviderHooks => ({
   prepareCreate: async ({ config, getAppConnection }) => {
     const { connectionId, openaiProjectId } = OpenAIHoneyTokenCreateConfigSchema.parse(config);
     const appConnection = await getAppConnection(connectionId);
 
+    // A decoy key can read everything in its project, so it only goes in a project Infisical created empty.
+    const project = await honeyTokenOpenAIProjectDAL.findOne({ connectionId, openaiProjectId });
+    if (!project) {
+      throw new BadRequestError({
+        message: `The OpenAI project '${openaiProjectId}' was not created by Infisical with this connection. Create a project for honey tokens and use it instead.`
+      });
+    }
+
     return {
       target: { managedBy: HoneyTokenManagedBy.Organization, appConnection },
       orgConnection: null,
-      rowConfig: {
+      config: {
         managedBy: HoneyTokenManagedBy.Organization,
         connectionId,
         openaiProjectId
@@ -79,29 +88,25 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
   },
   // The project's lockdown is queued rather than awaited: until it finishes, the key's 1-cent spend limit is what
   // stops it from running models.
-  createCredentials: async (target, rowConfig) => {
-    if (
-      target.managedBy !== HoneyTokenManagedBy.Organization ||
-      !rowConfig.openaiProjectId ||
-      !rowConfig.connectionId
-    ) {
+  createCredentials: async (target, config) => {
+    if (target.managedBy !== HoneyTokenManagedBy.Organization || !config.openaiProjectId || !config.connectionId) {
       throw new BadRequestError({ message: "OpenAI honey tokens need an organization-level OpenAI connection" });
     }
 
     const adminApiKey = getOpenAIHoneyTokenAdminApiKey(target.appConnection);
-    await $assertProjectHoldsOnlyHoneyTokenKeys(adminApiKey, rowConfig.openaiProjectId);
+    await $assertProjectHoldsOnlyHoneyTokenKeys(adminApiKey, config.openaiProjectId);
 
-    const credentials = await createOpenAIHoneyTokenServiceAccount(adminApiKey, rowConfig.openaiProjectId);
+    const credentials = await createOpenAIHoneyTokenServiceAccount(adminApiKey, config.openaiProjectId);
 
     // Throwing now would leave the new key behind with no row to find it by; the next poll locks the project down.
     await queueOpenAIHoneyTokenProjectLockdown(queueService, {
       orgId: target.appConnection.orgId,
-      connectionId: rowConfig.connectionId,
-      projectId: rowConfig.openaiProjectId
+      connectionId: config.connectionId,
+      projectId: config.openaiProjectId
     }).catch((error: unknown) => {
       logger.error(
         { err: error },
-        `honey-token-openai: failed to queue the project lockdown [projectId=${rowConfig.openaiProjectId}]`
+        `honey-token-openai: failed to queue the project lockdown [projectId=${config.openaiProjectId}]`
       );
     });
 

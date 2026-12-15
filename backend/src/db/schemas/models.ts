@@ -380,6 +380,7 @@ export enum TableName {
   HoneyToken = "honey_tokens",
   HoneyTokenEvent = "honey_token_events",
   HoneyTokenSecretMapping = "honey_token_secret_mappings",
+  HoneyTokenOpenAIProject = "honey_token_openai_projects",
 
   // Audit Reports (exportable compliance reports)
   AuditReport = "audit_reports",

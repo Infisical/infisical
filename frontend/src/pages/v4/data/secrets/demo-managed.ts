@@ -299,9 +299,40 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     error: null,
     refetch: () => undefined
   }),
-  useCreateOpenAIHoneyTokenProject: demoMutation((_store, dto) => ({
-    project: { id: `proj_demo_${crypto.randomUUID().slice(0, 8)}`, name: dto.name }
-  })),
+  useHoneyTokenEvents: ({ honeyTokenId, enabled }) => {
+    const state = useStore().use();
+    if (enabled === false) return { data: undefined, isPending: true, error: null };
+    const token = state.honeyTokens.find((entry) => entry.id === honeyTokenId);
+    // Reset hides past events, and only a triggered token has open ones.
+    const events =
+      token?.status === HoneyTokenStatus.Triggered
+        ? state.honeyTokenEvents.filter((event) => event.honeyTokenId === honeyTokenId)
+        : [];
+    return { data: { events, totalCount: events.length }, isPending: false, error: null };
+  },
+  useOpenAIHoneyTokenProjects: ({ connectionId, enabled }) => {
+    const state = useStore().use();
+    if (enabled === false || !connectionId)
+      return { data: undefined, isPending: true, error: null };
+    return {
+      data: state.openaiHoneyTokenProjects
+        .filter((project) => project.connectionId === connectionId)
+        .map(({ id, name }) => ({ id, name })),
+      isPending: false,
+      error: null
+    };
+  },
+  useCreateOpenAIHoneyTokenProject: demoMutation((store, dto) => {
+    const project = { id: `proj_demo_${crypto.randomUUID().slice(0, 8)}`, name: dto.name };
+    store.update((state) => ({
+      ...state,
+      openaiHoneyTokenProjects: [
+        { ...project, connectionId: dto.connectionId },
+        ...state.openaiHoneyTokenProjects
+      ]
+    }));
+    return { project };
+  }),
   useCreateHoneyToken: demoMutation((store, dto) => {
     const timestamp = now();
     const honeyToken = {

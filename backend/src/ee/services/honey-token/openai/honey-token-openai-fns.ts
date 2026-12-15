@@ -5,6 +5,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
+import { sanitizeUrlForLog } from "@app/lib/logger/sanitize-url";
 import { OPENAI_API_BASE_URL } from "@app/services/app-connection/openai";
 
 import {
@@ -53,9 +54,12 @@ export const getOpenAIErrorMessage = (error: unknown) => {
   return "Unknown error";
 };
 
-const $headers = (adminApiKey: string) => ({
-  Authorization: `Bearer ${adminApiKey}`,
-  "Content-Type": "application/json"
+// The shared request client sets no timeout, so a call OpenAI never answers would hold a poll worker slot forever.
+const REQUEST_TIMEOUT_MS = 30_000;
+
+const $requestOptions = (adminApiKey: string) => ({
+  headers: { Authorization: `Bearer ${adminApiKey}`, "Content-Type": "application/json" },
+  timeout: REQUEST_TIMEOUT_MS
 });
 
 const $projectUrl = (projectId: string) =>
@@ -68,7 +72,7 @@ const $listAll = async <T>(adminApiKey: string, url: string, label: string) => {
   for (let page = 0; page < MAX_PAGES; page += 1) {
     // eslint-disable-next-line no-await-in-loop
     const { data } = await request.get<TOpenAIList<T>>(url, {
-      headers: $headers(adminApiKey),
+      ...$requestOptions(adminApiKey),
       params: { limit: MAX_PAGE_SIZE, ...(after ? { after } : {}) }
     });
     items.push(...data.data);
@@ -77,12 +81,12 @@ const $listAll = async <T>(adminApiKey: string, url: string, label: string) => {
     after = data.last_id;
   }
 
-  logger.warn(`OpenAI honey tokens: stopped listing ${label} after ${MAX_PAGES} pages [url=${url}]`);
+  logger.warn(`OpenAI honey tokens: stopped listing ${label} after ${MAX_PAGES} pages [url=${sanitizeUrlForLog(url)}]`);
   return items;
 };
 
 export const getOpenAIProject = async (adminApiKey: string, projectId: string) => {
-  const { data } = await request.get<TOpenAIProject>($projectUrl(projectId), { headers: $headers(adminApiKey) });
+  const { data } = await request.get<TOpenAIProject>($projectUrl(projectId), $requestOptions(adminApiKey));
   return data;
 };
 
@@ -90,7 +94,7 @@ export const createOpenAIProject = async (adminApiKey: string, name: string) => 
   const { data } = await request.post<TOpenAIProject>(
     `${OPENAI_API_BASE_URL}/organization/projects`,
     { name },
-    { headers: $headers(adminApiKey) }
+    $requestOptions(adminApiKey)
   );
   if (!data.id) throw new Error("OpenAI returned a project without an ID");
   return { id: data.id, name: data.name ?? name };
@@ -120,7 +124,7 @@ export const lockDownOpenAIProject = async (adminApiKey: string, projectId: stri
         const body = Object.fromEntries($nonZeroLimitFields(rateLimit).map(([field]) => [field, 0]));
         try {
           await request.post(`${$projectUrl(projectId)}/rate_limits/${encodeURIComponent(rateLimit.id)}`, body, {
-            headers: $headers(adminApiKey)
+            ...$requestOptions(adminApiKey)
           });
         } catch (error) {
           if (getErrorBody(error)?.code === "rate_limit_not_updatable") {
@@ -147,7 +151,7 @@ export const createOpenAIHoneyTokenServiceAccount = async (
         name: `${OPENAI_HONEY_TOKEN_SERVICE_ACCOUNT_PREFIX}${crypto.randomBytes(8).toString("hex")}`,
         spend_limit: DECOY_KEY_SPEND_LIMIT
       },
-      { headers: $headers(adminApiKey) }
+      $requestOptions(adminApiKey)
     );
 
     if (!data.id || !data.api_key?.id || !data.api_key.value) {
@@ -171,7 +175,7 @@ export const deleteOpenAIHoneyTokenServiceAccount = async (
 ) => {
   try {
     await request.delete(`${$projectUrl(projectId)}/service_accounts/${encodeURIComponent(serviceAccountId)}`, {
-      headers: $headers(adminApiKey)
+      ...$requestOptions(adminApiKey)
     });
   } catch (error) {
     if (getOpenAIErrorStatus(error) === 404) return;
@@ -206,7 +210,7 @@ export const getOpenAIProjectApiKey = async (adminApiKey: string, projectId: str
   try {
     const { data } = await request.get<TOpenAIProjectApiKey>(
       `${$projectUrl(projectId)}/api_keys/${encodeURIComponent(keyId)}`,
-      { headers: $headers(adminApiKey) }
+      $requestOptions(adminApiKey)
     );
     return data;
   } catch (error) {

@@ -40,10 +40,12 @@ export const honeyTokenCleanupServiceFactory = ({
   instanceConfigService,
   appConnectionDAL,
   alertService,
-  queueService
+  queueService,
+  honeyTokenOpenAIProjectDAL
 }: THoneyTokenCleanupServiceFactoryDep) => {
   const providerHooksByType = getHoneyTokenServiceHooksByType({
     queueService,
+    honeyTokenOpenAIProjectDAL,
     kmsDataKeyService,
     instanceConfigService,
     appConnectionDAL,

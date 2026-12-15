@@ -68,6 +68,7 @@ import {
   createOpenAIProject as createOpenAIProjectWithAdminKey,
   getOpenAIErrorMessage
 } from "./openai/honey-token-openai-fns";
+import type { THoneyTokenOpenAIProjectDALFactory } from "./openai/honey-token-openai-project-dal";
 
 const TRIGGER_NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -109,6 +110,7 @@ export type THoneyTokenServiceFactoryDep = {
   honeyTokenDAL: THoneyTokenDALFactory;
   honeyTokenConfigDAL: THoneyTokenConfigDALFactory;
   honeyTokenEventDAL: Pick<THoneyTokenEventDALFactory, "create" | "countByHoneyTokenId" | "findByHoneyTokenId">;
+  honeyTokenOpenAIProjectDAL: Pick<THoneyTokenOpenAIProjectDALFactory, "create" | "findOne" | "findByConnectionId">;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
@@ -169,6 +171,7 @@ export const honeyTokenServiceFactory = ({
   honeyTokenDAL,
   honeyTokenConfigDAL,
   honeyTokenEventDAL,
+  honeyTokenOpenAIProjectDAL,
   secretsPermissionService,
   licenseService,
   kmsDataKeyService,
@@ -200,6 +203,7 @@ export const honeyTokenServiceFactory = ({
 }: THoneyTokenServiceFactoryDep) => {
   const honeyTokenProviderHooksByType = getHoneyTokenServiceHooksByType({
     queueService,
+    honeyTokenOpenAIProjectDAL,
     kmsDataKeyService,
     instanceConfigService,
     appConnectionDAL,
@@ -228,7 +232,16 @@ export const honeyTokenServiceFactory = ({
     };
 
   const $create = async (
-    { projectId, type, config, name, description, secretsMapping, environment, secretPath }: THoneyTokenCreateInput,
+    {
+      projectId,
+      type,
+      config: requestConfig,
+      name,
+      description,
+      secretsMapping,
+      environment,
+      secretPath
+    }: THoneyTokenCreateInput,
     actor: TActorContext
   ) => {
     const canonicalPath = prefixWithSlash(removeTrailingSlash(secretPath));
@@ -281,8 +294,8 @@ export const honeyTokenServiceFactory = ({
 
     assertMappableCredentialFields(providerType, secretsMapping);
 
-    const { target, orgConnection, rowConfig } = await providerHooks.prepareCreate({
-      config,
+    const { target, orgConnection, config } = await providerHooks.prepareCreate({
+      config: requestConfig,
       orgId: actor.org.id,
       getAppConnection: $getOrgAppConnection({ type: providerType, projectId, actor })
     });
@@ -338,7 +351,7 @@ export const honeyTokenServiceFactory = ({
 
     const { credentials: honeyTokenCredentials, tokenIdentifier } = await providerHooks.createCredentials(
       target,
-      rowConfig
+      config
     );
 
     // From here on the provider credentials exist, so any failure, including invalid input caught below, has
@@ -374,7 +387,7 @@ export const honeyTokenServiceFactory = ({
             name,
             description,
             type: providerType,
-            config: rowConfig,
+            config,
             status: HoneyTokenStatus.Active,
             projectId,
             folderId: folder.id,
@@ -427,7 +440,7 @@ export const honeyTokenServiceFactory = ({
       });
     } catch (err) {
       await providerHooks
-        .revokeCredentials({ target, credentials: honeyTokenCredentials, config: rowConfig })
+        .revokeCredentials({ target, credentials: honeyTokenCredentials, config })
         .catch((revokeErr: unknown) => {
           logger.error(
             { err: revokeErr, tokenIdentifier },
@@ -1360,18 +1373,46 @@ export const honeyTokenServiceFactory = ({
       });
     }
 
+    await honeyTokenOpenAIProjectDAL.create({
+      orgId: actor.org.id,
+      connectionId,
+      openaiProjectId: project.id,
+      name: project.name.slice(0, 64)
+    });
+
+    // The project already exists in OpenAI, so failing now would only make a retry create a second one. The first
+    // poll after a token is created in it locks it down.
     await queueOpenAIHoneyTokenProjectLockdown(queueService, {
       orgId: actor.org.id,
       connectionId,
       projectId: project.id
+    }).catch((error: unknown) =>
+      logger.error(error, `honey-token-openai: failed to queue the project lockdown [projectId=${project.id}]`)
+    );
+
+    return { project, connection: { id: appConnection.id, name: appConnection.name } };
+  };
+
+  const listOpenAIProjects = async (
+    { projectId, connectionId }: { projectId: string; connectionId: string },
+    actor: TActorContext
+  ) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionHoneyTokenActions.Create,
+      subject: ProjectPermissionSub.HoneyTokens
     });
 
-    return { project };
+    await $getOrgAppConnection({ type: HoneyTokenType.OpenAI, projectId, actor })(connectionId);
+
+    const projects = await honeyTokenOpenAIProjectDAL.findByConnectionId(connectionId);
+    return { projects: projects.map(({ openaiProjectId, name }) => ({ id: openaiProjectId, name })) };
   };
 
   return {
     create,
     createOpenAIProject,
+    listOpenAIProjects,
     updateHoneyToken,
     revokeHoneyToken,
     deleteHoneyToken,

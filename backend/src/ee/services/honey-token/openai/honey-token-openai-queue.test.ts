@@ -1,3 +1,4 @@
+import { AxiosError } from "axios";
 import { vi } from "vitest";
 
 import { QueueJobs, QueueName } from "@app/queue";
@@ -29,13 +30,8 @@ vi.mock("./honey-token-openai-config-fns", async (importOriginal) => ({
 const ORG_ID = "org-1";
 const PROJECT_ID = "proj_decoys";
 const CONNECTION_ID = "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60";
-const OTHER_CONNECTION_ID = "0b6e1d2c-3f4a-4b5c-8d9e-0f1a2b3c4d5e";
 
-const honeyToken = (
-  id: string,
-  keyId: string,
-  { status = HoneyTokenStatus.Active, connectionId = CONNECTION_ID, projectId = PROJECT_ID } = {}
-) => ({
+const honeyToken = (id: string, keyId: string, { status = HoneyTokenStatus.Active } = {}) => ({
   id,
   name: `decoy-${id}`,
   type: HoneyTokenType.OpenAI,
@@ -44,7 +40,7 @@ const honeyToken = (
   projectId: "infisical-project-1",
   folderId: "folder-1",
   tokenIdentifier: keyId,
-  config: { managedBy: HoneyTokenManagedBy.Organization, connectionId, openaiProjectId: projectId }
+  config: { managedBy: HoneyTokenManagedBy.Organization, connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID }
 });
 
 const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
@@ -54,6 +50,7 @@ const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
   const recordTrigger = vi.fn().mockResolvedValue({ triggered: true });
   const markUnavailable = vi.fn().mockResolvedValue([]);
   const recordCheck = vi.fn().mockResolvedValue(undefined);
+  const findPollableOpenAITokens = vi.fn().mockResolvedValue(honeyTokens);
 
   const queue = honeyTokenOpenAIQueueFactory({
     queueService: {
@@ -70,7 +67,7 @@ const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
       }
     },
     honeyTokenDAL: {
-      findPollableByOrgAndType: async () => honeyTokens,
+      findPollableOpenAITokens,
       findPollableOpenAIProjects: async () => [
         { orgId: ORG_ID, connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID },
         { orgId: ORG_ID, connectionId: null, openaiProjectId: null }
@@ -99,7 +96,8 @@ const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
     queued,
     recordTrigger,
     markUnavailable,
-    recordCheck
+    recordCheck,
+    findPollableOpenAITokens
   };
 };
 
@@ -165,17 +163,39 @@ describe("OpenAI honey token poll", () => {
     expect(harness.recordCheck).toHaveBeenCalledWith(["tok-new"], null);
   });
 
-  test("only checks tokens created with the polled connection and project", async () => {
-    listOpenAIProjectApiKeys.mockResolvedValue([{ id: "key_a", last_used_at: 1797260940 }]);
-    const harness = buildQueue([
-      honeyToken("tok-other-connection", "key_a", { connectionId: OTHER_CONNECTION_ID }),
-      honeyToken("tok-other-project", "key_a", { projectId: "proj_other" })
-    ]);
+  test("loads only the tokens created with the polled connection and project", async () => {
+    listOpenAIProjectApiKeys.mockResolvedValue([]);
+    const harness = buildQueue([]);
 
     await harness.poll();
 
+    expect(harness.findPollableOpenAITokens).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      connectionId: CONNECTION_ID,
+      openaiProjectId: PROJECT_ID
+    });
     expect(listOpenAIProjectApiKeys).not.toHaveBeenCalled();
-    expect(harness.recordTrigger).not.toHaveBeenCalled();
+  });
+
+  test("a poll that fails records why on its tokens before failing the job", async () => {
+    listOpenAIProjectApiKeys.mockRejectedValue(new AxiosError("timeout of 30000ms exceeded"));
+    const harness = buildQueue([honeyToken("tok-a", "key_a")]);
+
+    await expect(harness.poll()).rejects.toThrow("timeout");
+
+    expect(harness.recordCheck).toHaveBeenCalledWith(
+      ["tok-a"],
+      "Infisical could not check this honey token in OpenAI: timeout of 30000ms exceeded"
+    );
+  });
+
+  test("an unexpected poll failure records a generic reason, not the internal error", async () => {
+    listOpenAIProjectApiKeys.mockRejectedValue(new Error("relation does not exist"));
+    const harness = buildQueue([honeyToken("tok-a", "key_a")]);
+
+    await expect(harness.poll()).rejects.toThrow("relation does not exist");
+
+    expect(harness.recordCheck).toHaveBeenCalledWith(["tok-a"], expect.stringContaining("unexpected error"));
   });
 
   test("an archived project marks its tokens unavailable", async () => {

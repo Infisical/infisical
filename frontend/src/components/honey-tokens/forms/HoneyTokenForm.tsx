@@ -202,7 +202,8 @@ const HoneyTokenFormContent = ({
   });
 
   useEffect(() => {
-    if (!deploymentOptions) return;
+    // The account options are cached across forms, so an OpenAI form can see the ones an AWS form loaded.
+    if (!isAws || !deploymentOptions) return;
     formMethods.clearErrors("managedBy");
     if (formMethods.getFieldState("managedBy").isDirty) return;
 
@@ -213,7 +214,7 @@ const HoneyTokenFormContent = ({
     } else if (isInfisicalCloud() && isDeploymentOptionAvailable(HoneyTokenManagedBy.Instance)) {
       formMethods.setValue("managedBy", HoneyTokenManagedBy.Instance);
     }
-  }, [deploymentOptions]);
+  }, [deploymentOptions, isAws]);
 
   const saveTriggerAlert = async (
     { honeyTokenId, projectId }: { honeyTokenId: string; projectId: string },

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { FieldMapping, FieldMappingRow } from "@infisical/cipher/patterns/field-mapping";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
@@ -6,15 +6,6 @@ import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox, ComboboxFooterAction } from "@infisical/cipher/ui/combobox";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field, FieldError } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
@@ -384,91 +375,65 @@ function ProviderSelect({
 
 const DEFAULT_OPENAI_PROJECT_NAME = "Infisical Honey Tokens";
 
-function CreateOpenAIProjectDialog({
-  open,
-  onOpenChange,
+function CreateOpenAIProjectForm({
+  onClose,
   onCreate
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   onCreate: (name: string) => Promise<void>;
 }) {
-  const formId = useId();
   const [name, setName] = useState(DEFAULT_OPENAI_PROJECT_NAME);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  const completed = useRef(false);
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: name !== DEFAULT_OPENAI_PROJECT_NAME,
+    onDiscard: onClose
+  });
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (pending) return;
-        onOpenChange(next);
-        if (!next) {
-          setName(DEFAULT_OPENAI_PROJECT_NAME);
-          setError(undefined);
-        }
-      }}
-    >
-      <DialogContent pending={pending}>
-        <DialogHeader>
-          <DialogTitle>Create OpenAI project</DialogTitle>
-          <DialogDescription>
-            A new project used only for honey tokens. Infisical sets every rate limit in it to 0, so
-            decoy keys there can&apos;t run models. OpenAI projects can&apos;t be deleted, only
-            archived.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id={formId}
-          noValidate
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const trimmed = name.trim();
-            if (!trimmed) {
-              setError("Enter a project name.");
-              return;
-            }
-            setPending(true);
-            try {
-              await onCreate(trimmed);
-              setName(DEFAULT_OPENAI_PROJECT_NAME);
-              setError(undefined);
-              onOpenChange(false);
-            } catch (createError) {
-              setError(errorMessage(createError) ?? "The project was not created. Try again.");
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          <Field label="Project name" error={error}>
-            <Input
-              value={name}
-              maxLength={64}
-              autoComplete="off"
-              invalid={Boolean(error)}
-              onChange={(event) => {
-                setName(event.target.value);
-                setError(undefined);
-              }}
-            />
-          </Field>
-        </form>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button
-              variant="outline"
-              disabledReason={pending ? "Wait for the project to be created" : undefined}
-            >
-              Cancel
-            </Button>
-          </DialogClose>
-          <Button type="submit" form={formId} loading={pending}>
-            Create project
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <MultiStep
+        variant="dialog"
+        completeVariant="accent"
+        open
+        onOpenChange={(next) => {
+          if (next) return;
+          if (completed.current) onClose();
+          else requestDiscard();
+        }}
+        title="Create OpenAI project"
+        description="A new project used only for honey tokens. Infisical sets every rate limit in it to 0, so decoy keys there can't run models. OpenAI projects can't be deleted, only archived."
+        completeLabel="Create project"
+        onComplete={async () => {
+          try {
+            await onCreate(name.trim());
+          } catch (error) {
+            return { message: errorMessage(error) ?? "The project was not created. Try again." };
+          }
+          completed.current = true;
+          onClose();
+          return true;
+        }}
+        steps={[
+          {
+            title: "Project",
+            validate: () => (name.trim() ? true : { fields: { name: "Enter a project name" } }),
+            content: (
+              <Field label="Project name" name="name">
+                <Input
+                  value={name}
+                  maxLength={64}
+                  autoComplete="off"
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </Field>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog
+        {...discardDialogProps}
+        description="The project name you entered will be lost."
+      />
+    </>
   );
 }
 
@@ -539,7 +504,7 @@ export function CreateHoneyTokenFlow({
   const createConnection = useOrgConnectionCreateAction({
     app: isOpenAI ? AppConnection.OpenAI : undefined,
     onCreated: (connection) => {
-      patch({ connectionId: connection.id });
+      patch({ connectionId: connection.id, openaiProjectId: "" });
       setErrors({});
     }
   });
@@ -549,22 +514,14 @@ export function CreateHoneyTokenFlow({
     .filter(
       (connection, index, all) => all.findIndex((entry) => entry.id === connection.id) === index
     );
-  const openaiProjectsQuery = useV4Adapter("secrets").useOpenAIProjects(draft.connectionId, {
+  const openaiProjectsQuery = useV4Adapter("secrets").useOpenAIHoneyTokenProjects({
+    projectId: scope.project,
+    connectionId: draft.connectionId,
     enabled: isOpenAI && Boolean(draft.connectionId)
   });
+  const openaiProjects = openaiProjectsQuery.data ?? [];
   const createOpenAIProject = useV4Adapter("secrets").useCreateOpenAIHoneyTokenProject();
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
-  // Projects created here hold no other keys and are being locked down already, so they need no warning.
-  const [createdProjects, setCreatedProjects] = useState<
-    Record<string, { name: string; connectionId: string }>
-  >({});
-  const openaiProjects = [
-    ...(openaiProjectsQuery.data ?? []),
-    ...Object.entries(createdProjects)
-      .filter(([, project]) => project.connectionId === draft.connectionId)
-      .map(([id, { name }]) => ({ id, name }))
-  ].filter((project, index, all) => all.findIndex((entry) => entry.id === project.id) === index);
-  const createdProject = draft.openaiProjectId ? createdProjects[draft.openaiProjectId] : undefined;
   const optionFor = (managedBy: HoneyTokenManagedBy) =>
     deployment.data?.find((option) => option.managedBy === managedBy);
   const isAvailable = (managedBy: HoneyTokenManagedBy) => {
@@ -845,8 +802,8 @@ export function CreateHoneyTokenFlow({
         label="OpenAI project"
         description={
           draft.environment
-            ? "Pick a project nothing else uses, or create a new one."
-            : "Pick a project nothing else uses. Select an environment to create a new one."
+            ? "Only projects Infisical created for honey tokens can be used, since a decoy key can read everything in its project."
+            : "Only projects Infisical created for honey tokens can be used, since a decoy key can read everything in its project. Select an environment to create a project."
         }
         error={errors.openaiProjectId}
       >
@@ -862,7 +819,7 @@ export function CreateHoneyTokenFlow({
             openaiProjects.find((project) => project.id === draft.openaiProjectId)?.name
           }
           placeholder={draft.connectionId ? "Select project..." : "Select a connection first"}
-          emptyText="No OpenAI projects yet."
+          emptyText="No honey token projects for this connection yet."
           disabledReason={draft.connectionId ? undefined : "Select an OpenAI connection first"}
           loading={Boolean(draft.connectionId) && openaiProjectsQuery.isPending}
           invalid={Boolean(errors.openaiProjectId)}
@@ -879,16 +836,6 @@ export function CreateHoneyTokenFlow({
           }}
         />
       </Field>
-      {draft.openaiProjectId && !createdProject && (
-        <Alert tone="warn">
-          <Icon name="alert" />
-          <AlertDescription>
-            Infisical sets every rate limit in this project to 0, so any app using a key from it
-            stops working. Honey token creation is refused if the project holds API keys Infisical
-            didn&apos;t create.
-          </AlertDescription>
-        </Alert>
-      )}
     </>
   );
   const formSteps = type
@@ -988,25 +935,22 @@ export function CreateHoneyTokenFlow({
         ]}
       />
       {createConnection.sheet}
-      <CreateOpenAIProjectDialog
-        open={isCreateProjectOpen}
-        onOpenChange={setIsCreateProjectOpen}
-        onCreate={async (name) => {
-          const { project } = await createOpenAIProject.mutateAsync({
-            projectId: scope.project,
-            environment: draft.environment,
-            secretPath: scope.path,
-            connectionId: draft.connectionId,
-            name
-          });
-          setCreatedProjects((current) => ({
-            ...current,
-            [project.id]: { name: project.name, connectionId: draft.connectionId }
-          }));
-          patch({ openaiProjectId: project.id });
-          setErrors({});
-        }}
-      />
+      {isCreateProjectOpen && (
+        <CreateOpenAIProjectForm
+          onClose={() => setIsCreateProjectOpen(false)}
+          onCreate={async (name) => {
+            const { project } = await createOpenAIProject.mutateAsync({
+              projectId: scope.project,
+              environment: draft.environment,
+              secretPath: scope.path,
+              connectionId: draft.connectionId,
+              name
+            });
+            patch({ openaiProjectId: project.id });
+            setErrors({});
+          }}
+        />
+      )}
       <DiscardChangesAlertDialog {...discardDialogProps} />
     </>
   );

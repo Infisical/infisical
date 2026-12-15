@@ -25,6 +25,8 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
         db.ref("type").withSchema(TableName.HoneyToken),
         db.ref("config").withSchema(TableName.HoneyToken),
         db.ref("status").withSchema(TableName.HoneyToken),
+        db.ref("lastCheckError").withSchema(TableName.HoneyToken),
+        db.ref("lastCheckedAt").withSchema(TableName.HoneyToken),
         db.ref("secretsMapping").withSchema(TableName.HoneyToken),
         db.ref("createdAt").withSchema(TableName.HoneyToken),
         db.ref("updatedAt").withSchema(TableName.HoneyToken)
@@ -46,6 +48,8 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
       type: row.type,
       config: getHoneyTokenConfig(row),
       status: row.status,
+      lastCheckError: row.lastCheckError,
+      lastCheckedAt: row.lastCheckedAt,
       projectId: row.projectId,
       folderId: row.folderId,
       secretsMapping: row.secretsMapping as Record<string, string>,
@@ -218,13 +222,18 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
       .orderBy(`${TableName.HoneyToken}.updatedAt`, "asc")
       .limit(limit);
 
-  // The tokens a polling provider checks: still tracked, in a live project, and not already known to be gone.
-  const findPollableByOrgAndType = async (orgId: string, type: HoneyTokenType, tx?: Knex) =>
+  // The OpenAI tokens one poll checks: still tracked, in a live project, and not already known to be gone.
+  const findPollableOpenAITokens = async (
+    { orgId, connectionId, openaiProjectId }: { orgId: string; connectionId: string; openaiProjectId: string },
+    tx?: Knex
+  ) =>
     (tx || db.replicaNode())(TableName.HoneyToken)
       .join(TableName.Project, `${TableName.HoneyToken}.projectId`, `${TableName.Project}.id`)
       .where(`${TableName.Project}.orgId`, orgId)
       .whereNull(`${TableName.Project}.deleteAfter`)
-      .where(`${TableName.HoneyToken}.type`, type)
+      .where(`${TableName.HoneyToken}.type`, HoneyTokenType.OpenAI)
+      .whereRaw(`"${TableName.HoneyToken}"."config"->>'connectionId' = ?`, [connectionId])
+      .whereRaw(`"${TableName.HoneyToken}"."config"->>'openaiProjectId' = ?`, [openaiProjectId])
       .whereNotNull(`${TableName.HoneyToken}.folderId`)
       .whereNotNull(`${TableName.HoneyToken}.tokenIdentifier`)
       .whereIn(`${TableName.HoneyToken}.status`, [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
@@ -286,7 +295,7 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     findUnrevokedByOrgTreeForCleanup,
     findFolderlessForCleanup,
     findByIdForCleanup,
-    findPollableByOrgAndType,
+    findPollableOpenAITokens,
     findPollableOpenAIProjects,
     recordCheck,
     markUnavailable

@@ -21,20 +21,26 @@ const CONNECTION_ID = "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60";
 const PROJECT_ID = "proj_decoys";
 const appConnection = { app: "openai", orgId: "org-1", credentials: { apiKey: "sk-admin-test" } };
 const target = { managedBy: HoneyTokenManagedBy.Organization, appConnection } as never;
-const rowConfig = {
+const config = {
   managedBy: HoneyTokenManagedBy.Organization,
   connectionId: CONNECTION_ID,
   openaiProjectId: PROJECT_ID
 };
 
 const queue = vi.fn();
-const hooks = honeyTokenOpenAIProviderHooksFactory({ queueService: { queue } } as never);
+const findOpenAIProject = vi.fn();
+const hooks = honeyTokenOpenAIProviderHooksFactory({
+  queueService: { queue },
+  honeyTokenOpenAIProjectDAL: { findOne: findOpenAIProject }
+} as never);
 
 beforeEach(() => {
   listOpenAIProjectApiKeys.mockReset();
   createOpenAIHoneyTokenServiceAccount.mockReset();
   queue.mockReset();
   queue.mockResolvedValue(undefined);
+  findOpenAIProject.mockReset();
+  findOpenAIProject.mockResolvedValue({ connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID });
   createOpenAIHoneyTokenServiceAccount.mockResolvedValue({
     apiKey: "sk-svcacct-decoy",
     keyId: "key_decoy",
@@ -44,15 +50,16 @@ beforeEach(() => {
 
 describe("OpenAI honey token create", () => {
   test("the create config needs the connection and the project, and refuses an Infisical-managed token", () => {
-    const config = { connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID };
+    const requestConfig = { connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID };
 
-    expect(OpenAIHoneyTokenCreateConfigSchema.parse(config)).toEqual({
-      ...config,
+    expect(OpenAIHoneyTokenCreateConfigSchema.parse(requestConfig)).toEqual({
+      ...requestConfig,
       managedBy: HoneyTokenManagedBy.Organization
     });
     expect(OpenAIHoneyTokenCreateConfigSchema.safeParse({ connectionId: CONNECTION_ID }).success).toBe(false);
     expect(
-      OpenAIHoneyTokenCreateConfigSchema.safeParse({ ...config, managedBy: HoneyTokenManagedBy.Instance }).success
+      OpenAIHoneyTokenCreateConfigSchema.safeParse({ ...requestConfig, managedBy: HoneyTokenManagedBy.Instance })
+        .success
     ).toBe(false);
   });
 
@@ -66,7 +73,24 @@ describe("OpenAI honey token create", () => {
     });
 
     expect(getAppConnection).toHaveBeenCalledWith(CONNECTION_ID);
-    expect(prepared.rowConfig).toEqual(rowConfig);
+    expect(findOpenAIProject).toHaveBeenCalledWith({ connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID });
+    expect(prepared.config).toEqual(config);
+  });
+
+  test("refuses a project Infisical did not create with the connection", async () => {
+    findOpenAIProject.mockResolvedValue(undefined);
+
+    await expect(
+      hooks.prepareCreate({
+        config: {
+          managedBy: HoneyTokenManagedBy.Organization,
+          connectionId: CONNECTION_ID,
+          openaiProjectId: PROJECT_ID
+        },
+        orgId: "org-1",
+        getAppConnection: vi.fn().mockResolvedValue(appConnection)
+      })
+    ).rejects.toThrow("was not created by Infisical");
   });
 
   test("refuses a project that holds keys honey tokens did not create, before changing it", async () => {
@@ -79,7 +103,7 @@ describe("OpenAI honey token create", () => {
       { id: "key_user", last_used_at: null, owner: { type: "user" } }
     ]);
 
-    await expect(hooks.createCredentials(target, rowConfig)).rejects.toThrow(
+    await expect(hooks.createCredentials(target, config)).rejects.toThrow(
       "2 API keys that honey tokens did not create"
     );
     expect(createOpenAIHoneyTokenServiceAccount).not.toHaveBeenCalled();
@@ -95,7 +119,7 @@ describe("OpenAI honey token create", () => {
       }
     ]);
 
-    await expect(hooks.createCredentials(target, rowConfig)).resolves.toEqual({
+    await expect(hooks.createCredentials(target, config)).resolves.toEqual({
       credentials: { apiKey: "sk-svcacct-decoy", keyId: "key_decoy", serviceAccountId: "user-sa" },
       tokenIdentifier: "key_decoy"
     });
@@ -112,7 +136,7 @@ describe("OpenAI honey token create", () => {
     listOpenAIProjectApiKeys.mockResolvedValue([]);
     queue.mockRejectedValue(new Error("Redis is unavailable"));
 
-    await expect(hooks.createCredentials(target, rowConfig)).resolves.toMatchObject({ tokenIdentifier: "key_decoy" });
+    await expect(hooks.createCredentials(target, config)).resolves.toMatchObject({ tokenIdentifier: "key_decoy" });
   });
 
   test("refuses an archived project before creating a key", async () => {
@@ -126,7 +150,7 @@ describe("OpenAI honey token create", () => {
       })
     );
 
-    await expect(hooks.createCredentials(target, rowConfig)).rejects.toThrow("is archived");
+    await expect(hooks.createCredentials(target, config)).rejects.toThrow("is archived");
     expect(createOpenAIHoneyTokenServiceAccount).not.toHaveBeenCalled();
   });
 });

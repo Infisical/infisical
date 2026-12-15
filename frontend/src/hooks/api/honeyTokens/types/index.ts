@@ -60,8 +60,10 @@ export type TCreateOpenAIHoneyTokenProjectDTO = {
   name: string;
 };
 
+export type TOpenAIHoneyTokenProject = { id: string; name: string };
+
 export type TCreateOpenAIHoneyTokenProjectResponse = {
-  project: { id: string; name: string };
+  project: TOpenAIHoneyTokenProject;
 };
 
 export type TUpdateHoneyTokenDTO = {

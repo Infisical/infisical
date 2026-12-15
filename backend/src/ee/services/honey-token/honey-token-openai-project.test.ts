@@ -26,12 +26,19 @@ const actor = { org: { id: "org-1" }, principal: { id: "user-1" } } as never;
 const buildService = ({ hasHoneyTokens = true, projectScoped = false } = {}) => {
   const assert = vi.fn();
   const queue = vi.fn().mockResolvedValue(undefined);
+  const createProjectRecord = vi.fn().mockResolvedValue({});
+  const findByConnectionId = vi
+    .fn()
+    .mockResolvedValue([{ openaiProjectId: "proj_new", name: "Infisical Honey Tokens", connectionId: CONNECTION_ID }]);
   const service = honeyTokenServiceFactory({
     queueService: { queue },
+    honeyTokenOpenAIProjectDAL: { create: createProjectRecord, findByConnectionId },
     secretsPermissionService: { getSecretsPermission: async () => ({ permission: { assert } }) },
     licenseService: { getPlan: async () => ({ has: () => hasHoneyTokens }) },
     appConnectionService: {
       validateAppConnectionUsageById: async () => ({
+        id: CONNECTION_ID,
+        name: "openai-admin",
         app: AppConnection.OpenAI,
         orgId: "org-1",
         projectId: projectScoped ? "infisical-project-1" : null,
@@ -39,7 +46,7 @@ const buildService = ({ hasHoneyTokens = true, projectScoped = false } = {}) => 
       })
     }
   } as never);
-  return { service, assert, queue };
+  return { service, assert, queue, createProjectRecord, findByConnectionId };
 };
 
 beforeEach(() => {
@@ -48,11 +55,18 @@ beforeEach(() => {
 });
 
 describe("OpenAI honey token project create", () => {
-  test("creates the project and queues its lockdown, checking create access where the token will go", async () => {
-    const { service, assert, queue } = buildService();
+  test("creates the project, records it and queues its lockdown, checking create access where the token will go", async () => {
+    const { service, assert, queue, createProjectRecord } = buildService();
 
     await expect(service.createOpenAIProject(input, actor)).resolves.toEqual({
-      project: { id: "proj_new", name: "Infisical Honey Tokens" }
+      project: { id: "proj_new", name: "Infisical Honey Tokens" },
+      connection: { id: CONNECTION_ID, name: "openai-admin" }
+    });
+    expect(createProjectRecord).toHaveBeenCalledWith({
+      orgId: "org-1",
+      connectionId: CONNECTION_ID,
+      openaiProjectId: "proj_new",
+      name: "Infisical Honey Tokens"
     });
     expect(assert).toHaveBeenCalledWith(expect.objectContaining({ fields: { environment: "prod", secretPath: "/" } }));
     expect(createOpenAIProject).toHaveBeenCalledWith("sk-admin-test", "Infisical Honey Tokens");
@@ -72,5 +86,23 @@ describe("OpenAI honey token project create", () => {
     );
     expect(createOpenAIProject).not.toHaveBeenCalled();
     expect(queue).not.toHaveBeenCalled();
+  });
+
+  test("returns the created project even when its lockdown can't be queued", async () => {
+    const { service, queue } = buildService();
+    queue.mockRejectedValue(new Error("redis unavailable"));
+
+    await expect(service.createOpenAIProject(input, actor)).resolves.toMatchObject({
+      project: { id: "proj_new" }
+    });
+  });
+
+  test("lists the projects Infisical created with the connection", async () => {
+    const { service, findByConnectionId } = buildService();
+
+    await expect(
+      service.listOpenAIProjects({ projectId: "infisical-project-1", connectionId: CONNECTION_ID }, actor)
+    ).resolves.toEqual({ projects: [{ id: "proj_new", name: "Infisical Honey Tokens" }] });
+    expect(findByConnectionId).toHaveBeenCalledWith(CONNECTION_ID);
   });
 });

@@ -30,6 +30,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Spinner } from "@infisical/cipher/ui/spinner";
 import {
   Table,
   TableBody,
@@ -41,7 +42,7 @@ import {
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format, formatDistanceToNow } from "date-fns";
-import { ActivityIcon, BanIcon, MapPinIcon, RotateCcwIcon } from "lucide-react";
+import { ActivityIcon, BanIcon, CloudIcon, MapPinIcon, RotateCcwIcon } from "lucide-react";
 
 import {
   ProjectPermissionHoneyTokenActions,
@@ -50,6 +51,7 @@ import {
 import { HONEY_TOKEN_CREDENTIAL_FIELDS, HONEY_TOKEN_MAP } from "@app/helpers/honeyTokens";
 import { AlertResourceType } from "@app/hooks/api/alerts/types";
 import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
+import type { THoneyTokenEvent } from "@app/hooks/api/honeyTokens/types";
 
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Resource } from "../../secrets-model";
@@ -304,10 +306,97 @@ function RevokeHoneyTokenDialog({
   );
 }
 
-function HoneyTokenEvents({ token }: { token: HoneyToken }) {
-  const events = token.events ?? [];
+const NONE = <span className={styles.muted}>None</span>;
+
+function HoneyTokenEvents({
+  type,
+  events,
+  totalCount,
+  isPending,
+  error
+}: {
+  type: HoneyTokenType;
+  events: THoneyTokenEvent[];
+  totalCount: number;
+  isPending: boolean;
+  error: unknown;
+}) {
   // A first-use token learns only that its key was used, never where from.
-  const isPerUse = HONEY_TOKEN_MAP[typeOf(token)].supportsReset;
+  const isPerUse = HONEY_TOKEN_MAP[type].supportsReset;
+  let content = (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Timestamp</TableHead>
+          <TableHead>Action</TableHead>
+          {isPerUse ? (
+            <>
+              <TableHead>Region</TableHead>
+              <TableHead>IP address</TableHead>
+              <TableHead>User agent</TableHead>
+            </>
+          ) : (
+            <>
+              <TableHead>Key ID</TableHead>
+              <TableHead>Detected</TableHead>
+            </>
+          )}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {events.map((event) => {
+          const meta = event.metadata;
+          const date = new Date(meta?.eventTime ?? event.createdAt);
+          const detected = new Date(meta?.detectedAt ?? event.createdAt);
+          return (
+            <TableRow key={event.id}>
+              <TableCell className={styles.nowrap}>
+                <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
+                  <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
+                </Tooltip>
+              </TableCell>
+              <TableCell>
+                {meta?.eventName ? <Badge tone="outline">{meta.eventName}</Badge> : NONE}
+              </TableCell>
+              {isPerUse ? (
+                <>
+                  <TableCell className={styles.nowrap}>{meta?.awsRegion ?? NONE}</TableCell>
+                  <TableCell className={styles.mono}>{meta?.sourceIp ?? NONE}</TableCell>
+                  <TableCell>
+                    {meta?.userAgent ? (
+                      <span className={styles.agent} title={meta.userAgent}>
+                        {meta.userAgent}
+                      </span>
+                    ) : (
+                      NONE
+                    )}
+                  </TableCell>
+                </>
+              ) : (
+                <>
+                  <TableCell className={styles.mono}>{meta?.keyId ?? NONE}</TableCell>
+                  <TableCell className={styles.nowrap}>
+                    <Tooltip content={format(detected, "MMMM do, yyyy 'at' h:mm:ss a")}>
+                      <span>{formatDistanceToNow(detected, { addSuffix: true })}</span>
+                    </Tooltip>
+                  </TableCell>
+                </>
+              )}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+  if (isPending) content = <Spinner label="Loading honey token events" />;
+  else if (error)
+    content = (
+      <Alert tone="bad" title="Honey token events couldn't be loaded">
+        Check your connection and reopen this honey token.
+      </Alert>
+    );
+  else if (events.length === 0)
+    content = <EmptyState icon="inbox" title="No events recorded yet" />;
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
@@ -315,67 +404,9 @@ function HoneyTokenEvents({ token }: { token: HoneyToken }) {
           <Icon icon={ActivityIcon} />
         </span>
         <p className={styles.sectionTitle}>Events</p>
-        {events.length > 0 && <Badge tone="outline">{events.length}</Badge>}
+        {totalCount > 0 && <Badge tone="outline">{totalCount}</Badge>}
       </div>
-      {events.length === 0 ? (
-        <EmptyState icon="inbox" title="No events recorded yet" />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Timestamp</TableHead>
-              <TableHead>Action</TableHead>
-              {isPerUse && (
-                <>
-                  <TableHead>Region</TableHead>
-                  <TableHead>IP address</TableHead>
-                  <TableHead>User agent</TableHead>
-                </>
-              )}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.map((event) => {
-              const date = new Date(event.createdAt);
-              return (
-                <TableRow key={event.id}>
-                  <TableCell className={styles.nowrap}>
-                    <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
-                      <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
-                    </Tooltip>
-                  </TableCell>
-                  <TableCell>
-                    {event.eventName ? (
-                      <Badge tone="outline">{event.eventName}</Badge>
-                    ) : (
-                      <span className={styles.muted}>None</span>
-                    )}
-                  </TableCell>
-                  {isPerUse && (
-                    <>
-                      <TableCell className={styles.nowrap}>
-                        {event.awsRegion ?? <span className={styles.muted}>None</span>}
-                      </TableCell>
-                      <TableCell className={styles.mono}>
-                        {event.sourceIp ?? <span className={styles.muted}>None</span>}
-                      </TableCell>
-                      <TableCell>
-                        {event.userAgent ? (
-                          <span className={styles.agent} title={event.userAgent}>
-                            {event.userAgent}
-                          </span>
-                        ) : (
-                          <span className={styles.muted}>None</span>
-                        )}
-                      </TableCell>
-                    </>
-                  )}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
+      {content}
     </section>
   );
 }
@@ -404,7 +435,12 @@ function HoneyTokenDetailsSheet({
   const { supportsReset } = HONEY_TOKEN_MAP[type];
   const credentialFields = HONEY_TOKEN_CREDENTIAL_FIELDS[type];
   const created = new Date(token.createdAt);
-  const openEvents = token.events?.length ?? 0;
+  const eventsQuery = useV4Adapter("secrets").useHoneyTokenEvents({
+    honeyTokenId: token.id,
+    projectId: token.project,
+    enabled: open
+  });
+  const openEvents = eventsQuery.data?.totalCount ?? 0;
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -439,10 +475,19 @@ function HoneyTokenDetailsSheet({
                     {environmentLabel(token.environment)}
                     {token.path !== "/" && <span className={styles.mono}>{token.path}</span>}
                   </Badge>
-                  <Badge tone="soft">
-                    <Icon name="honey" />
-                    {`${openEvents} open event${openEvents === 1 ? "" : "s"}`}
-                  </Badge>
+                  {type === HoneyTokenType.OpenAI && token.openaiProjectId && (
+                    <Badge tone="soft">
+                      <Icon icon={CloudIcon} />
+                      Project
+                      <span className={styles.mono}>{token.openaiProjectId}</span>
+                    </Badge>
+                  )}
+                  {eventsQuery.data && (
+                    <Badge tone="soft">
+                      <Icon name="honey" />
+                      {`${openEvents} open event${openEvents === 1 ? "" : "s"}`}
+                    </Badge>
+                  )}
                   <Badge tone="soft">
                     <Icon name="clock" />
                     {`Active for ${formatDistanceToNow(created)}`}
@@ -497,7 +542,13 @@ function HoneyTokenDetailsSheet({
                 ) : (
                   <SmallText muted>{blocks.credentials ?? "No credentials available."}</SmallText>
                 ))}
-              <HoneyTokenEvents token={token} />
+              <HoneyTokenEvents
+                type={type}
+                events={eventsQuery.data?.events ?? []}
+                totalCount={openEvents}
+                isPending={eventsQuery.isPending}
+                error={eventsQuery.error}
+              />
             </div>
           </SheetBody>
           {!isRevoked && (
@@ -692,7 +743,7 @@ export function HoneyTokenActions({
           (current) =>
             current.map((resource) =>
               resource.kind === "honey" && resource.id === token.id
-                ? { ...resource, status: "active" as const, events: [] }
+                ? { ...resource, status: "active" as const }
                 : resource
             ),
           { title: `Honey token "${token.name}" has been reset` }

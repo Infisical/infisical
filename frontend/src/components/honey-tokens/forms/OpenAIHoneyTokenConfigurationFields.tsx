@@ -1,12 +1,10 @@
 import { useState } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
-import { AlertTriangle, InfoIcon } from "lucide-react";
+import { InfoIcon } from "lucide-react";
 
 import { AppConnectionOptionContent } from "@app/components/app-connections";
 import { createNotification } from "@app/components/notifications";
 import {
-  Alert,
-  AlertDescription,
   Button,
   Combobox,
   DialogFooter,
@@ -20,12 +18,10 @@ import {
 import { useProject } from "@app/context";
 import { useListAvailableAppConnections } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import {
-  TOpenAIProject,
-  useListOpenAIConnectionProjects
-} from "@app/hooks/api/appConnections/openai";
 import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
 import { useCreateOpenAIHoneyTokenProject } from "@app/hooks/api/honeyTokens/mutations";
+import { useListOpenAIHoneyTokenProjects } from "@app/hooks/api/honeyTokens/queries";
+import { TOpenAIHoneyTokenProject } from "@app/hooks/api/honeyTokens/types";
 import { useOrgConnectionCreation } from "@app/pages/organization/AppConnections/AppConnectionsPage/components/useOrgConnectionCreation";
 
 import { THoneyTokenForm } from "./schemas";
@@ -85,16 +81,11 @@ const CreateOpenAIProjectForm = ({
 
 export const OpenAIHoneyTokenConfigurationFields = () => {
   const { control, setValue, getValues } = useFormContext<TOpenAIHoneyTokenForm>();
-  const [connectionId, openaiProjectId, environment] = useWatch({
+  const [connectionId, environment] = useWatch({
     control,
-    name: ["connectionId", "openaiProjectId", "environment"]
+    name: ["connectionId", "environment"]
   });
   const { currentProject } = useProject();
-  // Projects created here hold no other keys and are being locked down already, so they need no warning. They
-  // are kept here too because OpenAI's project list takes a few seconds to include a new project.
-  const [createdProjects, setCreatedProjects] = useState<
-    (TOpenAIProject & { connectionId: string })[]
-  >([]);
 
   const { data: availableConnections = [], isPending } = useListAvailableAppConnections(
     AppConnection.OpenAI,
@@ -108,18 +99,14 @@ export const OpenAIHoneyTokenConfigurationFields = () => {
       shouldTouch: true,
       shouldValidate: true
     });
+    setValue("openaiProjectId", "");
   });
 
-  const { data: listedProjects = [], isPending: isProjectsPending } =
-    useListOpenAIConnectionProjects(connectionId ?? "", { enabled: Boolean(connectionId) });
+  const { data: projects = [], isPending: isProjectsPending } = useListOpenAIHoneyTokenProjects({
+    projectId: currentProject.id,
+    connectionId: connectionId ?? ""
+  });
   const createProject = useCreateOpenAIHoneyTokenProject();
-  const projects = [
-    ...listedProjects,
-    ...createdProjects
-      .filter((created) => created.connectionId === connectionId)
-      .filter((created) => !listedProjects.some(({ id }) => id === created.id))
-      .map(({ id, name }) => ({ id, name }))
-  ];
 
   const selectProject = (id: string) =>
     setValue("openaiProjectId", id, {
@@ -127,9 +114,6 @@ export const OpenAIHoneyTokenConfigurationFields = () => {
       shouldTouch: true,
       shouldValidate: true
     });
-
-  const isCreatedProjectSelected = createdProjects.some(({ id }) => id === openaiProjectId);
-  const isExistingProjectSelected = Boolean(openaiProjectId) && !isCreatedProjectSelected;
 
   return (
     <>
@@ -179,7 +163,7 @@ export const OpenAIHoneyTokenConfigurationFields = () => {
           <Field>
             <FieldLabel htmlFor="honey-token-openai-project">OpenAI project</FieldLabel>
             <FieldContent>
-              <Combobox<TOpenAIProject>
+              <Combobox<TOpenAIHoneyTokenProject>
                 id="honey-token-openai-project"
                 isClearable={false}
                 isDisabled={!connectionId}
@@ -225,10 +209,6 @@ export const OpenAIHoneyTokenConfigurationFields = () => {
                                   name
                                 })
                                 .then(({ project }) => {
-                                  setCreatedProjects((current) => [
-                                    ...current,
-                                    { ...project, connectionId }
-                                  ]);
                                   selectProject(project.id);
                                   createNotification({
                                     text: `Created OpenAI project "${project.name}"`,
@@ -245,27 +225,16 @@ export const OpenAIHoneyTokenConfigurationFields = () => {
                     : undefined
                 }
               />
-              {!isCreatedProjectSelected && (
-                <FieldDescription>
-                  Pick a project nothing else uses, or create a new one.{" "}
-                  {!environment?.slug && "Select an environment to create a project."}
-                </FieldDescription>
-              )}
+              <FieldDescription>
+                Only projects Infisical created for honey tokens can be used, since a decoy key can
+                read everything in its project.{" "}
+                {!environment?.slug && "Select an environment to create a project."}
+              </FieldDescription>
               {error && <FieldError>{error.message}</FieldError>}
             </FieldContent>
           </Field>
         )}
       />
-      {isExistingProjectSelected && (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertDescription>
-            Infisical sets every rate limit in this project to 0, so any app using a key from it
-            stops working. Honey token creation is refused if the project holds API keys Infisical
-            didn&apos;t create.
-          </AlertDescription>
-        </Alert>
-      )}
     </>
   );
 };

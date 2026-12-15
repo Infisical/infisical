@@ -107,6 +107,7 @@ import { honeyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/ho
 import { honeyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
 import { honeyTokenEventDALFactory } from "@app/ee/services/honey-token/honey-token-event-dal";
 import { honeyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
+import { honeyTokenOpenAIProjectDALFactory } from "@app/ee/services/honey-token/openai/honey-token-openai-project-dal";
 import { honeyTokenOpenAIQueueFactory } from "@app/ee/services/honey-token/openai/honey-token-openai-queue";
 import { identityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-dal";
 import { identityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-service";
@@ -789,6 +790,7 @@ export const registerRoutes = async (
   const honeyTokenConfigDAL = honeyTokenConfigDALFactory(db);
   const honeyTokenDAL = honeyTokenDALFactory(db);
   const honeyTokenEventDAL = honeyTokenEventDALFactory(db);
+  const honeyTokenOpenAIProjectDAL = honeyTokenOpenAIProjectDALFactory(db);
 
   const proxiedServiceDAL = proxiedServiceDALFactory(db);
   const proxiedServiceCredentialDAL = proxiedServiceCredentialDALFactory(db);
@@ -1123,6 +1125,7 @@ export const registerRoutes = async (
   });
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
     queueService,
+    honeyTokenOpenAIProjectDAL,
     honeyTokenDAL,
     honeyTokenConfigDAL,
     appConnectionDAL,
@@ -3291,6 +3294,7 @@ export const registerRoutes = async (
     honeyTokenDAL,
     honeyTokenConfigDAL,
     honeyTokenEventDAL,
+    honeyTokenOpenAIProjectDAL,
     licenseService,
     kmsDataKeyService,
     instanceConfigService,

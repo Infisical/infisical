@@ -159,7 +159,7 @@ export const honeyTokenAwsProviderHooksFactory = ({
         return {
           target: { managedBy: HoneyTokenManagedBy.Instance },
           orgConnection: null,
-          rowConfig: { managedBy: HoneyTokenManagedBy.Instance }
+          config: { managedBy: HoneyTokenManagedBy.Instance }
         };
       }
 
@@ -173,7 +173,7 @@ export const honeyTokenAwsProviderHooksFactory = ({
           connectionId: orgConfig.connectionId,
           encryptedConfig: orgConfig.encryptedConfig
         },
-        rowConfig: { managedBy: HoneyTokenManagedBy.Organization }
+        config: { managedBy: HoneyTokenManagedBy.Organization }
       };
     },
     getRevokeTarget: async ({ honeyToken, orgId, getAppConnection }) => {

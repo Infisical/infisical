@@ -703,6 +703,7 @@ export interface CreateHoneyTokenOpenAIProjectEvent {
   type: EventType.CREATE_HONEY_TOKEN_OPENAI_PROJECT;
   metadata: {
     connectionId: string;
+    connectionName: string;
     openaiProjectId: string;
     openaiProjectName: string;
     environment: string;

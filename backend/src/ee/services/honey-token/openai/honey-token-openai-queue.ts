@@ -1,3 +1,5 @@
+import { AxiosError } from "axios";
+
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
@@ -6,19 +8,26 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 import type { THoneyTokenDALFactory } from "../honey-token-dal";
-import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "../honey-token-enums";
+import { HoneyTokenManagedBy, HoneyTokenStatus } from "../honey-token-enums";
 import type { THoneyTokenServiceFactory } from "../honey-token-service";
-import { getHoneyTokenConfig } from "../honey-token-types";
 import {
   checkOpenAIHoneyTokenProject,
   getOpenAIHoneyTokenAdminApiKey,
   loadOpenAIHoneyTokenConnection
 } from "./honey-token-openai-config-fns";
-import { getOpenAIProjectApiKey, listOpenAIProjectApiKeys, lockDownOpenAIProject } from "./honey-token-openai-fns";
+import {
+  getOpenAIErrorMessage,
+  getOpenAIProjectApiKey,
+  listOpenAIProjectApiKeys,
+  lockDownOpenAIProject
+} from "./honey-token-openai-fns";
 
 const WORKER_CONCURRENCY = 3;
 
 export const OPENAI_HONEY_TOKEN_TRIGGER_EVENT_NAME = "API key used";
+
+const UNEXPECTED_CHECK_FAILURE_REASON =
+  "Infisical could not check this honey token because of an unexpected error. It tries again on the next check.";
 
 const KEY_GONE_REASON =
   "The decoy API key no longer exists in OpenAI, so this honey token can no longer trigger. Revoke it and create a new one.";
@@ -28,7 +37,7 @@ type THoneyTokenOpenAIQueueFactoryDep = {
   cronJob: TCronJobFactory;
   honeyTokenDAL: Pick<
     THoneyTokenDALFactory,
-    "findPollableByOrgAndType" | "findPollableOpenAIProjects" | "recordCheck" | "markUnavailable"
+    "findPollableOpenAITokens" | "findPollableOpenAIProjects" | "recordCheck" | "markUnavailable"
   >;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -47,16 +56,16 @@ export const honeyTokenOpenAIQueueFactory = ({
   kmsDataKeyService,
   honeyTokenService
 }: THoneyTokenOpenAIQueueFactoryDep) => {
-  const $poll = async ({ orgId, connectionId, projectId }: TPollInput) => {
-    const honeyTokens = (await honeyTokenDAL.findPollableByOrgAndType(orgId, HoneyTokenType.OpenAI)).filter(
-      (honeyToken) => {
-        const config = getHoneyTokenConfig(honeyToken);
-        return config.connectionId === connectionId && config.openaiProjectId === projectId;
-      }
-    );
-    if (!honeyTokens.length) return;
-    const honeyTokenIds = honeyTokens.map((honeyToken) => honeyToken.id);
-
+  const $checkTokens = async ({
+    orgId,
+    connectionId,
+    projectId,
+    honeyTokens,
+    honeyTokenIds
+  }: TPollInput & {
+    honeyTokens: Awaited<ReturnType<THoneyTokenDALFactory["findPollableOpenAITokens"]>>;
+    honeyTokenIds: string[];
+  }) => {
     const appConnection = await loadOpenAIHoneyTokenConnection({ connectionId, appConnectionDAL, kmsDataKeyService });
     if (!appConnection || appConnection.orgId !== orgId) {
       await honeyTokenDAL.recordCheck(
@@ -100,7 +109,13 @@ export const honeyTokenOpenAIQueueFactory = ({
             eventTime: lastUsedAt,
             sourceIp: null,
             region: null,
-            metadata: { keyId, lastUsedAt, detectedAt: new Date().toISOString() }
+            metadata: {
+              eventName: OPENAI_HONEY_TOKEN_TRIGGER_EVENT_NAME,
+              eventTime: lastUsedAt,
+              keyId,
+              lastUsedAt,
+              detectedAt: new Date().toISOString()
+            }
           },
           telemetryProperties: { managedBy: HoneyTokenManagedBy.Organization }
         });
@@ -117,6 +132,36 @@ export const honeyTokenOpenAIQueueFactory = ({
       honeyTokenIds.filter((id) => !goneHoneyTokenIds.includes(id)),
       null
     );
+  };
+
+  const $poll = async ({ orgId, connectionId, projectId }: TPollInput) => {
+    const honeyTokens = await honeyTokenDAL.findPollableOpenAITokens({
+      orgId,
+      connectionId,
+      openaiProjectId: projectId
+    });
+    if (!honeyTokens.length) return;
+    const honeyTokenIds = honeyTokens.map((honeyToken) => honeyToken.id);
+
+    try {
+      await $checkTokens({ orgId, connectionId, projectId, honeyTokens, honeyTokenIds });
+    } catch (error) {
+      // A poll that fails before recording its result would leave the previous result showing as current.
+      await honeyTokenDAL
+        .recordCheck(
+          honeyTokenIds,
+          error instanceof AxiosError
+            ? `Infisical could not check this honey token in OpenAI: ${getOpenAIErrorMessage(error)}`
+            : UNEXPECTED_CHECK_FAILURE_REASON
+        )
+        .catch((recordError: unknown) =>
+          logger.error(
+            recordError,
+            `honey-token-openai: failed to record a failed check [orgId=${orgId}] [projectId=${projectId}]`
+          )
+        );
+      throw error;
+    }
   };
 
   // When every attempt fails, the poll of a project that holds a honey token runs the lockdown again, and the decoy

@@ -18,6 +18,7 @@ import {
 } from "./honey-token-provider-types";
 import type { THoneyTokenServiceFactoryDep } from "./honey-token-service";
 import type { THoneyTokenRowConfig } from "./honey-token-types";
+import type { THoneyTokenOpenAIProjectDALFactory } from "./openai/honey-token-openai-project-dal";
 
 export type THoneyTokenProviderHooksDep = Pick<
   THoneyTokenServiceFactoryDep,
@@ -26,6 +27,7 @@ export type THoneyTokenProviderHooksDep = Pick<
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction">;
   honeyTokenConfigDAL: Pick<THoneyTokenServiceFactoryDep["honeyTokenConfigDAL"], "findOne">;
   queueService: Pick<TQueueServiceFactory, "queue">;
+  honeyTokenOpenAIProjectDAL: Pick<THoneyTokenOpenAIProjectDALFactory, "findOne">;
 };
 
 export type THoneyTokenDeploymentStatus = { deployed: boolean; status: string | null };
@@ -58,7 +60,7 @@ export type THoneyTokenTriggerAuthentication =
 
 export type THoneyTokenProviderHooks = {
   // Throws when the requested configuration cannot be used. orgConnection is set when the credentials live
-  // behind the organization's own connection, whose deployment the service verifies. rowConfig is what the
+  // behind the organization's own connection, whose deployment the service verifies. config is what the
   // token stores in its config column.
   prepareCreate: (input: {
     config: THoneyTokenCreateInput["config"];
@@ -67,7 +69,7 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<{
     target: THoneyTokenCredentialTarget;
     orgConnection: { appConnection: TAppConnection; connectionId: string; encryptedConfig?: Buffer | null } | null;
-    rowConfig: THoneyTokenRowConfig;
+    config: THoneyTokenRowConfig;
   }>;
   getRevokeTarget: (input: {
     honeyToken: { config?: unknown };
@@ -83,7 +85,7 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<THoneyTokenTriggerAuthentication>;
   createCredentials: (
     target: THoneyTokenCredentialTarget,
-    rowConfig: THoneyTokenRowConfig
+    config: THoneyTokenRowConfig
   ) => Promise<{
     credentials: Record<string, string>;
     tokenIdentifier: string;

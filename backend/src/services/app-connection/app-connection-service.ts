@@ -291,6 +291,7 @@ export type TAppConnectionServiceFactoryDep = {
 export type TAppConnectionServiceFactory = ReturnType<typeof appConnectionServiceFactory>;
 
 const PENDING_DCV_REQUESTS_SHOWN = 3;
+const HONEY_TOKENS_SHOWN = 5;
 
 const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAppConnectionCredentialsSchema> = {
   [AppConnection.AWS]: ValidateAwsConnectionCredentialsSchema,
@@ -1348,6 +1349,16 @@ export const appConnectionServiceFactory = ({
           if (templateNames.length) {
             throw new BadRequestError({
               message: `Cannot delete this App Connection because the PAM account template${templateNames.length === 1 ? "" : "s"} ${templateNames.join(", ")} check devices with it. Remove it from their Require Device Posture settings first.`
+            });
+          }
+        }
+
+        if (app === AppConnection.OpenAI) {
+          const honeyTokenNames = await appConnectionDAL.findHoneyTokenUsage(connectionId, tx);
+          if (honeyTokenNames.length) {
+            const shownNames = honeyTokenNames.slice(0, HONEY_TOKENS_SHOWN).join(", ");
+            throw new BadRequestError({
+              message: `Cannot delete this App Connection because ${honeyTokenNames.length === 1 ? "the honey token" : "the honey tokens"} ${shownNames}${honeyTokenNames.length > HONEY_TOKENS_SHOWN ? `, and ${honeyTokenNames.length - HONEY_TOKENS_SHOWN} more,` : ""} still use it. Infisical needs it to check and revoke them, so revoke them first.`
             });
           }
         }

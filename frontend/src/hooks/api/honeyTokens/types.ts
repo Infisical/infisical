@@ -18,6 +18,7 @@ export type {
   THoneyTokenOption,
   THoneyTokenOptionMap,
   TOpenAIHoneyToken,
+  TOpenAIHoneyTokenProject,
   TOpenAIHoneyTokenCredentialsResponse,
   TOpenAIHoneyTokenOption,
   TRevokeHoneyTokenDTO,

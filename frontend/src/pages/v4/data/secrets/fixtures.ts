@@ -13,7 +13,11 @@ import {
   HoneyTokenStatus,
   HoneyTokenType
 } from "@app/hooks/api/honeyTokens/enums";
-import type { TDashboardHoneyToken } from "@app/hooks/api/honeyTokens/types";
+import type {
+  TDashboardHoneyToken,
+  THoneyTokenEvent,
+  TOpenAIHoneyTokenProject
+} from "@app/hooks/api/honeyTokens/types";
 import {
   ProjectType,
   ProjectVersion,
@@ -53,6 +57,8 @@ export type SecretsFixtures = {
   dynamicSecrets: DemoDynamicSecret[];
   rotations: TSecretRotationV2[];
   honeyTokens: TDashboardHoneyToken[];
+  honeyTokenEvents: THoneyTokenEvent[];
+  openaiHoneyTokenProjects: (TOpenAIHoneyTokenProject & { connectionId: string })[];
   proxiedServices: DemoProxiedService[];
   approvals: TSecretApprovalRequest[];
   versionHistory: Record<string, DemoVersion[]>;
@@ -345,6 +351,9 @@ const honeyToken = (
   folder: { path }
 });
 
+const DEMO_OPENAI_HONEY_TOKEN_PROJECT = { id: "proj_demo_decoys", name: "Infisical Honey Tokens" };
+const openaiKeyUsedAt = "2026-11-02T14:37:00Z";
+
 const openaiHoneyToken = (
   path: string,
   environment: string,
@@ -354,16 +363,16 @@ const openaiHoneyToken = (
   id: `honey-${name}`,
   name,
   description: null,
-  status: HoneyTokenStatus.Active,
+  status: HoneyTokenStatus.Triggered,
   projectId: "payments-api",
   folderId: id("payments-api", environment, path),
   createdAt: created,
-  updatedAt: created,
+  updatedAt: openaiKeyUsedAt,
   type: HoneyTokenType.OpenAI,
   config: {
     managedBy: HoneyTokenManagedBy.Organization,
     connectionId: demoConnectionId(DEMO_ORG_OPENAI_CONNECTION),
-    openaiProjectId: "proj_demo_decoys"
+    openaiProjectId: DEMO_OPENAI_HONEY_TOKEN_PROJECT.id
   },
   lastCheckError: null,
   lastCheckedAt: created,
@@ -822,6 +831,28 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
         "BILLING_AWS_SECRET_ACCESS_KEY"
       ]),
       openaiHoneyToken("/", "staging", "decoy-openai-key", "OPENAI_API_KEY_LEGACY")
+    ],
+    honeyTokenEvents: [
+      {
+        id: "honey-event-decoy-openai-key",
+        honeyTokenId: "honey-decoy-openai-key",
+        eventType: HoneyTokenType.OpenAI,
+        metadata: {
+          eventName: "API key used",
+          eventTime: openaiKeyUsedAt,
+          keyId: "key_demo_7Qm2Xa",
+          lastUsedAt: openaiKeyUsedAt,
+          detectedAt: "2026-11-02T14:41:00Z"
+        },
+        createdAt: "2026-11-02T14:41:00Z",
+        updatedAt: "2026-11-02T14:41:00Z"
+      }
+    ],
+    openaiHoneyTokenProjects: [
+      {
+        ...DEMO_OPENAI_HONEY_TOKEN_PROJECT,
+        connectionId: demoConnectionId(DEMO_ORG_OPENAI_CONNECTION)
+      }
     ],
     proxiedServices: [
       proxiedService("/", "prod", "sentry-ingest", "*.ingest.sentry.io", "SENTRY_DSN", {

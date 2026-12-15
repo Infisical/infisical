@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
-import { openaiConnectionKeys } from "@app/hooks/api/appConnections/openai/queries";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 
+import { honeyTokenKeys } from "./queries";
 import {
   TCreateHoneyTokenDTO,
   TCreateHoneyTokenResponse,
@@ -47,9 +47,11 @@ export const useCreateOpenAIHoneyTokenProject = () => {
       );
       return data;
     },
-    onSuccess: (_, { connectionId }) => {
-      queryClient.invalidateQueries({ queryKey: openaiConnectionKeys.listProjects(connectionId) });
-    }
+    // Awaited so the new project is in the list by the time the caller selects it.
+    onSuccess: (_, { projectId, connectionId }) =>
+      queryClient.invalidateQueries({
+        queryKey: honeyTokenKeys.openaiProjects(projectId, connectionId)
+      })
   });
 };
 
