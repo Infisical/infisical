@@ -1,6 +1,6 @@
-import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";

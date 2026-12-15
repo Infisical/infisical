@@ -1,9 +1,9 @@
 import { SecretType, TableName } from "@app/db/schemas";
 import { THoneyTokens } from "@app/db/schemas/honey-tokens";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
