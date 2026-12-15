@@ -100,8 +100,9 @@ const MyServices = () => {
   );
   const readyCount = ready.data?.totalCount ?? 0;
   const pendingCount = pending.data?.totalCount ?? 0;
-  const isTruncated =
-    readyServices.length < readyCount || (pending.data?.services.length ?? 0) < pendingCount;
+  // Unavailable services are found only among the loaded rows, so past the cap the split is a guess.
+  const isReadyTruncated = readyServices.length < readyCount;
+  const isTruncated = isReadyTruncated || (pending.data?.services.length ?? 0) < pendingCount;
   const isError = (ready.isError && !ready.data) || (pending.isError && !pending.data);
   const toggleStatus = (status: boolean) =>
     setStatusFilter(statusFilter === status ? undefined : status);
@@ -122,11 +123,11 @@ const MyServices = () => {
       <MyServicesCard
         connected={{
           services: statusFilter === true ? [] : connected,
-          count: readyCount - unavailable.length
+          count: isReadyTruncated ? undefined : readyCount - unavailable.length
         }}
         notConnected={{
           services: statusFilter === false ? [] : notConnected,
-          count: pendingCount + unavailable.length
+          count: isReadyTruncated ? undefined : pendingCount + unavailable.length
         }}
         grouped={statusFilter === undefined}
         search={search}
@@ -180,8 +181,8 @@ const MyServices = () => {
             : undefined
         }
         signIn={{
-          serviceId: oauthSignIn.activeServiceId,
-          isSaving: oauthSignIn.isSaving,
+          waitingServiceId: oauthSignIn.waitingServiceId,
+          savingServiceId: oauthSignIn.savingServiceId,
           onCancel: oauthSignIn.cancel
         }}
         onConnect={connect}

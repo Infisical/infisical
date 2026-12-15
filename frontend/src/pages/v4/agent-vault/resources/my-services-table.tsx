@@ -41,8 +41,12 @@ const shownTarget = (service: TAgentVaultService) => {
   return targetOf(service);
 };
 
-// The sign-in the page has open for one service, shown in that service's row until it saves or stops.
-export type TActiveSignIn = { serviceId: string | null; saving: boolean; onCancel: () => void };
+// The sign-in the page has open and the connection it is saving, each shown in its own service's row.
+export type TActiveSignIn = {
+  waitingServiceId: string | null;
+  savingServiceId: string | null;
+  onCancel: () => void;
+};
 
 const ConnectionCell = ({
   service,
@@ -53,26 +57,30 @@ const ConnectionCell = ({
   signIn?: TActiveSignIn;
   onConnect: (service: TAgentVaultService) => void;
 }) => {
-  if (signIn && signIn.serviceId === service.id)
+  if (signIn?.savingServiceId === service.id)
+    return (
+      <StatusText size="sm" loading>
+        Connecting
+      </StatusText>
+    );
+  if (signIn && signIn.waitingServiceId === service.id)
     return (
       <Inline gap={4} align="center" wrap={false}>
         <StatusText size="sm" loading>
-          {signIn.saving ? "Connecting" : "Signing in"}
+          Signing in
         </StatusText>
-        {!signIn.saving && (
-          <Button
-            variant="ghost"
-            size="xs"
-            icon="x"
-            iconOnly
-            onClick={(event) => {
-              event.stopPropagation();
-              signIn.onCancel();
-            }}
-          >
-            Cancel sign-in
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="xs"
+          icon="x"
+          iconOnly
+          onClick={(event) => {
+            event.stopPropagation();
+            signIn.onCancel();
+          }}
+        >
+          Cancel sign-in
+        </Button>
       </Inline>
     );
   const connection = serviceConnectionOf(service);
@@ -150,8 +158,9 @@ export const MyServicesTable = ({
   onManageConnection,
   onManageAccess
 }: {
-  connected: { rows: readonly TListedService[]; count: number };
-  notConnected: { rows: readonly TListedService[]; count: number };
+  // A count is left out when the page can't give an exact one.
+  connected: { rows: readonly TListedService[]; count?: number };
+  notConnected: { rows: readonly TListedService[]; count?: number };
   // Off when a filter leaves one group, whose header would only repeat the filter.
   grouped: boolean;
   canManage: boolean;

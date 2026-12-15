@@ -68,8 +68,12 @@ const targetText = (service: TAgentVaultService) => {
   return nativeTargetText(service);
 };
 
-// The sign-in the page has open for one service, shown in that service's row until it saves or stops.
-export type TActiveSignIn = { serviceId: string | null; isSaving: boolean; onCancel: () => void };
+// The sign-in the page has open and the connection it is saving, each shown in its own service's row.
+export type TActiveSignIn = {
+  waitingServiceId: string | null;
+  savingServiceId: string | null;
+  onCancel: () => void;
+};
 
 const ConnectionCell = ({
   service,
@@ -80,21 +84,26 @@ const ConnectionCell = ({
   signIn?: TActiveSignIn;
   onConnect: (service: TAgentVaultService) => void;
 }) => {
-  if (signIn && signIn.serviceId === service.id)
+  if (signIn?.savingServiceId === service.id)
     return (
       <div className="flex items-center gap-1.5">
         <Spinner size="xs" variant="av" />
-        <span className="text-sm text-muted">{signIn.isSaving ? "Connecting" : "Signing In"}</span>
-        {!signIn.isSaving && (
-          <IconButton
-            variant="ghost"
-            size="2xs"
-            aria-label="Cancel sign-in"
-            onClick={signIn.onCancel}
-          >
-            <XIcon />
-          </IconButton>
-        )}
+        <span className="text-sm text-muted">Connecting</span>
+      </div>
+    );
+  if (signIn && signIn.waitingServiceId === service.id)
+    return (
+      <div className="flex items-center gap-1.5">
+        <Spinner size="xs" variant="av" />
+        <span className="text-sm text-muted">Signing In</span>
+        <IconButton
+          variant="ghost"
+          size="2xs"
+          aria-label="Cancel sign-in"
+          onClick={signIn.onCancel}
+        >
+          <XIcon />
+        </IconButton>
       </div>
     );
   const connection = serviceConnectionOf(service);
@@ -151,11 +160,12 @@ const ConnectionCell = ({
   );
 };
 
-type TGroup = { id: string; label: string; services: TAgentVaultService[]; count: number };
+type TGroup = { id: string; label: string; services: TAgentVaultService[]; count?: number };
 
 type Props = {
-  connected: { services: TAgentVaultService[]; count: number };
-  notConnected: { services: TAgentVaultService[]; count: number };
+  // A count is left out when the page can't give an exact one.
+  connected: { services: TAgentVaultService[]; count?: number };
+  notConnected: { services: TAgentVaultService[]; count?: number };
   // Off when a filter leaves one group, whose header would only repeat the filter.
   grouped: boolean;
   search: string;
@@ -192,7 +202,6 @@ export const MyServicesCard = ({
   onConnect,
   onManageConnection
 }: Props) => {
-  const total = connected.count + notConnected.count;
   const groups: TGroup[] = [
     { id: "connected", label: "Connected", ...connected },
     { id: "not-connected", label: "Not Connected", ...notConnected }
@@ -202,7 +211,11 @@ export const MyServicesCard = ({
     (service) => serviceConnectionOf(service) !== ServiceConnection.Unavailable
   );
   let description = "Connect each service to let your sessions use it.";
-  if (!isPending && !onRetryLoad && total > 0)
+  const total =
+    connected.count === undefined || notConnected.count === undefined
+      ? undefined
+      : connected.count + notConnected.count;
+  if (!isPending && !onRetryLoad && total)
     description = `${connected.count} of ${total} connected.${
       needsCaller ? " Connect the rest to let your sessions use them." : ""
     }`;
@@ -217,7 +230,7 @@ export const MyServicesCard = ({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
 
-      {(total > 0 || isFiltered) && (
+      {(connected.services.length + notConnected.services.length > 0 || isFiltered) && (
         <CardContent className="flex gap-2">
           <InputGroup>
             <InputGroupAddon>
@@ -296,7 +309,9 @@ export const MyServicesCard = ({
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={columnCount} className="bg-container-hover">
                         <span className="text-sm font-medium">{group.label}</span>
-                        <span className="ml-2 text-sm text-muted">{group.count}</span>
+                        {group.count !== undefined && (
+                          <span className="ml-2 text-sm text-muted">{group.count}</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   )}

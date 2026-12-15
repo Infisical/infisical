@@ -16,17 +16,24 @@ import { useOAuthAuthorize } from "./service-sheet/useOAuthAuthorize";
 export const usePersonalOAuthSignIn = (projectId: string) => {
   const connectOauth = useConnectAgentVaultPersonalOauth(projectId);
   const [serviceId, setServiceId] = useState<string | null>(null);
+  // Tracked apart from the sign-in, which a new one replaces while this save is still running.
+  const [savingServiceId, setSavingServiceId] = useState<string | null>(null);
   // The sign-in finishes after a render or more, so its save reads the service it started for, not a stale closure.
   const serviceRef = useRef<TAgentVaultService | null>(null);
 
   const save = async (authorizationId: string) => {
     const service = serviceRef.current;
     if (!service) return;
-    await connectOauth.mutateAsync({
-      serviceId: service.id,
-      credentialType: AgentVaultCredentialType.OAuth,
-      authorizationId
-    });
+    setSavingServiceId(service.id);
+    try {
+      await connectOauth.mutateAsync({
+        serviceId: service.id,
+        credentialType: AgentVaultCredentialType.OAuth,
+        authorizationId
+      });
+    } finally {
+      setSavingServiceId((current) => (current === service.id ? null : current));
+    }
     createNotification({
       text: `Connected your ${oauthProviderHostOf(service)} account for ${service.name}`,
       type: "success"
@@ -65,9 +72,8 @@ export const usePersonalOAuthSignIn = (projectId: string) => {
   };
 
   return {
-    isSaving: connectOauth.isPending,
-    // The service whose sign-in is open or saving.
-    activeServiceId: isWaiting || connectOauth.isPending ? serviceId : null,
+    waitingServiceId: isWaiting ? serviceId : null,
+    savingServiceId,
     signIn,
     cancel
   };

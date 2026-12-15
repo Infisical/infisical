@@ -73,7 +73,8 @@ export const usePersonalOAuthSignIn = (
 ) => {
   const connectOauth = useV4Adapter("agentVaultResources").useConnectPersonalOauth(projectId);
   const [service, setService] = useState<TAgentVaultService | null>(null);
-  const [saving, setSaving] = useState(false);
+  // Tracked apart from the sign-in, which a new one replaces while this save is still running.
+  const [savingServiceId, setSavingServiceId] = useState<string | null>(null);
   // The sign-in finishes after a render or more, so its save reads the service it started for, not a stale closure.
   const serviceRef = useRef<TAgentVaultService | null>(null);
 
@@ -81,7 +82,7 @@ export const usePersonalOAuthSignIn = (
     const target = serviceRef.current;
     if (!target) return;
     const host = oauthProviderHostOf(target);
-    setSaving(true);
+    setSavingServiceId(target.id);
     try {
       await connectOauth.mutateAsync({
         serviceId: target.id,
@@ -93,7 +94,7 @@ export const usePersonalOAuthSignIn = (
     } catch (error) {
       failed(`Failed to connect your ${host} account`, error);
     } finally {
-      setSaving(false);
+      setSavingServiceId((current) => (current === target.id ? null : current));
     }
   };
   const { state, isWaiting, authorize, cancel } = useOAuthAuthorize({
@@ -122,9 +123,9 @@ export const usePersonalOAuthSignIn = (
   return {
     state,
     isWaiting,
-    saving,
-    // The service whose sign-in is open or saving.
-    activeServiceId: isWaiting || saving ? (service?.id ?? null) : null,
+    saving: savingServiceId !== null,
+    waitingServiceId: isWaiting ? (service?.id ?? null) : null,
+    savingServiceId,
     signIn,
     cancel
   };

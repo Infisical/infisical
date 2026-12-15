@@ -133,12 +133,19 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   );
   const readyCount = ready.data?.totalCount ?? 0;
   const pendingCount = pending.data?.totalCount ?? 0;
-  const connectedCount = readyCount - unavailable.length;
   const totalCount = readyCount + pendingCount;
-  const isTruncated =
-    readyRows.length < readyCount || (pending.data?.services.length ?? 0) < pendingCount;
+  // Unavailable services are found only among the loaded rows, so past the cap the split is a guess.
+  const isReadyTruncated = readyRows.length < readyCount;
+  const counts = isReadyTruncated
+    ? undefined
+    : {
+        connected: readyCount - unavailable.length,
+        notConnected: pendingCount + unavailable.length
+      };
+  const isTruncated = isReadyTruncated || (pending.data?.services.length ?? 0) < pendingCount;
 
-  const loadError = ready.error || pending.error;
+  // Either group missing would make the other look like the whole list.
+  const loadError = (ready.error && !ready.data) || (pending.error && !pending.data);
   const isLoading = ready.isPending || pending.isPending;
   const isFiltered = Boolean(debouncedSearch.trim()) || statusFilter !== undefined;
 
@@ -253,20 +260,21 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
             actions={
               !isLoading &&
               !loadError &&
+              counts &&
               totalCount > 0 &&
               statusFilter === undefined && (
-                <SmallText muted>{`${connectedCount} of ${totalCount} connected`}</SmallText>
+                <SmallText muted>{`${counts.connected} of ${totalCount} connected`}</SmallText>
               )
             }
           />
           <MyServicesTable
             connected={{
-              rows: statusFilter === true ? [] : connectedRows,
-              count: connectedCount
+              rows: loadError || statusFilter === true ? [] : connectedRows,
+              count: counts?.connected
             }}
             notConnected={{
-              rows: statusFilter === false ? [] : notConnectedRows,
-              count: pendingCount + unavailable.length
+              rows: loadError || statusFilter === false ? [] : notConnectedRows,
+              count: counts?.notConnected
             }}
             grouped={statusFilter === undefined}
             canManage={canManageServices}
@@ -279,8 +287,8 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
             }
             onEdit={(service) => setSheet({ service })}
             signIn={{
-              serviceId: oauthSignIn.activeServiceId,
-              saving: oauthSignIn.saving,
+              waitingServiceId: oauthSignIn.waitingServiceId,
+              savingServiceId: oauthSignIn.savingServiceId,
               onCancel: oauthSignIn.cancel
             }}
             onConnect={connect}
