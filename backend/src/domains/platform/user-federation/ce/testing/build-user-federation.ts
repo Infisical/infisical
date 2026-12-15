@@ -41,7 +41,7 @@ export const buildUserFederation = ({
   const orgPermissionService = new FakeOrgPermissionService();
   const licenseService = new FakeLicenseService();
   const ssoMethodDirectory = new FakeSsoMethodDirectory();
-  const { activeMethods } = ssoMethodDirectory;
+  const { activeMethods, replicaActiveMethods } = ssoMethodDirectory;
   const smtpHealth = new FakeMailer();
   const instanceEnv = { isCloud: false };
 
@@ -52,6 +52,7 @@ export const buildUserFederation = ({
     orgPermissionService,
     licenseService,
     activeMethods,
+    replicaActiveMethods,
     smtpHealth,
     instanceEnv,
     orgSsoSettingsService: new OrgSsoSettingsService(

@@ -341,7 +341,7 @@ export const EnforcementSection = ({
     if (!currentOrg?.id) return;
     await runSetting("trustSsoEmails", async () => {
       await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, trustSsoEmails: value });
-      saved(`Successfully ${value ? "enabled" : "disabled"} trust for identity provider emails`);
+      saved(`Successfully ${value ? "enabled" : "disabled"} skipping email verification`);
     });
   };
 
@@ -468,8 +468,8 @@ export const EnforcementSection = ({
           {!isInfisicalCloud() && (
             <SettingRow
               id="trust-sso-emails"
-              title="Trust identity provider emails"
-              description="Skip email verification for members signing in through SAML or OIDC for the first time. Turn this on only if your identity provider verifies every email address it sends."
+              title="Skip email verification"
+              description="Members signing in through SAML or OIDC for the first time aren't sent a verification code. Turn this on only if your identity provider verifies every email address it sends."
               checked={currentOrg?.trustSsoEmails ?? false}
               pending={pendingKey === "trustSsoEmails"}
               disabledReason={restricted}

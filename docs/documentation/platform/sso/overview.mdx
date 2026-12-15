@@ -60,13 +60,17 @@ You can turn on enforcement only after someone has logged in through the active 
   Before enforcing SSO, make sure a break-glass organization admin already has a password and SSO bypass access. After enforcement is enabled, the signup block prevents creating new password accounts for the domain.
 </Warning>
 
-## Trust identity provider emails
+## Skip email verification
 
-On a self-hosted instance, an organization admin can turn on **Trust identity provider emails** under **SSO & Provisioning** > **SSO**, next to the SSO enforcement settings. Members who sign in through SAML or OIDC for the first time then skip the email verification step, so no verification code is emailed and OIDC and SAML sign-ins don't need the instance's [SMTP](/self-hosting/configuration/envars#email-service) configuration. Only addresses on your organization's [verified email domains](/documentation/platform/email-domain) can sign in either way. For OIDC, a member whose identity provider marks the address as unverified still gets a verification code.
+On a self-hosted instance, an organization admin can turn on **Skip email verification** under **SSO & Provisioning** > **SSO**, next to the SSO enforcement settings. Members who sign in through SAML or OIDC for the first time then aren't sent a verification code, so these sign-ins don't need the instance's [SMTP](/self-hosting/configuration/envars#email-service) configuration.
 
-This setting doesn't sync name or email changes from your identity provider, which still requires [SSO enforcement](#sso-enforcement). It isn't available on Infisical Cloud. It doesn't apply to LDAP, which uses the server admin's [Trust LDAP emails](/documentation/platform/admin-panel/server-admin#trust-ldap-emails) setting.
+The setting works within these limits:
 
-Enabling an OIDC configuration requires working SMTP unless your organization trusts identity provider emails. Turning the setting off while OIDC is active also requires working SMTP. SAML doesn't check SMTP.
+- Only addresses on your organization's [verified email domains](/documentation/platform/email-domain) can sign in, whether the setting is on or off.
+- For OIDC, a member whose identity provider marks the address as unverified still gets a verification code.
+- Name and email changes from your identity provider aren't synced. That still requires [SSO enforcement](#sso-enforcement).
+- Infisical Cloud doesn't offer the setting.
+- Enabling an OIDC configuration requires working SMTP unless the setting is on, and so does turning the setting off while OIDC is active. SAML doesn't check SMTP.
 
 <Warning>
   Turn this on only if your identity provider verifies every email address it sends. If users can set their own email address at the identity provider, someone could take over another member's account on the same domain.
@@ -94,7 +98,7 @@ This portal is accessible at `/login/admin` (e.g., https://app.infisical.com/log
 
         To skip this step, [enforce SSO](#sso-enforcement) for your organization. Enforcement requires a [verified email domain](/documentation/platform/email-domain), so the domain and your identity provider are already authoritative for that email.
 
-        On a self-hosted instance, you can also turn on [Trust identity provider emails](#trust-identity-provider-emails).
+        On a self-hosted instance, you can also turn on [Skip email verification](#skip-email-verification).
     </Accordion>
     <Accordion title="What happens when a member's email address changes in my identity provider?">
         With SSO enforcement on, the next login updates that member's Infisical email address and name to match your identity provider. The account, its memberships, and its access are unchanged, and audit log entries written from then on carry the new address. Entries written earlier keep the address that was current when they were recorded.

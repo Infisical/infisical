@@ -1,7 +1,13 @@
 import { createMongoAbility, MongoAbility } from "@casl/ability";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import {
+  EntityNotFoundError,
+  PermissionDeniedError,
+  RuleViolationError,
+  StateConflictError
+} from "@app/domains/lib/errors";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
 import {
   orgAdminPermissions,
@@ -244,7 +250,7 @@ describe("OrgSsoSettingsService.updateSignInSettings", () => {
     await expect(result).rejects.toThrow(
       new RuleViolationError({
         message:
-          "Trusting the email addresses your identity provider sends isn't available on Infisical Cloud. Enforce SSO for your verified email domains to skip email verification instead."
+          "Skip email verification isn't available on Infisical Cloud. Enforce SSO for your verified email domains instead, which also skips email verification."
       })
     );
     expect((await orgSsoSettingsStore.findByOrgId(ORG_ID))?.toJSON().trustSsoEmails).toBe(false);
@@ -265,9 +271,59 @@ describe("OrgSsoSettingsService.updateSignInSettings", () => {
     await expect(result).rejects.toThrow(
       new RuleViolationError({
         message:
-          "Cannot stop trusting the email addresses your identity provider sends while the instance can't send email: new members signing in through OIDC would be sent a verification code. Fix the instance's SMTP settings and try again."
+          "Cannot turn off Skip email verification while the instance can't send email: new members signing in through OIDC would be sent a verification code. Fix the instance's SMTP settings and try again."
       })
     );
+    expect((await orgSsoSettingsStore.findByOrgId(ORG_ID))?.toJSON().trustSsoEmails).toBe(true);
+  });
+
+  test.each([
+    ["trust was just turned on", { trustReplicaLags: true, oidcReplicaLags: false }],
+    ["OIDC was just activated", { trustReplicaLags: false, oidcReplicaLags: true }]
+  ])(
+    "still refuses to stop trusting while SMTP is down when the replica hasn't seen that %s",
+    async (_case, { trustReplicaLags, oidcReplicaLags }) => {
+      // Setup
+      const { orgSsoSettingsService, orgSsoSettingsStore, activeMethods, replicaActiveMethods, smtpHealth } = setup({
+        org: { trustSsoEmails: !trustReplicaLags }
+      });
+      if (trustReplicaLags) {
+        orgSsoSettingsStore.lagReplica(ORG_ID);
+        await orgSsoSettingsService.updateSignInSettings({ actor, change: { trustSsoEmails: true } });
+      }
+      activeMethods.set(ORG_ID, [{ method: SsoProvider.Oidc, lastUsed: usedAt }]);
+      if (oidcReplicaLags) replicaActiveMethods.set(ORG_ID, []);
+      smtpHealth.isConnected = false;
+
+      // Action
+      const result = orgSsoSettingsService.updateSignInSettings({ actor, change: { trustSsoEmails: false } });
+
+      // Assert
+      await expect(result).rejects.toThrow(RuleViolationError);
+      expect(
+        (await orgSsoSettingsStore.findByOrgId(ORG_ID, { readFrom: ReadFrom.Primary }))?.toJSON().trustSsoEmails
+      ).toBe(true);
+    }
+  );
+
+  test("refuses with a conflict when trust is turned on between its check and the save", async () => {
+    // Setup
+    const { orgSsoSettingsService, orgSsoSettingsStore, licenseService } = setup({ org: { trustSsoEmails: false } });
+    const { getPlan } = licenseService;
+    licenseService.getPlan = async (orgId: string) => {
+      const concurrent = await orgSsoSettingsStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
+      if (concurrent) {
+        concurrent.changeSignInSettings({ trustSsoEmails: true }, []);
+        await orgSsoSettingsStore.saveSignInSettings(concurrent);
+      }
+      return getPlan(orgId);
+    };
+
+    // Action
+    const result = orgSsoSettingsService.updateSignInSettings({ actor, change: { trustSsoEmails: false } });
+
+    // Assert
+    await expect(result).rejects.toThrow(StateConflictError);
     expect((await orgSsoSettingsStore.findByOrgId(ORG_ID))?.toJSON().trustSsoEmails).toBe(true);
   });
 

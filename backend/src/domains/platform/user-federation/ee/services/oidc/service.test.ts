@@ -559,7 +559,7 @@ describe("OidcService.verifySubjectToken", () => {
 
 describe("OidcService verification codes and SMTP", () => {
   const SMTP_REFUSAL =
-    "Cannot enable OIDC while the instance can't send email: new members signing in through OIDC are sent a verification code. Fix the instance's SMTP settings, or turn on trusting the email addresses your identity provider sends in the organization's SSO settings.";
+    "Cannot enable OIDC while the instance can't send email: new members signing in through OIDC are sent a verification code. Fix the instance's SMTP settings, or turn on Skip email verification under SSO & Provisioning > SSO.";
   const CLOUD_SMTP_REFUSAL =
     "Cannot enable OIDC when there are issues with the instance's SMTP configuration. Verify the instance's SMTP settings and try again.";
 

@@ -1,7 +1,7 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -52,10 +52,13 @@ const orgNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
 const EMAIL_TRUST_UNAVAILABLE_ON_CLOUD =
-  "Trusting the email addresses your identity provider sends isn't available on Infisical Cloud. Enforce SSO for your verified email domains to skip email verification instead.";
+  "Skip email verification isn't available on Infisical Cloud. Enforce SSO for your verified email domains instead, which also skips email verification.";
+
+const SSO_SETTINGS_CHANGED =
+  "The organization's SSO settings changed while yours were being saved. Reload the page and try again.";
 
 const SMTP_REQUIRED_TO_STOP_TRUSTING_EMAILS =
-  "Cannot stop trusting the email addresses your identity provider sends while the instance can't send email: new members signing in through OIDC would be sent a verification code. Fix the instance's SMTP settings and try again.";
+  "Cannot turn off Skip email verification while the instance can't send email: new members signing in through OIDC would be sent a verification code. Fix the instance's SMTP settings and try again.";
 
 export class OrgSsoSettingsService implements TOrgSsoSettingsService {
   constructor(
@@ -100,7 +103,9 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
 
-    const current = await this.orgSsoSettingsStore.findByOrgId(orgId);
+    const turnsTrustOff = change.trustSsoEmails === false;
+    const guardReads = turnsTrustOff ? { readFrom: ReadFrom.Primary } : undefined;
+    const current = await this.orgSsoSettingsStore.findByOrgId(orgId, guardReads);
     if (!current) throw orgNotFound(orgId);
     if (change.trustSsoEmails && !this.emailTrustAllowed) {
       throw new RuleViolationError({ message: EMAIL_TRUST_UNAVAILABLE_ON_CLOUD });
@@ -134,10 +139,10 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
       });
     }
 
-    const stopsTrustingEmails = change.trustSsoEmails === false && current.trustsSsoEmails(this.emailTrustAllowed);
+    const stopsTrustingEmails = turnsTrustOff && current.trustsSsoEmails(this.emailTrustAllowed);
     const activeMethods =
       change.authEnforced || change.googleSsoAuthEnforced || stopsTrustingEmails
-        ? await this.ssoMethodDirectory.listActiveMethods(orgId)
+        ? await this.ssoMethodDirectory.listActiveMethods(orgId, guardReads)
         : [];
     if (
       stopsTrustingEmails &&
@@ -151,6 +156,10 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
     const saved = await this.transactionRunner.run(async ({ stores }) => {
       const settings = await stores.orgSsoSettingsStore.findByOrgIdForUpdate(orgId);
       if (!settings) throw orgNotFound(orgId);
+      // Trust was turned on after the check above read it as off, so the SMTP check never ran for this change.
+      if (turnsTrustOff && !stopsTrustingEmails && settings.trustsSsoEmails(this.emailTrustAllowed)) {
+        throw new StateConflictError({ message: SSO_SETTINGS_CHANGED });
+      }
       settings.changeSignInSettings(change, activeMethods);
       return stores.orgSsoSettingsStore.saveSignInSettings(settings);
     });

@@ -1,5 +1,5 @@
 category: breaking
 impactLevel: medium
 title: Creating an active OIDC config checks SMTP
-description: POST /api/v1/sso/oidc/config with isActive true now returns a 400 when the instance can't send email, unless the organization trusts the email addresses its identity provider sends (trustSsoEmails in PATCH /api/v1/organization/sso-settings). The previous version created the config without checking.
+description: POST /api/v1/sso/oidc/config with isActive true now returns a 400 when the instance can't send email, unless the organization turns on Skip email verification (trustSsoEmails in PATCH /api/v1/organization/sso-settings). The previous version created the config without checking.
 action: Before creating an active OIDC config through the API or Terraform, fix the instance's SMTP settings, or first set trustSsoEmails to true if you trust the email addresses your identity provider sends.

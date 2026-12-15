@@ -17,7 +17,7 @@ export const TrustSsoEmailsField = () => {
     await mutateAsync({ trustSsoEmails: value });
 
     createNotification({
-      text: `Successfully ${value ? "enabled" : "disabled"} trust for identity provider emails`,
+      text: `Successfully ${value ? "enabled" : "disabled"} skipping email verification`,
       type: "success"
     });
   };
@@ -25,10 +25,10 @@ export const TrustSsoEmailsField = () => {
   return (
     <Field orientation="horizontal">
       <FieldContent>
-        <FieldTitle>Trust identity provider emails</FieldTitle>
+        <FieldTitle>Skip email verification</FieldTitle>
         <FieldDescription>
-          Skip email verification for members signing in through SAML or OIDC for the first time.
-          Turn this on only if your identity provider verifies every email address it sends.
+          Members signing in through SAML or OIDC for the first time aren't sent a verification
+          code. Turn this on only if your identity provider verifies every email address it sends.
         </FieldDescription>
       </FieldContent>
       <OrgPermissionCan I={OrgPermissionSsoActions.Edit} a={OrgPermissionSubjects.Sso}>

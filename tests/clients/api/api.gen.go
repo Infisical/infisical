@@ -52604,7 +52604,7 @@ type UpdateOrganizationSsoSettingsJSONBody struct {
 	// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 	SsoMfaTrust *UpdateOrganizationSsoSettingsJSONBodySsoMfaTrust `json:"ssoMfaTrust,omitempty"`
 
-	// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. LDAP uses the instance's Trust LDAP emails setting instead. Not available on Infisical Cloud.
+	// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
 	TrustSsoEmails *bool `json:"trustSsoEmails,omitempty"`
 }
 
@@ -128480,7 +128480,7 @@ type GetOrganizationSsoSettingsResponse struct {
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust GetOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
 
-			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. LDAP uses the instance's Trust LDAP emails setting instead. Not available on Infisical Cloud.
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
 			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
@@ -128513,7 +128513,7 @@ type UpdateOrganizationSsoSettingsResponse struct {
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust UpdateOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
 
-			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. LDAP uses the instance's Trust LDAP emails setting instead. Not available on Infisical Cloud.
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
 			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
