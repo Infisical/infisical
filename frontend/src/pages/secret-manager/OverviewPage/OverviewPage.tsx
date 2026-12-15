@@ -116,6 +116,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  IconButton,
   PageHeader,
   Pagination,
   Sheet,
@@ -230,6 +231,7 @@ import {
   TSecretFolder,
   WsTag
 } from "@app/hooks/api/types";
+import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
 import { useNavigationBlocker } from "@app/hooks/useNavigationBlocker";
 import { usePathAccessPolicies } from "@app/hooks/usePathAccessPolicies";
 import {
@@ -459,6 +461,37 @@ const SECRET_SORT_OPTIONS = [
 type UpgradeRequest = {
   intent: UpgradeIntent;
 };
+
+function EnvironmentPager(props: EnvironmentScrollProps) {
+  const page = useEnvironmentScroll(props);
+  if (!page) return null;
+  return (
+    <div className="mr-1.5 flex shrink-0 items-center">
+      <span className="mr-1 text-xs text-muted tabular-nums" aria-live="polite">
+        <span className="max-md:sr-only">Environments </span>
+        {page.position}
+      </span>
+      <IconButton
+        variant="ghost"
+        size="xs"
+        aria-label="Previous environment"
+        disabled={!page.previous}
+        onClick={page.previous}
+      >
+        <ChevronLeftIcon />
+      </IconButton>
+      <IconButton
+        variant="ghost"
+        size="xs"
+        aria-label="Next environment"
+        disabled={!page.next}
+        onClick={page.next}
+      >
+        <ChevronRightIcon />
+      </IconButton>
+    </div>
+  );
+}
 
 const OverviewPageContent = () => {
   const { t } = useTranslation();
@@ -3924,6 +3957,10 @@ const OverviewPageContent = () => {
     Math.max(isSingleEnvView ? 280 : 240, tableWidth * 0.8);
 
   const getColumnWidths = (tableWidth: number, saved: number[] | undefined) => {
+    if (!isSingleEnvView && tableWidth < 520) {
+      const columnWidth = Math.max(112, Math.floor((tableWidth - 40) / 2));
+      return columnMinWidths.map(() => columnWidth);
+    }
     const hasSavedWidths =
       Array.isArray(saved) &&
       saved.length === columnMinWidths.length &&
@@ -4015,7 +4052,10 @@ const OverviewPageContent = () => {
       type="button"
       aria-label={`Resize ${index === 0 ? "Name" : visibleEnvs[index - 1].name} column`}
       title="Drag or use arrow keys to resize"
-      className="group absolute top-0 -right-1 z-20 h-full w-2 cursor-col-resize touch-none focus-visible:outline-none"
+      className={twMerge(
+        "group absolute top-0 -right-1 z-20 h-full w-2 cursor-col-resize touch-none focus-visible:outline-none",
+        !isSingleEnvView && "@max-[520px]:hidden"
+      )}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -4486,6 +4526,7 @@ const OverviewPageContent = () => {
             <FolderBreadcrumb secretPath={secretPath} />
             {isTableVisible && !isSingleEnvView && (
               <>
+                <EnvironmentPager tableRef={tableRef} count={visibleEnvs.length} />
                 <Button
                   variant="ghost"
                   size="xs"
@@ -4496,12 +4537,12 @@ const OverviewPageContent = () => {
                   {areAllRowsExpanded ? (
                     <>
                       <ChevronsDownUpIcon />
-                      Close All
+                      <span className="max-sm:sr-only">Close All</span>
                     </>
                   ) : (
                     <>
                       <ChevronsUpDownIcon />
-                      Open All
+                      <span className="max-sm:sr-only">Open All</span>
                     </>
                   )}
                 </Button>
@@ -4517,12 +4558,12 @@ const OverviewPageContent = () => {
                       {isRevealAll ? (
                         <>
                           <EyeOffIcon />
-                          Hide Values
+                          <span className="max-sm:sr-only">Hide Values</span>
                         </>
                       ) : (
                         <>
                           <EyeIcon />
-                          Show Values
+                          <span className="max-sm:sr-only">Show Values</span>
                         </>
                       )}
                     </Button>
@@ -4575,8 +4616,8 @@ const OverviewPageContent = () => {
                 <Table
                   ref={tableRef}
                   className="w-full table-fixed border-separate border-spacing-0 [&_tbody>tr>td:nth-child(2)]:pl-1 [&_thead>tr>th:nth-child(2)>button]:pl-1"
-                  containerClassName="overscroll-x-none rounded-t-none"
-                  style={{ minWidth: 40 + minColumnTotal }}
+                  containerClassName="@container overscroll-x-none rounded-t-none"
+                  style={{ minWidth: isSingleEnvView ? 40 + minColumnTotal : undefined }}
                 >
                   <colgroup>
                     <col className="w-10" />
@@ -4604,9 +4645,7 @@ const OverviewPageContent = () => {
                       </TableHead>
                       <TableHead
                         className={twMerge(
-                          isSingleEnvView
-                            ? "relative min-w-[280px]"
-                            : "sticky left-10 min-w-[240px]",
+                          isSingleEnvView ? "relative min-w-[280px]" : "sticky left-10",
                           "z-10 border-r bg-container p-0"
                         )}
                       >
@@ -4672,7 +4711,7 @@ const OverviewPageContent = () => {
                         visibleEnvs?.map(({ name, slug, id }, index) => {
                           return (
                             <TableHead
-                              className="relative min-w-[240px] border-r p-0 text-left whitespace-nowrap last:border-r-0"
+                              className="relative border-r p-0 text-left whitespace-nowrap last:border-r-0"
                               key={`secret-overview-${name}-${index + 1}`}
                             >
                               <DropdownMenu>
@@ -4685,7 +4724,7 @@ const OverviewPageContent = () => {
                                         ? `. Currently sorting by ${activeSecretSort?.label ?? "recency"}`
                                         : ""
                                     }`}
-                                    className="flex h-full w-full min-w-[240px] cursor-pointer items-center justify-between gap-x-2 px-3 text-sm font-medium text-muted hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+                                    className="flex h-full w-full cursor-pointer items-center justify-between gap-x-2 px-3 text-sm font-medium text-muted hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                                   >
                                     <span
                                       className={twMerge(
