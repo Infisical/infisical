@@ -246,15 +246,13 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
 
         <Warning>
-          `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `.env` somewhere safe and outside the host: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup.
 
-          Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+          Run the command only once. Each run adds another pair of keys to `.env`.
         </Warning>
-
-        A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later, so use an image of that version or later in the next step. If you need an older image, generate the encryption key with `openssl rand -hex 16` instead.
       </Step>
       <Step>
-        Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
+        Run the Infisical container with the folder mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`. Use v0.167.18 or later, because earlier versions don't accept the base64 encryption key:
 
         ```bash
         docker run -p 80:8080 \
@@ -588,15 +586,13 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
 
         <Warning>
-          `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `.env` somewhere safe and outside the host: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup.
 
-          Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+          Run the command only once. Each run adds another pair of keys to `.env`.
         </Warning>
-
-        A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later, so use an image of that version or later in the next step. If you need an older image, generate the encryption key with `openssl rand -hex 16` instead.
       </Step>
       <Step>
-        Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
+        Run the Infisical container with the folder mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`. Use v0.167.18 or later, because earlier versions don't accept the base64 encryption key:
 
         ```bash
         docker run -p 80:8080 \
@@ -899,15 +895,13 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
 
         <Warning>
-          `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `.env` somewhere safe and outside the host: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup.
 
-          Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+          Run the command only once. Each run adds another pair of keys to `.env`.
         </Warning>
-
-        A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later, so use an image of that version or later in the next step. If you need an older image, generate the encryption key with `openssl rand -hex 16` instead.
       </Step>
       <Step>
-        Run the Infisical container with the client folder and the certificate mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
+        Run the Infisical container with the client folder and the certificate mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`. Use v0.167.18 or later, because earlier versions don't accept the base64 encryption key:
 
         ```bash
         docker run -p 80:8080 \
