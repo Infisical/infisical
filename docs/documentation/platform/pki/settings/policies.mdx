@@ -127,6 +127,8 @@ Control which SANs can appear on certificates:
 
 Each SAN rule specifies the type, a pattern (fixed or wildcard), and whether to **allow** or **deny** it.
 
+An IP address rule takes an address or a wildcard pattern such as `10.0.0.*`. Infisical refuses to save a policy whose IP address rule uses CIDR notation, such as `10.0.0.0/8`. A wildcard IP rule matches the address in its standard compressed or fully expanded form, so write `2001:db8::1*` rather than `2001:db8:0::1*`. Leading zeros are ignored only in the parts of a pattern that don't contain `*`.
+
 Once you define SAN rules, only the SAN types you explicitly include are permitted — any other SAN type in a request will be rejected. An empty SAN configuration forbids all SANs; leave the section unconfigured to allow any SAN type.
 
 To match a request's own common name, select **Same as common name** in the value field of a SAN rule. The API stores it as `{{request.commonName}}`, the whole value. It matches a SAN of the rule's type that equals the common name. DNS names and email addresses ignore case, and a DNS name may end in a dot. IP addresses match by value, so `::1` matches `0:0:0:0:0:0:0:1`. In a URI with `://`, only the scheme and authority ignore case, and other URIs must match exactly. Any other value that contains `{{` is refused.
