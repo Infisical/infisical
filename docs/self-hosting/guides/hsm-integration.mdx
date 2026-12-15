@@ -237,7 +237,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
       </Step>
       <Step>
-        Generate an encryption key and an auth secret, and write them to a `.env` file that only you can read:
+        Write a new encryption key and auth secret to a `.env` file that only you can read:
 
         ```bash
         touch .env && chmod 600 .env
@@ -250,6 +250,8 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
           Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
         </Warning>
+
+        A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later, so use an image of that version or later in the next step. If you need an older image, generate the encryption key with `openssl rand -hex 16` instead.
       </Step>
       <Step>
         Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
@@ -577,7 +579,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
       </Step>
       <Step>
-        Generate an encryption key and an auth secret, and write them to a `.env` file that only you can read:
+        Write a new encryption key and auth secret to a `.env` file that only you can read:
 
         ```bash
         touch .env && chmod 600 .env
@@ -590,6 +592,8 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
           Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
         </Warning>
+
+        A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later, so use an image of that version or later in the next step. If you need an older image, generate the encryption key with `openssl rand -hex 16` instead.
       </Step>
       <Step>
         Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
@@ -886,7 +890,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         Save the issuer CA certificate that signed the cluster CSR when you [initialized the cluster](https://docs.aws.amazon.com/cloudhsm/latest/userguide/initialize-cluster.html), usually `customerCA.crt`, to the host that runs Infisical. This guide saves it as `/aws-files/customerCA.crt`.
       </Step>
       <Step>
-        Generate an encryption key and an auth secret, and write them to a `.env` file that only you can read:
+        Write a new encryption key and auth secret to a `.env` file that only you can read:
 
         ```bash
         touch .env && chmod 600 .env
@@ -899,9 +903,11 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
           Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
         </Warning>
+
+        A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later, so use an image of that version or later in the next step. If you need an older image, generate the encryption key with `openssl rand -hex 16` instead.
       </Step>
       <Step>
-        Run the Infisical container with the client folder and the certificate mounted, and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
+        Run the Infisical container with the client folder and the certificate mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
 
         ```bash
         docker run -p 80:8080 \
