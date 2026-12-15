@@ -32,11 +32,28 @@ const SanitizedOidcConfigSchema = OidcConfigsSchema.pick({
   manageGroupMemberships: true,
   jwtSignatureAlgorithm: true,
   mfaClaimName: true,
-  mfaAmrValues: true
+  mfaAmrValues: true,
+  trustAssertedEmails: true,
+  groupsClaimName: true,
+  additionalScopes: true
 });
 
 const OidcMfaAmrValuesSchema = z.array(z.string().trim().min(1).max(64)).max(20).nullable().optional();
 const OidcMfaClaimNameSchema = z.string().trim().min(1).max(128).optional();
+const OidcGroupsClaimNameSchema = z.string().trim().min(1).max(128).optional();
+// RFC 6749 section 3.3: a scope token is printable ASCII without spaces, double quotes or backslashes.
+const OidcAdditionalScopesSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[\x21\x23-\x5B\x5D-\x7E]+$/, "A scope can't contain spaces, double quotes or backslashes")
+  )
+  .max(20)
+  .nullable()
+  .optional();
 
 // Mounted at /api/v1/sso/oidc, beside the OIDC sign-in routes.
 export const registerOidcConfigRouter = async (
@@ -76,7 +93,10 @@ export const registerOidcConfigRouter = async (
           manageGroupMemberships: true,
           jwtSignatureAlgorithm: true,
           mfaClaimName: true,
-          mfaAmrValues: true
+          mfaAmrValues: true,
+          trustAssertedEmails: true,
+          groupsClaimName: true,
+          additionalScopes: true
         }).extend({
           clientId: z.string(),
           clientSecret: z.string()
@@ -132,6 +152,9 @@ export const registerOidcConfigRouter = async (
           mfaClaimName: OidcMfaClaimNameSchema.describe(OidcSSo.UPDATE_CONFIG.mfaClaimName),
           mfaAmrValues: OidcMfaAmrValuesSchema.describe(OidcSSo.UPDATE_CONFIG.mfaAmrValues),
           manageGroupMemberships: z.boolean().optional().describe(OidcSSo.UPDATE_CONFIG.manageGroupMemberships),
+          trustAssertedEmails: z.boolean().optional().describe(OidcSSo.UPDATE_CONFIG.trustAssertedEmails),
+          groupsClaimName: OidcGroupsClaimNameSchema.describe(OidcSSo.UPDATE_CONFIG.groupsClaimName),
+          additionalScopes: OidcAdditionalScopesSchema.describe(OidcSSo.UPDATE_CONFIG.additionalScopes),
           jwtSignatureAlgorithm: z
             .nativeEnum(OIDCJWTSignatureAlgorithm)
             .optional()
@@ -154,7 +177,10 @@ export const registerOidcConfigRouter = async (
           manageGroupMemberships: true,
           jwtSignatureAlgorithm: true,
           mfaClaimName: true,
-          mfaAmrValues: true
+          mfaAmrValues: true,
+          trustAssertedEmails: true,
+          groupsClaimName: true,
+          additionalScopes: true
         })
       }
     },
@@ -243,6 +269,13 @@ export const registerOidcConfigRouter = async (
             .optional()
             .default(false)
             .describe(OidcSSo.CREATE_CONFIG.manageGroupMemberships),
+          trustAssertedEmails: z
+            .boolean()
+            .optional()
+            .default(false)
+            .describe(OidcSSo.CREATE_CONFIG.trustAssertedEmails),
+          groupsClaimName: OidcGroupsClaimNameSchema.describe(OidcSSo.CREATE_CONFIG.groupsClaimName),
+          additionalScopes: OidcAdditionalScopesSchema.describe(OidcSSo.CREATE_CONFIG.additionalScopes),
           jwtSignatureAlgorithm: z
             .nativeEnum(OIDCJWTSignatureAlgorithm)
             .optional()

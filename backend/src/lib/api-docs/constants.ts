@@ -4977,7 +4977,13 @@ export const OidcSSo = {
       "Whether to manage group memberships for the OIDC configuration. If enabled, users will automatically be assigned groups when they sign in, based on which groups they are a member of in the OIDC provider.",
     jwtSignatureAlgorithm: "The algorithm to use for JWT signature verification.",
     mfaClaimName: "The ID token claim that lists the authentication methods the user completed. Defaults to amr.",
-    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA."
+    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA.",
+    trustAssertedEmails:
+      "Whether to accept the email address the identity provider sends as verified, so users signing in for the first time aren't emailed a verification code and the instance doesn't need SMTP for OIDC. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.",
+    groupsClaimName:
+      "The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.",
+    additionalScopes:
+      "Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again."
   },
   CREATE_CONFIG: {
     allowedEmailDomains:
@@ -4998,7 +5004,13 @@ export const OidcSSo = {
       "Whether to manage group memberships for the OIDC configuration. If enabled, users will automatically be assigned groups when they sign in, based on which groups they are a member of in the OIDC provider.",
     jwtSignatureAlgorithm: "The algorithm to use for JWT signature verification.",
     mfaClaimName: "The ID token claim that lists the authentication methods the user completed. Defaults to amr.",
-    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA."
+    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA.",
+    trustAssertedEmails:
+      "Whether to accept the email address the identity provider sends as verified, so users signing in for the first time aren't emailed a verification code and the instance doesn't need SMTP for OIDC. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.",
+    groupsClaimName:
+      "The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.",
+    additionalScopes:
+      "Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again."
   }
 };
 

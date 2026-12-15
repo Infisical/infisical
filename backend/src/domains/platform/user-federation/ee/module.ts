@@ -233,7 +233,8 @@ export class UserFederationEeModule {
       kmsDataKeyService,
       oidcClient,
       smtpHealth,
-      new SubjectTokenClient()
+      new SubjectTokenClient(),
+      { isCloud: envConfig.isCloud }
     );
     this.oidcSignInService = new OidcSignInService(
       oidcConfigStore,
@@ -246,7 +247,8 @@ export class UserFederationEeModule {
       groupService,
       userGroupMemberships,
       oidcClient,
-      envConfig.SITE_URL
+      envConfig.SITE_URL,
+      { isCloud: envConfig.isCloud }
     );
     this.ldapService = new LdapService(
       ldapConfigStore,

@@ -368,6 +368,9 @@ export type TAuditLogOidcConfigFields = {
   jwtSignatureAlgorithm: string;
   mfaClaimName: string;
   mfaAmrValues?: string[] | null;
+  trustAssertedEmails: boolean;
+  groupsClaimName: string;
+  additionalScopes?: string[] | null;
 };
 
 export interface CreateOidcConfigEvent {

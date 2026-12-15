@@ -20,6 +20,9 @@ export type TOidcConfigRecord = {
   jwtSignatureAlgorithm: string;
   mfaClaimName: string;
   mfaAmrValues?: string[] | null;
+  trustAssertedEmails: boolean;
+  groupsClaimName: string;
+  additionalScopes?: string[] | null;
   encryptedOidcClientId: Buffer;
   encryptedOidcClientSecret: Buffer;
   lastUsed?: Date | null;
@@ -42,6 +45,9 @@ export type TOidcConfigSettings = {
   jwtSignatureAlgorithm?: string;
   mfaClaimName?: string;
   mfaAmrValues?: string[] | null;
+  trustAssertedEmails?: boolean;
+  groupsClaimName?: string;
+  additionalScopes?: string[] | null;
   encryptedOidcClientId: Buffer;
   encryptedOidcClientSecret: Buffer;
 };
@@ -52,6 +58,17 @@ const canonicalDomains = (domains?: string | null) =>
     .split(", ")
     .sort()
     .join(", ");
+
+const BASE_SCOPES = ["profile", "email", "openid"];
+
+const normalizeAdditionalScopes = (scopes?: string[] | null): string[] | null => {
+  const extra = [...new Set((scopes ?? []).map((scope) => scope.trim()))].filter(
+    (scope) => scope && !BASE_SCOPES.includes(scope)
+  );
+  return extra.length ? extra : null;
+};
+
+const canonicalScopes = (scopes?: string[] | null) => (normalizeAdditionalScopes(scopes) ?? []).sort().join(" ");
 
 // An org's OpenID Connect sign-in. One per org; at most one SSO method of an org is active at a time.
 export class OidcConfig {
@@ -73,6 +90,9 @@ export class OidcConfig {
     private jwtSignatureAlgorithm: string,
     private mfaClaimName: string,
     private mfaAmrValues: string[] | null | undefined,
+    private trustAssertedEmails: boolean,
+    private groupsClaimName: string,
+    private additionalScopes: string[] | null | undefined,
     private encryptedOidcClientId: Buffer,
     private encryptedOidcClientSecret: Buffer,
     private lastUsedAt: Date | null | undefined,
@@ -97,6 +117,9 @@ export class OidcConfig {
       jwtSignatureAlgorithm: settings.jwtSignatureAlgorithm ?? "RS256",
       mfaClaimName: settings.mfaClaimName ?? "amr",
       mfaAmrValues: settings.mfaAmrValues ?? null,
+      trustAssertedEmails: settings.trustAssertedEmails ?? false,
+      groupsClaimName: settings.groupsClaimName ?? "groups",
+      additionalScopes: normalizeAdditionalScopes(settings.additionalScopes),
       encryptedOidcClientId: settings.encryptedOidcClientId,
       encryptedOidcClientSecret: settings.encryptedOidcClientSecret,
       lastUsed: null,
@@ -122,6 +145,9 @@ export class OidcConfig {
       record.jwtSignatureAlgorithm,
       record.mfaClaimName,
       record.mfaAmrValues,
+      record.trustAssertedEmails,
+      record.groupsClaimName,
+      record.additionalScopes,
       record.encryptedOidcClientId,
       record.encryptedOidcClientSecret,
       asDate(record.lastUsed),
@@ -154,6 +180,28 @@ export class OidcConfig {
   // Members of the org's groups then change only in the identity provider.
   get managesGroupMemberships(): boolean {
     return this.active && this.manageGroupMemberships;
+  }
+
+  // The claim group sync reads the user's groups from.
+  get groupsClaim(): string {
+    return this.groupsClaimName;
+  }
+
+  // The space-separated scopes a sign-in requests.
+  get scope(): string {
+    return [...BASE_SCOPES, ...(this.additionalScopes ?? [])].join(" ");
+  }
+
+  // Whether a sign-in may take the email the identity provider asserts as verified, without sending a code. The caller
+  // says whether the instance allows that at all (never on Infisical Cloud).
+  trustsAssertedEmails(emailTrustAllowed: boolean): boolean {
+    return emailTrustAllowed && this.trustAssertedEmails;
+  }
+
+  // First-time sign-ins through an active config are sent a verification code by email, unless it trusts the IdP's
+  // emails, so the instance needs working SMTP.
+  sendsVerificationCodes(emailTrustAllowed: boolean): boolean {
+    return this.active && !this.trustsAssertedEmails(emailTrustAllowed);
   }
 
   // No allowed domains means any email may sign in.
@@ -189,6 +237,10 @@ export class OidcConfig {
           [
             patch.allowedEmailDomains === undefined ? undefined : canonicalDomains(patch.allowedEmailDomains),
             canonicalDomains(this.allowedEmailDomains)
+          ],
+          [
+            patch.additionalScopes === undefined ? undefined : canonicalScopes(patch.additionalScopes),
+            canonicalScopes(this.additionalScopes)
           ]
         ] as [unknown, unknown][]
       ).some(([next, now]) => isPatchValueChanged(next, now));
@@ -206,6 +258,9 @@ export class OidcConfig {
     this.jwtSignatureAlgorithm = patch.jwtSignatureAlgorithm ?? this.jwtSignatureAlgorithm;
     this.mfaClaimName = patch.mfaClaimName ?? this.mfaClaimName;
     if (patch.mfaAmrValues !== undefined) this.mfaAmrValues = patch.mfaAmrValues;
+    this.trustAssertedEmails = patch.trustAssertedEmails ?? this.trustAssertedEmails;
+    this.groupsClaimName = patch.groupsClaimName ?? this.groupsClaimName;
+    if (patch.additionalScopes !== undefined) this.additionalScopes = normalizeAdditionalScopes(patch.additionalScopes);
     this.encryptedOidcClientId = patch.encryptedOidcClientId ?? this.encryptedOidcClientId;
     this.encryptedOidcClientSecret = patch.encryptedOidcClientSecret ?? this.encryptedOidcClientSecret;
     if (connectionChanged) this.lastUsedAt = null;
@@ -234,6 +289,9 @@ export class OidcConfig {
       jwtSignatureAlgorithm: this.jwtSignatureAlgorithm,
       mfaClaimName: this.mfaClaimName,
       mfaAmrValues: this.mfaAmrValues,
+      trustAssertedEmails: this.trustAssertedEmails,
+      groupsClaimName: this.groupsClaimName,
+      additionalScopes: this.additionalScopes,
       encryptedOidcClientId: this.encryptedOidcClientId,
       encryptedOidcClientSecret: this.encryptedOidcClientSecret,
       lastUsed: this.lastUsedAt,

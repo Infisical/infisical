@@ -58,7 +58,10 @@ export const OIDC_CONFIG_AUDIT_FIELDS = [
   "manageGroupMemberships",
   "jwtSignatureAlgorithm",
   "mfaClaimName",
-  "mfaAmrValues"
+  "mfaAmrValues",
+  "trustAssertedEmails",
+  "groupsClaimName",
+  "additionalScopes"
 ] as const;
 
 export const LDAP_CONFIG_AUDIT_FIELDS = [

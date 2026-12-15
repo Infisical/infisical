@@ -285,7 +285,10 @@ export const ssoDemo: SsoAdapter = {
       manageGroupMemberships: Boolean(dto.manageGroupMemberships),
       jwtSignatureAlgorithm: dto.jwtSignatureAlgorithm ?? OIDCJWTSignatureAlgorithm.RS256,
       mfaClaimName: dto.mfaClaimName ?? "amr",
-      mfaAmrValues: dto.mfaAmrValues ?? null
+      mfaAmrValues: dto.mfaAmrValues ?? null,
+      trustAssertedEmails: dto.trustAssertedEmails ?? false,
+      groupsClaimName: dto.groupsClaimName ?? "groups",
+      additionalScopes: dto.additionalScopes ?? null
     } as OIDCConfigData);
     return {};
   }),

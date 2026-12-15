@@ -62760,6 +62760,9 @@ type OidcCallbackParams struct {
 
 // UpdateOidcConfigJSONBody defines parameters for UpdateOidcConfig.
 type UpdateOidcConfigJSONBody struct {
+	// AdditionalScopes Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again.
+	AdditionalScopes *[]string `json:"additionalScopes,omitempty"`
+
 	// AllowedEmailDomains A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com). Example: 'example.com, *.acme.com'
 	AllowedEmailDomains *string `json:"allowedEmailDomains,omitempty"`
 
@@ -62777,6 +62780,9 @@ type UpdateOidcConfigJSONBody struct {
 
 	// DiscoveryURL The URL of the OIDC discovery endpoint.
 	DiscoveryURL *string `json:"discoveryURL,omitempty"`
+
+	// GroupsClaimName The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.
+	GroupsClaimName *string `json:"groupsClaimName,omitempty"`
 
 	// IsActive Whether to enable or disable this OIDC configuration.
 	IsActive *bool `json:"isActive,omitempty"`
@@ -62802,6 +62808,9 @@ type UpdateOidcConfigJSONBody struct {
 	// TokenEndpoint The token endpoint to use for OIDC token exchange.
 	TokenEndpoint *string `json:"tokenEndpoint,omitempty"`
 
+	// TrustAssertedEmails Whether to accept the email address the identity provider sends as verified, so users signing in for the first time aren't emailed a verification code and the instance doesn't need SMTP for OIDC. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+	TrustAssertedEmails *bool `json:"trustAssertedEmails,omitempty"`
+
 	// UserinfoEndpoint The userinfo endpoint to get user information from the OIDC provider.
 	UserinfoEndpoint *string `json:"userinfoEndpoint,omitempty"`
 }
@@ -62814,6 +62823,9 @@ type UpdateOidcConfigJSONBodyJwtSignatureAlgorithm string
 
 // CreateOidcConfigJSONBody defines parameters for CreateOidcConfig.
 type CreateOidcConfigJSONBody struct {
+	// AdditionalScopes Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again.
+	AdditionalScopes *[]string `json:"additionalScopes,omitempty"`
+
 	// AllowedEmailDomains A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com).
 	AllowedEmailDomains *string `json:"allowedEmailDomains,omitempty"`
 
@@ -62831,6 +62843,9 @@ type CreateOidcConfigJSONBody struct {
 
 	// DiscoveryURL The URL of the OIDC discovery endpoint.
 	DiscoveryURL *string `json:"discoveryURL,omitempty"`
+
+	// GroupsClaimName The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.
+	GroupsClaimName *string `json:"groupsClaimName,omitempty"`
 
 	// IsActive Whether to enable or disable this OIDC configuration.
 	IsActive bool `json:"isActive"`
@@ -62855,6 +62870,9 @@ type CreateOidcConfigJSONBody struct {
 
 	// TokenEndpoint The token endpoint to use for OIDC token exchange.
 	TokenEndpoint *string `json:"tokenEndpoint,omitempty"`
+
+	// TrustAssertedEmails Whether to accept the email address the identity provider sends as verified, so users signing in for the first time aren't emailed a verification code and the instance doesn't need SMTP for OIDC. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+	TrustAssertedEmails *bool `json:"trustAssertedEmails,omitempty"`
 
 	// UserinfoEndpoint The userinfo endpoint to get user information from the OIDC provider.
 	UserinfoEndpoint *string `json:"userinfoEndpoint,omitempty"`
@@ -142602,10 +142620,12 @@ func (c *ClientWithResponses) OidcCallbackWithResponse(ctx context.Context, para
 type DeleteOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -142616,6 +142636,7 @@ type DeleteOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
+		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }
@@ -142631,12 +142652,14 @@ func (c *ClientWithResponses) DeleteOidcConfigWithResponse(ctx context.Context, 
 type GetOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ClientId               string             `json:"clientId"`
 		ClientSecret           string             `json:"clientSecret"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -142647,6 +142670,7 @@ type GetOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
+		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }
@@ -142662,10 +142686,12 @@ func (c *ClientWithResponses) GetOidcConfigWithResponse(ctx context.Context, req
 type UpdateOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -142676,6 +142702,7 @@ type UpdateOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
+		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }
@@ -142697,10 +142724,12 @@ func (c *ClientWithResponses) UpdateOidcConfigWithBodyWithResponse(ctx context.C
 type CreateOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -142711,6 +142740,7 @@ type CreateOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
+		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }

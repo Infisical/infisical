@@ -1,6 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
-import { resolveOidcGroupMembershipChanges } from "./oidc-group-memberships";
+import { ExternalSystemError } from "@app/domains/lib/errors";
+
+import {
+  readOidcGroupsClaim,
+  resolveOidcGroupMembershipChanges,
+  resolveOidcSignInGroups
+} from "./oidc-group-memberships";
 
 const makeGroup = (id: string, name: string) => ({ id, name });
 const makeMembership = (groupId: string, groupName: string) => ({ groupId, groupName });
@@ -71,5 +77,103 @@ describe("resolveOidcGroupMembershipChanges", () => {
     });
 
     expect(groupsToRemoveUserFrom.map((g) => g.id)).toEqual(["1"]);
+  });
+});
+
+describe("readOidcGroupsClaim", () => {
+  test("reads a single name or a list under the configured claim, dropping entries that aren't names", () => {
+    // Setup
+    const claims = {
+      memberof: "CN=Admins,OU=Groups,DC=corp,DC=example",
+      groups: ["engineering", 7, null, "design"]
+    };
+
+    // Action
+    const results = [readOidcGroupsClaim(claims, "memberof"), readOidcGroupsClaim(claims, "groups")];
+
+    // Assert
+    expect(results).toEqual([["CN=Admins,OU=Groups,DC=corp,DC=example"], ["engineering", "design"]]);
+  });
+
+  test("says nothing when the claim is missing or isn't a name or a list, unlike an empty list", () => {
+    // Action
+    const results = [
+      readOidcGroupsClaim({}, "groups"),
+      readOidcGroupsClaim({ groups: { admin: true } }, "groups"),
+      readOidcGroupsClaim({ groups: [] }, "groups")
+    ];
+
+    // Assert
+    expect(results).toEqual([undefined, undefined, []]);
+  });
+});
+
+describe("resolveOidcSignInGroups", () => {
+  test("uses the ID token's claim without reading userinfo", async () => {
+    // Setup
+    const readUserinfo = vi.fn();
+
+    // Action
+    const groups = await resolveOidcSignInGroups({
+      idTokenClaims: { memberof: ["admins"] },
+      claimName: "memberof",
+      syncsGroups: true,
+      readUserinfo
+    });
+
+    // Assert
+    expect(groups).toEqual(["admins"]);
+    expect(readUserinfo).not.toHaveBeenCalled();
+  });
+
+  test("reads the claim from userinfo when group sync needs it and the ID token lacks it", async () => {
+    // Setup
+    const readUserinfo = vi.fn().mockResolvedValue({ sub: "ext-1", memberof: ["admins", "devs"] });
+
+    // Action
+    const groups = await resolveOidcSignInGroups({
+      idTokenClaims: { sub: "ext-1" },
+      claimName: "memberof",
+      syncsGroups: true,
+      readUserinfo
+    });
+
+    // Assert
+    expect(groups).toEqual(["admins", "devs"]);
+    expect(readUserinfo).toHaveBeenCalledTimes(1);
+  });
+
+  test("doesn't read userinfo when groups aren't synced or the issuer has no userinfo endpoint", async () => {
+    // Setup
+    const readUserinfo = vi.fn();
+
+    // Action
+    const results = await Promise.all([
+      resolveOidcSignInGroups({ idTokenClaims: {}, claimName: "groups", syncsGroups: false, readUserinfo }),
+      resolveOidcSignInGroups({ idTokenClaims: {}, claimName: "groups", syncsGroups: true })
+    ]);
+
+    // Assert
+    expect(results).toEqual([undefined, undefined]);
+    expect(readUserinfo).not.toHaveBeenCalled();
+  });
+
+  test("stops the sign-in with a readable error when userinfo can't be read", async () => {
+    // Setup
+    const readUserinfo = vi.fn().mockRejectedValue(new Error("userinfo sub mismatch"));
+
+    // Action
+    const result = resolveOidcSignInGroups({
+      idTokenClaims: {},
+      claimName: "memberof",
+      syncsGroups: true,
+      readUserinfo
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(ExternalSystemError);
+    await expect(result).rejects.toThrow(
+      "Failed to read the 'memberof' claim from your identity provider's userinfo endpoint"
+    );
   });
 });

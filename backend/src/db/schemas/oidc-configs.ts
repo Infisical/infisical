@@ -35,7 +35,10 @@ export const OidcConfigsSchema = z.object({
   encryptedOidcClientSecret: zodBuffer,
   jwtSignatureAlgorithm: z.string().default("RS256"),
   mfaClaimName: z.string().default("amr"),
-  mfaAmrValues: z.string().array().nullable().optional()
+  mfaAmrValues: z.string().array().nullable().optional(),
+  trustAssertedEmails: z.boolean().default(false),
+  groupsClaimName: z.string().default("groups"),
+  additionalScopes: z.string().array().nullable().optional()
 });
 
 export type TOidcConfigs = z.infer<typeof OidcConfigsSchema>;

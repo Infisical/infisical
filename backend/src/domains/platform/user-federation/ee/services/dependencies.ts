@@ -328,7 +328,8 @@ export type TUserGroupMemberships = {
   };
 };
 
-// Whether the instance's SMTP server answers; an active OIDC config sends mail to members it provisions.
+// Whether the instance's SMTP server answers; OIDC sign-ins send new members a verification code unless the config
+// trusts the identity provider's emails.
 export type TSmtpHealth = {
   verify(): Promise<boolean>;
 };

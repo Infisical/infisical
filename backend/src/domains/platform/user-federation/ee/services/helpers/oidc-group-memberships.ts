@@ -1,5 +1,44 @@
+import { ExternalSystemError } from "@app/domains/lib/errors";
+
+// The group names a token or userinfo response asserts under the config's groups claim: a single name or a list, with
+// anything that isn't a string dropped. Undefined when the claim isn't there (or isn't a name or a list), which is
+// different from an empty list: the IdP said nothing, rather than that the user is in no group.
+export const readOidcGroupsClaim = (claims: Record<string, unknown>, claimName: string): string[] | undefined => {
+  const value = claims[claimName];
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.filter((group): group is string => typeof group === "string");
+  return undefined;
+};
+
+// The groups a sign-in syncs. Some identity providers release groups only from userinfo, so it is read when group sync
+// needs the claim and the ID token lacks it. A failed read stops the sign-in: syncing nothing would remove the user from
+// every group.
+export const resolveOidcSignInGroups = async ({
+  idTokenClaims,
+  claimName,
+  syncsGroups,
+  readUserinfo
+}: {
+  idTokenClaims: Record<string, unknown>;
+  claimName: string;
+  syncsGroups: boolean;
+  // Absent when the issuer has no userinfo endpoint.
+  readUserinfo?: () => Promise<Record<string, unknown>>;
+}): Promise<string[] | undefined> => {
+  const idTokenGroups = readOidcGroupsClaim(idTokenClaims, claimName);
+  if (idTokenGroups !== undefined || !syncsGroups || !readUserinfo) return idTokenGroups;
+  try {
+    return readOidcGroupsClaim(await readUserinfo(), claimName);
+  } catch (error) {
+    throw new ExternalSystemError({
+      message: `Failed to read the '${claimName}' claim from your identity provider's userinfo endpoint. Try again, or ask your organization admin to check the OIDC SSO configuration.`,
+      cause: error
+    });
+  }
+};
+
 type TResolveOidcGroupMembershipChangesDTO<TGroup extends { id: string; name: string }> = {
-  // The raw "groups" claim from the OIDC IdP. Casing is preserved by the caller (it is recorded in
+  // The raw groups claim from the OIDC IdP (readOidcGroupsClaim). Casing is preserved by the caller (it is recorded in
   // audit logs); matching below is case-insensitive.
   idpGroups: string[];
   // The user's current org group memberships.

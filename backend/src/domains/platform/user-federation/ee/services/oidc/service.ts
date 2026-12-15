@@ -41,6 +41,9 @@ export type TOidcConfigView = Pick<
   | "jwtSignatureAlgorithm"
   | "mfaClaimName"
   | "mfaAmrValues"
+  | "trustAssertedEmails"
+  | "groupsClaimName"
+  | "additionalScopes"
 > & { clientId: string; clientSecret: string };
 
 export type TOidcService = {
@@ -96,6 +99,14 @@ const NO_OIDC_CONFIG_FOR_TOKEN_EXCHANGE =
 const OIDC_DISABLED_FOR_TOKEN_EXCHANGE =
   "Token exchange verifies user tokens against your organization's OIDC SSO issuer, and your organization's OIDC SSO is disabled. Enable it under Settings > SSO & Provisioning first.";
 
+const EMAIL_TRUST_UNAVAILABLE_ON_CLOUD =
+  "Trusting the email addresses your identity provider sends isn't available on Infisical Cloud. Enforce SSO for your verified email domains to skip email verification instead.";
+
+const smtpUnavailableMessage = (emailTrustAllowed: boolean) =>
+  emailTrustAllowed
+    ? "Cannot enable OIDC while the instance can't send email: new members signing in through OIDC are sent a verification code. Fix the instance's SMTP settings, or turn on trusting the email addresses your identity provider sends."
+    : "Cannot enable OIDC when there are issues with the instance's SMTP configuration. Verify the instance's SMTP settings and try again.";
+
 const subjectTokenVerificationBlocker = (config: OidcConfig | null): string | null => {
   if (!config) return NO_OIDC_CONFIG_FOR_TOKEN_EXCHANGE;
   if (!config.isActive) return OIDC_DISABLED_FOR_TOKEN_EXCHANGE;
@@ -110,7 +121,8 @@ export class OidcService implements TOidcService {
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly oidcClient: Pick<TOidcClient, "assertUrlAllowed">,
     private readonly smtpHealth: TSmtpHealth,
-    private readonly subjectTokenClient: TSubjectTokenClient
+    private readonly subjectTokenClient: TSubjectTokenClient,
+    private readonly config: { isCloud: boolean }
   ) {}
 
   async managesGroupMemberships(orgId: string): Promise<boolean> {
@@ -175,7 +187,10 @@ export class OidcService implements TOidcService {
       manageGroupMemberships: record.manageGroupMemberships,
       jwtSignatureAlgorithm: record.jwtSignatureAlgorithm,
       mfaClaimName: record.mfaClaimName,
-      mfaAmrValues: record.mfaAmrValues
+      mfaAmrValues: record.mfaAmrValues,
+      trustAssertedEmails: record.trustAssertedEmails,
+      groupsClaimName: record.groupsClaimName,
+      additionalScopes: record.additionalScopes
     };
   }
 
@@ -189,14 +204,17 @@ export class OidcService implements TOidcService {
     return this.lifecycle.create(OIDC_CONFIG, actor, {
       isActive: settings.isActive,
       build: async () => {
+        this.assertEmailTrustAllowed(settings.trustAssertedEmails);
         await this.assertEndpointsAllowed(settings);
         const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
-        return OidcConfig.create({
+        const config = OidcConfig.create({
           orgId,
           ...settings,
           encryptedOidcClientId: encrypt(clientId),
           encryptedOidcClientSecret: encrypt(clientSecret)
         });
+        await this.assertCanSendVerificationCodes(config);
+        return config;
       }
     });
   }
@@ -213,20 +231,14 @@ export class OidcService implements TOidcService {
     return this.lifecycle.update(OIDC_CONFIG, actor, {
       isActive: settings.isActive,
       reconfigure: async (config) => {
+        this.assertEmailTrustAllowed(settings.trustAssertedEmails);
         const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
-
-        // Members it provisions are sent mail, so an active config needs a working SMTP server.
-        if (settings.isActive && !(await this.smtpHealth.verify())) {
-          throw new RuleViolationError({
-            message:
-              "Cannot enable OIDC when there are issues with the instance's SMTP configuration. Verify the instance's SMTP settings and try again."
-          });
-        }
         await this.assertEndpointsAllowed(settings);
 
         const changed = (next: string | undefined, current: Buffer) => next !== undefined && next !== decrypt(current);
+        const sentVerificationCodes = config.sendsVerificationCodes(this.emailTrustAllowed);
 
-        return config.reconfigure(
+        const result = config.reconfigure(
           {
             ...settings,
             encryptedOidcClientId: encryptOptional(clientId),
@@ -237,12 +249,31 @@ export class OidcService implements TOidcService {
               changed(clientId, config.encryptedClientId) || changed(clientSecret, config.encryptedClientSecret)
           }
         );
+        if (!sentVerificationCodes) await this.assertCanSendVerificationCodes(config);
+        return result;
       }
     });
   }
 
   deleteConfig(actor: TActorContext): Promise<TOidcConfigResult> {
     return this.lifecycle.delete(OIDC_CONFIG, actor);
+  }
+
+  private get emailTrustAllowed(): boolean {
+    return !this.config.isCloud;
+  }
+
+  private assertEmailTrustAllowed(trustAssertedEmails: boolean | undefined): void {
+    if (trustAssertedEmails && !this.emailTrustAllowed) {
+      throw new RuleViolationError({ message: EMAIL_TRUST_UNAVAILABLE_ON_CLOUD });
+    }
+  }
+
+  private async assertCanSendVerificationCodes(config: OidcConfig): Promise<void> {
+    if (!config.sendsVerificationCodes(this.emailTrustAllowed)) return;
+    if (!(await this.smtpHealth.verify())) {
+      throw new RuleViolationError({ message: smtpUnavailableMessage(this.emailTrustAllowed) });
+    }
   }
 
   private async assertEndpointsAllowed(

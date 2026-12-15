@@ -64,7 +64,10 @@ import it directly.
   `findExternalAccount`, `resolveExternalAccount` and the org membership (both through
   `resolveAndAdmitExternalAccount`), group sync, `signInWithExternalAccount`. The asserted address and
   an existing user's stored one must be on a domain the org verified (`assertEmailDomainOwned`); the IdP is
-  authoritative only when the org also enforces SSO. Group sync skips a stale alias and runs in transactions
+  authoritative only when the org also enforces SSO. An OIDC config's `trustAssertedEmails` (refused and ignored on
+  Infisical Cloud, read through `OidcConfig.trustsAssertedEmails`) skips email verification like LDAP's instance
+  trust, but never syncs the profile; `OidcService` checks SMTP only on a write that makes a config start sending
+  verification codes (`sendsVerificationCodes`), so a broken mailer never blocks editing. Group sync skips a stale alias and runs in transactions
   `userGroupMemberships` opens (SAML and LDAP all changes in one `applyUserGroupChanges`, OIDC one `addUsers` or
   `removeUsers` per group), after any group is created. The pipeline every SSO sign-in shares is `SsoSignInFlow`
   (`ee/services/helpers/sso-sign-in.ts`): `begin` (login method, verified domain, account lookup, org) and `complete`

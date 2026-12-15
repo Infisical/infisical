@@ -58,12 +58,26 @@ Prerequisites:
 
       2.4. Optionally, you can define a whitelist of allowed email domains. Wildcard patterns such as `*.example.com` are supported to allow entire subdomain trees (e.g. `team.example.com`, `eng.example.com`).
 
+      2.5. If you self-host Infisical, decide whether to turn on **Trust email addresses from this identity provider**. This option isn't available on Infisical Cloud.
+
+      By default, a user who signs in through OIDC with an email address that Infisical hasn't verified yet receives a verification code by email. If your organization [enforces SSO](/documentation/platform/sso/overview#sso-enforcement), Infisical skips the code for that user. The code is why OIDC on a self-hosted instance needs [working SMTP](/self-hosting/configuration/envars#email-service).
+
+      If you turn on **Trust email addresses from this identity provider**, those users skip the verification code, so OIDC works on an instance that can't send email. Only addresses on your organization's [verified email domains](/documentation/platform/email-domain) can sign in either way.
+
+      <Warning>
+         Turn on **Trust email addresses from this identity provider** only if your identity provider verifies every address it sends. Otherwise, anyone who controls an account at the identity provider with an address on a verified domain can sign in to Infisical as that address.
+      </Warning>
+
+      2.6. Optionally, under **Advanced**, set the **Groups claim** and **Additional scopes**. Both settings support [group membership mapping](/documentation/platform/sso/general-oidc/group-membership-mapping).
+
       Finally, fill out the **Client ID** and **Client Secret** fields and press **Update** to complete the required configuration.
 
        </Step>
 
      <Step title="Enable OIDC SSO in Infisical">
       Enabling OIDC SSO allows members in your organization to log into Infisical via the configured Identity Provider
+
+      If you self-host Infisical and the instance can't send email, Infisical refuses to create or enable an OIDC configuration unless **Trust email addresses from this identity provider** is on. Editing a configuration that's already enabled isn't blocked.
 
       ![OIDC general enable OIDC](../../../../images/sso/general-oidc/org-oidc-enable.png)
     </Step>
