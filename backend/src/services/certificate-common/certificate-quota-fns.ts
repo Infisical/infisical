@@ -105,15 +105,15 @@ export const assertCertificateQuota = async ({
   // either count, and this is what lets an org sitting at its cap keep renewing. Remove it and its
   // certs expire.
   const isInstanceWide = isInstanceWidePkiQuota(deps.licenseService);
-  const activeKey = await deps.certManagerService.isCertificateQuotaKeyActive(
+  const keyStatus = await deps.certManagerService.getCertificateQuotaKeyStatus(
     isInstanceWide ? undefined : orgId,
     quotaKey
   );
-  const isAlreadyActive = activeKey.isActive;
+  const isAlreadyActive = keyStatus.isActive;
   const quotaOrgId = isInstanceWide ? PKI_INSTANCE_QUOTA_SCOPE : await deps.certManagerService.resolveRootOrgId(orgId);
   // A certificate whose wildcard name isn't one of the names it is keyed by (an import with several
   // common names) can make an active ordinary key count as a wildcard, so it still faces the wildcard cap.
-  const addsWildcardToActiveKey = isAlreadyActive && isWildcard && !activeKey.hasWildcard;
+  const addsWildcardToActiveKey = isAlreadyActive && isWildcard && !keyStatus.hasWildcard;
   if (isAlreadyActive && !addsWildcardToActiveKey) return { quotaKey, isNewQuotaKey: false, quotaOrgId, isWildcard };
   const scopeNote = isInstanceWide ? " across this instance" : "";
   const holder = isInstanceWide ? "this instance" : "your organization";

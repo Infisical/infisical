@@ -234,7 +234,7 @@ describe("CertificateV3Service", () => {
   const mockCertManagerService = {
     resolveRootOrgId: vi.fn(async (id: string) => id),
     countActiveCertificateQuota: vi.fn(async () => ({ total: 0, wildcard: 0 })),
-    isCertificateQuotaKeyActive: vi.fn((orgId: string | undefined, quotaKey: string) =>
+    getCertificateQuotaKeyStatus: vi.fn((orgId: string | undefined, quotaKey: string) =>
       Promise.resolve({ isActive: Boolean(orgId && quotaKey && false), hasWildcard: false })
     ),
     getPkiUsageByRootOrg: vi.fn(async () => [])
@@ -304,7 +304,7 @@ describe("CertificateV3Service", () => {
     // implementations and they have to be re-established here.
     mockCertManagerService.resolveRootOrgId.mockImplementation(async (id: string) => id);
     mockCertManagerService.countActiveCertificateQuota.mockResolvedValue({ total: 0, wildcard: 0 });
-    mockCertManagerService.isCertificateQuotaKeyActive.mockResolvedValue({ isActive: false, hasWildcard: false });
+    mockCertManagerService.getCertificateQuotaKeyStatus.mockResolvedValue({ isActive: false, hasWildcard: false });
     mockKeyStore.getItem.mockResolvedValue(null);
     mockKeyStore.setItemWithExpiry.mockResolvedValue("OK" as const);
     mockKeyStore.deleteItem.mockResolvedValue(1);
@@ -2083,7 +2083,7 @@ describe("CertificateV3Service", () => {
         })
         .catch(() => undefined);
 
-      return mockCertManagerService.isCertificateQuotaKeyActive.mock.calls[0][1];
+      return mockCertManagerService.getCertificateQuotaKeyStatus.mock.calls[0][1];
     };
 
     it("keys on the CSR's SANs, not the profile default SANs applyProfileDefaults leaves behind", async () => {
@@ -4107,7 +4107,7 @@ describe("CertificateV3Service", () => {
         vi.mocked(mockCertificateDAL.findById).mockResolvedValue(mockOriginalCert);
         licenseService.defaultPlan = { ...licenseService.defaultPlan, ...plan };
         vi.mocked(mockCertManagerService.countActiveCertificateQuota).mockResolvedValue({ total, wildcard });
-        vi.mocked(mockCertManagerService.isCertificateQuotaKeyActive).mockResolvedValue({
+        vi.mocked(mockCertManagerService.getCertificateQuotaKeyStatus).mockResolvedValue({
           isActive: false,
           hasWildcard: false
         });

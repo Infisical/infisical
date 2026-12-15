@@ -106,7 +106,7 @@ export class CertificateUsageStore implements TCertificateUsageStore {
 
   // Lets an org at its cap keep renewing, since reissuing names it already has can't raise the count.
   // hasWildcard matches how the counts treat a key: wildcard if any of its active rows is.
-  async isCertificateQuotaKeyActive(
+  async getCertificateQuotaKeyStatus(
     orgId: string | undefined,
     quotaKey: string,
     options?: TReadOptions

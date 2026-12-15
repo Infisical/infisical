@@ -263,3 +263,54 @@ describe("evaluateSubjectStep with internationalized DNS names", () => {
     expect(dnsSans({ allowed: ["bücher.example.com"] }, "other.example.com").isBlocking).toBe(true);
   });
 });
+
+describe("evaluateSubjectStep with internationalized URIs and domain components", () => {
+  const uriSans = (rule: { allowed?: string[]; denied?: string[] }, value: string) =>
+    evaluateSubjectStep({
+      rules: buildPolicyRules({
+        sans: [{ type: CertSubjectAlternativeNameType.URI, ...rule }]
+      } as unknown as TCertificatePolicy),
+      subjectAttributes: [],
+      subjectAltNames: [{ type: CertSubjectAlternativeNameType.URI, value }],
+      isSubjectSectionShown: true,
+      isSanSectionShown: true
+    }).sans;
+
+  const domainComponents = (rule: { allowed?: string[] }, components: string[]) =>
+    evaluateSubjectStep({
+      rules: buildPolicyRules({
+        subject: [{ type: CertSubjectAttributeType.DOMAIN_COMPONENT, ...rule }]
+      } as unknown as TCertificatePolicy),
+      subjectAttributes: components.map((value) => ({
+        type: CertSubjectAttributeType.DOMAIN_COMPONENT,
+        value
+      })),
+      subjectAltNames: [],
+      isSubjectSectionShown: true,
+      isSanSectionShown: true
+    }).subject;
+
+  it("matches a Unicode URI against a rule written in the form the API converts it to", () => {
+    expect(
+      uriSans(
+        { allowed: ["https://xn--bcher-kva.example/%C3%BCber"] },
+        "https://bücher.example/über"
+      ).isBlocking
+    ).toBe(false);
+    expect(
+      uriSans(
+        { allowed: ["https://xn--bcher-kva.example/%C3%BCber"] },
+        "https://bücher.example/other"
+      ).isBlocking
+    ).toBe(true);
+  });
+
+  it("matches Unicode domain components against a rule written in xn-- form", () => {
+    expect(
+      domainComponents({ allowed: ["xn--bcher-kva,example"] }, ["bücher", "example"]).isBlocking
+    ).toBe(false);
+    expect(
+      domainComponents({ allowed: ["xn--bcher-kva,example"] }, ["other", "example"]).isBlocking
+    ).toBe(true);
+  });
+});

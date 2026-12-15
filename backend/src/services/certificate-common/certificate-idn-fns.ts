@@ -284,20 +284,16 @@ const toAsciiDomainPattern = (domainPattern: string) =>
     })
     .join(".");
 
-/**
- * A policy pattern in the form requests are checked in, so a rule written with Unicode domain labels
- * still matches the converted request. Labels holding a wildcard or that can't be converted stay as written.
- */
-export const toAsciiSanPattern = (type: string, pattern: string): string => {
+const convertSanPattern = (type: string, pattern: string, convertDomain: (domainPattern: string) => string) => {
   if (!hasNonAscii(pattern)) return pattern;
   switch (type) {
     case CertSubjectAlternativeNameType.DNS_NAME:
-      return toAsciiDomainPattern(pattern);
+      return convertDomain(pattern);
     case CertSubjectAlternativeNameType.EMAIL:
-      return withEmailDomain(pattern, toAsciiDomainPattern);
+      return withEmailDomain(pattern, convertDomain);
     case CertSubjectAlternativeNameType.URI:
       try {
-        return toAsciiUri(pattern, toAsciiDomainPattern);
+        return toAsciiUri(pattern, convertDomain);
       } catch {
         return pattern;
       }
@@ -307,27 +303,19 @@ export const toAsciiSanPattern = (type: string, pattern: string): string => {
 };
 
 /**
+ * A policy pattern in the form requests are checked in, so a rule written with Unicode domain labels
+ * still matches the converted request. Labels holding a wildcard or that can't be converted stay as written.
+ */
+export const toAsciiSanPattern = (type: string, pattern: string): string =>
+  convertSanPattern(type, pattern, toAsciiDomainPattern);
+
+/**
  * A policy pattern with its domain spelled the way requests are converted, and a URI's path, query and
  * fragment percent-encoded like the URIs it is matched against. Matched against toUnicodeSanValue of a
  * checked name.
  */
-export const toUnicodeSanPattern = (type: string, pattern: string): string => {
-  if (!hasNonAscii(pattern)) return pattern;
-  switch (type) {
-    case CertSubjectAlternativeNameType.DNS_NAME:
-      return toMappedDomainPattern(pattern);
-    case CertSubjectAlternativeNameType.EMAIL:
-      return withEmailDomain(pattern, toMappedDomainPattern);
-    case CertSubjectAlternativeNameType.URI:
-      try {
-        return toAsciiUri(pattern, toMappedDomainPattern);
-      } catch {
-        return pattern;
-      }
-    default:
-      return pattern;
-  }
-};
+export const toUnicodeSanPattern = (type: string, pattern: string): string =>
+  convertSanPattern(type, pattern, toMappedDomainPattern);
 
 const toUnicodeDomain = (domain: string): string => {
   if (!PUNYCODE_LABEL_REGEX.test(domain) || NON_DOMAIN_ASCII_REGEX.test(domain)) return domain;
@@ -355,4 +343,46 @@ export const toUnicodeSanValue = (type: string, value: string): string => {
     default:
       return value;
   }
+};
+
+const IRI_DECODER = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+// Only bytes 0x80 and up, so decoding never produces a delimiter such as / ? # or %.
+const NON_ASCII_PERCENT_RUN_REGEX = new RE2(/(?:%[89a-fA-F][0-9a-fA-F])+/g);
+
+const decodeNonAsciiPercentRuns = (text: string) =>
+  text.replace(NON_ASCII_PERCENT_RUN_REGEX, (run) => {
+    try {
+      return IRI_DECODER.decode(Buffer.from(run.split("%").join(""), "hex"));
+    } catch {
+      return run;
+    }
+  });
+
+/**
+ * A URI pattern as written, with any percent-encoded non-ASCII characters decoded. Matched against
+ * toIriSanValue, so a rule whose host can't be located (a wildcard scheme, no scheme) still matches.
+ */
+export const toIriSanPattern = (pattern: string): string => decodeNonAsciiPercentRuns(pattern);
+
+const PERCENT_ESCAPE_REGEX = new RE2(/%[0-9a-fA-F]{2}/g);
+
+// RFC 3986 treats the scheme, the host and the hex digits of a percent-escape as case-insensitive.
+const toUriCaseInsensitiveForm = (uri: string): string => {
+  const escapesUppercased = uri.replace(PERCENT_ESCAPE_REGEX, (escape) => escape.toUpperCase());
+  const authorityMatch = URI_AUTHORITY_REGEX.exec(escapesUppercased);
+  if (!authorityMatch) return escapesUppercased;
+  const [, scheme, authority, rest] = authorityMatch;
+  return `${scheme.toLowerCase()}${authority.toLowerCase()}${rest}`;
+};
+
+/**
+ * A URI SAN with its host in Unicode and its percent-encoded non-ASCII characters decoded, or undefined
+ * when converting that form back wouldn't give this value, apart from case where RFC 3986 ignores it.
+ */
+export const toIriSanValue = (value: string): string | undefined => {
+  const iri = decodeNonAsciiPercentRuns(toUnicodeSanValue(CertSubjectAlternativeNameType.URI, value));
+  const roundTrip = asciiFormOf(() => toAsciiUri(iri));
+  return roundTrip !== undefined && toUriCaseInsensitiveForm(roundTrip) === toUriCaseInsensitiveForm(value)
+    ? iri
+    : undefined;
 };

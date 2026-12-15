@@ -106,10 +106,10 @@ describe("CertManagerModule usage counters", () => {
 
     // Action
     const [inTree, elsewhere, wildcard, mixed] = await Promise.all([
-      built.module.certManagerService.isCertificateQuotaKeyActive(pki.root.id, "held.test"),
-      built.module.certManagerService.isCertificateQuotaKeyActive(other.root.id, "held.test"),
-      built.module.certManagerService.isCertificateQuotaKeyActive(pki.root.id, "*.held.test"),
-      built.module.certManagerService.isCertificateQuotaKeyActive(pki.root.id, "mixed.test")
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(other.root.id, "held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "*.held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "mixed.test")
     ]);
 
     // Assert

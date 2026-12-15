@@ -35,7 +35,7 @@ const buildDeps = ({
         calls.counted.push(orgId);
         return { total, wildcard };
       },
-      isCertificateQuotaKeyActive: async (orgId: string | undefined, quotaKey: string) => {
+      getCertificateQuotaKeyStatus: async (orgId: string | undefined, quotaKey: string) => {
         calls.activeChecked.push(orgId);
         return { isActive: activeKeys.includes(quotaKey), hasWildcard: wildcardKeys.includes(quotaKey) };
       }

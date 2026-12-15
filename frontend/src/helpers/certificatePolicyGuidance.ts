@@ -156,8 +156,31 @@ const toAsciiDomain = (domain: string): string => {
     .join(".");
 };
 
+const NON_ASCII_RUN_REGEX = /[\u0080-\u{10FFFF}]+/gu;
+const URI_AUTHORITY_REGEX = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/?#]*)([\s\S]*)$/;
+const URI_HOST_REGEX = /^((?:[^@]*@)?)(\[[^\]]*\]|[^:]*)([\s\S]*)$/;
+
+const percentEncodeNonAscii = (part: string) =>
+  part.replace(NON_ASCII_RUN_REGEX, (run) => encodeURIComponent(run));
+
+// The form the API converts a URI to: the host in xn-- form and other non-ASCII characters
+// percent-encoded (toAsciiUri in backend/src/services/certificate-common/certificate-idn-fns.ts).
+const toAsciiUri = (uri: string): string => {
+  if (!NON_ASCII_REGEX.test(uri)) return uri;
+  try {
+    const authorityMatch = URI_AUTHORITY_REGEX.exec(uri);
+    if (!authorityMatch) return percentEncodeNonAscii(uri);
+    const [, scheme, authority, rest] = authorityMatch;
+    const [, userInfo, host, port] = URI_HOST_REGEX.exec(authority) ?? ["", "", authority, ""];
+    return `${scheme}${percentEncodeNonAscii(userInfo)}${toAsciiDomain(host)}${percentEncodeNonAscii(port)}${percentEncodeNonAscii(rest)}`;
+  } catch {
+    return uri;
+  }
+};
+
 const toAsciiName = (value: string, sanType?: CertSubjectAlternativeNameType): string => {
   if (sanType === CertSubjectAlternativeNameType.DNS_NAME) return toAsciiDomain(value);
+  if (sanType === CertSubjectAlternativeNameType.URI) return toAsciiUri(value);
   if (sanType === CertSubjectAlternativeNameType.EMAIL) {
     const atIndex = value.lastIndexOf("@");
     return atIndex === -1
@@ -242,11 +265,17 @@ const dedupeNotices = (notices: PolicyNotice[]): PolicyNotice[] => [
   ...new Map(notices.map((notice) => [notice.key, notice])).values()
 ];
 
+// The API checks domain components in xn-- form, so a component also matches in that form.
+const matchesComponent = (component: string, pattern: string): boolean =>
+  matchesNormalizedPattern(component.toLowerCase(), pattern.toLowerCase()) ||
+  matchesNormalizedPattern(
+    toAsciiDomain(component).toLowerCase(),
+    toAsciiDomain(pattern).toLowerCase()
+  );
+
 const matchesSequence = (request: string[], policy: string[]): boolean =>
   request.length === policy.length &&
-  request.every((component, index) =>
-    matchesNormalizedPattern(component.toLowerCase(), policy[index].toLowerCase())
-  );
+  request.every((component, index) => matchesComponent(component, policy[index]));
 
 const matchesAnySequence = (request: string[], policies: string[][]): boolean =>
   policies.some((policy) => matchesSequence(request, policy));
@@ -362,7 +391,7 @@ const acceptedSequences = (rule: TSubjectRule): string[][] | undefined => {
 };
 
 const componentMatches = (component: string, option?: string): boolean =>
-  option !== undefined && matchesNormalizedPattern(component.toLowerCase(), option.toLowerCase());
+  option !== undefined && matchesComponent(component, option);
 
 /**
  * The sequences still in play at a position, given what the rows before it already hold. Once

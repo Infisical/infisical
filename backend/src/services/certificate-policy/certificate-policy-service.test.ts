@@ -851,6 +851,47 @@ describe("CertificatePolicyService", () => {
       ).toBe(false);
     });
 
+    it("matches a Unicode URI pattern whose host can't be located against the URI's Unicode form", () => {
+      const isDenied = (pattern: string, sanValue: string) =>
+        !service.validateRequestAgainstPolicy(
+          policyWith({ sans: [{ type: CertSubjectAlternativeNameType.URI, allowed: ["*"], denied: [pattern] }] }),
+          { subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value: sanValue }] }
+        ).isValid;
+
+      expect(isDenied("*://bücher.example/*", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("http*://bücher.example/*", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("*bücher.example/*", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("*://bücher.ex*manual", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("*://bücher.example/b%C3%BCcher", "https://xn--bcher-kva.example/b%C3%BCcher")).toBe(true);
+      expect(isDenied("*://bücher.example/*", "https://example.com/manual")).toBe(false);
+    });
+
+    it("matches a Unicode URI pattern whose host can't be located whatever the case of the host and percent-escapes", () => {
+      const isDenied = (sanValue: string) =>
+        !service.validateRequestAgainstPolicy(
+          policyWith({
+            sans: [{ type: CertSubjectAlternativeNameType.URI, allowed: ["*"], denied: ["*://bücher.example/*"] }]
+          }),
+          { subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value: sanValue }] }
+        ).isValid;
+
+      expect(isDenied("https://XN--BCHER-KVA.example/manual")).toBe(true);
+      expect(isDenied("https://xn--bcher-kva.EXAMPLE/manual")).toBe(true);
+      expect(isDenied("https://xn--bcher-kva.example/%c3%a9")).toBe(true);
+    });
+
+    it("matches a URI's Unicode form only when it converts back to the URI as requested", () => {
+      const isAllowed = (sanValue: string) =>
+        service.validateRequestAgainstPolicy(
+          policyWith({ sans: [{ type: CertSubjectAlternativeNameType.URI, allowed: ["*://bücher.example/bücher"] }] }),
+          { subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value: sanValue }] }
+        ).isValid;
+
+      expect(isAllowed("https://xn--bcher-kva.example/b%C3%BCcher")).toBe(true);
+      expect(isAllowed("https://xn--bcher-kva.example/b%c3%bccher")).toBe(true);
+      expect(isAllowed("https://b%C3%BCcher.example/b%C3%BCcher")).toBe(false);
+    });
+
     it("matches a literal IP rule against every spelling of the address", () => {
       const policy = policyWith({
         sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8::1"] }]
@@ -996,17 +1037,12 @@ describe("CertificatePolicyService", () => {
       ).toBe(false);
     });
 
-    it("matches a wildcard IP rule written with padding against the address as written", () => {
+    it("matches a value that isn't an address against the wildcard rule as written", () => {
       const policy = policyWith({
-        sans: [
-          { type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["010.0.0.*", "2001:0db8:*"] }
-        ]
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["fe80:0000::*"] }]
       });
-      expect(service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("010.0.0.1")] }).isValid).toBe(
-        false
-      );
       expect(
-        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:0db8::1")] }).isValid
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("fe80:0000::1%eth0")] }).isValid
       ).toBe(false);
     });
 

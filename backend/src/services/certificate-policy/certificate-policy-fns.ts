@@ -14,6 +14,8 @@ import {
 import {
   hasNonAscii,
   toAsciiSanPattern,
+  toIriSanPattern,
+  toIriSanValue,
   toStandardIpAddress,
   toUnicodeSanPattern,
   toUnicodeSanValue
@@ -62,6 +64,13 @@ export const matchesNormalizedPattern = (value: string, pattern: string): boolea
   }
 };
 
+// A URI pattern whose host can't be located (`*://bücher.example/*`) can't be converted, so it is also
+// matched as written against the URI's Unicode form.
+const matchesIriForm = (value: string, pattern: string, normalize: (input: string) => string): boolean => {
+  const iri = toIriSanValue(value);
+  return iri !== undefined && matchesNormalizedPattern(normalize(iri), normalize(toIriSanPattern(pattern)));
+};
+
 /**
  * Matches a name, in the ASCII form requests are checked in, against a policy pattern that may be
  * written with Unicode domain labels. Those are converted to punycode, except a label holding a
@@ -81,7 +90,11 @@ const matchesNamePattern = ({
 }): boolean =>
   matchesNormalizedPattern(normalize(value), normalize(toAsciiSanPattern(type, pattern))) ||
   (hasNonAscii(pattern) &&
-    matchesNormalizedPattern(normalize(toUnicodeSanValue(type, value)), normalize(toUnicodeSanPattern(type, pattern))));
+    (matchesNormalizedPattern(
+      normalize(toUnicodeSanValue(type, value)),
+      normalize(toUnicodeSanPattern(type, pattern))
+    ) ||
+      (type === CertSubjectAlternativeNameType.URI && matchesIriForm(value, pattern, normalize))));
 
 export const isDomainComponentRule = (rule: TSubjectRule): boolean =>
   rule.type === CertSubjectAttributeType.DOMAIN_COMPONENT;

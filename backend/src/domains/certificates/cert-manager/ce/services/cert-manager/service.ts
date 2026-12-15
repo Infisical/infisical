@@ -5,7 +5,7 @@ import { TCertificateUsageStore, TPkiRootOrgUsage } from "../dependencies";
 export type TCertManagerService = {
   // No orgId = whole instance.
   countActiveCertificateQuota(orgId?: string): Promise<{ total: number; wildcard: number }>;
-  isCertificateQuotaKeyActive(
+  getCertificateQuotaKeyStatus(
     orgId: string | undefined,
     quotaKey: string
   ): Promise<{ isActive: boolean; hasWildcard: boolean }>;
@@ -24,8 +24,8 @@ export class CertManagerService implements TCertManagerService {
     return this.certificateUsageStore.countActiveCertificateQuotaKeys(orgId);
   }
 
-  isCertificateQuotaKeyActive(orgId: string | undefined, quotaKey: string) {
-    return this.certificateUsageStore.isCertificateQuotaKeyActive(orgId, quotaKey);
+  getCertificateQuotaKeyStatus(orgId: string | undefined, quotaKey: string) {
+    return this.certificateUsageStore.getCertificateQuotaKeyStatus(orgId, quotaKey);
   }
 
   getPkiUsageByRootOrg() {

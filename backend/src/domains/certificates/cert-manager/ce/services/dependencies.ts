@@ -18,7 +18,7 @@ export type TPkiRootOrgUsage = {
 export type TCertificateUsageStore = {
   countInternalCas(orgId?: string, options?: TReadOptions): Promise<number>;
   countActiveCertificateQuotaKeys(orgId?: string, options?: TReadOptions): Promise<{ total: number; wildcard: number }>;
-  isCertificateQuotaKeyActive(
+  getCertificateQuotaKeyStatus(
     orgId: string | undefined,
     quotaKey: string,
     options?: TReadOptions
