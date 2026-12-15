@@ -329,10 +329,11 @@ On each Infisical node:
     </Tip>
   </Step>
   <Step>
-    On the first Infisical node, create the configuration file `/etc/infisical/infisical.rb`. The following command generates the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values, writes them to the file, and makes the file readable only by root:
+    On the first Infisical node, create the configuration file `/etc/infisical/infisical.rb`. The following command generates the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values, and writes them to the file. The file is created readable only by root before any key is written to it:
 
     ```bash
     sudo mkdir -p /etc/infisical
+    sudo install -m 600 /dev/null /etc/infisical/infisical.rb
     sudo tee /etc/infisical/infisical.rb > /dev/null <<EOF
     infisical_core['ENCRYPTION_KEY'] = '$(openssl rand -base64 32)'
     infisical_core['AUTH_SECRET'] = '$(openssl rand -base64 32)'
@@ -345,7 +346,6 @@ On each Infisical node:
 
     infisical_core['PORT'] = 8080
     EOF
-    sudo chmod 600 /etc/infisical/infisical.rb
     ```
 
     Then open `infisical.rb` and replace the placeholders with your PostgreSQL and Redis credentials. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the three Sentinel settings with `REDIS_URL` for your Redis service.
@@ -357,7 +357,14 @@ On each Infisical node:
     </Warning>
   </Step>
   <Step>
-    Copy `/etc/infisical/infisical.rb` from the first node to the same path on every other Infisical node over a secure channel, such as `scp`, and run `sudo chmod 600 /etc/infisical/infisical.rb` on each node. Every node needs the same `ENCRYPTION_KEY` and `AUTH_SECRET`.
+    On every other Infisical node, create an empty `infisical.rb` that only root can read:
+
+    ```bash
+    sudo mkdir -p /etc/infisical
+    sudo install -m 600 /dev/null /etc/infisical/infisical.rb
+    ```
+
+    Then copy the contents of `/etc/infisical/infisical.rb` from the first node into it over a secure channel, such as `scp`. Every node needs the same `ENCRYPTION_KEY` and `AUTH_SECRET`.
   </Step>
   <Step>
     Start Infisical, and check its status:
