@@ -1,11 +1,14 @@
 import { TableName } from "@app/db/schemas";
+import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
+import { IacRunJobStore } from "../../data-access/iac-run-job-store";
 import { IacRunKind, IacRunStatus } from "../../models/iac-run";
 import { IacRunJobType } from "../../models/iac-run-job";
 import { IacManagementEeModule } from "../../module";
 import { buildIacManagement, createIacProject, iacPlan, iacState } from "../../testing/build-iac-management";
+import { iacProjectLock } from "../dependencies";
 
 // Marks a promise the test asserts on later as handled, so a refusal that arrives first is not an unhandled rejection.
 const settled = <T>(promise: Promise<T>): Promise<T> => {
@@ -305,6 +308,7 @@ describe("IaC project locking", () => {
     expect(await status(run.id)).toBe(IacRunStatus.Canceled);
     expect((await projectSettings()).lock).toBeNull();
   });
+
   test("should hand out a waiting plan before speculative plans queued ahead of it", async () => {
     // Setup
     const { start, claim } = await setup();
@@ -317,5 +321,49 @@ describe("IaC project locking", () => {
 
     // Assert
     expect(claimed.spec.runId).toBe(run.id);
+  });
+  test("should renew a job's lease while another transaction holds the project lock", async () => {
+    // Setup
+    const { iac, projectId, start, claim } = await setup();
+    await start();
+    const plan = await claim();
+
+    // Action: a heartbeat that waited for the lock would never answer while it is held here.
+    const answer = await h.db.transaction(async (trx) => {
+      await trx.raw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", [iacProjectLock(projectId)]);
+      return Promise.race([
+        iac.iacExecutorService.heartbeat(plan.token),
+        new Promise((resolve) => {
+          setTimeout(() => resolve("waited for the project lock"), 5000);
+        })
+      ]);
+    });
+
+    // Assert
+    expect(answer).toEqual({ cancelRequested: false });
+  });
+
+  test("should never clear a cancel request or revive an ended job when renewing a lease read before either", async () => {
+    // Setup: two copies of the job read before another writer changed it.
+    const { iac, admin, projectId, start, claim } = await setup();
+    const store = new IacRunJobStore(singleStoreConnection(h.db));
+    const run = await start();
+    const plan = await claim();
+    const beforeCancel = await store.findById(plan.spec.jobId);
+    const beforeEnd = await store.findById(plan.spec.jobId);
+    await iac.iacRunService.cancelRun({ actor: admin, projectId, runId: run.id });
+
+    // Action
+    const now = new Date();
+    beforeCancel!.renewLease(now);
+    const renewed = await store.renewLease(beforeCancel!, now);
+    await iac.iacExecutorService.reportResult(plan.token, { exitCode: 1 });
+    beforeEnd!.renewLease(now);
+    const revived = await store.renewLease(beforeEnd!, now);
+
+    // Assert
+    expect(renewed?.isCancelRequested).toBe(true);
+    expect(revived).toBeNull();
+    expect((await store.findById(plan.spec.jobId))?.isRunning).toBe(false);
   });
 });

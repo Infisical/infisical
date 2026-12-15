@@ -106,6 +106,23 @@ export class IacRunJobStore implements TIacRunJobStore {
     }
   }
 
+  async renewLease(job: IacRunJob, now: Date): Promise<IacRunJob | null> {
+    try {
+      const { id, tokenHash, leaseExpiresAt, cancelRequestedAt } = job.toJSON();
+      const stillHeld = () =>
+        this.connection
+          .writer()(TableName.IacRunJob)
+          .where({ id, tokenHash, status: IacRunJobStatus.Running })
+          .andWhere("leaseExpiresAt", ">", now);
+      // Only ever added: the time of an earlier request decides whether the run was canceled or timed out.
+      if (cancelRequestedAt) await stillHeld().whereNull("cancelRequestedAt").update({ cancelRequestedAt });
+      const [row] = await stillHeld().update({ leaseExpiresAt }).returning("*");
+      return row ? toModel(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: renewLease" });
+    }
+  }
+
   async save(job: IacRunJob): Promise<void> {
     try {
       const { id, runId, projectId, createdAt, ...changes } = job.toJSON();

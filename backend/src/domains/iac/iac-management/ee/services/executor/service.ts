@@ -159,16 +159,17 @@ export class IacExecutorService implements TIacExecutorService {
   }
 
   async heartbeat(token: string): Promise<{ cancelRequested: boolean }> {
-    const { jobId, secret } = IacExecutorService.parse(token);
-    return this.transactionRunner.run(async ({ stores }) => {
-      // Renewing changes only the job row, but it must not race the sweep that expires it.
-      const peek = await this.authenticateWith(stores.runJobStore, jobId, secret);
-      await lockProjectSettings(stores, peek.projectId);
-      const job = await this.authenticateWith(stores.runJobStore, jobId, secret);
-      job.renewLease(this.clock.now());
-      await stores.runJobStore.save(job);
-      return { cancelRequested: job.isCancelRequested };
-    });
+    // No project lock: every running job calls this about once a second with its logs, and waiting for a lock held
+    // by a slow state write would tie up a database connection per call. The conditional update is what keeps this
+    // from racing the sweep that expires leases.
+    const job = await this.authenticate(token);
+    const now = this.clock.now();
+    job.renewLease(now);
+    const renewed = await this.runJobStore.renewLease(job, now);
+    if (!renewed) {
+      throw new AuthenticationRefusedError({ message: "This job is no longer running or its lease has expired" });
+    }
+    return { cancelRequested: renewed.isCancelRequested };
   }
 
   async appendLogs(token: string, chunk: Buffer): Promise<{ cancelRequested: boolean }> {

@@ -64,6 +64,10 @@ export type TIacRunJobStore = {
   findWithExpiredLease(now: Date, limit: number): Promise<IacRunJob[]>;
   insert(job: IacRunJob): Promise<void>;
   save(job: IacRunJob): Promise<void>;
+  // Writes only the lease and, if `job` asks for one, a cancel request, and only while the job is still running
+  // under the same claim with an unexpired lease. Null when it is not. Needs no project lock: it can never undo a
+  // status or a cancel request another writer saved.
+  renewLease(job: IacRunJob, now: Date): Promise<IacRunJob | null>;
 };
 
 export type TIacRunLogChunk = { id: string; jobId: string; encryptedChunk: Buffer };
