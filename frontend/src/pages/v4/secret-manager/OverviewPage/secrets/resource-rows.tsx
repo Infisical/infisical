@@ -414,7 +414,7 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
     },
     actions: (entry, ctx) => {
       const item = entry as Of<"honey">;
-      const run = (action: "details" | "edit" | "revoke") => () =>
+      const run = (action: "details" | "edit" | "revoke" | "delete") => () =>
         ctx.onAction({ kind: "honey", action, entry: item });
       const honeyGate = (action: ProjectPermissionHoneyTokenActions, verb: string) =>
         item.status === "revoked"
@@ -431,6 +431,14 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionHoneyTokenActions.Revoke,
         "revoke this honey token"
       );
+      // Deleting only removes the record of a revoked token, so it takes the same permission as revoking.
+      const deleteBlock = gate(
+        ctx,
+        ProjectPermissionSub.HoneyTokens,
+        ProjectPermissionHoneyTokenActions.Revoke,
+        { environment: item.environment, secretPath: item.path },
+        "delete this honey token"
+      );
       return {
         inline: [],
         menu: (
@@ -445,15 +453,25 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
               Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabledReason={revokeBlock}
-
-              variant="destructive"
-              onSelect={run("revoke")}
-            >
-              <Icon name="alert" />
-              Revoke
-            </DropdownMenuItem>
+            {item.status === "revoked" ? (
+              <DropdownMenuItem
+                disabledReason={deleteBlock}
+                variant="destructive"
+                onSelect={run("delete")}
+              >
+                <Icon name="trash" />
+                Delete
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                disabledReason={revokeBlock}
+                variant="destructive"
+                onSelect={run("revoke")}
+              >
+                <Icon name="alert" />
+                Revoke
+              </DropdownMenuItem>
+            )}
           </>
         )
       };

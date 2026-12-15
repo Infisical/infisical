@@ -412,6 +412,16 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     }));
     return {};
   }),
+  useDeleteHoneyToken: demoMutation((store, { honeyTokenId }) => {
+    store.update((state) => ({
+      ...state,
+      honeyTokens: state.honeyTokens.filter((entry) => entry.id !== honeyTokenId),
+      honeyTokenEvents: state.honeyTokenEvents.filter(
+        (event) => event.honeyTokenId !== honeyTokenId
+      )
+    }));
+    return {};
+  }),
   useUpdateProxiedService: demoMutation((store, { serviceId, credentials, ...dto }) => {
     store.update((state) => ({
       ...state,

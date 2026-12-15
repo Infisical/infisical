@@ -4,6 +4,7 @@ import {
   useCreateHoneyToken,
   useCreateOpenAIHoneyTokenProject,
   useResetHoneyToken,
+  useDeleteHoneyToken,
   useRevokeHoneyToken,
   useUpdateHoneyToken
 } from "@app/hooks/api/honeyTokens/mutations";
@@ -77,6 +78,7 @@ export const secretsManagedLive: SecretsManagedAdapter = {
   useUpdateHoneyToken,
   useResetHoneyToken,
   useRevokeHoneyToken,
+  useDeleteHoneyToken,
   useUpdateProxiedService,
   useDeleteProxiedService,
   useSecretSyncs: (projectId, options) =>

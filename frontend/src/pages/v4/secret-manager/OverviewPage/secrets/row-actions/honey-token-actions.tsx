@@ -80,7 +80,13 @@ import type { RowActionHostProps } from "./types";
 
 import styles from "./honey-token-actions.module.css";
 
-type HoneyBlocks = { credentials?: string; edit?: string; reset?: string; revoke?: string };
+type HoneyBlocks = {
+  credentials?: string;
+  edit?: string;
+  reset?: string;
+  revoke?: string;
+  delete?: string;
+};
 
 type HoneyToken = Extract<Resource, { kind: "honey" }>;
 
@@ -307,6 +313,42 @@ function RevokeHoneyTokenDialog({
   );
 }
 
+function DeleteHoneyTokenDialog({
+  token,
+  open,
+  onOpenChange,
+  onDelete,
+  block
+}: {
+  token: HoneyToken;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => void;
+  block?: string;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className={styles.wideDialog} confirmText="delete">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{`Are you sure you want to delete ${token.name}?`}</AlertDialogTitle>
+          <AlertDialogDescription>
+            This removes the revoked honey token from the dashboard and permanently deletes its
+            event history.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <Gate reason={block}>
+            <AlertDialogAction variant="destructive" disabled={Boolean(block)} onClick={onDelete}>
+              Delete
+            </AlertDialogAction>
+          </Gate>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 const NONE = <span className={styles.muted}>None</span>;
 
 const EVENTS_PAGE_SIZE = 20;
@@ -435,6 +477,7 @@ function HoneyTokenDetailsSheet({
   onOpenChange,
   onReset,
   onRevoke,
+  onDelete,
   blocks
 }: {
   token: HoneyToken;
@@ -443,9 +486,10 @@ function HoneyTokenDetailsSheet({
   onOpenChange: (open: boolean) => void;
   onReset: () => void;
   onRevoke: () => void;
+  onDelete: () => void;
   blocks: HoneyBlocks;
 }) {
-  const [confirm, setConfirm] = useState<"reset" | "revoke">();
+  const [confirm, setConfirm] = useState<"reset" | "revoke" | "delete">();
   const isTriggered = token.status === "triggered";
   const isRevoked = token.status === "revoked";
   const type = typeOf(token);
@@ -573,6 +617,20 @@ function HoneyTokenDetailsSheet({
               />
             </div>
           </SheetBody>
+          {isRevoked && (
+            <SheetFooter>
+              <Inline justify="end">
+                <Button
+                  variant="destructive"
+                  disabledReason={blocks.delete}
+                  onClick={() => setConfirm("delete")}
+                >
+                  <Icon name="trash" />
+                  Delete
+                </Button>
+              </Inline>
+            </SheetFooter>
+          )}
           {!isRevoked && (
             <SheetFooter>
               <Inline justify="between">
@@ -640,6 +698,18 @@ function HoneyTokenDetailsSheet({
         }}
         block={blocks.revoke}
       />
+      <DeleteHoneyTokenDialog
+        token={token}
+        open={confirm === "delete"}
+        onOpenChange={(next) => {
+          if (!next) setConfirm(undefined);
+        }}
+        onDelete={() => {
+          setConfirm(undefined);
+          onDelete();
+        }}
+        block={blocks.delete}
+      />
     </>
   );
 }
@@ -674,7 +744,8 @@ export function HoneyTokenActions({
     ),
     edit: honeyBlock(ProjectPermissionHoneyTokenActions.Edit, "edit this honey token"),
     reset: honeyBlock(ProjectPermissionHoneyTokenActions.Reset, "reset this honey token"),
-    revoke: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "revoke this honey token")
+    revoke: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "revoke this honey token"),
+    delete: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "delete this honey token")
   };
   const { data: loadedCredentials } = useV4Adapter("secrets").useHoneyTokenCredentials({
     honeyTokenId: shown?.entry.id ?? "",
@@ -706,6 +777,13 @@ export function HoneyTokenActions({
       }
     );
 
+  const remove = () =>
+    onApply(
+      (current) =>
+        current.filter((resource) => !(resource.kind === "honey" && resource.id === token.id)),
+      { title: `Successfully deleted honey token "${token.name}"` }
+    );
+
   if (shown.action === "edit")
     return (
       <EditHoneyTokenFlow
@@ -729,6 +807,20 @@ export function HoneyTokenActions({
               }),
             { title: `Successfully updated ${HONEY_TOKEN_MAP[typeOf(token)].name} Honey Token` }
           );
+          onClose();
+        }}
+      />
+    );
+
+  if (shown.action === "delete")
+    return (
+      <DeleteHoneyTokenDialog
+        token={token}
+        open={open}
+        onOpenChange={onOpenChange}
+        block={blocks.delete}
+        onDelete={() => {
+          remove();
           onClose();
         }}
       />
@@ -759,6 +851,10 @@ export function HoneyTokenActions({
       open={open}
       onOpenChange={onOpenChange}
       onRevoke={revoke}
+      onDelete={() => {
+        remove();
+        onClose();
+      }}
       blocks={blocks}
       onReset={() =>
         onApply(

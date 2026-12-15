@@ -597,6 +597,7 @@ export const OverviewPage = () => {
   const updateHoneyToken = adapter.useUpdateHoneyToken();
   const resetHoneyToken = adapter.useResetHoneyToken();
   const revokeHoneyToken = adapter.useRevokeHoneyToken();
+  const deleteHoneyToken = adapter.useDeleteHoneyToken();
   const addHoneyTokenTriggerAlert = useAddHoneyTokenTriggerAlert();
   const updateHoneyTokenTriggerAlert = useUpdateHoneyTokenTriggerAlert();
   const updateProxiedService = adapter.useUpdateProxiedService();
@@ -716,7 +717,8 @@ export const OverviewPage = () => {
             after.triggerAlertUpdate
           );
           return updated;
-        }
+        },
+        remove: (entry) => deleteHoneyToken.mutateAsync({ honeyTokenId: entry.id })
       },
       proxy: {
         update: (_before, after) =>

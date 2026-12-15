@@ -102,6 +102,7 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
     useUpdateHoneyToken: V4Mutation<TUpdateHoneyTokenDTO>;
     useResetHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;
     useRevokeHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;
+    useDeleteHoneyToken: V4Mutation<{ honeyTokenId: string }>;
     useUpdateProxiedService: V4Mutation<TUpdateProxiedServiceDTO>;
     useDeleteProxiedService: V4Mutation<TDeleteProxiedServiceDTO>;
     useSecretSyncs: (
