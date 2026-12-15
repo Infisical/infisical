@@ -466,7 +466,7 @@ describe("AuthMethodAdminService.runChange", () => {
     expect(accessTokenService.invalidatedTrustedIps).toEqual([]);
   });
 
-  test("should delete the method's token rows on removal and revoke its tokens after commit", async () => {
+  test("should delete the method's token rows and write its revocation marker in the removal's transaction", async () => {
     // Setup
     const { service, seed, stores, accessTokenService } = build();
     const identity = await seed();
@@ -482,9 +482,48 @@ describe("AuthMethodAdminService.runChange", () => {
       clientSecretId: undefined
     });
     await stores.accessTokenStore.insert(token);
+    const within = vi.spyOn(accessTokenService, "within");
+    let writeTx: unknown;
 
     // Action
     await service.runChange(
+      {
+        identity,
+        orgId: ORG_ID,
+        authMethod: IdentityAuthMethod.TOKEN_AUTH,
+        change: IdentityAuthMethodChange.Removed,
+        actor: buildActor()
+      },
+      async ({ tx }) => {
+        writeTx = tx;
+        return null;
+      }
+    );
+
+    // Assert
+    expect(await stores.accessTokenStore.findById(token.id)).toBeNull();
+    expect(within).toHaveBeenCalledWith(writeTx);
+    expect(accessTokenService.revokedAuthMethods).toEqual([
+      { identityId: identity.id, authMethod: IdentityAuthMethod.TOKEN_AUTH }
+    ]);
+    expect(accessTokenService.bumpedVersions).toEqual([identity.id]);
+    expect(accessTokenService.invalidatedTrustedIps).toEqual([
+      { identityId: identity.id, authMethod: IdentityAuthMethod.TOKEN_AUTH }
+    ]);
+  });
+
+  test("should bump no revocation version when the removal rolls back", async () => {
+    // Setup
+    const { service, seed, eventEmitterService, accessTokenService } = build();
+    const identity = await seed();
+    vi.spyOn(eventEmitterService, "within").mockReturnValue({
+      emit: async () => {
+        throw new Error("outbox unavailable");
+      }
+    });
+
+    // Action
+    const failed = service.runChange(
       {
         identity,
         orgId: ORG_ID,
@@ -496,13 +535,9 @@ describe("AuthMethodAdminService.runChange", () => {
     );
 
     // Assert
-    expect(await stores.accessTokenStore.findById(token.id)).toBeNull();
-    expect(accessTokenService.revokedAuthMethods).toEqual([
-      { identityId: identity.id, authMethod: IdentityAuthMethod.TOKEN_AUTH }
-    ]);
-    expect(accessTokenService.invalidatedTrustedIps).toEqual([
-      { identityId: identity.id, authMethod: IdentityAuthMethod.TOKEN_AUTH }
-    ]);
+    await expect(failed).rejects.toThrow("outbox unavailable");
+    expect(accessTokenService.bumpedVersions).toEqual([]);
+    expect(accessTokenService.invalidatedTrustedIps).toEqual([]);
   });
 
   test("should name the credential from what the write returned", async () => {

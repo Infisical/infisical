@@ -1043,14 +1043,18 @@ describe("AccessTokenService.revokeAllForClientSecret", () => {
   });
 });
 
-describe("AccessTokenService.revokeAllForAuthMethod", () => {
+describe("AccessTokenTransaction.insertAuthMethodRevocation", () => {
   test("should refuse tokens of that auth method issued before now", async () => {
     // Setup
-    const { service } = await arrange();
+    const { service, transactionRunner } = await arrange();
     const token = createTokenClaims({ iat: NOW_SECONDS - 1 });
 
     // Action
-    await service.revokeAllForAuthMethod({ identityId: IDENTITY_ID, authMethod: IdentityAuthMethod.UNIVERSAL_AUTH });
+    await transactionRunner.run(({ tx }) =>
+      service
+        .within(tx)
+        .insertAuthMethodRevocation({ identityId: IDENTITY_ID, authMethod: IdentityAuthMethod.UNIVERSAL_AUTH })
+    );
 
     // Assert
     await expect(service.validate({ token, ipAddress: "10.0.0.1" })).rejects.toThrow("auth method has been revoked");

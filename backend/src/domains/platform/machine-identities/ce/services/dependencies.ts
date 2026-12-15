@@ -419,7 +419,6 @@ export type TAccessTokenService = {
   revokeToken(input: { tokenId: string; identityId: string; expiresAt: Date }): Promise<void>;
   revokeAllForIdentity(identityId: string): Promise<void>;
   revokeAllForClientSecret(input: { identityId: string; clientSecretId: string }): Promise<void>;
-  revokeAllForAuthMethod(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
   // Best effort: a failure is logged and only defers enforcement to the verdict TTL.
   bumpRevocationVersion(identityId: string): Promise<void>;
   invalidateTrustedIps(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
@@ -561,8 +560,9 @@ export type TAuthMethodAdminService = {
     existing?: AccessTokenPolicy;
   }): Promise<AccessTokenPolicy>;
   // Runs the method's write in a transaction and emits identity.authentication.auth-method-changed in it. Removing the
-  // method also deletes its persisted tokens in the transaction and runs afterRevoke after commit; adding or updating
-  // it drops its trusted IP cache after commit.
+  // method also deletes its persisted tokens and writes the revocation marker that refuses the tokens it issued, both in
+  // the transaction, then bumps the revocation version after commit. Adding, updating or removing it drops its trusted
+  // IP cache after commit.
   // credential may be read from what write returns, for a credential whose id the write generates.
   runChange<T>(
     change: Omit<TAuthMethodChange, "credential"> & {
@@ -571,8 +571,6 @@ export type TAuthMethodAdminService = {
     },
     write: (ctx: { stores: TMachineIdentitiesStores; tx: TTransaction }) => Promise<T>
   ): Promise<T>;
-  // After a method's row is gone: refuses the tokens it issued and drops its trusted IP cache.
-  afterRevoke(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
 };
 
 export type TIdentityNameSearch = { searchTerm: string; limit: number; offset: number };

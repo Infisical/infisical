@@ -41,9 +41,9 @@ identity delete, because their transaction also runs legacy project access revoc
   `lockoutCache.withLock` (UA: 300 ms, 3 retries; LDAP: 500 ms, 10 retries; both 300 ms delay, 100 ms jitter). Token
   Auth has no login and issues through `accessTokenService` directly.
 - **`authMethodAdminService` is every method's config skeleton**: `assertCanManage` (identity in the actor's org,
-  project scope, `assertIdentityAuthAccessAllowed`, the instance-admin guard), `validatePolicy`, `runChange` (the
-  method's write and the `identity.authentication.auth-method-changed` event in one transaction) and `afterRevoke`
-  (revocation marker plus version bump, then the trusted-IP cache).
+  project scope, `assertIdentityAuthAccessAllowed`, the instance-admin guard), `validatePolicy` and `runChange` (the
+  method's write and the `identity.authentication.auth-method-changed` event in one transaction; on removal also the
+  token rows and the revocation marker, then the version bump and trusted-IP cache after commit).
 - **A max TTL of 0 means no limit** everywhere: in the attach schemas (`isTtlWithinMaxTtl`), on create and in
   `AccessTokenPolicy.update`. An update checks the pair only when it sends a TTL or max TTL, and a value it leaves out
   is the stored one. Login responses report the issued token's TTL as `expiresIn`, never the method's.
@@ -101,7 +101,8 @@ Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). 
   config row and calls `identityLoginService.login` with a `verify` that throws `identity.loginRefusal({ message,
   reasonCode })`, whose details the failure metric and audit read. Config writes go `assertCanManage` (or `assertCanAccess` for reads), then
   `validatePolicy` (and `parseTrustedIps` for any other IP list), then `runChange(change, ({ stores }) => write)`, which
-  also deletes the method's token rows on removal and runs `afterRevoke` after commit. Never check permissions, plans
+  on removal also deletes the method's token rows and writes its revocation marker in the same transaction, so the
+  marker never commits without the removal or goes missing after it. Never check permissions, plans
   or the instance-admin guard in the method service, except a plan only that method needs (LDAP's `PlanFeature.Ldap`)
   and Kubernetes Auth's gateway checks: those keep identity-specific plan messages and skip the attach permission for
   a gateway a linked template supplies, so `gatewayAttachService.assertKubernetesProxyAttachable` does not fit them.

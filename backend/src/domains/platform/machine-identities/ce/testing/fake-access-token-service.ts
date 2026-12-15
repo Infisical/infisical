@@ -116,10 +116,6 @@ export class FakeAccessTokenService implements TAccessTokenService {
     this.revokedClientSecrets.push(input);
   }
 
-  async revokeAllForAuthMethod(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void> {
-    this.revokedAuthMethods.push(input);
-  }
-
   async bumpRevocationVersion(identityId: string): Promise<void> {
     this.bumpedVersions.push(identityId);
   }

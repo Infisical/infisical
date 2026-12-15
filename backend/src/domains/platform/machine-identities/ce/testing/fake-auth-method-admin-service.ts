@@ -5,6 +5,7 @@ import { TTransaction } from "@app/domains/lib/transactions";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
 import { AccessTokenPolicy, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
+import { IdentityAuthMethodChange } from "../models/identity-events";
 import {
   TAuthMethodAction,
   TAuthMethodAdminService,
@@ -126,8 +127,14 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     },
     write: (ctx: { stores: TMachineIdentitiesStores; tx: TTransaction }) => Promise<T>
   ): Promise<T> {
-    return this.stores.transactionRunner.run(async (ctx) => {
+    const written = await this.stores.transactionRunner.run(async (ctx) => {
       const result = await write(ctx);
+      if (change.change === IdentityAuthMethodChange.Removed) {
+        this.revoked.push({ identityId: change.identity.id, authMethod: change.authMethod });
+        await this.accessTokenService
+          .within(ctx.tx)
+          .insertAuthMethodRevocation({ identityId: change.identity.id, authMethod: change.authMethod });
+      }
       this.emitted.push(
         buildIdentityAuthMethodChangedEvent({
           identity: change.identity,
@@ -141,12 +148,10 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
       );
       return result;
     });
-  }
-
-  async afterRevoke(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void> {
-    this.revoked.push(input);
-    await this.accessTokenService.revokeAllForAuthMethod(input);
-    await this.accessTokenService.invalidateTrustedIps(input);
+    if (change.change === IdentityAuthMethodChange.Removed) {
+      await this.accessTokenService.bumpRevocationVersion(change.identity.id);
+    }
+    return written;
   }
 
   private check(

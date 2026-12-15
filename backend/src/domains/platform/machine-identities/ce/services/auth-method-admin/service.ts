@@ -1,4 +1,3 @@
-import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
@@ -36,7 +35,7 @@ export type TAuthMethodAdminServiceDeps = Omit<TIdentityAuthPermissionDeps, "pro
   instanceConfigService: Pick<TInstanceConfigService, "isInstanceAdminIdentity">;
   licenseService: Pick<TLicenseService, "getPlan">;
   eventEmitterService: Pick<TEventEmitterService, "within">;
-  accessTokenService: Pick<TAccessTokenService, "revokeAllForAuthMethod" | "invalidateTrustedIps">;
+  accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion" | "invalidateTrustedIps">;
 };
 
 const PROJECT_READ_ACTION = {
@@ -58,6 +57,13 @@ const createPolicy = (
 
 // What every auth method's attach, update, revoke and credential routes share: finding the identity through the actor's
 // org, the permission checks, the token policy rules, and the change event.
+// The changes that can move a method's trusted IPs: its settings, or the method itself going.
+const TRUSTED_IP_CHANGES: ReadonlySet<IdentityAuthMethodChange> = new Set([
+  IdentityAuthMethodChange.Added,
+  IdentityAuthMethodChange.Updated,
+  IdentityAuthMethodChange.Removed
+]);
+
 export class AuthMethodAdminService implements TAuthMethodAdminService {
   constructor(private readonly deps: TAuthMethodAdminServiceDeps) {}
 
@@ -175,6 +181,11 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
       const written = await write(ctx);
       if (change.change === IdentityAuthMethodChange.Removed) {
         await ctx.stores.accessTokenStore.deleteForAuthMethod({ identityId: identity.id, authMethod });
+        // Without the marker a token issued through the method keeps authenticating until it expires, so it commits
+        // with the removal or not at all.
+        await this.deps.accessTokenService
+          .within(ctx.tx)
+          .insertAuthMethodRevocation({ identityId: identity.id, authMethod });
       }
       await this.deps.eventEmitterService.within(ctx.tx).emit([
         buildIdentityAuthMethodChangedEvent({
@@ -191,17 +202,12 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
     });
 
     if (change.change === IdentityAuthMethodChange.Removed) {
-      await this.afterRevoke({ identityId: identity.id, authMethod });
-    } else if (change.change === IdentityAuthMethodChange.Added || change.change === IdentityAuthMethodChange.Updated) {
+      await this.deps.accessTokenService.bumpRevocationVersion(identity.id);
+    }
+    if (TRUSTED_IP_CHANGES.has(change.change)) {
       await this.deps.accessTokenService.invalidateTrustedIps({ identityId: identity.id, authMethod });
     }
     return result;
-  }
-
-  async afterRevoke(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void> {
-    // Without this a token issued through the method keeps authenticating until it expires.
-    await this.deps.accessTokenService.revokeAllForAuthMethod(input);
-    await this.deps.accessTokenService.invalidateTrustedIps(input);
   }
 
   // Through the identity's org membership, so a parent org's identity invited in is found, then refused: only the org

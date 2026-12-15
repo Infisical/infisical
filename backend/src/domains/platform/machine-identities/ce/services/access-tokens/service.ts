@@ -253,17 +253,6 @@ export class AccessTokenService implements TAccessTokenService {
     await this.bumpRevocationVersion(identityId);
   }
 
-  async revokeAllForAuthMethod({
-    identityId,
-    authMethod
-  }: {
-    identityId: string;
-    authMethod: IdentityAuthMethod;
-  }): Promise<void> {
-    await this.revocationStore.insert(this.scopedMarker(identityId, authMethod));
-    await this.bumpRevocationVersion(identityId);
-  }
-
   // Run after the marker is saved and outside any transaction, so a request reading in parallel cannot cache an allow
   // under the old version.
   async bumpRevocationVersion(identityId: string): Promise<void> {
