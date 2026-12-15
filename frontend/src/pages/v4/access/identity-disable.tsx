@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +32,7 @@ export const SetIdentityDisabledDialog = ({
   onClose: () => void;
   onConfirm: (isDisabled: boolean) => Promise<unknown>;
 }) => {
+  const [pending, setPending] = useState(false);
   const enabling = Boolean(identity?.isDisabled);
   const name = identity?.name ?? "machine identity";
   return (
@@ -51,14 +53,19 @@ export const SetIdentityDisabledDialog = ({
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
             variant={enabling ? "primary" : "destructive"}
-            onClick={async () => {
+            loading={pending}
+            onClick={async (event) => {
+              event.preventDefault();
               if (!identity) return;
-              onClose();
+              setPending(true);
               try {
                 await onConfirm(!identity.isDisabled);
                 saved(`Successfully ${enabling ? "enabled" : "disabled"} machine identity`);
+                onClose();
               } catch (error) {
                 failed(`Failed to ${enabling ? "enable" : "disable"} machine identity`, error);
+              } finally {
+                setPending(false);
               }
             }}
           >
