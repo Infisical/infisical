@@ -38,7 +38,7 @@ import {
   scanningSections,
   type ShellNavSection
 } from "./navigation";
-import { useBlockedProducts } from "./product-access";
+import { useBlockedProducts, useHiddenProducts } from "./product-access";
 
 export const CommandPalette = ({
   orgId,
@@ -75,7 +75,9 @@ export const CommandPalette = ({
   const { data: organizationTree } = useV4Adapter("org").useOrganizationsWithSubOrgs();
   const base = orgHref(orgId);
   const project = session.projects.find((entry) => entry.id === projectId);
-  const blocked = useBlockedProducts(orgId);
+  const blockedProducts = useBlockedProducts(orgId);
+  const hiddenProducts = useHiddenProducts();
+  const blocked = new Set([...blockedProducts, ...hiddenProducts]);
   const valueSearch = useValueSearch();
   const showValueSearch = valueSearch.canSearch && !blocked.has(ProjectType.SecretManager);
   const openValueSearch = valueSearch.open;

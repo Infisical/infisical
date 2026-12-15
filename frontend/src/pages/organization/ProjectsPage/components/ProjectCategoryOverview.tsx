@@ -18,7 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useOrganization, useOrgPermission } from "@app/context";
+import { useOrganization, useOrgPermission, useServerConfig } from "@app/context";
 import {
   OrgPermissionAdminConsoleAction,
   OrgPermissionProjectActions,
@@ -136,6 +136,10 @@ export const ProjectCategoryOverview = () => {
   const queryClient = useQueryClient();
   const { currentOrg } = useOrganization();
   const { permission } = useOrgPermission();
+  const { config } = useServerConfig();
+  const productTypes = PRODUCT_TYPES.filter(
+    (type) => type !== ProjectType.InfraManager || config.isInfraManagementEnabled
+  );
   const canRequestAccess = permission.can(
     OrgPermissionProjectActions.RequestAccess,
     OrgPermissionSubjects.Project
@@ -527,7 +531,7 @@ export const ProjectCategoryOverview = () => {
   return (
     <>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {PRODUCT_TYPES.map((type) => {
+        {productTypes.map((type) => {
           const stats = getStatsForType(type);
           const { iconClassName, containerClassName, cardClassName, titleUnderlineClassName } =
             PRODUCT_STYLES[type];

@@ -52,7 +52,7 @@ import {
 } from "./navigation";
 import { NotificationInbox, useNotificationInbox } from "./notifications";
 import { isPreviewProduct, PreviewBadge } from "./preview-badge";
-import { useBlockedProducts } from "./product-access";
+import { useBlockedProducts, useHiddenProducts } from "./product-access";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
@@ -231,7 +231,9 @@ export const V4Shell = ({
   const sidebarCurrent = at.current ?? (at.projectId ? at.sections[0]?.items[0] : undefined);
   const projectName = useProjectName(at.projectId ?? "");
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
-  const blocked = useBlockedProducts(orgId);
+  const blockedProducts = useBlockedProducts(orgId);
+  const hidden = useHiddenProducts();
+  const blocked = new Set([...blockedProducts, ...hidden]);
   const approvals = usePendingApprovals(
     at.product === ProjectType.SecretManager ? (loadedProjectId ?? "") : ""
   );
@@ -304,13 +306,15 @@ export const V4Shell = ({
     href: resolve(`${base}${productHome(product)}`),
     switcher: {
       label: "Switch product",
-      options: products.map((option) => ({
-        value: option.slug,
-        label: option.label,
-        group: "Products",
-        media: <Icon name={option.icon} />,
-        onSelect: () => go(`${base}${productHome(option)}`)
-      })),
+      options: products
+        .filter((option) => !hidden.has(option.type))
+        .map((option) => ({
+          value: option.slug,
+          label: option.label,
+          group: "Products",
+          media: <Icon name={option.icon} />,
+          onSelect: () => go(`${base}${productHome(option)}`)
+        })),
       value: product.slug
     }
   };
