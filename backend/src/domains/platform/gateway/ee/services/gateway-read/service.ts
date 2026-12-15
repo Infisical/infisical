@@ -1,4 +1,4 @@
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import {
@@ -57,8 +57,8 @@ export class GatewayReadService implements TGatewayReadService {
     return gateway ? gateway.toJSON() : null;
   }
 
-  async listPoolIdsForGateway(gatewayId: string): Promise<string[]> {
-    return this.gatewayPoolStore.listPoolIdsForGateway(gatewayId);
+  async listPoolIdsForGateway(gatewayId: string, options?: TReadOptions): Promise<string[]> {
+    return this.gatewayPoolStore.listPoolIdsForGateway(gatewayId, options);
   }
 
   async listGatewayNamesForAlert({

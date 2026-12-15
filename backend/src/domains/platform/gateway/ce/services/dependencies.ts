@@ -4,6 +4,7 @@ import type https from "https";
 
 import { TGatewayPools, TGatewaysV2, TRelays } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { TReadOptions } from "@app/domains/lib/data-access";
 import type { TKubernetesProxyResolver } from "@app/domains/platform/resource-auth/ce/module";
 
 import { GatewayTransport } from "../models/gateway-transport";
@@ -28,7 +29,7 @@ export type TGatewayReadService = {
   findPoolById(input: { poolId: string; orgId?: string }): Promise<TGatewayPoolRecord | null>;
   // A legacy gateway is bound to the machine identity it signs in as.
   findGatewayByIdentity(input: { identityId: string; orgId: string }): Promise<TGatewayRecord | null>;
-  listPoolIdsForGateway(gatewayId: string): Promise<string[]>;
+  listPoolIdsForGateway(gatewayId: string, options?: TReadOptions): Promise<string[]>;
   // Reads on the primary: an empty result is terminal for an alert event.
   listGatewayNamesForAlert(input: { orgId: string; gatewayIds: string[] }): Promise<{ id: string; name: string }[]>;
   // For the token check in the auth plugin. Replica reads, as the legacy plugin did: a revoke can be missed until the

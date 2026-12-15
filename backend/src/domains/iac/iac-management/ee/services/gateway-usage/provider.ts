@@ -54,16 +54,20 @@ export class IacGatewayUsageProvider implements TGatewayUsageProvider<GatewayUsa
     column: TExecutorColumn,
     executorIds: string[]
   ): Promise<(TIacExecutorAssignment & { name: string })[]> {
-    // From the primary: a delete guard that missed an executor saved a moment ago would let the foreign key clear it.
+    // From the primary: a delete guard that missed an executor saved a moment ago, or the project it belongs to, would
+    // let the foreign key clear it.
     const assignments = await this.projectSettingsStore.listByExecutors(
       { column, ids: executorIds },
       { readFrom: ReadFrom.Primary }
     );
     if (!assignments.length) return [];
-    const projects = await this.projectsService.listProjectsByIds({
-      projectIds: [...new Set(assignments.map((assignment) => assignment.projectId))],
-      orgIds: [...new Set(assignments.map((assignment) => assignment.orgId))]
-    });
+    const projects = await this.projectsService.listProjectsByIds(
+      {
+        projectIds: [...new Set(assignments.map((assignment) => assignment.projectId))],
+        orgIds: [...new Set(assignments.map((assignment) => assignment.orgId))]
+      },
+      { readFrom: ReadFrom.Primary }
+    );
     const names = new Map(projects.map((project) => [project.id, project.name]));
     return assignments.flatMap((assignment) => {
       const name = names.get(assignment.projectId);

@@ -11,6 +11,7 @@ import {
   TIacProjectSettingsService
 } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -274,7 +275,10 @@ export const iacIntegrationsServiceFactory = ({
     if (!gateway) {
       throw new ForbiddenRequestError({ message: "Only a gateway can claim infrastructure runs" });
     }
-    return { gatewayId: gateway.id, gatewayPoolIds: await gatewayReadService.listPoolIdsForGateway(gateway.id) };
+    return {
+      gatewayId: gateway.id,
+      gatewayPoolIds: await gatewayReadService.listPoolIdsForGateway(gateway.id, { readFrom: ReadFrom.Primary })
+    };
   };
 
   // A slow "running" report can reach GitHub after the run's final one, which would leave the check pending. Once it
@@ -292,10 +296,11 @@ export const iacIntegrationsServiceFactory = ({
 
   const claimJob: TIacIntegrations["claimJob"] = async (scope) => {
     // A long poll claims with one scope for up to a minute, and a gateway taken out of a pool meanwhile must not
-    // claim that pool's jobs, so its pools are read again for every attempt.
+    // claim that pool's jobs, so its pools are read again for every attempt, from the primary so a removal a replica
+    // has not seen yet still counts.
     const job = await iacExecutorService.claimJob({
       gatewayId: scope.gatewayId,
-      gatewayPoolIds: await gatewayReadService.listPoolIdsForGateway(scope.gatewayId)
+      gatewayPoolIds: await gatewayReadService.listPoolIdsForGateway(scope.gatewayId, { readFrom: ReadFrom.Primary })
     });
     if (job) {
       const run = await iacRunService.findRunForReport({ projectId: job.spec.projectId, runId: job.spec.runId });
