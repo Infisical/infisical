@@ -44,7 +44,7 @@ const loginWith = (app: FastifyInstance) =>
 
 const issued = (oidcTokenData: Record<string, string>) => async () => ({
   accessToken: "token",
-  identityAccessToken: { id: "token-1" },
+  identityAccessToken: { id: "token-1", accessTokenTTL: 1800 },
   identity: IDENTITY,
   oidcAuth: OIDC_AUTH,
   oidcTokenData
@@ -58,7 +58,7 @@ describe("POST /oidc-auth/login", () => {
     app = undefined;
   });
 
-  test("should answer the token with the config's TTLs and audit the login with the token's claims", async () => {
+  test("should answer the issued token's TTL and the config's max TTL and audit the login with the token's claims", async () => {
     // Setup
     const built = await buildServer(issued({ sub: "repo:acme/app" }));
     app = built.app;
@@ -71,7 +71,7 @@ describe("POST /oidc-auth/login", () => {
     expect(response.json()).toEqual({
       accessToken: "token",
       tokenType: "Bearer",
-      expiresIn: 3600,
+      expiresIn: 1800,
       accessTokenMaxTTL: 7200
     });
     expect(built.deps.auditLogRecorderService.record).toHaveBeenCalledWith(

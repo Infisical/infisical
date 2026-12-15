@@ -5,7 +5,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { TlsCertAuth } from "../../models/tls-cert-auth";
 import { TAccessTokenService, TAuthMethodAdminService, TIdentityLoginService, TLoginClient } from "../dependencies";
@@ -149,7 +149,7 @@ export class TlsCertAuthService implements TTlsCertAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
-      existing: { policy: tlsCertAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingTtl }
+      existing: tlsCertAuth.policy
     });
 
     const { encryptor, decryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({

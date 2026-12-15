@@ -5,7 +5,7 @@ import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } f
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { ClientSecret } from "../../models/client-secret";
 import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
@@ -181,7 +181,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.ServiceToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit, accessTokenPeriod },
-      existing: { policy: universalAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingMaxTtl }
+      existing: universalAuth.policy
     });
     const parsedClientSecretIps = clientSecretTrustedIps
       ? await authMethodAdminService.parseTrustedIps({

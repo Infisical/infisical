@@ -6,7 +6,7 @@ import { OrgPermissionIdentityActions } from "@app/domains/platform/organization
 import { extractPrincipalArnEntity } from "@app/lib/credential-checks/aws";
 import { logger } from "@app/lib/logger";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { AwsAuth } from "../../models/aws-auth";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { TAuthMethodAdminService, TIdentityLoginService, TLoginClient } from "../dependencies";
@@ -156,7 +156,7 @@ export class AwsAuthService implements TAwsAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
-      existing: { policy: awsAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingMaxTtl }
+      existing: awsAuth.policy
     });
     awsAuth.update({ stsEndpoint, allowedPrincipalArns, allowedAccountIds }, policy);
 

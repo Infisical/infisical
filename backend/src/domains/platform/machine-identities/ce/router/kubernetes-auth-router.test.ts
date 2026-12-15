@@ -49,11 +49,11 @@ describe("POST /kubernetes-auth/login", () => {
     app = undefined;
   });
 
-  test("should answer the token with the config's TTLs, audit the login and record it", async () => {
+  test("should answer the issued token's TTL and the config's max TTL, audit the login and record it", async () => {
     // Setup
     const built = await buildServer(async () => ({
       accessToken: "token",
-      identityAccessToken: { id: "token-1" },
+      identityAccessToken: { id: "token-1", accessTokenTTL: 1800 },
       identity: IDENTITY,
       kubernetesAuth: { id: "k8s-1", identityId: IDENTITY.id, accessTokenTTL: 3600, accessTokenMaxTTL: 7200 }
     }));
@@ -67,7 +67,7 @@ describe("POST /kubernetes-auth/login", () => {
     expect(response.json()).toEqual({
       accessToken: "token",
       tokenType: "Bearer",
-      expiresIn: 3600,
+      expiresIn: 1800,
       accessTokenMaxTTL: 7200
     });
     expect(built.deps.auditLogRecorderService.record).toHaveBeenCalledWith(

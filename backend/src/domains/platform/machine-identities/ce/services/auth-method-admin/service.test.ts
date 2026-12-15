@@ -11,7 +11,7 @@ import { OrgPermissionIdentityActions } from "@app/domains/platform/organization
 import { userPrincipal } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 
 import { AccessToken } from "../../models/access-token";
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { tokenAuthFactory } from "../../testing/auth-method-factories";
@@ -387,7 +387,7 @@ describe("AuthMethodAdminService.validatePolicy", () => {
       orgId: ORG_ID,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL: 120 },
-      existing: { policy: existing, missingTtlFallback: MissingTtlFallback.ExistingMaxTtl }
+      existing
     });
 
     // Assert

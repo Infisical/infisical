@@ -91,7 +91,7 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: awsAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: awsAuth.accessTokenMaxTTL
         };
       } catch (error) {

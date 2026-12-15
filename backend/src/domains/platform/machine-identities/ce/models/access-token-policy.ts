@@ -19,15 +19,6 @@ export type TAccessTokenPolicyRecord = {
   accessTokenTrustedIps: TTrustedIp[];
 };
 
-// Which existing value stands in for a TTL an update leaves out when the update checks TTL against max TTL. The auth
-// methods disagree today and the move keeps each one's check.
-export enum MissingTtlFallback {
-  // Universal Auth, Token Auth, AWS, Azure, GCP, JWT, Kubernetes, OIDC.
-  ExistingMaxTtl = "existing-max-ttl",
-  // AliCloud, LDAP, OCI, SPIFFE, TLS certificate.
-  ExistingTtl = "existing-ttl"
-}
-
 // The noun in the plan-restriction message: Universal Auth says "service token" for both of its lists.
 export enum TrustedIpsSubject {
   AccessToken = "access token",
@@ -141,16 +132,17 @@ export class AccessTokenPolicy {
     return AccessTokenPolicy.restrictsIps(this.trustedIps);
   }
 
-  // Applies a partial update. A field left out keeps its value. The TTL check keeps the legacy `||` reading, so 0 counts
-  // as "not sent" there, and the method picks which existing value stands in for a TTL left out.
-  update(changes: TAccessTokenPolicyChanges, fallback: MissingTtlFallback): AccessTokenPolicy {
-    const maxTtl = changes.accessTokenMaxTTL || this.maxTtl;
-    const ttl = changes.accessTokenTTL || (fallback === MissingTtlFallback.ExistingTtl ? this.ttl : this.maxTtl);
-    if (maxTtl > 0 && ttl > maxTtl) throw new RuleViolationError({ message: TTL_ABOVE_MAX_MESSAGE });
+  // Applies a partial update. A field left out keeps its value. The TTL pair is checked only when the update sends a
+  // TTL, so an update that leaves both out never trips over a stored pair; a max TTL of 0 means no limit.
+  update(changes: TAccessTokenPolicyChanges): AccessTokenPolicy {
+    const ttl = changes.accessTokenTTL ?? this.ttl;
+    const maxTtl = changes.accessTokenMaxTTL ?? this.maxTtl;
+    const sendsTtl = changes.accessTokenTTL !== undefined || changes.accessTokenMaxTTL !== undefined;
+    if (sendsTtl && maxTtl > 0 && ttl > maxTtl) throw new RuleViolationError({ message: TTL_ABOVE_MAX_MESSAGE });
 
     return AccessTokenPolicy.restore({
-      accessTokenTTL: changes.accessTokenTTL ?? this.ttl,
-      accessTokenMaxTTL: changes.accessTokenMaxTTL ?? this.maxTtl,
+      accessTokenTTL: ttl,
+      accessTokenMaxTTL: maxTtl,
       accessTokenNumUsesLimit: changes.accessTokenNumUsesLimit ?? this.numUsesLimit,
       accessTokenPeriod: changes.accessTokenPeriod ?? this.period,
       accessTokenTrustedIps: changes.accessTokenTrustedIps ?? this.accessTokenTrustedIps

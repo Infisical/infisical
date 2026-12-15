@@ -1,6 +1,6 @@
 import { extractIPDetails, IPType } from "@app/lib/ip";
 
-import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject } from "./access-token-policy";
+import { AccessTokenPolicy, TrustedIpsSubject } from "./access-token-policy";
 
 const WILDCARDS = [extractIPDetails("0.0.0.0/0"), extractIPDetails("::/0")];
 
@@ -39,38 +39,77 @@ describe("AccessTokenPolicy.create", () => {
 });
 
 describe("AccessTokenPolicy.update", () => {
-  test("should check a missing TTL against the existing max TTL for the max-TTL fallback methods", () => {
+  test("should check a lowered max TTL against the existing TTL", () => {
     // Setup
-    const existing = policy({ accessTokenTTL: 100, accessTokenMaxTTL: 1000 });
+    const existing = policy({ accessTokenTTL: 600, accessTokenMaxTTL: 1000 });
 
     // Action
-    const lowered = () => existing.update({ accessTokenMaxTTL: 500 }, MissingTtlFallback.ExistingMaxTtl);
+    const lowered = () => existing.update({ accessTokenMaxTTL: 500 });
 
     // Assert
     expect(lowered).toThrow("Access token TTL cannot be greater than max TTL");
   });
 
-  test("should check a missing TTL against the existing TTL for the TTL fallback methods", () => {
+  test("should check a raised TTL against the existing max TTL", () => {
     // Setup
     const existing = policy({ accessTokenTTL: 100, accessTokenMaxTTL: 1000 });
 
     // Action
-    const updated = existing.update({ accessTokenMaxTTL: 500 }, MissingTtlFallback.ExistingTtl);
+    const raised = () => existing.update({ accessTokenTTL: 2000 });
+
+    // Assert
+    expect(raised).toThrow("Access token TTL cannot be greater than max TTL");
+  });
+
+  test("should keep the existing TTL when only a max TTL above it is sent", () => {
+    // Setup
+    const existing = policy({ accessTokenTTL: 100, accessTokenMaxTTL: 1000 });
+
+    // Action
+    const updated = existing.update({ accessTokenMaxTTL: 500 });
 
     // Assert
     expect(updated.toJSON()).toMatchObject({ accessTokenTTL: 100, accessTokenMaxTTL: 500 });
   });
 
-  test("should treat a sent 0 as not sent in the check but still store it", () => {
+  test("should accept any TTL once the max TTL is set to 0", () => {
     // Setup
     const existing = policy({ accessTokenTTL: 100, accessTokenMaxTTL: 1000 });
 
     // Action
-    const updated = existing.update({ accessTokenTTL: 0, accessTokenNumUsesLimit: 5 }, MissingTtlFallback.ExistingTtl);
+    const updated = existing.update({ accessTokenTTL: 5000, accessTokenMaxTTL: 0 });
+
+    // Assert
+    expect(updated.toJSON()).toMatchObject({ accessTokenTTL: 5000, accessTokenMaxTTL: 0 });
+  });
+
+  test("should store a sent TTL of 0 and leave the original policy unchanged", () => {
+    // Setup
+    const existing = policy({ accessTokenTTL: 100, accessTokenMaxTTL: 1000 });
+
+    // Action
+    const updated = existing.update({ accessTokenTTL: 0, accessTokenNumUsesLimit: 5 });
 
     // Assert
     expect(updated.toJSON()).toMatchObject({ accessTokenTTL: 0, accessTokenMaxTTL: 1000, accessTokenNumUsesLimit: 5 });
     expect(existing.accessTokenTTL).toBe(100);
+  });
+
+  test("should not check a stored pair when the update sends no TTL", () => {
+    // Setup
+    const existing = AccessTokenPolicy.restore({
+      accessTokenTTL: 2000,
+      accessTokenMaxTTL: 1000,
+      accessTokenNumUsesLimit: 0,
+      accessTokenPeriod: 0,
+      accessTokenTrustedIps: WILDCARDS
+    });
+
+    // Action
+    const updated = existing.update({ accessTokenNumUsesLimit: 3 });
+
+    // Assert
+    expect(updated.accessTokenNumUsesLimit).toBe(3);
   });
 });
 

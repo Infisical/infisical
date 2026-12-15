@@ -84,7 +84,7 @@ export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TM
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: gcpAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: gcpAuth.accessTokenMaxTTL
         };
       } catch (error) {

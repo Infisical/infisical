@@ -12,7 +12,7 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 
-import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../../models/access-token-policy";
+import { AccessTokenPolicy, TrustedIpsSubject, TTrustedIp } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import {
@@ -148,17 +148,17 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
     trustedIps?: { ipAddress: string }[];
     trustedIpsSubject: TrustedIpsSubject;
     policy: Partial<Omit<ReturnType<AccessTokenPolicy["toJSON"]>, "accessTokenTrustedIps">>;
-    existing?: { policy: AccessTokenPolicy; missingTtlFallback: MissingTtlFallback };
+    existing?: AccessTokenPolicy;
   }): Promise<AccessTokenPolicy> {
     // The TTL rule runs before the plan check, as in legacy, so the update applies twice: once without the IPs.
-    if (existing) existing.policy.update(policy, existing.missingTtlFallback);
+    if (existing) existing.update(policy);
     else createPolicy(policy, []);
 
     const parsedIps = trustedIps
       ? await this.parseTrustedIps({ orgId, trustedIps, subject: trustedIpsSubject })
       : undefined;
     if (existing) {
-      return existing.policy.update({ ...policy, accessTokenTrustedIps: parsedIps }, existing.missingTtlFallback);
+      return existing.update({ ...policy, accessTokenTrustedIps: parsedIps });
     }
     return createPolicy(policy, parsedIps ?? []);
   }

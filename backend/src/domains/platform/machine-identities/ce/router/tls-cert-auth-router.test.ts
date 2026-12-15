@@ -62,7 +62,7 @@ describe("POST /tls-cert-auth/login", () => {
     // Setup
     const built = await buildServer(async () => ({
       accessToken: "token",
-      identityAccessToken: { id: "token-1" },
+      identityAccessToken: { id: "token-1", accessTokenTTL: 1800 },
       identity: IDENTITY,
       tlsCertAuth: { id: "tls-1", identityId: IDENTITY.id, accessTokenTTL: 3600, accessTokenMaxTTL: 7200 }
     }));
@@ -76,7 +76,7 @@ describe("POST /tls-cert-auth/login", () => {
     expect(response.json()).toEqual({
       accessToken: "token",
       tokenType: "Bearer",
-      expiresIn: 3600,
+      expiresIn: 1800,
       accessTokenMaxTTL: 7200
     });
     expect(built.deps.tlsCertAuthService.login).toHaveBeenCalledWith(

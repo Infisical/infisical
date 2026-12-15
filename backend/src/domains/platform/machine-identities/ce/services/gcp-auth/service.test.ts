@@ -267,12 +267,12 @@ describe("GcpAuthService.update", () => {
     await expect(result).rejects.toThrow(BINDING_MESSAGE);
   });
 
-  test("should check a TTL left out against the stored max TTL", async () => {
+  test("should check the stored TTL against a lowered max TTL", async () => {
     // Setup
     const { service, identity } = await build({ attached: { allowedServiceAccounts: SERVICE_ACCOUNT } });
 
     // Action
-    const result = service.update({ actor: buildActor(), identityId: identity.id, accessTokenMaxTTL: 3600 });
+    const result = service.update({ actor: buildActor(), identityId: identity.id, accessTokenMaxTTL: 1800 });
 
     // Assert
     await expect(result).rejects.toMatchObject({ message: "Access token TTL cannot be greater than max TTL" });

@@ -6,7 +6,7 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { LdapAuth, TLdapUser } from "../../models/ldap-auth";
@@ -295,7 +295,7 @@ export class LdapAuthService implements TLdapAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
-      existing: { policy: ldapAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingTtl }
+      existing: ldapAuth.policy
     });
 
     const template = templateId

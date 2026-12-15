@@ -189,7 +189,7 @@ export const registerSpiffeAuthRouter = async (server: FastifyZodProvider, deps:
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: spiffeAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: spiffeAuth.accessTokenMaxTTL
         };
       } catch (error) {

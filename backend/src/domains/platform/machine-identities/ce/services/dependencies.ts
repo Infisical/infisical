@@ -14,7 +14,7 @@ import {
   TCertificateConfirmation,
   TIdentityAccessTokenJwtPayload
 } from "../models/access-token-claims";
-import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
+import { AccessTokenPolicy, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
 import { TAuthMethodConfig } from "../models/auth-method-config";
 import { Identity, TIdentityRecord } from "../models/identity";
 import { IdentityAuthMethodChange } from "../models/identity-events";
@@ -558,7 +558,7 @@ export type TAuthMethodAdminService = {
     trustedIpsSubject: TrustedIpsSubject;
     policy: Partial<Omit<ReturnType<AccessTokenPolicy["toJSON"]>, "accessTokenTrustedIps">>;
     // Absent when attaching: the policy is checked on its own.
-    existing?: { policy: AccessTokenPolicy; missingTtlFallback: MissingTtlFallback };
+    existing?: AccessTokenPolicy;
   }): Promise<AccessTokenPolicy>;
   // Runs the method's write in a transaction and emits identity.authentication.auth-method-changed in it. Removing the
   // method also deletes its persisted tokens in the transaction and runs afterRevoke after commit; adding or updating

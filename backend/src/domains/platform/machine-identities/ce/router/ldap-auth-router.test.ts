@@ -61,7 +61,7 @@ const BIND_SERVER: TLdapBindServer = {
 
 const issued = (ldapUser: TLdapUser) => ({
   accessToken: "token",
-  identityAccessToken: { id: "token-1" },
+  identityAccessToken: { id: "token-1", accessTokenTTL: 1800 },
   identity: IDENTITY,
   ldapAuth: { identityId: IDENTITY.id, accessTokenTTL: 3600, accessTokenMaxTTL: 7200 },
   ldapUser
@@ -114,7 +114,7 @@ describe("POST /ldap-auth/login", () => {
     expect(response.json()).toEqual({
       accessToken: "token",
       tokenType: "Bearer",
-      expiresIn: 3600,
+      expiresIn: 1800,
       accessTokenMaxTTL: 7200
     });
     expect(directory.servers).toEqual([BIND_SERVER]);

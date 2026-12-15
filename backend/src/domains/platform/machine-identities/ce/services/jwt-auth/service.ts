@@ -9,7 +9,7 @@ import { OrgPermissionIdentityActions } from "@app/domains/platform/organization
 import { crypto } from "@app/lib/crypto";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { JwtAuth, JwtConfigurationType, TJwtAuthRecord, TJwtTokenClaims } from "../../models/jwt-auth";
@@ -166,7 +166,7 @@ export class JwtAuthService implements TJwtAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
-      existing: { policy: jwtAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingMaxTtl }
+      existing: jwtAuth.policy
     });
     if (jwksUrl) await this.deps.outboundUrlGuard.assertAllowed(jwksUrl);
 

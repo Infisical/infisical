@@ -166,7 +166,7 @@ export const registerJwtAuthRouter = async (server: FastifyZodProvider, deps: TM
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: jwtAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: jwtAuth.accessTokenMaxTTL
         };
       } catch (error) {

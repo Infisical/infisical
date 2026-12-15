@@ -92,7 +92,7 @@ const attachSettings = {
   accessTokenMaxTTL: z
     .number()
     .int()
-    .min(1)
+    .min(0)
     .max(315360000)
     .default(2592000)
     .describe(LDAP_AUTH.ATTACH.accessTokenMaxTTL),
@@ -175,7 +175,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
     handler: async (req, res) => {
       const { identityId, username, organizationSlug } = req.body;
       try {
-        const { ldapAuth, ldapUser, accessToken, identity } = await ldapAuthService.login({
+        const { ldapAuth, ldapUser, accessToken, identityAccessToken, identity } = await ldapAuthService.login({
           identityId,
           username,
           organizationSlug,
@@ -203,7 +203,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: ldapAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: ldapAuth.accessTokenMaxTTL
         };
       } catch (error) {

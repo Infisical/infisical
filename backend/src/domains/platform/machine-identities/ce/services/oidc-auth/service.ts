@@ -9,7 +9,7 @@ import { OrgPermissionIdentityActions } from "@app/domains/platform/organization
 import { crypto } from "@app/lib/crypto";
 import { logger } from "@app/lib/logger";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { OidcAuth, TOidcAuthRecord, TOidcTokenClaims } from "../../models/oidc-auth";
@@ -215,13 +215,12 @@ export class OidcAuthService implements TOidcAuthService {
     if (!oidcAuth) throw new RuleViolationError({ message: "Failed to update OIDC Auth" });
 
     const policyInput = { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit };
-    const existing = () => ({ policy: oidcAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingMaxTtl });
     // Legacy checks the TTLs before the template and the trusted IPs after it.
     await authMethodAdminService.validatePolicy({
       orgId: managed.orgId,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: policyInput,
-      existing: existing()
+      existing: oidcAuth.policy
     });
 
     let template: TLinkedAuthTemplate | undefined;
@@ -263,7 +262,7 @@ export class OidcAuthService implements TOidcAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: policyInput,
-      existing: existing()
+      existing: oidcAuth.policy
     });
     if (oidcDiscoveryUrl) await this.deps.outboundUrlGuard.assertAllowed(oidcDiscoveryUrl);
 

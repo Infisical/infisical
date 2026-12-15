@@ -44,9 +44,9 @@ identity delete, because their transaction also runs legacy project access revoc
   project scope, `assertIdentityAuthAccessAllowed`, the instance-admin guard), `validatePolicy`, `runChange` (the
   method's write and the `identity.authentication.auth-method-changed` event in one transaction) and `afterRevoke`
   (revocation marker plus version bump, then the trusted-IP cache).
-- **The TTL check on update is not uniform and stays that way**: a TTL left out falls back to the existing max TTL for
-  UA, Token, AWS, Azure, GCP, JWT, Kubernetes and OIDC, and to the existing TTL for AliCloud, LDAP, OCI, SPIFFE and TLS
-  (`MissingTtlFallback`). Both use the legacy `||` reading, so a sent 0 counts as not sent in the check.
+- **A max TTL of 0 means no limit** everywhere: in the attach schemas (`isTtlWithinMaxTtl`), on create and in
+  `AccessTokenPolicy.update`. An update checks the pair only when it sends a TTL or max TTL, and a value it leaves out
+  is the stored one. Login responses report the issued token's TTL as `expiresIn`, never the method's.
 - **`AccessTokenPolicy.restrictsIps` keeps the legacy comparison** against the strings `0.0.0.0/0` and `::/0`. A parsed
   wildcard is stored as `0.0.0.0` with prefix 0, so it counts as restricting and sets the token's
   `ipRestrictionEnabled` claim; the IP check still lets every address through.

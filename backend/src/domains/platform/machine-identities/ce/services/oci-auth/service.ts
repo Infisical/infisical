@@ -4,7 +4,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { OciAuth } from "../../models/oci-auth";
 import { getOciSignerUserOcid, isOciIdentityHost } from "../../models/oci-signed-request";
@@ -152,7 +152,7 @@ export class OciAuthService implements TOciAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
-      existing: { policy: ociAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingTtl }
+      existing: ociAuth.policy
     });
     ociAuth.update({ tenancyOcid, allowedUsernames }, policy);
 

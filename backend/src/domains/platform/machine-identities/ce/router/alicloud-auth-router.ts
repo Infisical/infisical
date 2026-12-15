@@ -119,7 +119,7 @@ export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, dep
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: aliCloudAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: aliCloudAuth.accessTokenMaxTTL
         };
       } catch (error) {

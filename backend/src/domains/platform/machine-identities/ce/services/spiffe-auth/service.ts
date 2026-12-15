@@ -8,7 +8,7 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import {
   DEFAULT_BUNDLE_REFRESH_HINT_SECONDS,
@@ -270,7 +270,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
-      existing: { policy: spiffeAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingTtl }
+      existing: spiffeAuth.policy
     });
 
     const { encryptor, decryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({

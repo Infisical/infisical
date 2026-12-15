@@ -32,7 +32,7 @@ import {
 } from "@app/lib/credential-checks/kubernetes";
 import { logger } from "@app/lib/logger";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import {
@@ -388,13 +388,12 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     if (!kubernetesAuth) throw new RuleViolationError({ message: "Failed to update Kubernetes Auth" });
 
     const policyInput = { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit };
-    const existing = () => ({ policy: kubernetesAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingMaxTtl });
     // Legacy checks the TTLs before the template and the trusted IPs after it.
     await authMethodAdminService.validatePolicy({
       orgId: managed.orgId,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: policyInput,
-      existing: existing()
+      existing: kubernetesAuth.policy
     });
 
     const plan = await this.deps.licenseService.getPlan(managed.orgId);
@@ -463,7 +462,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: policyInput,
-      existing: existing()
+      existing: kubernetesAuth.policy
     });
 
     if (gatewayId) {

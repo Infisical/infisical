@@ -4,7 +4,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
-import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { TrustedIpsSubject } from "../../models/access-token-policy";
 import { AliCloudAuth } from "../../models/alicloud-auth";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { TAuthMethodAdminService, TIdentityLoginService, TLoginClient } from "../dependencies";
@@ -130,7 +130,7 @@ export class AliCloudAuthService implements TAliCloudAuthService {
       trustedIps: accessTokenTrustedIps,
       trustedIpsSubject: TrustedIpsSubject.AccessToken,
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
-      existing: { policy: aliCloudAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingTtl }
+      existing: aliCloudAuth.policy
     });
     aliCloudAuth.update({ allowedArns }, policy);
 

@@ -621,6 +621,55 @@ describe("LdapAuthService", () => {
       ]);
     });
 
+    test("should keep a sent max TTL of 0 instead of checking the TTL against the stored max TTL", async () => {
+      // Setup
+      const { service, attach, identity } = await build();
+      await attach();
+
+      // Action
+      const updated = await service.update({
+        actor: buildActor(),
+        identityId: identity.id,
+        accessTokenTTL: 86400,
+        accessTokenMaxTTL: 0
+      });
+
+      // Assert
+      expect(updated).toMatchObject({ accessTokenTTL: 86400, accessTokenMaxTTL: 0 });
+    });
+
+    test("should refuse a TTL above the stored max TTL when the max TTL is left out", async () => {
+      // Setup
+      const { service, attach, identity, admin } = await build();
+      await attach();
+
+      // Action
+      const result = service.update({ actor: buildActor(), identityId: identity.id, accessTokenTTL: 86400 });
+
+      // Assert
+      await expect(result).rejects.toMatchObject({
+        name: "RuleViolationError",
+        message: "Access token TTL cannot be greater than max TTL"
+      });
+      expect((await admin.stores.ldapAuthStore.findByIdentityId(identity.id))?.toJSON().accessTokenTTL).toBe(3600);
+    });
+
+    test("should skip the TTL check when the update sends no TTL", async () => {
+      // Setup
+      const { service, attach, identity } = await build();
+      await attach({ accessTokenTTL: 86400, accessTokenMaxTTL: 0 });
+
+      // Action
+      const updated = await service.update({
+        actor: buildActor(),
+        identityId: identity.id,
+        accessTokenNumUsesLimit: 3
+      });
+
+      // Assert
+      expect(updated).toMatchObject({ accessTokenTTL: 86400, accessTokenMaxTTL: 0, accessTokenNumUsesLimit: 3 });
+    });
+
     test("should refuse a new URL without a new bind password", async () => {
       // Setup
       const { service, attach, identity } = await build();

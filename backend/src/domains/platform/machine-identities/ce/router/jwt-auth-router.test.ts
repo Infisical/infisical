@@ -49,11 +49,11 @@ describe("POST /jwt-auth/login", () => {
     app = undefined;
   });
 
-  test("should answer the token with the config's TTLs and audit the login as the identity", async () => {
+  test("should answer the issued token's TTL and the config's max TTL and audit the login as the identity", async () => {
     // Setup
     const built = await buildServer(async () => ({
       accessToken: "token",
-      identityAccessToken: { id: "token-1" },
+      identityAccessToken: { id: "token-1", accessTokenTTL: 1800 },
       identity: IDENTITY,
       jwtAuth: { id: "jwt-1", identityId: IDENTITY.id, accessTokenTTL: 3600, accessTokenMaxTTL: 7200 }
     }));
@@ -67,7 +67,7 @@ describe("POST /jwt-auth/login", () => {
     expect(response.json()).toEqual({
       accessToken: "token",
       tokenType: "Bearer",
-      expiresIn: 3600,
+      expiresIn: 1800,
       accessTokenMaxTTL: 7200
     });
     expect(built.deps.auditLogRecorderService.record).toHaveBeenCalledWith(

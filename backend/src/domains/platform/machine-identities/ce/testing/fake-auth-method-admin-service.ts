@@ -4,7 +4,7 @@ import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/err
 import { TTransaction } from "@app/domains/lib/transactions";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
-import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
+import { AccessTokenPolicy, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
 import {
   TAuthMethodAction,
   TAuthMethodAdminService,
@@ -99,7 +99,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     trustedIps?: { ipAddress: string }[];
     trustedIpsSubject: TrustedIpsSubject;
     policy: Partial<Omit<ReturnType<AccessTokenPolicy["toJSON"]>, "accessTokenTrustedIps">>;
-    existing?: { policy: AccessTokenPolicy; missingTtlFallback: MissingTtlFallback };
+    existing?: AccessTokenPolicy;
   }): Promise<AccessTokenPolicy> {
     const parsedIps = trustedIps
       ? AccessTokenPolicy.parseTrustedIps(trustedIps, {
@@ -108,7 +108,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
         })
       : undefined;
     if (existing) {
-      return existing.policy.update({ ...policy, accessTokenTrustedIps: parsedIps }, existing.missingTtlFallback);
+      return existing.update({ ...policy, accessTokenTrustedIps: parsedIps });
     }
     return AccessTokenPolicy.create({
       accessTokenTTL: policy.accessTokenTTL ?? 0,
