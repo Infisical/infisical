@@ -241,6 +241,17 @@ const LegacyNotifications = ({
   </Card>
 );
 
+const breakGlassBadge = (request: TPamAccessRequest) =>
+  request.isBreakGlass ? (
+    <Badge
+      reason={request.bypassReason ? `Reason: "${request.bypassReason}"` : undefined}
+      tone="bad"
+      icon="shield"
+    >
+      Break-glass
+    </Badge>
+  ) : undefined;
+
 const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: boolean }) => {
   const pam = useV4Adapter("pam");
   const pamAccess = useV4Adapter("pamAccess");
@@ -315,27 +326,15 @@ const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: 
             {info.label}
           </StatusText>
         );
-        return (
-          <Stack gap={4}>
-            {request.autoApprovedAt ? (
-              <Tooltip content={`Approved by the rule "${rule?.name ?? "auto-approval"}"`}>
-                {label}
-              </Tooltip>
-            ) : (
-              label
-            )}
-            {request.isBreakGlass && (
-              <Badge
-                reason={request.bypassReason ? `Reason: "${request.bypassReason}"` : undefined}
-                tone="bad"
-                icon="shield"
-              >
-                Break-glass
-              </Badge>
-            )}
-          </Stack>
+        return request.autoApprovedAt ? (
+          <Tooltip content={`Approved by the rule "${rule?.name ?? "auto-approval"}"`}>
+            {label}
+          </Tooltip>
+        ) : (
+          label
         );
-      }
+      },
+      secondary: breakGlassBadge
     },
     ...(canRevoke
       ? [
