@@ -61,8 +61,8 @@ export type TIdentityStore = {
   // Every identity of every org whose name contains the search term, case-insensitively, ordered by name.
   searchByName(input: TIdentityNameSearch, options?: TReadOptions): Promise<{ identities: Identity[]; total: number }>;
   insert(identity: Identity): Promise<void>;
-  // Writes the name and delete protection, only over the version the identity was read at (StateConflictError when the
-  // row moved on); a row that is gone is left alone. The table's trigger moves updatedAt.
+  // Writes the name and delete protection, only over the version the identity was read at: StateConflictError when the
+  // row moved on, EntityNotFoundError when it is gone. The table's trigger moves updatedAt.
   update(identity: Identity): Promise<void>;
   // False when there was no such identity.
   deleteById(identityId: string): Promise<boolean>;
@@ -95,9 +95,9 @@ export type TAccessTokenStore = {
     input: { identityId: string; authMethod: IdentityAuthMethod; offset: number; limit: number },
     options?: TReadOptions
   ): Promise<{ tokens: AccessToken[]; totalCount: number }>;
-  // Writes the name and the revoked flag, only over the version the token was read at (StateConflictError when the row
-  // moved on). The row as stored, null when it is gone.
-  update(token: AccessToken): Promise<AccessToken | null>;
+  // Writes the name and the revoked flag, only over the version the token was read at: StateConflictError when the row
+  // moved on, EntityNotFoundError when it is gone. Returns the row as stored.
+  update(token: AccessToken): Promise<AccessToken>;
   // Revokes whatever changed since the token was read, so a revocation never conflicts. Moves the version, so a rename
   // that read the token as active cannot save it back that way. The row as stored, null when it is gone.
   revoke(tokenId: string): Promise<AccessToken | null>;
@@ -124,7 +124,9 @@ export type TRevocationStore = {
 // One auth method's config table. Every method's store has these; a method adds its own lookups.
 export type TAuthMethodStore<TConfig extends TAuthMethodConfig> = {
   findByIdentityId(identityId: string, options?: TReadOptions): Promise<TConfig | null>;
-  // insert and update return the row as stored, so a response carries the table's own timestamps.
+  // insert and update return the row as stored, so a response carries the table's own timestamps. update writes only
+  // over the version the config was read at: StateConflictError when the row moved on, EntityNotFoundError when it is
+  // gone.
   insert(config: TConfig): Promise<TConfig>;
   update(config: TConfig): Promise<TConfig>;
   // The deleted row, null when the identity had none.

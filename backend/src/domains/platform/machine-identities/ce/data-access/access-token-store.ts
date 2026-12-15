@@ -4,7 +4,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { AccessToken, MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "../models/access-token";
-import { staleSaveError, unreadSaveError } from "../models/row-version";
+import { goneSaveError, staleSaveError, unreadSaveError } from "../models/row-version";
 import { TAccessTokenStore, TAccessTokenWithIdentity } from "../services/dependencies";
 import { takeVersion, TVersionedRow, VERSION_COLUMN, WITH_VERSION } from "./row-version";
 
@@ -110,7 +110,7 @@ export class AccessTokenStore implements TAccessTokenStore {
     }
   }
 
-  async update(token: AccessToken): Promise<AccessToken | null> {
+  async update(token: AccessToken): Promise<AccessToken> {
     const { id, name, isAccessTokenRevoked, version } = token.toJSON();
     if (version === null) throw unreadSaveError("Access token");
     let row: TIdentityAccessTokens | undefined;
@@ -128,7 +128,7 @@ export class AccessTokenStore implements TAccessTokenStore {
     }
     if (row) return toAccessToken(row);
     if (exists) throw staleSaveError("The access token");
-    return null;
+    throw goneSaveError("The access token");
   }
 
   async revoke(tokenId: string): Promise<AccessToken | null> {

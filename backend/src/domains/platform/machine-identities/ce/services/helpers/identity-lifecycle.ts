@@ -13,6 +13,7 @@ import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/m
 
 import { Identity } from "../../models/identity";
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
+import { goneSaveError } from "../../models/row-version";
 import {
   TAccessTokenService,
   TIdentityMetadata,
@@ -118,8 +119,11 @@ export class IdentityLifecycle {
       let saved = identity;
       if (changed) {
         await stores.identityStore.update(identity);
-        // The table's trigger moves updatedAt, so read back what was stored.
-        saved = (await stores.identityStore.findById(identity.id)) ?? identity;
+        // The table's trigger moves updatedAt, so read back what was stored. The save just landed in this transaction,
+        // so the row can only be missing if the store is broken.
+        const stored = await stores.identityStore.findById(identity.id);
+        if (!stored) throw goneSaveError("The identity");
+        saved = stored;
       }
       if (alsoWrite) await alsoWrite(memberships);
       const written = metadata ? await IdentityLifecycle.replaceMetadata(memberships, saved, metadata) : [];

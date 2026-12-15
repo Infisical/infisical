@@ -251,7 +251,7 @@ export class TokenAuthService implements TTokenAuthService {
         ...changeOf(managed, actor, IdentityAuthMethodChange.CredentialUpdated),
         credential: { id: token.id, name: token.name }
       },
-      ({ stores }) => this.writeToken(stores.accessTokenStore, token)
+      ({ stores }) => stores.accessTokenStore.update(token)
     );
     return { token: stored.toJSON(), identity: managed.identity, orgId: managed.orgId };
   }
@@ -303,13 +303,6 @@ export class TokenAuthService implements TTokenAuthService {
     const token = await this.deps.accessTokenStore.findForAuthMethod({ tokenId, authMethod: AUTH_METHOD }, options);
     if (!token) throw new EntityNotFoundError({ message: `Token with ID ${tokenId} not found` });
     return token;
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  private async writeToken(accessTokenStore: Pick<TAccessTokenStore, "update">, token: AccessToken) {
-    const stored = await accessTokenStore.update(token);
-    if (!stored) throw new EntityNotFoundError({ message: `Token with ID ${token.id} not found` });
-    return stored;
   }
 
   // eslint-disable-next-line class-methods-use-this

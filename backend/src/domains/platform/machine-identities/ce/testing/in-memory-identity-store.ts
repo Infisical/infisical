@@ -1,5 +1,5 @@
 import { Identity, TIdentityRecord } from "../models/identity";
-import { staleSaveError, unreadSaveError } from "../models/row-version";
+import { goneSaveError, staleSaveError, unreadSaveError } from "../models/row-version";
 import { TIdentityNameSearch, TIdentityStore } from "../services/dependencies";
 import { nextVersion } from "./row-version";
 
@@ -39,10 +39,10 @@ export class InMemoryIdentityStore implements TIdentityStore {
   }
 
   async update(identity: Identity): Promise<void> {
-    const row = this.rows.get(identity.id);
-    if (!row) return;
     const { name, hasDeleteProtection, version } = identity.toJSON();
     if (version === null) throw unreadSaveError("Identity");
+    const row = this.rows.get(identity.id);
+    if (!row) throw goneSaveError("The identity");
     if (row.version !== version) throw staleSaveError("The identity");
     this.rows.set(identity.id, {
       ...row,

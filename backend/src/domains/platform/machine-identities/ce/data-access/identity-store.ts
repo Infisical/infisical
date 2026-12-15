@@ -5,7 +5,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { Identity } from "../models/identity";
-import { staleSaveError, unreadSaveError } from "../models/row-version";
+import { goneSaveError, staleSaveError, unreadSaveError } from "../models/row-version";
 import { TIdentityNameSearch, TIdentityStore } from "../services/dependencies";
 import { takeVersion, TVersionedRow, VERSION_COLUMN, WITH_VERSION } from "./row-version";
 
@@ -82,18 +82,21 @@ export class IdentityStore implements TIdentityStore {
   async update(identity: Identity): Promise<void> {
     const { id, name, hasDeleteProtection, version } = identity.toJSON();
     if (version === null) throw unreadSaveError("Identity");
-    let isStale = false;
+    let updated = 0;
+    let exists = false;
     try {
       const db = this.connection.writer();
-      const updated = await db(TableName.Identity)
+      updated = await db(TableName.Identity)
         .where({ id })
         .whereRaw("?? = ?", [VERSION_COLUMN, version])
         .update({ name, hasDeleteProtection });
-      if (!updated) isStale = Boolean(await db(TableName.Identity).where({ id }).first("id"));
+      if (!updated) exists = Boolean(await db(TableName.Identity).where({ id }).first("id"));
     } catch (error) {
       throw new DatabaseError({ error, name: "UpdateIdentity" });
     }
-    if (isStale) throw staleSaveError("The identity");
+    if (updated) return;
+    if (exists) throw staleSaveError("The identity");
+    throw goneSaveError("The identity");
   }
 
   async deleteById(identityId: string): Promise<boolean> {

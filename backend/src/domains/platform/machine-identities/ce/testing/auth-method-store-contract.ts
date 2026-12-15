@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { StateConflictError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { extractIPDetails } from "@app/lib/ip";
 
 import { AccessTokenPolicy } from "../models/access-token-policy";
@@ -108,6 +108,22 @@ export const describeAuthMethodStoreContract = <TModel extends TAuthMethodConfig
       // Assert
       const found = await store.findByIdentityId(config.identityId);
       expect(found?.policy.toJSON()).toEqual(policyWith(["172.16.0.1"], 90).toJSON());
+    });
+
+    test("should refuse a save over a config another request deleted", async () => {
+      // Setup
+      const { store, newIdentityId } = await setup();
+      const config = await store.insert(factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"])));
+      const read = (await store.findByIdentityId(config.identityId)) as TModel;
+      await store.deleteByIdentityId(config.identityId);
+      factory.change(read, policyWith(["192.168.1.1"], 60));
+
+      // Action
+      const result = store.update(read);
+
+      // Assert
+      await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+      expect(await store.findByIdentityId(config.identityId)).toBeNull();
     });
 
     test("should delete the identity's config and return it once", async () => {

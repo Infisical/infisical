@@ -5,7 +5,7 @@ import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { TTrustedIp } from "../models/access-token-policy";
 import { TAuthMethodConfig, TAuthMethodConfigRecord } from "../models/auth-method-config";
-import { staleSaveError, unreadSaveError } from "../models/row-version";
+import { goneSaveError, staleSaveError, unreadSaveError } from "../models/row-version";
 import { TAuthMethodStore } from "../services/dependencies";
 import { takeVersion, TVersionedRow, VERSION_COLUMN, WITH_VERSION } from "./row-version";
 
@@ -82,12 +82,7 @@ export class AuthMethodStore<
     } catch (error) {
       throw new DatabaseError({ error, name: `Update${this.config.name}` });
     }
-    if (isGone) {
-      throw new DatabaseError({
-        error: new Error(`${this.config.table} row ${id} is gone`),
-        name: `Update${this.config.name}`
-      });
-    }
+    if (isGone) throw goneSaveError("The identity's auth method");
     if (!row) throw staleSaveError("The identity's authentication settings");
     return this.toModel(row);
   }

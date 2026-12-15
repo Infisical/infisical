@@ -1,6 +1,6 @@
 import { TTrustedIp } from "../models/access-token-policy";
 import { TAuthMethodConfig, TAuthMethodConfigRecord } from "../models/auth-method-config";
-import { staleSaveError, unreadSaveError } from "../models/row-version";
+import { goneSaveError, staleSaveError, unreadSaveError } from "../models/row-version";
 import { TAuthMethodStore } from "../services/dependencies";
 import { nextVersion } from "./row-version";
 
@@ -46,8 +46,8 @@ export class InMemoryAuthMethodStore<
   async update(model: TModel): Promise<TModel> {
     const record = model.toJSON();
     const row = this.rows.get(record.identityId);
-    if (!row || row.id !== record.id) throw new Error(`auth method row ${record.id} is gone`);
     if (record.version === null) throw unreadSaveError("Auth method config");
+    if (!row || row.id !== record.id) throw goneSaveError("The identity's auth method");
     if (row.version !== record.version) throw staleSaveError("The identity's authentication settings");
     this.rows.set(record.identityId, {
       ...cloneRecord(record),

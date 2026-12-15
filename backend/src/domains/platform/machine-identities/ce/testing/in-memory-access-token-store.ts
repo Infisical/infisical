@@ -1,7 +1,7 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 
 import { AccessToken, MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS, TAccessTokenRecord } from "../models/access-token";
-import { staleSaveError, unreadSaveError } from "../models/row-version";
+import { goneSaveError, staleSaveError, unreadSaveError } from "../models/row-version";
 import { TAccessTokenStore, TAccessTokenWithIdentity, TIdentityStore } from "../services/dependencies";
 import { nextVersion } from "./row-version";
 
@@ -58,11 +58,11 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
     };
   }
 
-  async update(token: AccessToken): Promise<AccessToken | null> {
-    const row = this.rows.get(token.id);
-    if (!row) return null;
+  async update(token: AccessToken): Promise<AccessToken> {
     const { name, isAccessTokenRevoked, version } = token.toJSON();
     if (version === null) throw unreadSaveError("Access token");
+    const row = this.rows.get(token.id);
+    if (!row) throw goneSaveError("The access token");
     if (row.version !== version) throw staleSaveError("The access token");
     const updated = { ...row, name, isAccessTokenRevoked, version: nextVersion(row.version), updatedAt: new Date() };
     this.rows.set(token.id, updated);

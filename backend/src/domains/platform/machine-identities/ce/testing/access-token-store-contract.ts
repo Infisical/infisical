@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
-import { StateConflictError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 
 import { AccessToken } from "../models/access-token";
 import { Identity } from "../models/identity";
@@ -199,11 +199,11 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
 
       // Action
       const stored = await accessTokenStore.update(token);
-      const missing = await accessTokenStore.update(readBeforeDelete);
+      const missing = accessTokenStore.update(readBeforeDelete);
 
       // Assert
-      expect(stored?.toJSON()).toMatchObject({ id: token.id, name: "rotated", isAccessTokenRevoked: true });
-      expect(missing).toBeNull();
+      expect(stored.toJSON()).toMatchObject({ id: token.id, name: "rotated", isAccessTokenRevoked: true });
+      await expect(missing).rejects.toBeInstanceOf(EntityNotFoundError);
     });
 
     test("should refuse a rename over a version another save moved past", async () => {

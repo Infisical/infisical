@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { StateConflictError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 
 import { Identity } from "../models/identity";
 import { TIdentityStore } from "../services/dependencies";
@@ -159,7 +159,7 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       expect(found?.hasDeleteProtection).toBe(false);
     });
 
-    test("should leave an identity that is gone alone", async () => {
+    test("should refuse a save over an identity another request deleted", async () => {
       // Setup
       const { identityStore, newOrgId } = await setup();
       const created = Identity.create({ name: "gone", orgId: await newOrgId() });
@@ -172,7 +172,7 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       const result = identityStore.update(identity);
 
       // Assert
-      await expect(result).resolves.toBeUndefined();
+      await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
       expect(await identityStore.findById(identity.id)).toBeNull();
     });
 
