@@ -422,12 +422,6 @@ const ImportSecretsContent = ({
     return new TextEncoder().encode(payload).length > MAX_BATCH_REQUEST_BYTES;
   }, [activeSecrets, keyOverrides, nestedImport, projectId, secretPath, selectedEnvs]);
 
-  // A nested or batch-capped upload sends its requests one at a time through the rate-limited
-  // queue and can run for minutes, so the sheet stays open until it finishes, and anything still
-  // queued is dropped if the sheet unmounts anyway
-  useEffect(() => {
-    onLockChange?.(isImporting);
-  }, [isImporting, onLockChange]);
   useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   const handleParsedSecrets = useCallback((env: TParsedEnv, jsonSource?: string) => {
@@ -475,6 +469,7 @@ const ImportSecretsContent = ({
 
     if (isImportRunningRef.current) return;
     isImportRunningRef.current = true;
+    onLockChange?.(true);
     setIsImporting.on();
     const flow = {
       action: "import" as const,
@@ -1000,6 +995,7 @@ const ImportSecretsContent = ({
       showSecretWriteErrors([{ error: err }]);
     } finally {
       isImportRunningRef.current = false;
+      onLockChange?.(false);
       setNestedProgress(null);
       setIsImporting.off();
     }
@@ -1582,10 +1578,11 @@ export const ImportSecretsSheet = ({
     },
     [isOpen, telemetry]
   );
-  const [isLocked, setIsLocked] = useState(false);
+  const lockedInvocation = useRef<object | null>(null);
   const handleLockChange = useCallback(
     (locked: boolean) => {
-      if (owner.current.invocation === invocation) setIsLocked(locked);
+      if (owner.current.invocation === invocation)
+        lockedInvocation.current = locked ? invocation : null;
     },
     [invocation]
   );
@@ -1603,7 +1600,7 @@ export const ImportSecretsSheet = ({
     return true;
   };
   const handleOpenChange = (open: boolean) => {
-    if (!open && isLocked) return;
+    if (!open && lockedInvocation.current === invocation) return;
     closeSheet(open);
   };
 

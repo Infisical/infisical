@@ -3,6 +3,7 @@ import { isAxiosError } from "axios";
 import { wasErrorReported } from "@app/hooks/api/reactQuery";
 import { SecretType } from "@app/hooks/api/secrets/types";
 import type { WsTag } from "@app/hooks/api/tags/types";
+import { groupBy } from "@app/lib/fn/array";
 
 import { errorMessage } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
@@ -28,11 +29,6 @@ export type ApplyResult = { written: ApplyScope[]; held: (ApplyScope & { request
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
-const groupBy = <T>(items: T[], key: (item: T) => string) =>
-  items.reduce<Record<string, T[]>>((groups, item) => {
-    const id = key(item);
-    return { ...groups, [id]: [...(groups[id] ?? []), item] };
-  }, {});
 const scopeOf = (resource: Resource) => `${resource.environment}\u0000${resource.path}`;
 const valueOf = (secret: Secret) =>
   secret.value.status === "present" ? secret.value.value : undefined;
