@@ -20,6 +20,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { format } from "date-fns";
@@ -125,14 +126,9 @@ export const PamDiscoveryPage = () => {
         return (
           <Inline gap={8} align="center" wrap={false}>
             {meta && <ProviderIcon icon={meta.icon} alt="" size="sm" />}
-            <Button
-              variant="link"
-              underline="hover"
-              title={row.name}
-              onClick={() => sheet.openSheet(row.id)}
-            >
+            <RowButton title={row.name} onClick={() => sheet.openSheet(row.id)}>
               {row.name}
-            </Button>
+            </RowButton>
           </Inline>
         );
       },
@@ -201,8 +197,6 @@ export const PamDiscoveryPage = () => {
           loading={isPending}
           getRowId={(row) => row.id}
           rowLabel={(row) => row.name}
-          // v4-check-ignore row-activate-navigates -- opens the source sheet in place; the search param only keeps it addressable
-          onRowActivate={(row) => sheet.openSheet(row.id)}
           rowActions={{
             menuLabel: "Source options",
             renderMenu: (row) => (

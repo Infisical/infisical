@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { Inline } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 
 import type {
   BillingBreakdownScopeKind,
@@ -236,9 +236,7 @@ export const SubscriptionsTable = ({
             <Stacked
               primary={
                 <Inline gap={8} wrap={false}>
-                  <Button variant="link" underline="hover" onClick={() => setOpenId(prod.id)}>
-                    {prod.name}
-                  </Button>
+                  <RowButton onClick={() => setOpenId(prod.id)}>{prod.name}</RowButton>
                   {prod.addon && <Badge size="sm">Add-on</Badge>}
                 </Inline>
               }
@@ -297,7 +295,6 @@ export const SubscriptionsTable = ({
         rows={rows}
         getRowId={(row) => row.prod.id}
         rowLabel={(row) => row.prod.name}
-        onRowActivate={(row) => setOpenId(row.prod.id)}
         rowHeight={56}
       />
       {open && (

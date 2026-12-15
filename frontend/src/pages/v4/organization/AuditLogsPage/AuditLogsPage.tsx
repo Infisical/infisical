@@ -19,6 +19,7 @@ import { DataList } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import {
   Sheet,
   SheetBody,
@@ -232,14 +233,12 @@ const makeColumns = (
           style={{ minWidth: 0, overflow: "hidden" }}
           title={[row.event.type, detail].filter(Boolean).join(", ")}
         >
-          <Button
-            variant="link"
-            underline="hover"
+          <RowButton
             onClick={() => onOpen(row)}
             style={{ minWidth: 0, flexShrink: 1, font: "inherit" }}
           >
             <code style={truncate}>{row.event.type}</code>
-          </Button>
+          </RowButton>
           {detail && (
             <Meta
               mono={false}
@@ -838,7 +837,6 @@ const LogsTable = ({
       loading={isPending && !onUpgrade}
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
-      onRowActivate={setOpened}
       rowHeight={rowHeight}
       virtual={!actorId}
       persistentStatus={
