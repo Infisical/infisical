@@ -67,6 +67,20 @@ describe("PlanetScaleProvider", () => {
     });
   });
 
+  test.each([
+    { replica: true, expected: true },
+    { replica: false, expected: undefined },
+    { replica: undefined, expected: undefined }
+  ])("create sends replica only when it is true (replica: $replica)", async ({ replica, expected }) => {
+    mockedPost.mockResolvedValueOnce({ data: { id: "pw-1" } } as AxiosResponse);
+
+    await PlanetScaleProvider().create({ ...createArgs(Date.now() + 60_000), inputs: { ...inputs, replica } });
+
+    const [, body] = mockedPost.mock.calls[0];
+    expect("replica" in body).toBe(expected !== undefined);
+    expect(body.replica).toBe(expected);
+  });
+
   test("create turns the name template into a name PlanetScale accepts", async () => {
     mockedPost.mockResolvedValueOnce({ data: { id: "pw-1" } } as AxiosResponse);
 
