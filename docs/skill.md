@@ -36,7 +36,7 @@ without asking the user to run them. The
 leave out.
 
 1. **Install the CLI:** If `infisical --version` fails, run `npm install -g @infisical/cli`, which doesn't need
-   `sudo`. Use the steps in [Install the CLI](https://infisical.com/docs/cli/install.md) only if npm isn't available.
+   `sudo`. If npm isn't available or the install fails, use the steps in [Install the CLI](https://infisical.com/docs/cli/install.md) instead.
 2. **Log in:** Run `infisical login status --json`. If it shows no session, tell the user that a browser is about to
    open where they can log in or sign up, then run `infisical login --domain https://app.infisical.com` yourself, with
    a subprocess timeout of at least 10 minutes. Run it in the foreground and wait for it to exit, rather than running
