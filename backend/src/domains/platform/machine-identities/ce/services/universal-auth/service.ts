@@ -83,7 +83,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       client,
       verify: async ({ identity }) => {
         universalAuth.assertClientIpTrusted(client.ipAddress);
-        matched = await this.$verifyClientSecret(universalAuth, identity, clientSecret);
+        matched = await this.verifyClientSecret(universalAuth, identity, clientSecret);
         const clientSecretId = matched.id;
         const countsEveryUse = matched.hasUsesLimit;
         return {
@@ -174,7 +174,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       action: OrgPermissionIdentityActions.EditAuth,
       baseMessage: "Failed to update universal auth of identity with more privileged role"
     });
-    const universalAuth = await this.$findConfigRowFirst(managed, { readFrom: ReadFrom.Primary });
+    const universalAuth = await this.findConfigRowFirst(managed, { readFrom: ReadFrom.Primary });
 
     const policy = await authMethodAdminService.validatePolicy({
       orgId: managed.orgId,
@@ -211,7 +211,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       identityId,
       action: OrgPermissionIdentityActions.Read
     });
-    const universalAuth = await this.$findConfigRowFirst(managed);
+    const universalAuth = await this.findConfigRowFirst(managed);
     return { ...universalAuth.toJSON(), orgId: managed.orgId };
   }
 
@@ -223,7 +223,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       action: OrgPermissionIdentityActions.RevokeAuth,
       baseMessage: "Failed to revoke universal auth of identity with more privileged role"
     });
-    this.$assertHasUniversalAuth(managed);
+    this.assertHasUniversalAuth(managed);
 
     const deleted = await authMethodAdminService.runChange(
       changeOf(managed, actor, IdentityAuthMethodChange.Removed),
@@ -256,7 +256,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       action: OrgPermissionIdentityActions.CreateToken,
       baseMessage: "Failed to create client secret for identity with more privileged role"
     });
-    const universalAuth = await this.$findConfig(managed);
+    const universalAuth = await this.findConfig(managed);
 
     const { clientSecret, secret } = await ClientSecret.generate({
       universalAuthId: universalAuth.id,
@@ -283,7 +283,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       baseMessage: "Failed to get identity client secret with more privileged role",
       guardInstanceAdmin: false
     });
-    const universalAuth = await this.$findConfig(managed);
+    const universalAuth = await this.findConfig(managed);
     const clientSecrets = await this.deps.clientSecretStore.listActive({ universalAuthId: universalAuth.id });
     return { clientSecrets: clientSecrets.map((secret) => secret.toJSON()), orgId: managed.orgId };
   }
@@ -304,7 +304,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       baseMessage: "Failed to read identity client secret of identity with more privileged role",
       guardInstanceAdmin: false
     });
-    const clientSecret = await this.$findClientSecret(managed, clientSecretId);
+    const clientSecret = await this.findClientSecret(managed, clientSecretId);
     return { ...clientSecret.toJSON(), identityId, orgId: managed.orgId };
   }
 
@@ -324,7 +324,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       action: OrgPermissionIdentityActions.DeleteToken,
       baseMessage: "Failed to revoke identity client secret with more privileged role"
     });
-    const clientSecret = await this.$findClientSecret(managed, clientSecretId);
+    const clientSecret = await this.findClientSecret(managed, clientSecretId);
 
     // The marker goes in before the secret is flagged: if the flag fails, its tokens are already refused and a retry
     // flags it again; the other way round would leave a flagged secret whose tokens still authenticate.
@@ -351,7 +351,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       action: OrgPermissionIdentityActions.Edit,
       guardInstanceAdmin: true
     });
-    this.$assertHasUniversalAuth(managed);
+    this.assertHasUniversalAuth(managed);
     const deleted = await this.deps.lockoutCache.clearForAuthMethod({ identityId, authMethod: AUTH_METHOD });
     return { deleted, identityId, orgId: managed.orgId };
   }
@@ -391,7 +391,7 @@ export class UniversalAuthService implements TUniversalAuthService {
 
   // Refuses a locked client ID before hashing, and counts a wrong secret under the lockout's lock, re-reading the
   // count there so concurrent failures are not lost.
-  private async $verifyClientSecret(
+  private async verifyClientSecret(
     universalAuth: UniversalAuth,
     identity: Identity,
     secret: string
@@ -440,20 +440,20 @@ export class UniversalAuthService implements TUniversalAuthService {
     return matched;
   }
 
-  private async $findConfig(managed: TManagedIdentity): Promise<UniversalAuth> {
-    this.$assertHasUniversalAuth(managed);
-    return this.$loadConfig(managed);
+  private async findConfig(managed: TManagedIdentity): Promise<UniversalAuth> {
+    this.assertHasUniversalAuth(managed);
+    return this.loadConfig(managed);
   }
 
   // Get and update look the row up before checking the identity's auth methods, so a missing config is a 404 there
   // and a 400 everywhere else, as in the legacy API.
-  private async $findConfigRowFirst(managed: TManagedIdentity, options?: TReadOptions): Promise<UniversalAuth> {
-    const universalAuth = await this.$loadConfig(managed, options);
-    this.$assertHasUniversalAuth(managed);
+  private async findConfigRowFirst(managed: TManagedIdentity, options?: TReadOptions): Promise<UniversalAuth> {
+    const universalAuth = await this.loadConfig(managed, options);
+    this.assertHasUniversalAuth(managed);
     return universalAuth;
   }
 
-  private async $loadConfig(managed: TManagedIdentity, options?: TReadOptions): Promise<UniversalAuth> {
+  private async loadConfig(managed: TManagedIdentity, options?: TReadOptions): Promise<UniversalAuth> {
     const universalAuth = await this.deps.universalAuthStore.findByIdentityId(managed.identity.id, options);
     if (!universalAuth) {
       throw new EntityNotFoundError({
@@ -463,8 +463,8 @@ export class UniversalAuthService implements TUniversalAuthService {
     return universalAuth;
   }
 
-  private async $findClientSecret(managed: TManagedIdentity, clientSecretId: string): Promise<ClientSecret> {
-    const universalAuth = await this.$findConfig(managed);
+  private async findClientSecret(managed: TManagedIdentity, clientSecretId: string): Promise<ClientSecret> {
+    const universalAuth = await this.findConfig(managed);
     const clientSecret = await this.deps.clientSecretStore.findById({
       id: clientSecretId,
       universalAuthId: universalAuth.id
@@ -476,7 +476,7 @@ export class UniversalAuthService implements TUniversalAuthService {
   }
 
   // eslint-disable-next-line class-methods-use-this
-  private $assertHasUniversalAuth(managed: TManagedIdentity): void {
+  private assertHasUniversalAuth(managed: TManagedIdentity): void {
     if (!managed.authMethods.includes(AUTH_METHOD))
       throw new RuleViolationError({ message: NO_UNIVERSAL_AUTH_MESSAGE });
   }

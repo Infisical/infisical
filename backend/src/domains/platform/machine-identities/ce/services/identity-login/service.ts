@@ -65,7 +65,7 @@ export class IdentityLoginService implements TIdentityLoginService {
   }: TLoginInput): Promise<TIssuedAccessToken & { identity: Identity }> {
     const startTime = performance.now();
     const identity = await this.deps.identityStore.findById(identityId);
-    const org = identity ? await this.$findOrg(identity.orgId) : null;
+    const org = identity ? await this.findOrg(identity.orgId) : null;
     if (!identity || !org) throw new AuthenticationRefusedError({ message: "Identity not found" });
 
     const recordAttempt = (result: AuthAttemptAuthResult, error?: unknown) => {
@@ -86,10 +86,10 @@ export class IdentityLoginService implements TIdentityLoginService {
 
     try {
       const verified = await verify({ identity, org });
-      const scope = await this.$resolveScope({ identity, org, organizationSlug, subOrganizationNoun });
+      const scope = await this.resolveLoginScope({ identity, org, organizationSlug, subOrganizationNoun });
       if (verified.onAuthorized) await verified.onAuthorized();
       await this.recordLogin({ identity, authMethod });
-      const issued = await this.$issue({ identity, authMethod, scope, policy, verified });
+      const issued = await this.issue({ identity, authMethod, scope, policy, verified });
       recordAttempt(AuthAttemptAuthResult.SUCCESS);
       return { ...issued, identity };
     } catch (error) {
@@ -105,9 +105,9 @@ export class IdentityLoginService implements TIdentityLoginService {
     identity: Identity;
     organizationSlug?: string;
   }): Promise<TTokenScope> {
-    const org = await this.$findOrg(identity.orgId);
+    const org = await this.findOrg(identity.orgId);
     if (!org) throw new EntityNotFoundError({ message: `Organization with ID '${identity.orgId}' not found` });
-    return this.$resolveScope({ identity, org, organizationSlug });
+    return this.resolveLoginScope({ identity, org, organizationSlug });
   }
 
   async recordLogin({ identity, authMethod }: { identity: Identity; authMethod: IdentityAuthMethod }): Promise<void> {
@@ -120,7 +120,7 @@ export class IdentityLoginService implements TIdentityLoginService {
     });
   }
 
-  private async $findOrg(orgId: string): Promise<TLoginOrg | null> {
+  private async findOrg(orgId: string): Promise<TLoginOrg | null> {
     const org = await this.deps.organizationsService.findAnyOrganization(orgId);
     if (!org) return null;
     const { id, name, slug, rootOrgId, parentOrgId } = org.toJSON();
@@ -128,7 +128,7 @@ export class IdentityLoginService implements TIdentityLoginService {
   }
 
   // A sub-org identity is always scoped to its own org; a root org identity may name one of its root's sub-orgs.
-  private async $resolveScope({
+  private async resolveLoginScope({
     identity,
     org,
     organizationSlug,
@@ -178,7 +178,7 @@ export class IdentityLoginService implements TIdentityLoginService {
     };
   }
 
-  private async $issue({
+  private async issue({
     identity,
     authMethod,
     scope,

@@ -150,7 +150,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
       client,
       verify: async ({ identity }) => {
         const { allowedAudiences } = spiffeAuth;
-        const { jwksJson, fromCache } = await this.$resolveJwks({ spiffeAuth, orgId: identity.orgId });
+        const { jwksJson, fromCache } = await this.resolveJwks({ spiffeAuth, orgId: identity.orgId });
         let verified = await verifyJwtSvid(jwtValue, jwksJson, allowedAudiences);
 
         // A key rotated since the bundle was cached: one login per cooldown refetches it and retries.
@@ -160,7 +160,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
           verified.failure === JWT_SVID_NO_MATCHING_KEY_MESSAGE &&
           (await this.deps.spiffeKidMissCache.claimRefresh(spiffeAuth.id))
         ) {
-          const refreshed = await this.$resolveJwks({ spiffeAuth, orgId: identity.orgId, forceRefresh: true });
+          const refreshed = await this.resolveJwks({ spiffeAuth, orgId: identity.orgId, forceRefresh: true });
           verified = await verifyJwtSvid(jwtValue, refreshed.jwksJson, allowedAudiences);
         }
 
@@ -204,7 +204,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
     });
 
     const flatBundle = flattenTrustBundle(trustBundleDistribution);
-    await this.$validateTrustBundle(trustBundleDistribution);
+    await this.validateTrustBundle(trustBundleDistribution);
 
     const { encryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
@@ -280,7 +280,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
     const changes: Partial<TSpiffeAuthSettings> = { trustDomain, allowedSpiffeIds, allowedAudiences };
     if (trustBundleDistribution) {
       const flatBundle = flattenTrustBundle(trustBundleDistribution);
-      await this.$validateTrustBundle(trustBundleDistribution);
+      await this.validateTrustBundle(trustBundleDistribution);
       changes.configurationType = flatBundle.configurationType;
       changes.bundleEndpointUrl = flatBundle.bundleEndpointUrl;
       changes.bundleRefreshHintSeconds = flatBundle.bundleRefreshHintSeconds;
@@ -368,7 +368,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
       });
     }
 
-    await this.$resolveJwks({ spiffeAuth, orgId: managed.orgId, forceRefresh: true });
+    await this.resolveJwks({ spiffeAuth, orgId: managed.orgId, forceRefresh: true });
 
     const { decryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
@@ -388,7 +388,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
   }
 
   // A static bundle must parse; a remote one must pass the outbound check, fetch and parse.
-  private async $validateTrustBundle(distribution: TSpiffeTrustBundleDistribution): Promise<void> {
+  private async validateTrustBundle(distribution: TSpiffeTrustBundleDistribution): Promise<void> {
     if (distribution.profile === SpiffeTrustBundleProfile.STATIC) {
       parseSpiffeBundleJwtAuthorities(distribution.bundle);
       return;
@@ -412,7 +412,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
 
   // The bundle a login verifies against: the static one, or the remote one from cache while fresh, else fetched and
   // cached.
-  private async $resolveJwks({
+  private async resolveJwks({
     spiffeAuth,
     orgId,
     forceRefresh

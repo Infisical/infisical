@@ -69,7 +69,7 @@ export class FakeAccessTokenService implements TAccessTokenService {
     accessToken: string;
     clientCertificate?: string;
   }): Promise<{ accessToken: string; expiresIn: number; accessTokenMaxTTL: number }> {
-    const found = this.$findIssued(accessToken, "Cannot renew revoked or unknown access token");
+    const found = this.findIssued(accessToken, "Cannot renew revoked or unknown access token");
     return {
       accessToken: found.result.accessToken,
       expiresIn: found.result.identityAccessToken.accessTokenTTL,
@@ -80,7 +80,7 @@ export class FakeAccessTokenService implements TAccessTokenService {
   async revoke(
     accessToken: string
   ): Promise<{ revokedToken: { id: string; identityId: string; isAccessTokenRevoked: true } }> {
-    const { identityAccessToken } = this.$findIssued(accessToken, "Failed to authorize: token has been revoked").result;
+    const { identityAccessToken } = this.findIssued(accessToken, "Failed to authorize: token has been revoked").result;
     this.revokedTokens.push({
       tokenId: identityAccessToken.id,
       identityId: identityAccessToken.identityId,
@@ -161,7 +161,7 @@ export class FakeAccessTokenService implements TAccessTokenService {
     return 0;
   }
 
-  private $findIssued(accessToken: string, refusal: string) {
+  private findIssued(accessToken: string, refusal: string) {
     const found = this.issued.find((entry) => entry.result.accessToken === accessToken);
     const isRevoked =
       found && this.revokedTokens.some((revoked) => revoked.tokenId === found.result.identityAccessToken.id);

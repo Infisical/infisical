@@ -13,22 +13,22 @@ export class KubernetesGatewayUsageStore implements TKubernetesGatewayUsageStore
   constructor(private readonly connection: TStoreConnection) {}
 
   findByGatewayId(gatewayId: string): Promise<TGatewayConnectedKubernetesAuth[]> {
-    return this.$findBy("gatewayV2Id", gatewayId, "FindIdentityKubernetesAuthsByGatewayId");
+    return this.findBy("gatewayV2Id", gatewayId, "FindIdentityKubernetesAuthsByGatewayId");
   }
 
   countByGatewayIds(gatewayIds: string[]): Promise<Map<string, number>> {
-    return this.$countBy("gatewayV2Id", gatewayIds, "CountIdentityKubernetesAuthsByGatewayIds");
+    return this.countBy("gatewayV2Id", gatewayIds, "CountIdentityKubernetesAuthsByGatewayIds");
   }
 
   findByGatewayPoolId(gatewayPoolId: string): Promise<TGatewayConnectedKubernetesAuth[]> {
-    return this.$findBy("gatewayPoolId", gatewayPoolId, "FindIdentityKubernetesAuthsByGatewayPoolId");
+    return this.findBy("gatewayPoolId", gatewayPoolId, "FindIdentityKubernetesAuthsByGatewayPoolId");
   }
 
   countByGatewayPoolIds(gatewayPoolIds: string[]): Promise<Map<string, number>> {
-    return this.$countBy("gatewayPoolId", gatewayPoolIds, "CountIdentityKubernetesAuthsByGatewayPoolIds");
+    return this.countBy("gatewayPoolId", gatewayPoolIds, "CountIdentityKubernetesAuthsByGatewayPoolIds");
   }
 
-  private async $findBy(column: TGatewayColumn, id: string, name: string): Promise<TGatewayConnectedKubernetesAuth[]> {
+  private async findBy(column: TGatewayColumn, id: string, name: string): Promise<TGatewayConnectedKubernetesAuth[]> {
     try {
       const db = this.connection.reader();
       return (await db(TableName.IdentityKubernetesAuth)
@@ -45,7 +45,7 @@ export class KubernetesGatewayUsageStore implements TKubernetesGatewayUsageStore
   }
 
   // One grouped query for every id, where legacy counted one gateway at a time.
-  private async $countBy(column: TGatewayColumn, ids: string[], name: string): Promise<Map<string, number>> {
+  private async countBy(column: TGatewayColumn, ids: string[], name: string): Promise<Map<string, number>> {
     const counts = new Map(ids.map((id) => [id, 0]));
     if (!ids.length) return counts;
     try {

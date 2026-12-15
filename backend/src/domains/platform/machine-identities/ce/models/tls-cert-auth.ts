@@ -212,12 +212,12 @@ export class TlsCertAuth {
     const leafPem = presented?.[0];
     if (!leafPem) throw new RuleViolationError({ message: "Missing client certificate" });
 
-    const leaf = this.$parsePresented(leafPem, "leaf");
+    const leaf = this.parsePresented(leafPem, "leaf");
     if ("refusal" in leaf) return leaf;
     const { certificate } = leaf;
     const ca = new crypto.nativeCrypto.X509Certificate(caCertificate);
 
-    const issuerRefusal = await this.$findIssuerRefusal(certificate, presented.slice(1), ca, now);
+    const issuerRefusal = await this.findIssuerRefusal(certificate, presented.slice(1), ca, now);
     if (issuerRefusal) return { refusal: issuerRefusal };
 
     // `.ca` covers certificates marked CA:TRUE; the raw comparison also covers a self-signed CA that omits basic
@@ -282,7 +282,7 @@ export class TlsCertAuth {
     return { ...this.record, accessTokenTrustedIps: [...this.record.accessTokenTrustedIps] };
   }
 
-  private async $findIssuerRefusal(
+  private async findIssuerRefusal(
     leaf: TNativeX509,
     intermediatePems: string[],
     ca: TNativeX509,
@@ -293,7 +293,7 @@ export class TlsCertAuth {
       // so an issuer can rotate beneath a stable root (SPIRE X.509-SVID intermediates, for one).
       const presentedChain: TNativeX509[] = [];
       for (const pem of intermediatePems) {
-        const parsed = this.$parsePresented(pem, "chain");
+        const parsed = this.parsePresented(pem, "chain");
         if ("refusal" in parsed) return parsed.refusal;
         presentedChain.push(parsed.certificate);
       }
@@ -322,7 +322,7 @@ export class TlsCertAuth {
   // Refuses rather than 500s on a certificate that carries the PEM markers but will not parse, since reading it is
   // what would establish who the client is, and a refusal keeps a client probing with junk in the audit log. The
   // OpenSSL reason is logged, not returned: it describes the encoding, nothing the caller can act on.
-  private $parsePresented(
+  private parsePresented(
     pem: string,
     role: "leaf" | "chain"
   ): { certificate: TNativeX509 } | { refusal: TTlsCertificateRefusal } {

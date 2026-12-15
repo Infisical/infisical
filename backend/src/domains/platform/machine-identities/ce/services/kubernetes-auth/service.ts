@@ -149,7 +149,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
         policy: kubernetesAuth.policy,
         client,
         verify: async ({ identity }) => {
-          const data = await this.$reviewToken({ kubernetesAuth, identity, serviceAccountJwt });
+          const data = await this.reviewToken({ kubernetesAuth, identity, serviceAccountJwt });
           if (!data) throw new RuleViolationError({ message: "Failed to review token" });
 
           if ("error" in data.status) {
@@ -225,7 +225,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
 
     let template: TLinkedAuthTemplate | undefined;
     if (templateId) {
-      const linked = await this.$readLinkedTemplate(actor, managed.orgId, templateId);
+      const linked = await this.readLinkedTemplate(actor, managed.orgId, templateId);
       ({ template, kubernetesHost, tokenReviewMode, gatewayId, gatewayPoolId, verifyTlsCertificate, allowedAudience } =
         linked);
       caCert = linked.caCert || undefined;
@@ -267,7 +267,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
       if (!gateway) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
 
       // A template's gateway was authorized when the template was written, so the actor only needs to attach templates.
-      if (!template) await this.$assertCanAttachGateway(actor, managed.orgId);
+      if (!template) await this.assertCanAttachGateway(actor, managed.orgId);
       // A template's gateway can predate the org's pool requirement, so it is checked here as well.
       await this.deps.gatewayAttachService.assertIndividualGatewayAllowed({
         orgId: managed.orgId,
@@ -275,7 +275,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
         inheritedFrom: template ? `Auth template '${template.name}'` : undefined
       });
 
-      await this.$validateThroughGateway({
+      await this.validateThroughGateway({
         gatewayId,
         tokenReviewMode,
         kubernetesHost,
@@ -290,13 +290,13 @@ export class KubernetesAuthService implements TKubernetesAuthService {
           message: "Your current plan does not support gateway pools. Please upgrade to an Enterprise plan."
         });
       }
-      if (!template) await this.$assertCanAttachGatewayPool(actor, managed.orgId);
+      if (!template) await this.assertCanAttachGatewayPool(actor, managed.orgId);
       const pool = await this.deps.gatewayReadService.findPoolById({ poolId: gatewayPoolId, orgId: managed.orgId });
       if (!pool) throw new EntityNotFoundError({ message: `Gateway pool with ID ${gatewayPoolId} not found` });
 
       // Connectivity is checked through one healthy member of the pool.
       const validationGateway = await this.deps.gatewayRoutingService.pickHealthyGateway(gatewayPoolId);
-      await this.$validateThroughGateway({
+      await this.validateThroughGateway({
         gatewayId: validationGateway.id,
         tokenReviewMode,
         kubernetesHost,
@@ -410,7 +410,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     // The UI sends the current templateId on every save of a linked identity, so only a change of link needs the
     // attach template permission; resending it stays editable with EditAuth alone.
     if (templateId && templateId !== kubernetesAuth.templateId) {
-      const linked = await this.$readLinkedTemplate(actor, managed.orgId, templateId);
+      const linked = await this.readLinkedTemplate(actor, managed.orgId, templateId);
       ({ template, kubernetesHost, tokenReviewMode, gatewayId, gatewayPoolId, verifyTlsCertificate, allowedAudience } =
         linked);
       caCert = linked.caCert ?? "";
@@ -474,7 +474,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
       }
       const gateway = await this.deps.gatewayReadService.findGatewayById({ gatewayId, orgId: managed.orgId });
       if (!gateway) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
-      if (!template) await this.$assertCanAttachGateway(actor, managed.orgId);
+      if (!template) await this.assertCanAttachGateway(actor, managed.orgId);
       // A template's gateway can predate the org's pool requirement, so it is checked here as well.
       await this.deps.gatewayAttachService.assertIndividualGatewayAllowed({
         orgId: managed.orgId,
@@ -490,7 +490,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
           message: "Your current plan does not support gateway pools. Please upgrade to an Enterprise plan."
         });
       }
-      if (!template) await this.$assertCanAttachGatewayPool(actor, managed.orgId);
+      if (!template) await this.assertCanAttachGatewayPool(actor, managed.orgId);
       const pool = await this.deps.gatewayReadService.findPoolById({ poolId: gatewayPoolId, orgId: managed.orgId });
       if (!pool) throw new EntityNotFoundError({ message: `Gateway pool with ID ${gatewayPoolId} not found` });
     }
@@ -561,7 +561,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
 
     if (validationGatewayId) {
       if (effectiveTokenReviewMode === KubernetesTokenReviewMode.Gateway) {
-        const executor = this.$probeExecutor(validationGatewayId);
+        const executor = this.probeExecutor(validationGatewayId);
         logger.info(
           { gatewayId: validationGatewayId, gatewayPoolId: effectiveGatewayPoolId },
           "Validating gateway connectivity to Kubernetes for auth method update"
@@ -569,7 +569,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
         await this.deps.kubernetesClient.validateHostConnectivity({ executor });
         await this.deps.kubernetesClient.validateTokenReviewerPermissions({ executor });
       } else if (effectiveTokenReviewMode === KubernetesTokenReviewMode.Api && effectiveKubernetesHost) {
-        const executor = this.$probeExecutor(validationGatewayId, {
+        const executor = this.probeExecutor(validationGatewayId, {
           kubernetesHost: effectiveKubernetesHost,
           caCert: effectiveCaCert,
           verifyTlsCertificate: effectiveVerifyTlsCertificate
@@ -716,7 +716,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     return { ...deleted.toJSON(), orgId: managed.orgId, gatewayId: deleted.gatewayV2Id };
   }
 
-  private $resolveTemplate(actor: TActorContext, orgId: string, templateId: string) {
+  private resolveTemplate(actor: TActorContext, orgId: string, templateId: string) {
     return this.deps.authTemplateLinks.resolveForLink({
       actor,
       orgId,
@@ -726,12 +726,12 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     });
   }
 
-  private async $assertCanAttachGateway(actor: TActorContext, orgId: string) {
+  private async assertCanAttachGateway(actor: TActorContext, orgId: string) {
     const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway });
   }
 
-  private async $assertCanAttachGatewayPool(actor: TActorContext, orgId: string) {
+  private async assertCanAttachGatewayPool(actor: TActorContext, orgId: string) {
     const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({
       action: OrgPermissionGatewayPoolActions.AttachGatewayPools,
@@ -740,8 +740,8 @@ export class KubernetesAuthService implements TKubernetesAuthService {
   }
 
   // The connection settings a linked template supplies, refused when the template can no longer reach a cluster.
-  private async $readLinkedTemplate(actor: TActorContext, orgId: string, templateId: string) {
-    const template = await this.$resolveTemplate(actor, orgId, templateId);
+  private async readLinkedTemplate(actor: TActorContext, orgId: string, templateId: string) {
+    const template = await this.resolveTemplate(actor, orgId, templateId);
     // The template's gateway lives in columns, not its fields, so it can carry a foreign key and clear itself in step
     // with the columns copied onto this config.
     if (isPinnedToRetiredGateway(template)) {
@@ -759,13 +759,13 @@ export class KubernetesAuthService implements TKubernetesAuthService {
       gatewayId: template.gatewayV2Id ?? null,
       gatewayPoolId: template.gatewayPoolId ?? null
     };
-    await this.$validateTemplateSourcedConnection(template.name, linked);
+    await this.validateTemplateSourcedConnection(template.name, linked);
     return linked;
   }
 
   // A template's gateway or pool can be deleted after it was written, which clears its columns and would leave a config
   // that attaches cleanly and then fails every login.
-  private async $validateTemplateSourcedConnection(templateName: string, fields: TKubernetesConnectionFields) {
+  private async validateTemplateSourcedConnection(templateName: string, fields: TKubernetesConnectionFields) {
     const issues = validateKubernetesConnectionFields(fields);
     if (issues.length > 0) {
       throw new RuleViolationError({
@@ -783,7 +783,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
   }
 
   // The attach probes through one gateway: with its own service account in gateway mode, or tunnelled to the host.
-  private async $validateThroughGateway({
+  private async validateThroughGateway({
     gatewayId,
     tokenReviewMode,
     kubernetesHost,
@@ -802,12 +802,12 @@ export class KubernetesAuthService implements TKubernetesAuthService {
   }) {
     const { kubernetesClient } = this.deps;
     if (tokenReviewMode === KubernetesTokenReviewMode.Gateway) {
-      const executor = this.$probeExecutor(gatewayId);
+      const executor = this.probeExecutor(gatewayId);
       if (logged) logger.info({ gatewayId }, "Validating gateway connectivity to Kubernetes");
       await kubernetesClient.validateHostConnectivity({ executor });
       await kubernetesClient.validateTokenReviewerPermissions({ executor });
     } else if (tokenReviewMode === KubernetesTokenReviewMode.Api && kubernetesHost) {
-      const executor = this.$probeExecutor(gatewayId, { kubernetesHost, caCert, verifyTlsCertificate });
+      const executor = this.probeExecutor(gatewayId, { kubernetesHost, caCert, verifyTlsCertificate });
       if (logged) logger.info({ gatewayId, kubernetesHost }, "Validating Kubernetes connectivity through gateway");
       await kubernetesClient.validateHostConnectivity({ executor });
       if (tokenReviewerJwt) await kubernetesClient.validateTokenReviewerPermissions({ executor, tokenReviewerJwt });
@@ -815,7 +815,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
   }
 
   // Without a kubernetesHost the gateway reviews with its own service account; with one it tunnels TCP to that host.
-  private $probeExecutor(
+  private probeExecutor(
     gatewayId: string,
     options?: { kubernetesHost?: string; caCert?: string; verifyTlsCertificate?: boolean }
   ): TKubernetesProbeExecutor {
@@ -829,7 +829,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     }
 
     return async (method, path, body, headers) => {
-      const response: TKubernetesProbeResponse | undefined = await this.$throughGateway(
+      const response: TKubernetesProbeResponse | undefined = await this.throughGateway(
         {
           gatewayId,
           reviewTokenThroughGateway: useGatewayServiceAccount,
@@ -861,7 +861,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
 
   // Opens a tunnel through the gateway, or through a healthy member of the pool with failover, and runs the callback
   // against its local port.
-  private async $throughGateway<T>(
+  private async throughGateway<T>(
     route: TGatewayRoute,
     callback: (host: string, port: number, httpsAgent?: https.Agent) => Promise<T>
   ): Promise<T> {
@@ -914,7 +914,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
   }
 
   // The review result from the API server, straight or through the config's gateway or pool.
-  private async $reviewToken({
+  private async reviewToken({
     kubernetesAuth,
     identity,
     serviceAccountJwt
@@ -942,7 +942,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
           message: "Gateway or Gateway Pool is required when token review mode is set to Gateway"
         });
       }
-      return this.$throughGateway(
+      return this.throughGateway(
         {
           gatewayId,
           gatewayPoolId,
@@ -998,7 +998,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
       };
 
       if (kubernetesAuth.gatewayV2Id || kubernetesAuth.gatewayPoolId) {
-        return this.$throughGateway(
+        return this.throughGateway(
           {
             gatewayId,
             gatewayPoolId,

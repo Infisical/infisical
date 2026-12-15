@@ -113,7 +113,7 @@ export class LdapAuthService implements TLdapAuthService {
     const ldapAuth = await this.deps.ldapAuthStore.findByIdentityId(identityId);
     if (!ldapAuth) throw new EntityNotFoundError({ message: `LDAP auth with ID '${identityId}' not found` });
 
-    const cipher = await this.$cipherFor(identity.orgId);
+    const cipher = await this.cipherFor(identity.orgId);
     let ldapUser: TLdapUser | undefined;
     const issued = await this.deps.identityLoginService.login({
       identityId,
@@ -122,7 +122,7 @@ export class LdapAuthService implements TLdapAuthService {
       policy: ldapAuth.policy,
       client,
       verify: async ({ identity: verified }) => {
-        ldapUser = await this.$bindUnderLockout(ldapAuth, verified, username, async () => {
+        ldapUser = await this.bindUnderLockout(ldapAuth, verified, username, async () => {
           const caCert = decryptOptional(cipher, ldapAuth.encryptedLdapCaCertificate);
           // Legacy pinned inside passport's options callback, which turns any error into a failed login, so a refused
           // address or a host that does not resolve counts toward the lockout and answers "Invalid credentials".
@@ -188,7 +188,7 @@ export class LdapAuthService implements TLdapAuthService {
       throw new RuleViolationError({ message: "Failed to add LDAP Auth to already configured identity" });
     }
     if (url) await this.deps.outboundUrlGuard.assertAllowed(url);
-    await this.$assertPlanHasLdap(
+    await this.assertPlanHasLdap(
       managed.orgId,
       "Failed to add LDAP Auth to identity due to plan restriction. Upgrade plan to add LDAP Auth."
     );
@@ -200,7 +200,7 @@ export class LdapAuthService implements TLdapAuthService {
       policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit }
     });
 
-    const template = templateId ? await this.$resolveTemplate(actor, managed.orgId, templateId) : undefined;
+    const template = templateId ? await this.resolveTemplate(actor, managed.orgId, templateId) : undefined;
     let connection: { url: string; bindDN: string; bindPass: string; searchBase: string; ldapCaCertificate?: string };
     if (template) {
       const fields = connectionFieldsOf(template);
@@ -223,7 +223,7 @@ export class LdapAuthService implements TLdapAuthService {
       connection = { url, bindDN, bindPass, searchBase, ldapCaCertificate };
     }
 
-    const cipher = await this.$cipherFor(managed.orgId);
+    const cipher = await this.cipherFor(managed.orgId);
     const ldapAuth = LdapAuth.create({
       identityId,
       policy,
@@ -237,7 +237,7 @@ export class LdapAuthService implements TLdapAuthService {
       allowedFields: allowedFields ?? null,
       templateId: templateId ?? null
     });
-    await this.$assertConnects({
+    await this.assertConnects({
       url: connection.url,
       bindDN: connection.bindDN,
       bindPass: connection.bindPass,
@@ -285,7 +285,7 @@ export class LdapAuthService implements TLdapAuthService {
       : null;
     if (!ldapAuth) throw new EntityNotFoundError({ message: "The identity does not have LDAP Auth attached" });
     if (url) await this.deps.outboundUrlGuard.assertAllowed(url);
-    await this.$assertPlanHasLdap(
+    await this.assertPlanHasLdap(
       managed.orgId,
       "Failed to update LDAP Auth due to plan restriction. Upgrade plan to update LDAP Auth."
     );
@@ -299,16 +299,16 @@ export class LdapAuthService implements TLdapAuthService {
     });
 
     const template = templateId
-      ? await this.$resolveTemplate(actor, managed.orgId, templateId, templateId === ldapAuth.templateId)
+      ? await this.resolveTemplate(actor, managed.orgId, templateId, templateId === ldapAuth.templateId)
       : undefined;
     const connection: TLdapConnectionFields = template
       ? connectionFieldsOf(template)
       : { url, bindDN, bindPass, searchBase };
     ldapAuth.assertMayMoveTo({ url: connection.url, bindPass: connection.bindPass, templateName: template?.name });
 
-    const cipher = await this.$cipherFor(managed.orgId);
+    const cipher = await this.cipherFor(managed.orgId);
     const storedCaCertificate = decryptOptional(cipher, ldapAuth.encryptedLdapCaCertificate);
-    await this.$assertConnects({
+    await this.assertConnects({
       url: connection.url || ldapAuth.url,
       bindDN: connection.bindDN || decrypt(cipher, ldapAuth.encryptedBindDN),
       bindPass: connection.bindPass || decrypt(cipher, ldapAuth.encryptedBindPass),
@@ -359,7 +359,7 @@ export class LdapAuthService implements TLdapAuthService {
       : null;
     if (!ldapAuth) throw new RuleViolationError({ message: "The identity does not have LDAP Auth attached" });
 
-    const cipher = await this.$cipherFor(managed.orgId);
+    const cipher = await this.cipherFor(managed.orgId);
     return {
       ...ldapAuth.toJSON(),
       orgId: managed.orgId,
@@ -407,7 +407,7 @@ export class LdapAuthService implements TLdapAuthService {
   // Refuses a locked username before binding, and counts a refused bind under the lockout's lock, re-reading the count
   // there so concurrent failures are not lost. A refused bind always answers "Invalid credentials", whatever the
   // directory said, so a caller cannot tell an unknown user from a wrong password.
-  private async $bindUnderLockout(
+  private async bindUnderLockout(
     ldapAuth: LdapAuth,
     identity: Identity,
     username: string,
@@ -442,7 +442,7 @@ export class LdapAuthService implements TLdapAuthService {
     return user;
   }
 
-  private $resolveTemplate(actor: TActorContext, orgId: string, templateId: string, isAlreadyLinked = false) {
+  private resolveTemplate(actor: TActorContext, orgId: string, templateId: string, isAlreadyLinked = false) {
     return this.deps.authTemplateLinks.resolveForLink({
       actor,
       orgId,
@@ -453,17 +453,17 @@ export class LdapAuthService implements TLdapAuthService {
     });
   }
 
-  private async $assertPlanHasLdap(orgId: string, message: string): Promise<void> {
+  private async assertPlanHasLdap(orgId: string, message: string): Promise<void> {
     const plan = await this.deps.licenseService.getPlan(orgId);
     if (!plan.has(PlanFeature.Ldap)) throw new RuleViolationError({ message });
   }
 
-  private async $assertConnects(server: { url: string; bindDN: string; bindPass: string; caCert: string }) {
+  private async assertConnects(server: { url: string; bindDN: string; bindPass: string; caCert: string }) {
     const isConnected = await this.deps.ldapClient.testConnection(server);
     if (!isConnected) throw new RuleViolationError({ message: CONNECTION_FAILED_MESSAGE });
   }
 
-  private $cipherFor(orgId: string): Promise<TCipher> {
+  private cipherFor(orgId: string): Promise<TCipher> {
     return this.deps.kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
   }
 }

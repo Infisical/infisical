@@ -119,22 +119,22 @@ const isDirectDial = (fields: TKubernetesTemplateFields) =>
   !fields.gatewayId &&
   !fields.gatewayPoolId;
 
-function $assertTemplateAction(permission: OrgPermission, action: OrgPermissionMachineIdentityAuthTemplateActions) {
+function assertTemplateAction(permission: OrgPermission, action: OrgPermissionMachineIdentityAuthTemplateActions) {
   permission.assert({ action, subject: OrgPermissionSubjects.MachineIdentityAuthTemplate });
 }
 
-function $assertKubernetesConnection(fields: TKubernetesTemplateFields) {
+function assertKubernetesConnection(fields: TKubernetesTemplateFields) {
   const [issue] = validateKubernetesConnectionFields(fields);
   if (issue) throw new RuleViolationError({ message: issue.message });
 }
 
-function $linkStoreOf(stores: TMachineIdentitiesEeStores, authMethod: string) {
+function linkStoreOf(stores: TMachineIdentitiesEeStores, authMethod: string) {
   if (authMethod === AuthTemplateMethod.Ldap) return stores.ldapAuthStore;
   if (authMethod === AuthTemplateMethod.Oidc) return stores.oidcAuthStore;
   return stores.kubernetesAuthStore;
 }
 
-function $propagation(
+function buildPropagation(
   template: AuthTemplate,
   identityIds: string[],
   linkedIdentities: TAuthTemplateUsage[]
@@ -176,9 +176,9 @@ export class AuthTemplateService implements TAuthTemplateService {
     templateFields: Record<string, unknown>;
   }): Promise<TAuthTemplateView> {
     const orgId = actor.org.id;
-    const plan = await this.$checkPlan(orgId);
+    const plan = await this.checkPlan(orgId);
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.CreateTemplates);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.CreateTemplates);
 
     let fields = templateFields;
     let gatewayColumns: TAuthTemplateGatewayColumns = { gatewayId: null, gatewayV2Id: null, gatewayPoolId: null };
@@ -188,14 +188,14 @@ export class AuthTemplateService implements TAuthTemplateService {
         ...kubernetesFields,
         verifyTlsCertificate: kubernetesFields.verifyTlsCertificate ?? Boolean(kubernetesFields.caCert?.length)
       };
-      $assertKubernetesConnection(normalized);
+      assertKubernetesConnection(normalized);
       // A host behind a gateway may be private; one the platform dials itself may not. The stored host may omit its
       // scheme, so it is checked as the dial sites will send it.
       if (isDirectDial(normalized)) {
         await this.urlGuard.assertAllowed(withKubernetesHostScheme(normalized.kubernetesHost as string));
       }
       if (normalized.gatewayId || normalized.gatewayPoolId) {
-        gatewayColumns = await this.$resolveGateway({ fields: normalized, orgId, plan, permission });
+        gatewayColumns = await this.resolveGateway({ fields: normalized, orgId, plan, permission });
       }
       fields = normalized;
     }
@@ -210,7 +210,7 @@ export class AuthTemplateService implements TAuthTemplateService {
       await this.urlGuard.assertResolvable((templateFields as TLdapTemplateFields).url, "LDAP URL");
     }
 
-    const { encryptor } = await this.$cipher(orgId);
+    const { encryptor } = await this.orgCipher(orgId);
     const storedFields = AuthTemplate.toStoredFields(fields);
     const template = await this.authTemplateStore.insert(
       AuthTemplate.create({
@@ -236,13 +236,13 @@ export class AuthTemplateService implements TAuthTemplateService {
     name?: string;
     templateFields?: Record<string, unknown>;
   }): Promise<{ template: TAuthTemplateView; propagation: TAuthTemplatePropagation }> {
-    const plan = await this.$checkPlan(actor.org.id);
-    const template = await this.$findTemplate(templateId, actor.org.id);
+    const plan = await this.checkPlan(actor.org.id);
+    const template = await this.findTemplate(templateId, actor.org.id);
     const { orgId, authMethod } = template;
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.EditTemplates);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.EditTemplates);
 
-    const cipher = await this.$cipher(orgId);
+    const cipher = await this.orgCipher(orgId);
     const { encryptor } = cipher;
     const fieldPatch = templateFields && Object.keys(templateFields).length > 0 ? templateFields : undefined;
     if (fieldPatch) template.assertPatchKeys(fieldPatch);
@@ -253,9 +253,9 @@ export class AuthTemplateService implements TAuthTemplateService {
       ? await this.authTemplateStore.findUsages({ templateId, authMethod }, { readFrom: ReadFrom.Primary })
       : [];
     const checkedIdentityIds = linkedIdentities.map(({ identityId }) => identityId);
-    await this.$assertMayRewriteLinkedIdentities({ actor, template, linkedIdentities });
+    await this.assertMayRewriteLinkedIdentities({ actor, template, linkedIdentities });
 
-    const currentFields = template.withGatewayFields(this.$decrypt(cipher, template));
+    const currentFields = template.withGatewayFields(this.decrypt(cipher, template));
     const mergedFields: Record<string, unknown> = fieldPatch ? { ...currentFields, ...fieldPatch } : currentFields;
 
     let gatewayColumnUpdate: TAuthTemplateGatewayColumns | undefined;
@@ -269,11 +269,11 @@ export class AuthTemplateService implements TAuthTemplateService {
       if (!("verifyTlsCertificate" in patch) && "caCert" in patch) {
         merged.verifyTlsCertificate = Boolean(patch.caCert?.length);
       }
-      $assertKubernetesConnection(merged);
+      assertKubernetesConnection(merged);
       // Only a patch that names a gateway re-resolves and re-authorizes it; otherwise the columns stand, and their
       // foreign key keeps them pointing at a gateway that exists.
       if ("gatewayId" in patch || "gatewayPoolId" in patch) {
-        gatewayColumnUpdate = await this.$resolveGateway({
+        gatewayColumnUpdate = await this.resolveGateway({
           fields: merged,
           orgId,
           plan,
@@ -374,7 +374,7 @@ export class AuthTemplateService implements TAuthTemplateService {
 
     return {
       template: updated.view(mergedFields),
-      propagation: $propagation(template, propagatedIdentityIds, linkedIdentities)
+      propagation: buildPropagation(template, propagatedIdentityIds, linkedIdentities)
     };
   }
 
@@ -385,33 +385,33 @@ export class AuthTemplateService implements TAuthTemplateService {
     actor: TActorContext;
     templateId: string;
   }): Promise<{ template: { id: string; name: string }; propagation: TAuthTemplatePropagation }> {
-    await this.$checkPlan(actor.org.id);
-    const template = await this.$findTemplate(templateId, actor.org.id);
+    await this.checkPlan(actor.org.id);
+    const template = await this.findTemplate(templateId, actor.org.id);
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.DeleteTemplates);
-    const linkedIdentities = await this.$findSupportedUsages(template);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.DeleteTemplates);
+    const linkedIdentities = await this.findSupportedUsages(template);
 
     const unlinkedIdentityIds = await this.transactionRunner.run(async ({ stores }) => {
       const locked = await stores.authTemplateStore.findByIdForUpdate(templateId);
       if (!locked) throw new EntityNotFoundError({ message: TEMPLATE_NOT_FOUND });
-      const identityIds = await $linkStoreOf(stores, template.authMethod).unlinkTemplate({ templateId });
+      const identityIds = await linkStoreOf(stores, template.authMethod).unlinkTemplate({ templateId });
       await stores.authTemplateStore.deleteById(templateId);
       return identityIds;
     });
 
     return {
       template: { id: template.id, name: template.name },
-      propagation: $propagation(template, unlinkedIdentityIds, linkedIdentities)
+      propagation: buildPropagation(template, unlinkedIdentityIds, linkedIdentities)
     };
   }
 
   async getTemplate({ actor, templateId }: { actor: TActorContext; templateId: string }): Promise<TAuthTemplateView> {
-    await this.$checkPlan(actor.org.id);
-    const template = await this.$findTemplate(templateId, actor.org.id);
+    await this.checkPlan(actor.org.id);
+    const template = await this.findTemplate(templateId, actor.org.id);
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.ListTemplates);
-    const cipher = await this.$cipher(template.orgId);
-    return template.view(template.withGatewayFields(this.$decrypt(cipher, template)));
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.ListTemplates);
+    const cipher = await this.orgCipher(template.orgId);
+    return template.view(template.withGatewayFields(this.decrypt(cipher, template)));
   }
 
   async listTemplates({
@@ -425,14 +425,14 @@ export class AuthTemplateService implements TAuthTemplateService {
     offset?: number;
     search?: string;
   }): Promise<{ templates: TAuthTemplateView[]; totalCount: number }> {
-    await this.$checkPlan(actor.org.id);
+    await this.checkPlan(actor.org.id);
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.ListTemplates);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.ListTemplates);
     const { templates, totalCount } = await this.authTemplateStore.listByOrg(actor.org.id, { limit, offset, search });
-    const cipher = await this.$cipher(actor.org.id);
+    const cipher = await this.orgCipher(actor.org.id);
     return {
       totalCount,
-      templates: templates.map((template) => template.view(template.withGatewayFields(this.$decrypt(cipher, template))))
+      templates: templates.map((template) => template.view(template.withGatewayFields(this.decrypt(cipher, template))))
     };
   }
 
@@ -443,12 +443,12 @@ export class AuthTemplateService implements TAuthTemplateService {
     actor: TActorContext;
     authMethod: string;
   }): Promise<TAuthTemplateView[]> {
-    await this.$checkPlan(actor.org.id);
+    await this.checkPlan(actor.org.id);
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates);
     const templates = await this.authTemplateStore.listByAuthMethod({ orgId: actor.org.id, authMethod });
-    const cipher = await this.$cipher(actor.org.id);
-    return templates.map((template) => template.view(template.withGatewayFields(this.$decrypt(cipher, template))));
+    const cipher = await this.orgCipher(actor.org.id);
+    return templates.map((template) => template.view(template.withGatewayFields(this.decrypt(cipher, template))));
   }
 
   async listTemplateUsages({
@@ -458,11 +458,11 @@ export class AuthTemplateService implements TAuthTemplateService {
     actor: TActorContext;
     templateId: string;
   }): Promise<TAuthTemplateUsage[]> {
-    await this.$checkPlan(actor.org.id);
+    await this.checkPlan(actor.org.id);
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.ListTemplates);
-    const template = await this.$findTemplate(templateId, actor.org.id);
-    return this.$findSupportedUsages(template);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.ListTemplates);
+    const template = await this.findTemplate(templateId, actor.org.id);
+    return this.findSupportedUsages(template);
   }
 
   async unlinkTemplateUsages({
@@ -474,15 +474,15 @@ export class AuthTemplateService implements TAuthTemplateService {
     templateId: string;
     identityIds: string[];
   }): Promise<TAuthTemplatePropagation> {
-    await this.$checkPlan(actor.org.id);
+    await this.checkPlan(actor.org.id);
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.UnlinkTemplates);
-    const template = await this.$findTemplate(templateId, actor.org.id);
-    const linkedIdentities = await this.$findSupportedUsages(template);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.UnlinkTemplates);
+    const template = await this.findTemplate(templateId, actor.org.id);
+    const linkedIdentities = await this.findSupportedUsages(template);
     const unlinkedIdentityIds = await this.transactionRunner.run(({ stores }) =>
-      $linkStoreOf(stores, template.authMethod).unlinkTemplate({ templateId, identityIds })
+      linkStoreOf(stores, template.authMethod).unlinkTemplate({ templateId, identityIds })
     );
-    return $propagation(template, unlinkedIdentityIds, linkedIdentities);
+    return buildPropagation(template, unlinkedIdentityIds, linkedIdentities);
   }
 
   // In order, as the legacy method services ran it: the plan (skipped for a template the config already links, so
@@ -507,19 +507,19 @@ export class AuthTemplateService implements TAuthTemplateService {
       throw new RuleViolationError({ message: AUTH_TEMPLATE_PLAN_MESSAGE });
     }
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
-    $assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates);
+    assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates);
 
     const template = await this.authTemplateStore.findInOrg({ id: templateId, orgId });
     if (!template || template.authMethod !== authMethod) {
       throw new EntityNotFoundError({ message: `${notFoundLabel} auth template with ID '${templateId}' not found` });
     }
-    const cipher = await this.$cipher(orgId);
+    const cipher = await this.orgCipher(orgId);
     return {
       id: template.id,
       name: template.name,
       authMethod,
       updatedAt: template.updatedAt,
-      fields: this.$decrypt(cipher, template),
+      fields: this.decrypt(cipher, template),
       ...template.gatewayColumns
     };
   }
@@ -529,7 +529,7 @@ export class AuthTemplateService implements TAuthTemplateService {
     return template?.name;
   }
 
-  private async $checkPlan(orgId: string): Promise<Plan> {
+  private async checkPlan(orgId: string): Promise<Plan> {
     const plan = await this.licenseService.getPlan(orgId);
     if (!plan.has(PlanFeature.MachineIdentityAuthTemplates)) {
       throw new RuleViolationError({ message: AUTH_TEMPLATE_PLAN_MESSAGE });
@@ -537,14 +537,14 @@ export class AuthTemplateService implements TAuthTemplateService {
     return plan;
   }
 
-  private async $findTemplate(templateId: string, orgId: string): Promise<AuthTemplate> {
+  private async findTemplate(templateId: string, orgId: string): Promise<AuthTemplate> {
     const template = await this.authTemplateStore.findInOrg({ id: templateId, orgId });
     if (!template) throw new EntityNotFoundError({ message: TEMPLATE_NOT_FOUND });
     return template;
   }
 
   // A method without a config store would leave its linked identities pointing at a deleted template.
-  private async $findSupportedUsages(template: AuthTemplate): Promise<TAuthTemplateUsage[]> {
+  private async findSupportedUsages(template: AuthTemplate): Promise<TAuthTemplateUsage[]> {
     if (!AuthTemplate.isSupportedMethod(template.authMethod)) {
       throw new RuleViolationError({
         message: `Templates with auth method '${template.authMethod}' are not supported`
@@ -553,19 +553,19 @@ export class AuthTemplateService implements TAuthTemplateService {
     return this.authTemplateStore.findUsages({ templateId: template.id, authMethod: template.authMethod });
   }
 
-  private async $cipher(orgId: string): Promise<TCipher> {
+  private async orgCipher(orgId: string): Promise<TCipher> {
     return this.kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
   }
 
   // eslint-disable-next-line class-methods-use-this
-  private $decrypt({ decryptor }: TCipher, template: AuthTemplate): Record<string, unknown> {
+  private decrypt({ decryptor }: TCipher, template: AuthTemplate): Record<string, unknown> {
     return JSON.parse(decryptor({ cipherTextBlob: template.encryptedFields }).toString()) as Record<string, unknown>;
   }
 
   // A field patch rewrites every linked identity's auth, so EditTemplates alone would let an editor point them at an
   // LDAP server or OIDC issuer they control and log in as them. A server admin identity is changed only by a server
   // admin.
-  private async $assertMayRewriteLinkedIdentities({
+  private async assertMayRewriteLinkedIdentities({
     actor,
     template,
     linkedIdentities
@@ -607,7 +607,7 @@ export class AuthTemplateService implements TAuthTemplateService {
 
   // A template cannot carry a gateway its author could not attach directly. Answers the columns the gateway resolves
   // to; a gateway edit also clears the retired v1 pin, or a v1-pinned template could never be repointed.
-  private async $resolveGateway({
+  private async resolveGateway({
     fields: { gatewayId, gatewayPoolId },
     orgId,
     plan,

@@ -89,11 +89,11 @@ export class GcpAuth {
   // A setting left out keeps its value; the result must still bind the identity to a service account or project.
   // Checked before the token policy too, so an update that breaks both answers with the binding error, as legacy did.
   assertUpdateKeepsTrustBinding(settings: Partial<TGcpAuthSettings>): void {
-    GcpAuth.assertTrustBinding(this.$settingsAfter(settings));
+    GcpAuth.assertTrustBinding(this.settingsAfter(settings));
   }
 
   update(settings: Partial<TGcpAuthSettings>, policy: AccessTokenPolicy): void {
-    const next = this.$settingsAfter(settings);
+    const next = this.settingsAfter(settings);
     GcpAuth.assertTrustBinding(next);
     this.record = { ...this.record, ...next, ...policy.toJSON() };
   }
@@ -124,7 +124,7 @@ export class GcpAuth {
     return { ...this.record, accessTokenTrustedIps: [...this.record.accessTokenTrustedIps] };
   }
 
-  private $settingsAfter(settings: Partial<TGcpAuthSettings>) {
+  private settingsAfter(settings: Partial<TGcpAuthSettings>) {
     return {
       type: settings.type ?? this.record.type,
       allowedServiceAccounts: settings.allowedServiceAccounts ?? this.record.allowedServiceAccounts,

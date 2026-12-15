@@ -85,7 +85,7 @@ export class OidcAuthService implements TOidcAuthService {
       policy: oidcAuth.policy,
       client,
       verify: async ({ identity, org }) => {
-        oidcTokenData = await this.$verifyToken({ oidcAuth, oidcJwt, identity, org, client });
+        oidcTokenData = await this.verifyToken({ oidcAuth, oidcJwt, identity, org, client });
         if (!oidcTokenData)
           throw identity.loginRefusal({
             message: "Access denied: Failed to verify JWT token",
@@ -137,7 +137,7 @@ export class OidcAuthService implements TOidcAuthService {
 
     let template: TLinkedAuthTemplate | undefined;
     if (templateId) {
-      template = await this.$resolveTemplate(actor, managed.orgId, templateId);
+      template = await this.resolveTemplate(actor, managed.orgId, templateId);
       const fields = template.fields as TOidcTemplateFields;
       oidcDiscoveryUrl = fields.oidcDiscoveryUrl;
       boundIssuer = fields.boundIssuer;
@@ -227,7 +227,7 @@ export class OidcAuthService implements TOidcAuthService {
     // The UI sends the current templateId on every save of a linked identity, so only a change of link needs the
     // attach template permission; resending it stays editable with EditAuth alone.
     if (templateId && templateId !== oidcAuth.templateId) {
-      template = await this.$resolveTemplate(actor, managed.orgId, templateId);
+      template = await this.resolveTemplate(actor, managed.orgId, templateId);
       const fields = template.fields as TOidcTemplateFields;
       oidcDiscoveryUrl = fields.oidcDiscoveryUrl;
       boundIssuer = fields.boundIssuer;
@@ -358,7 +358,7 @@ export class OidcAuthService implements TOidcAuthService {
     return { ...deleted.toJSON(), orgId: managed.orgId };
   }
 
-  private $resolveTemplate(actor: TActorContext, orgId: string, templateId: string) {
+  private resolveTemplate(actor: TActorContext, orgId: string, templateId: string) {
     return this.deps.authTemplateLinks.resolveForLink({
       actor,
       orgId,
@@ -369,7 +369,7 @@ export class OidcAuthService implements TOidcAuthService {
   }
 
   // The token's claims once its signature and issuer check out against the provider's JWKS.
-  private async $verifyToken({
+  private async verifyToken({
     oidcAuth,
     oidcJwt,
     identity,

@@ -53,7 +53,7 @@ export class FakeIdentityLoginService implements TIdentityLoginService {
     if (!identity || !org) throw new AuthenticationRefusedError({ message: "Identity not found" });
 
     const verified = await verify({ identity, org });
-    const scope = this.$resolveScope(identity, org, organizationSlug);
+    const scope = this.resolveLoginScope(identity, org, organizationSlug);
     if (verified.onAuthorized) await verified.onAuthorized();
     await this.recordLogin({ identity, authMethod });
 
@@ -75,14 +75,14 @@ export class FakeIdentityLoginService implements TIdentityLoginService {
   async resolveScope({ identity, organizationSlug }: { identity: Identity; organizationSlug?: string }) {
     const org = this.orgs.get(identity.orgId);
     if (!org) throw new EntityNotFoundError({ message: `Organization with ID '${identity.orgId}' not found` });
-    return this.$resolveScope(identity, org, organizationSlug);
+    return this.resolveLoginScope(identity, org, organizationSlug);
   }
 
   async recordLogin({ identity, authMethod }: { identity: Identity; authMethod: IdentityAuthMethod }) {
     this.recordedLogins.push({ identityId: identity.id, authMethod });
   }
 
-  private $resolveScope(identity: Identity, org: TLoginOrg, organizationSlug?: string): TTokenScope {
+  private resolveLoginScope(identity: Identity, org: TLoginOrg, organizationSlug?: string): TTokenScope {
     let scope = org;
     if (organizationSlug && organizationSlug !== org.slug) {
       const subOrg = this.subOrgs.get(org.id)?.get(organizationSlug);

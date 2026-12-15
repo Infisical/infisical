@@ -36,7 +36,7 @@ export class AccessTokenTransaction implements TAccessTokenTransaction {
   }
 
   async insertOrgMembershipRevocation({ identityId, orgId }: { identityId: string; orgId: string }): Promise<void> {
-    await this.$insertScoped(identityId, orgId);
+    await this.insertScoped(identityId, orgId);
   }
 
   async removeOrgMembershipRevocations({ identityId, orgId }: { identityId: string; orgId: string }): Promise<void> {
@@ -52,10 +52,10 @@ export class AccessTokenTransaction implements TAccessTokenTransaction {
     identityId: string;
     authMethod: IdentityAuthMethod;
   }): Promise<void> {
-    await this.$insertScoped(identityId, authMethod);
+    await this.insertScoped(identityId, authMethod);
   }
 
-  private async $insertScoped(identityId: string, scope: string): Promise<void> {
+  private async insertScoped(identityId: string, scope: string): Promise<void> {
     await this.transactionRunner.run(({ stores }) =>
       stores.revocationStore.insert(
         RevocationMarker.forScope({ identityId, scope, maxTokenAgeSeconds: this.maxTokenAgeSeconds })

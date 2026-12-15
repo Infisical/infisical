@@ -62,7 +62,7 @@ export class JwtAuthService implements TJwtAuthService {
       policy: jwtAuth.policy,
       client,
       verify: async ({ identity }) => {
-        const tokenData = await this.$verifySignature(jwtAuth, jwtValue, identity);
+        const tokenData = await this.verifySignature(jwtAuth, jwtValue, identity);
         const refused = jwtAuth.findClaimsRefusal(tokenData);
         if (refused?.forbidden) throw new PermissionDeniedError({ message: refused.message });
         if (refused) throw identity.loginRefusal(refused);
@@ -257,7 +257,7 @@ export class JwtAuthService implements TJwtAuthService {
   }
 
   // The token's claims once its signature checks out against the configured keys.
-  private async $verifySignature(jwtAuth: JwtAuth, jwtValue: string, identity: Identity): Promise<TJwtTokenClaims> {
+  private async verifySignature(jwtAuth: JwtAuth, jwtValue: string, identity: Identity): Promise<TJwtTokenClaims> {
     const { decryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: identity.orgId

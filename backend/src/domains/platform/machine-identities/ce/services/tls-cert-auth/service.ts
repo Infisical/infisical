@@ -54,7 +54,7 @@ export class TlsCertAuthService implements TTlsCertAuthService {
       policy: tlsCertAuth.policy,
       client,
       verify: async ({ identity }) => {
-        const caCertificate = await this.$decryptCaCertificate(identity.orgId, tlsCertAuth);
+        const caCertificate = await this.decryptCaCertificate(identity.orgId, tlsCertAuth);
         const verdict = await tlsCertAuth.verifyClientCertificate(caCertificate, clientCertificate);
         if (verdict.refusal) {
           throw identity.loginRefusal(verdict.refusal);
@@ -209,7 +209,7 @@ export class TlsCertAuthService implements TTlsCertAuthService {
     if (!tlsCertAuth)
       throw new RuleViolationError({ message: "The identity does not have TLS Certificate Auth attached" });
 
-    const caCertificate = await this.$decryptCaCertificate(managed.orgId, tlsCertAuth);
+    const caCertificate = await this.decryptCaCertificate(managed.orgId, tlsCertAuth);
     return { ...tlsCertAuth.toJSON(), caCertificate, orgId: managed.orgId };
   }
 
@@ -236,7 +236,7 @@ export class TlsCertAuthService implements TTlsCertAuthService {
     return { ...deleted.toJSON(), orgId: managed.orgId };
   }
 
-  private async $decryptCaCertificate(orgId: string, tlsCertAuth: TlsCertAuth): Promise<string> {
+  private async decryptCaCertificate(orgId: string, tlsCertAuth: TlsCertAuth): Promise<string> {
     const { decryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId

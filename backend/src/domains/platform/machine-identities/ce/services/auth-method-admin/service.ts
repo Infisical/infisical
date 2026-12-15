@@ -76,7 +76,7 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
     guardInstanceAdmin?: boolean;
     notFoundMessage?: string;
   }): Promise<TManagedIdentity> {
-    const managed = await this.$findManaged(actor, identityId, notFoundMessage);
+    const managed = await this.findManaged(actor, identityId, notFoundMessage);
     const { identity } = managed;
     await assertIdentityAuthAccessAllowed(this.deps, {
       identityId,
@@ -103,7 +103,7 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
     action: OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit;
     guardInstanceAdmin?: boolean;
   }): Promise<TManagedIdentity> {
-    const managed = await this.$findManaged(actor, identityId);
+    const managed = await this.findManaged(actor, identityId);
     const { projectId } = managed.identity;
     if (projectId) {
       const permission = await this.deps.projectPermissionService.getProjectPermission({ actor, projectId });
@@ -206,7 +206,7 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
 
   // Through the identity's org membership, so a parent org's identity invited in is found, then refused: only the org
   // that owns an identity manages its auth.
-  private async $findManaged(
+  private async findManaged(
     actor: TActorContext,
     identityId: string,
     notFoundMessage = `Failed to find identity with ID ${identityId}`

@@ -318,7 +318,7 @@ export class IdentityCredentialAlertProvider
       this.deps.credentialAlertStore.findExpiringClientSecrets(scan),
       this.deps.credentialAlertStore.findExpiringTokenAuthTokens(scan)
     ]);
-    const members = await this.$membersInScope(
+    const members = await this.membersInScope(
       input.orgId,
       input.projectId,
       [...allClientSecrets, ...allTokenAuthTokens].map((credential) => credential.identityId)
@@ -342,7 +342,7 @@ export class IdentityCredentialAlertProvider
   }
 
   // Identities with a row of their own in the org and, for a project alert, in the project, whatever its state or roles.
-  private async $membersInScope(orgId: string, projectId: string | null | undefined, identityIds: string[]) {
+  private async membersInScope(orgId: string, projectId: string | null | undefined, identityIds: string[]) {
     const unique = [...new Set(identityIds)];
     if (!unique.length) return new Set<string>();
     const [inOrg, inProject] = await Promise.all([
@@ -374,7 +374,7 @@ export class IdentityCredentialAlertProvider
     });
     if (identities.length === 0) return [];
 
-    const actorLabel = await this.$resolveActorLabel(input.orgId, change.actorType, change.actorId);
+    const actorLabel = await this.resolveActorLabel(input.orgId, change.actorType, change.actorId);
     return identities.map((identity) => ({
       kind: "auth-method-change" as const,
       identityId: identity.id,
@@ -528,7 +528,7 @@ export class IdentityCredentialAlertProvider
     return new Map(identities.map((identity) => [identity.id, identity.name]));
   }
 
-  private async $resolveActorLabel(orgId: string, actorType: ActorType, actorId?: string): Promise<string> {
+  private async resolveActorLabel(orgId: string, actorType: ActorType, actorId?: string): Promise<string> {
     const typeLabel = ACTOR_TYPE_LABEL[actorType] ?? actorType;
     if (!actorId) return typeLabel;
 

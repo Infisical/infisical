@@ -118,7 +118,7 @@ export class AccessTokenService implements TAccessTokenService {
     clientCertificate?: string;
   }): Promise<{ accessToken: string; expiresIn: number; accessTokenMaxTTL: number }> {
     try {
-      const result = await this.$renew(input);
+      const result = await this.renewToken(input);
       recordTokenRenewalMetric({ outcome: "success" });
       return result;
     } catch (error) {
@@ -130,8 +130,8 @@ export class AccessTokenService implements TAccessTokenService {
   async revoke(
     accessToken: string
   ): Promise<{ revokedToken: { id: string; identityId: string; isAccessTokenRevoked: true } }> {
-    const token = AccessTokenClaims.assertCoreClaims(this.$verify(accessToken));
-    const claims = await this.$resolveClaims(token);
+    const token = AccessTokenClaims.assertCoreClaims(this.verify(accessToken));
+    const claims = await this.resolveClaims(token);
 
     await this.revocationStore.insert(
       RevocationMarker.forToken({
@@ -162,12 +162,12 @@ export class AccessTokenService implements TAccessTokenService {
       clientCertificate,
       messagePrefix: "Failed to authorize"
     });
-    const claims = await this.$resolveClaims(token);
-    this.$assertWithinLegacyMaxAge(token);
+    const claims = await this.resolveClaims(token);
+    this.assertWithinLegacyMaxAge(token);
 
     const usesSelector = { identityId: claims.identityId, tokenId: claims.tokenId };
     const [, remaining] = await Promise.all([
-      this.$assertNotRevoked(claims.revocationCheck(), "Failed to authorize"),
+      this.assertNotRevoked(claims.revocationCheck(), "Failed to authorize"),
       this.tokenUsesCache.findRemaining(usesSelector)
     ]);
 
@@ -249,7 +249,7 @@ export class AccessTokenService implements TAccessTokenService {
     identityId: string;
     clientSecretId: string;
   }): Promise<void> {
-    await this.revocationStore.insert(this.$scopedMarker(identityId, clientSecretId));
+    await this.revocationStore.insert(this.scopedMarker(identityId, clientSecretId));
     await this.bumpRevocationVersion(identityId);
   }
 
@@ -260,7 +260,7 @@ export class AccessTokenService implements TAccessTokenService {
     identityId: string;
     authMethod: IdentityAuthMethod;
   }): Promise<void> {
-    await this.revocationStore.insert(this.$scopedMarker(identityId, authMethod));
+    await this.revocationStore.insert(this.scopedMarker(identityId, authMethod));
     await this.bumpRevocationVersion(identityId);
   }
 
@@ -335,21 +335,21 @@ export class AccessTokenService implements TAccessTokenService {
     return deleted;
   }
 
-  private async $renew({
+  private async renewToken({
     accessToken,
     clientCertificate
   }: {
     accessToken: string;
     clientCertificate?: string;
   }): Promise<{ accessToken: string; expiresIn: number; accessTokenMaxTTL: number }> {
-    const token = AccessTokenClaims.assertCoreClaims(this.$verify(accessToken));
+    const token = AccessTokenClaims.assertCoreClaims(this.verify(accessToken));
     AccessTokenClaims.assertCertificateBinding({ cnf: token.cnf, clientCertificate, messagePrefix: "Cannot renew" });
-    this.$assertWithinLegacyMaxAge(token);
-    const claims = await this.$resolveClaims(token);
+    this.assertWithinLegacyMaxAge(token);
+    const claims = await this.resolveClaims(token);
 
     const usesSelector = { identityId: claims.identityId, tokenId: claims.tokenId };
     const [, existingRemaining] = await Promise.all([
-      this.$assertNotRevoked(claims.revocationCheck(), "Cannot renew"),
+      this.assertNotRevoked(claims.revocationCheck(), "Cannot renew"),
       this.tokenUsesCache.findRemaining(usesSelector)
     ]);
     if (existingRemaining !== null && existingRemaining <= 0) {
@@ -376,13 +376,13 @@ export class AccessTokenService implements TAccessTokenService {
     return { accessToken: renewedToken, expiresIn: ttl, accessTokenMaxTTL: claims.accessTokenMaxTTL };
   }
 
-  private $verify(accessToken: string): TIdentityAccessTokenJwtPayload {
+  private verify(accessToken: string): TIdentityAccessTokenJwtPayload {
     const payload = this.signer.verify(accessToken);
     AccessTokenClaims.assertIdentityAccessToken(payload);
     return payload;
   }
 
-  private $assertWithinLegacyMaxAge(token: TCoreTokenClaims): void {
+  private assertWithinLegacyMaxAge(token: TCoreTokenClaims): void {
     AccessTokenClaims.assertWithinLegacyMaxAge({
       exp: token.exp,
       enforcedAt: this.config.legacyAccessTokenExpirationEnforcedAt,
@@ -391,7 +391,7 @@ export class AccessTokenService implements TAccessTokenService {
   }
 
   // A token signed before JWTs carried every claim always has a row; a revoked or missing one cannot be upgraded.
-  private async $resolveClaims(token: TCoreTokenClaims): Promise<AccessTokenClaims> {
+  private async resolveClaims(token: TCoreTokenClaims): Promise<AccessTokenClaims> {
     if (AccessTokenClaims.hasFullClaims(token)) return AccessTokenClaims.fromFullClaims(token);
 
     const found = await this.accessTokenStore.findById(token.identityAccessTokenId);
@@ -411,7 +411,7 @@ export class AccessTokenService implements TAccessTokenService {
     });
   }
 
-  private $scopedMarker(identityId: string, scope: string): RevocationMarker {
+  private scopedMarker(identityId: string, scope: string): RevocationMarker {
     return RevocationMarker.forScope({
       identityId,
       scope,
@@ -423,7 +423,7 @@ export class AccessTokenService implements TAccessTokenService {
   // allow stale without storing the markers. A cached deny from a marker stands for its whole TTL, since a marker
   // outlives every token it blocks. Membership denies can be undone, so they are stamped and versioned like allows.
   // Redis failures fall back to Postgres and skip the cache write.
-  private async $assertNotRevoked(token: TRevocationCheckedToken, prefix: TRevocationDenyMessagePrefix): Promise<void> {
+  private async assertNotRevoked(token: TRevocationCheckedToken, prefix: TRevocationDenyMessagePrefix): Promise<void> {
     const { identityId } = token;
     let cacheAvailable = true;
     let cachedVersion: number | null = null;

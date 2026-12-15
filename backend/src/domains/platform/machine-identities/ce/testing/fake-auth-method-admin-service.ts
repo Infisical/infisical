@@ -60,7 +60,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     guardInstanceAdmin?: boolean;
     notFoundMessage?: string;
   }): Promise<TManagedIdentity> {
-    return this.$check(identityId, action);
+    return this.check(identityId, action);
   }
 
   async assertCanAccess({
@@ -72,7 +72,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     action: OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit;
     guardInstanceAdmin?: boolean;
   }): Promise<TManagedIdentity> {
-    return this.$check(identityId, action);
+    return this.check(identityId, action);
   }
 
   async parseTrustedIps({
@@ -149,7 +149,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     await this.accessTokenService.invalidateTrustedIps(input);
   }
 
-  private $check(
+  private check(
     identityId: string,
     action: TAuthMethodAction | OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit
   ): TManagedIdentity {
