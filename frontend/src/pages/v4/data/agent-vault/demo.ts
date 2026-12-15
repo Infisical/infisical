@@ -507,6 +507,18 @@ const releaseNotesLog = (): TLogEntry[] => [
     )
   ),
   http(640, "GET", "registry.npmjs.org", "/@acme%2fchangelog-kit", 200, Passthrough),
+  {
+    ...http(
+      671,
+      "GET",
+      "api.github.com",
+      "/repos/acme/web/releases/assets",
+      502,
+      Blocked,
+      "github-api"
+    ),
+    withheld: true
+  },
   http(702, "POST", "api.openai.com", "/v1/chat/completions", 403, Blocked),
   http(905, "GET", "uploads.github.com", "/repos/acme/web/releases/assets", 502, Failed)
 ];

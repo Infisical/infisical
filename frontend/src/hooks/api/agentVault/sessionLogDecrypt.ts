@@ -127,7 +127,8 @@ const SessionLogRecordsSchema = z.array(
           .optional()
       })
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    withheld: z.boolean().optional().catch(undefined)
   })
 );
 

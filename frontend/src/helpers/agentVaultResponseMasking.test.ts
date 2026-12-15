@@ -29,8 +29,10 @@ describe("maskingPatternError", () => {
     expect(maskingPatternError("(a)\\1", [])).toMatch(/backreferences/);
   });
 
-  it("refuses a pattern that matches empty text", () => {
-    expect(maskingPatternError("\\d*", [])).toMatch(/empty text/);
+  it("refuses a pattern that matches empty text, and says how to fix it", () => {
+    expect(maskingPatternError("\\d*", [])).toBe(
+      "This pattern also matches empty text. Make it match at least one character, such as with + instead of *."
+    );
   });
 
   it("refuses a duplicate", () => {

@@ -45,7 +45,8 @@ export const maskingPatternError = (pattern: string, existing: string[]): string
     // RE2 also accepts syntax JavaScript doesn't, such as \A, \z and \pL, so the API makes the final call on save.
     return null;
   }
-  if (compiled.test("")) return "This pattern matches empty text, so it would mask nothing.";
+  if (compiled.test(""))
+    return "This pattern also matches empty text. Make it match at least one character, such as with + instead of *.";
   return null;
 };
 

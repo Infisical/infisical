@@ -5574,13 +5574,13 @@ export const AGENT_VAULT = {
     allowedTools:
       "The MCP tools agents can call through this service, by exact, case-sensitive name. Each name is 1 to 128 letters, numbers, underscores (_), hyphens (-), or dots (.). `null` allows every tool. The proxy refuses a call to any other tool and leaves it out of the server's tool list. MCP services only.",
     responseMasking:
-      "What the proxy replaces with `[MASKED]` in this service's response bodies before the agent sees them. `null` masks nothing. A proxy refuses a response it can't mask, such as one over 32 MiB or in an encoding it can't decode, and passes binary content types through unchanged. Proxies released before masking refuse every request to the service. HTTP and MCP services only.",
+      "What the proxy replaces with `[MASKED]` in this service's text response bodies before the agent sees them. `null` masks nothing. An update replaces every rule, so send `presets`, `patterns` and `jsonKeys` together, with `[]` for none. A proxy refuses a response it can't mask, such as one over 32 MiB or in an encoding it can't decode, and passes through files that aren't text, such as images or spreadsheets. Proxies released before masking refuse every request to the service. HTTP and MCP services only.",
     responseMaskingPresets:
-      "Built-in patterns to mask: `email` (email addresses), `ip-address` (IPv4 and IPv6 addresses), `phone-number`, `credit-card` (card numbers by issuer prefix, without a checksum test), and `jwt` (JSON Web Tokens).",
+      "Built-in patterns to mask: `email` (email addresses), `ip-address` (IPv4 and IPv6 addresses), `phone-number` (US-style numbers with separators, such as `(202) 555-0123`, and `+` followed by 10 to 15 digits), `credit-card` (card numbers that pass the Luhn checksum), and `jwt` (JSON Web Tokens).",
     responseMaskingPatterns:
-      "Regular expressions to mask, in RE2 syntax (no lookarounds or backreferences), up to 20, each up to 256 characters. In a JSON body they are matched against string values, and elsewhere against the text.",
+      "Regular expressions to mask, in Go's RE2 syntax (no lookarounds, backreferences, `\\u` or `\\c` escapes), up to 20, each up to 256 characters. In a JSON body they are matched against keys and values, including numbers, `true`, `false` and `null`, and a value that matches becomes the string `[MASKED]`. Elsewhere they are matched against the text.",
     responseMaskingJsonKeys:
-      "JSON keys whose values are masked wherever they appear, matched case-insensitively, up to 50. The whole value is replaced, including an object or array. Keys are also found inside string values that hold JSON, such as an MCP tool result.",
+      "JSON keys whose values are masked wherever they appear, matched case-insensitively, up to 50, each up to 128 characters. The whole value is replaced, including an object or array. Keys are also found inside string values that hold JSON, such as an MCP tool result.",
     mcpToolName: "The tool's name, as the MCP server reports it.",
     mcpToolDescription: "The server's description of the tool, or null if it gave none.",
     customHeaders:

@@ -56,20 +56,24 @@ const hookStep = (kind: THookStepKind): StepMeta => ({
 type TMaskingStepKind = "http" | "mcp";
 
 const MASKING_STEP_TIP: Record<TMaskingStepKind, string> = {
-  http: "Response headers and binary files such as images and PDFs aren't masked. Leave everything empty to mask nothing.",
-  mcp: "Response headers aren't masked. Leave everything empty to mask nothing."
+  http: "Response headers and files that aren't text, such as images, PDFs and spreadsheets, aren't masked. Leave everything empty to mask nothing.",
+  mcp: "Response headers aren't masked, and nor are the tool names, schemas and resource URIs an MCP client sends back. Leave everything empty to mask nothing."
+};
+
+const MASKING_STEP_DESCRIPTION: Record<TMaskingStepKind, string> = {
+  http: "The proxy masks every response of this service for every session, including JSON inside string values. It withholds a response it can't mask, such as one that's too large.",
+  mcp: "The proxy masks every response of this service for every session, including JSON inside tool results. It withholds a response it can't mask, such as one that's too large."
 };
 
 const maskingStep = (kind: TMaskingStepKind): StepMeta => ({
   step: ServiceStep.Masking,
   name: "Masking",
-  shortDescription: "Values agents never see",
+  shortDescription: "Values hidden from agents",
   title: "Masking",
   subtitle:
     "Values the proxy replaces with [MASKED] in this service's responses before the agent reads them.",
   rightLabel: "MASKING",
-  rightDescription:
-    "The proxy masks every response of this service for every session, including JSON inside MCP tool results. A response too large or encoded in a way the proxy can't mask is withheld from the agent rather than sent unmasked.",
+  rightDescription: MASKING_STEP_DESCRIPTION[kind],
   rightTip: MASKING_STEP_TIP[kind],
   docsUrl:
     kind === "http" ? AgentVaultDocsUrls.httpResponseMasking : AgentVaultDocsUrls.mcpResponseMasking

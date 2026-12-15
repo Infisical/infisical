@@ -137,8 +137,9 @@ export const inlineServiceDisplayName = ({
  * the agent, the proxy and its logs each see one service per name. Admins can add or rename bundle services freely
  * while sessions are live, and only the sessions that sent a service by that name keep their own.
  *
- * An override is the exception, and wins over a session's own service of its name instead: it only ever narrows what a
- * listed service allows on its hosts, so a service sent with the session must never switch it off by taking its name.
+ * An override is the exception, and wins over a session's own service of its name instead: it narrows the methods and
+ * paths a listed service allows on its hosts, and its own masking and hook apply there instead, so a service sent with
+ * the session must never switch it off by taking its name.
  */
 export const withoutShadowedServices = <
   T extends { name: string; isOverride?: boolean },

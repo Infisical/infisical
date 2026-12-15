@@ -993,6 +993,9 @@ export type TAgentVaultSessionLogRecord = {
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
   llm?: TAgentVaultSessionLogLlmDetail;
+  // The host answered, but the service masks its responses and the proxy couldn't mask this one, so the agent got an
+  // error instead. Absent from proxies that don't mask.
+  withheld?: boolean;
 };
 
 export type TAgentVaultSessionLogGapReason =

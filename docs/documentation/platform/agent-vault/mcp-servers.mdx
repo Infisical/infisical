@@ -202,15 +202,19 @@ The proxy picks up a changed list within its [poll interval](/documentation/plat
 
 An MCP server's tools can return values that the agent doesn't need and shouldn't see, such as customers' email addresses, device serial numbers, or IP addresses. With response masking, the proxy replaces those values with `[MASKED]` in the server's responses before the agent reads them. The rules apply in every session that uses the service, and the agent can't get the original values back.
 
+<Note>
+If a more specific service in the session covers a host, the proxy applies only that service's masking rules to the host, as with the other rules in [host conflicts](/documentation/platform/agent-vault/http-apis#host-conflicts).
+</Note>
+
 ### Masking rules
 
 A service's masking rules can use any combination of the following:
 
 - **Common values:** Email addresses, IPv4 and IPv6 addresses, phone numbers, card numbers, and JSON Web Tokens
-- **Patterns:** Up to 20 regular expressions in [RE2 syntax](https://github.com/google/re2/wiki/Syntax), such as `SN-\d{6}`
+- **Patterns:** Up to 20 regular expressions in [Go's RE2 syntax](https://pkg.go.dev/regexp/syntax), such as `SN-\d{6}`
 - **JSON keys:** Up to 50 keys, such as `serialNumber`, whose values the proxy replaces in JSON at any depth and in any letter case
 
-The proxy replaces every match of a common value or pattern in the text and JSON of the server's responses. Many tools return their results as JSON inside a text field, and the proxy masks that JSON too. If the server streams its responses as Server-Sent Events, the proxy masks each event as it arrives.
+The proxy replaces every match of a common value or pattern in the text and JSON of the server's responses. In JSON, the proxy checks keys as well as values, including numbers, `true`, `false`, and `null`. A value that matches becomes the string `"[MASKED]"`. Many tools return their results as JSON inside a text field, and the proxy masks that JSON too. If the server streams its responses as Server-Sent Events, the proxy masks each event and sends it on.
 
 ### Turn on masking
 
@@ -245,33 +249,33 @@ The proxy replaces every match of a common value or pattern in the text and JSON
       }'
     ```
 
-    The values for `presets` are `email`, `ip-address`, `phone-number`, `credit-card`, and `jwt`. To stop masking, send `"responseMasking": null`.
+    An update replaces every rule. Send `presets`, `patterns`, and `jsonKeys` each time, with `[]` for any you don't use. The values for `presets` are `email`, `ip-address`, `phone-number` (US-style numbers with separators), `credit-card`, and `jwt`. To stop masking, send `"responseMasking": null`.
   </Tab>
 </Tabs>
 
-Each proxy applies the change at its next check-in, within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default). The agent's [list of services](/documentation/platform/agent-vault/service-discovery) marks each service whose responses are masked.
+Each proxy applies the change at its next check-in, within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default). In the agent's [list of services](/documentation/platform/agent-vault/service-discovery), `responsesMasked` is `true` for each service whose responses are masked.
 
 ### Responses that can't be masked (502 response)
 
-If the proxy can't mask a response, it doesn't send any of the response to the agent. Instead, the agent gets a `502` response with the `response_unmaskable` error code. This happens in the following cases:
+If the proxy can't mask a response, it withholds the whole response, and the agent gets a `502` with the `response_unmaskable` error code. If the server streams its responses, the agent gets an MCP error for each request still waiting for a reply instead. This happens if:
 
-- The response is larger than 32 MiB
-- An event in a Server-Sent Events stream is larger than 8 MiB, which ends the stream
+- The response is larger than 32 MiB, or an event in a Server-Sent Events stream is larger than 8 MiB
 - The server compressed the response with a format other than `gzip`
-- The response contains a JSON key you set a masking rule for, but isn't valid JSON
+- The response isn't valid JSON (such as JSON with `NaN`) and one of your masked JSON keys has an object or array as its value
+- The proxy is busy masking other large responses (the agent can try again in a moment)
 
-If the agent gets this error for a large tool result, it can call the tool again and ask for less at once, such as a smaller page of results.
-
-The proxy can apply JSON key rules only to valid JSON. If a response contains a key you set a rule for but isn't valid JSON, such as JSON that contains `NaN`, the proxy refuses it rather than risk showing the key's value. To use the server anyway, mask the value with a pattern instead of a JSON key rule.
+For a large tool result, the agent can call the tool again and ask for less, such as a smaller page of results. If the tool call changed data, the agent should check whether the change went through before it repeats the call, because the server still received it.
 
 ### Masking limitations
 
 - The proxy doesn't mask response headers
+- The proxy doesn't mask responses in UTF-16 or UTF-32
 - The proxy doesn't decode values in other encodings, such as base64, URL encoding, or HTML entities
 - The proxy doesn't join a value that the server splits across fields or lines
-- The proxy never masks the JSON-RPC fields `jsonrpc`, `id`, and `method`, which your agent's MCP client needs to match each reply to its request
+- If a pattern matches two keys in one JSON object, both keys become `[MASKED]` and the agent sees only one of the two values
+- The proxy doesn't mask the fields your agent's MCP client needs to work, such as `id`, `method`, tool names and input schemas, resource URIs, and pagination cursors (it does mask the server's `instructions`)
 - An agent can still ask the server for masked data in another format, such as an export, so if an agent must never see some data, don't give the agent access to the service
-- If a proxy runs a version of the Infisical CLI without response masking, it refuses every request to a service with masking rules with an error that says the service doesn't allow the request's method (update the CLI on the proxy to use the service)
+- If a proxy runs a version of the Infisical CLI without response masking, it refuses every request to a service with masking rules (update the CLI on the proxy to use the service)
 
 ## Connect your agent
 

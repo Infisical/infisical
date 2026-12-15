@@ -765,7 +765,7 @@ export const buildServiceSchema = (
           })
         )
         .max(MAX_SUBSTITUTIONS, `You can add at most ${MAX_SUBSTITUTIONS} substitutions.`),
-      // Kept for a database or SSH service too, so switching type and back restores them. Only HTTP and MCP send them.
+      // In the form for every type because the form has one shape. Only HTTP and MCP send them.
       maskPresets: z.array(z.nativeEnum(AgentVaultResponseMaskingPreset)),
       maskPatterns: z.array(z.string()),
       maskPatternDraft: z.string(),

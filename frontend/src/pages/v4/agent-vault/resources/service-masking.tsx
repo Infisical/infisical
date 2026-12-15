@@ -60,8 +60,11 @@ export const MaskingFields = ({ form, set, err }: Props) => {
             setPatternText(event.target.value);
             set(
               "maskPatterns",
-              // Kept as typed: a leading or trailing space can be part of the pattern.
-              event.target.value.split(/\r?\n/).filter((line) => line.trim() !== "")
+              // Trimmed like v3's list, since a stray space would never match and can't be seen once saved.
+              event.target.value
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter((line) => line !== "")
             );
           }}
         />
