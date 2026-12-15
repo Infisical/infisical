@@ -1,11 +1,9 @@
 import { ProjectType, ResourceType } from "@app/db/schemas";
 import {
   PkiResourcePermissionActions,
-  PkiResourcePermissionSub,
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   TProjectPermissionService,
@@ -17,6 +15,7 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TCaAutoRenewalQueueFactory } from "../ca-auto-renewal-queue";
@@ -79,7 +78,7 @@ export const caSigningConfigServiceFactory = ({
   appConnectionService,
   caAutoRenewalQueue
 }: TCaSigningConfigServiceFactoryDep) => {
-  const $assertCaAccess = async ({
+  const $assertCaAccess = ({
     actor,
     ca,
     action,
@@ -89,34 +88,22 @@ export const caSigningConfigServiceFactory = ({
     ca: { id: string; projectId: string; name: string };
     action: PkiResourcePermissionActions.Read | PkiResourcePermissionActions.Edit;
     legacyAction: ProjectPermissionCertificateAuthorityActions;
-  }) => {
-    if (pkiResourcePermissionService) {
-      const resourcePermission = await pkiResourcePermissionService.getResourcePermission(
-        {
-          actor,
-          projectId: ca.projectId,
-          resourceType: ResourceType.CertificateAuthority,
-          resourceId: ca.id
-        },
-        action === PkiResourcePermissionActions.Edit ? { readFrom: ReadFrom.Primary } : undefined
-      );
-      resourcePermission.assert({
-        action,
-        subject: PkiResourcePermissionSub.CertificateAuthority
-      });
-      return;
-    }
-    const permission = await projectPermissionService.getProjectPermission({
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      projectPermissionService,
       actor,
       projectId: ca.projectId,
-      type: ProjectType.CertificateManager
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      action,
+      legacyFallback: (permission) =>
+        permission.assert({
+          action: legacyAction,
+          subject: ProjectPermissionSub.CertificateAuthorities,
+          fields: { name: ca.name }
+        })
     });
-    permission.assert({
-      action: legacyAction,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
-    });
-  };
 
   const $getCaInActorOrg = async (caId: string, actorOrgId: string) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);

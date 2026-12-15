@@ -1,13 +1,18 @@
 import { z } from "zod";
 
 import { ResourceMembershipRole, ResourceType } from "@app/db/schemas";
-import { TPkiManagedResourceType } from "@app/domains/certificates/cert-manager/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PkiResourceMemberKind } from "@app/services/pki-resource-access/pki-resource-access-types";
+
+const PkiManagedResourceTypeSchema = z.enum([
+  ResourceType.CertificateAuthority,
+  ResourceType.CertificatePolicy,
+  ResourceType.CertificateProfile
+]);
 
 const PkiResourceRoleSchema = z.enum([ResourceMembershipRole.Admin, ResourceMembershipRole.Operator]);
 
@@ -49,47 +54,55 @@ const PkiResourceCallerCapabilitiesSchema = z.object({
   role: z.enum(["read", "operator", "admin"])
 });
 
-const GrantBodySchema = z.object({
-  actorType: z.nativeEnum(PkiResourceMemberKind).describe("Whether the grantee is a user, machine identity, or group."),
-  actorId: z.string().uuid().describe("The ID of the user, machine identity, or group."),
-  role: PkiResourceRoleSchema.describe("The role to grant: 'admin' or 'operator'.")
+const ResourceParamsSchema = z.object({
+  resourceType: PkiManagedResourceTypeSchema.describe("The PKI resource type."),
+  resourceId: z.string().uuid().describe("The ID of the PKI resource.")
 });
 
-const UpdateBodySchema = z.object({
-  role: PkiResourceRoleSchema.describe("The updated role: 'admin' or 'operator'.")
+const MembershipParamsSchema = ResourceParamsSchema.extend({
+  membershipId: z.string().uuid().describe("The ID of the access grant.")
 });
 
-type TRegisterPkiResourceAccessRouterOpts = {
-  resourceType: TPkiManagedResourceType;
-  paramName: string;
-  operationPrefix: string;
-  tag: ApiDocsTags;
-  label: string;
-};
-
-const registerPkiResourceAccessSubRouter = async (
-  server: FastifyZodProvider,
-  { resourceType, paramName, operationPrefix, tag, label }: TRegisterPkiResourceAccessRouterOpts
-) => {
-  const resourceParamsSchema = z.object({
-    [paramName]: z.string().uuid().describe(`The ID of the ${label}.`)
-  });
-
-  const membershipParamsSchema = z.object({
-    [paramName]: z.string().uuid().describe(`The ID of the ${label}.`),
-    membershipId: z.string().uuid().describe("The ID of the access grant.")
+export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider) => {
+  server.route({
+    method: "GET",
+    url: "/me",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "listMyPkiResourceRoles",
+      description: "List the caller's Admin/Operator roles across CAs, certificate policies, or certificate profiles.",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      querystring: z.object({
+        resourceType: PkiManagedResourceTypeSchema
+      }),
+      response: {
+        200: z.object({
+          isProjectAdmin: z.boolean(),
+          rolesByResourceId: z.record(z.string(), z.enum(["admin", "operator"]))
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) =>
+      server.services.pkiResourceAccess.listMyRoles({
+        actor: req.actor,
+        projectId: req.internalCertManagerProjectId,
+        resourceType: req.query.resourceType
+      })
   });
 
   server.route({
     method: "GET",
-    url: `/:${paramName}/access`,
+    url: "/:resourceType/:resourceId",
     config: { rateLimit: readLimit },
     schema: {
       hide: false,
-      operationId: `list${operationPrefix}Access`,
-      description: `List access roles and caller capabilities for a ${label}.`,
-      tags: [tag],
-      params: resourceParamsSchema,
+      operationId: "listPkiResourceAccess",
+      description:
+        "List access roles and caller capabilities for a PKI CA, certificate policy, or certificate profile.",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      params: ResourceParamsSchema,
       response: {
         200: z.object({
           adminCount: z.number().int().nonnegative(),
@@ -100,28 +113,32 @@ const registerPkiResourceAccessSubRouter = async (
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const resourceId = (req.params as Record<string, string>)[paramName];
-      return server.services.pkiResourceAccess.listAccess({
+    handler: async (req) =>
+      server.services.pkiResourceAccess.listAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
-        resourceType,
-        resourceId
-      });
-    }
+        resourceType: req.params.resourceType,
+        resourceId: req.params.resourceId
+      })
   });
 
   server.route({
     method: "POST",
-    url: `/:${paramName}/access`,
+    url: "/:resourceType/:resourceId",
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
-      operationId: `grant${operationPrefix}Access`,
-      description: `Grant Admin or Operator access on a ${label} to a user, machine identity, or group.`,
-      tags: [tag],
-      params: resourceParamsSchema,
-      body: GrantBodySchema,
+      operationId: "grantPkiResourceAccess",
+      description: "Grant Admin or Operator access on a PKI CA, certificate policy, or certificate profile.",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      params: ResourceParamsSchema,
+      body: z.object({
+        actorType: z
+          .nativeEnum(PkiResourceMemberKind)
+          .describe("Whether the grantee is a user, machine identity, or group."),
+        actorId: z.string().uuid().describe("The ID of the user, machine identity, or group."),
+        role: PkiResourceRoleSchema.describe("The role to grant: 'admin' or 'operator'.")
+      }),
       response: {
         200: z.object({
           grant: PkiResourceAccessGrantSchema
@@ -130,7 +147,7 @@ const registerPkiResourceAccessSubRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const resourceId = (req.params as Record<string, string>)[paramName];
+      const { resourceType, resourceId } = req.params;
       const { grant, resourceName, actorLabel } = await server.services.pkiResourceAccess.grantAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
@@ -165,15 +182,17 @@ const registerPkiResourceAccessSubRouter = async (
 
   server.route({
     method: "PATCH",
-    url: `/:${paramName}/access/:membershipId`,
+    url: "/:resourceType/:resourceId/:membershipId",
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
-      operationId: `update${operationPrefix}Access`,
-      description: `Update an existing access role on a ${label}.`,
-      tags: [tag],
-      params: membershipParamsSchema,
-      body: UpdateBodySchema,
+      operationId: "updatePkiResourceAccess",
+      description: "Update an existing Admin or Operator role on a PKI CA, certificate policy, or certificate profile.",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      params: MembershipParamsSchema,
+      body: z.object({
+        role: PkiResourceRoleSchema.describe("The updated role: 'admin' or 'operator'.")
+      }),
       response: {
         200: z.object({
           grant: PkiResourceAccessGrantSchema
@@ -182,14 +201,13 @@ const registerPkiResourceAccessSubRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const params = req.params as Record<string, string>;
-      const resourceId = params[paramName];
+      const { resourceType, resourceId, membershipId } = req.params;
       const { grant, resourceName, actorLabel } = await server.services.pkiResourceAccess.updateAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
         resourceType,
         resourceId,
-        membershipId: params.membershipId,
+        membershipId,
         role: req.body.role
       });
 
@@ -217,14 +235,14 @@ const registerPkiResourceAccessSubRouter = async (
 
   server.route({
     method: "DELETE",
-    url: `/:${paramName}/access/:membershipId`,
+    url: "/:resourceType/:resourceId/:membershipId",
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
-      operationId: `revoke${operationPrefix}Access`,
-      description: `Remove an Admin or Operator role on a ${label}, returning the member to default Read access.`,
-      tags: [tag],
-      params: membershipParamsSchema,
+      operationId: "revokePkiResourceAccess",
+      description: "Remove an Admin or Operator role on a PKI resource, returning the member to default Read access.",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      params: MembershipParamsSchema,
       response: {
         200: z.object({
           membershipId: z.string().uuid()
@@ -233,14 +251,13 @@ const registerPkiResourceAccessSubRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const params = req.params as Record<string, string>;
-      const resourceId = params[paramName];
+      const { resourceType, resourceId, membershipId } = req.params;
       const result = await server.services.pkiResourceAccess.revokeAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
         resourceType,
         resourceId,
-        membershipId: params.membershipId
+        membershipId
       });
 
       await server.services.auditLog.createAuditLog({
@@ -264,64 +281,3 @@ const registerPkiResourceAccessSubRouter = async (
     }
   });
 };
-
-export const registerPkiResourceAccessMeRouter = async (server: FastifyZodProvider) => {
-  server.route({
-    method: "GET",
-    url: "/me",
-    config: { rateLimit: readLimit },
-    schema: {
-      hide: false,
-      operationId: "listMyPkiResourceRoles",
-      description: "List the caller's Admin/Operator roles across CAs, certificate policies, or certificate profiles.",
-      tags: [ApiDocsTags.PkiCertificateAuthorities],
-      querystring: z.object({
-        resourceType: z.enum([
-          ResourceType.CertificateAuthority,
-          ResourceType.CertificatePolicy,
-          ResourceType.CertificateProfile
-        ])
-      }),
-      response: {
-        200: z.object({
-          isProjectAdmin: z.boolean(),
-          rolesByResourceId: z.record(z.string(), z.enum(["admin", "operator"]))
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) =>
-      server.services.pkiResourceAccess.listMyRoles({
-        actor: req.actor,
-        projectId: req.internalCertManagerProjectId,
-        resourceType: req.query.resourceType
-      })
-  });
-};
-
-export const registerCaAccessRouter = async (server: FastifyZodProvider) =>
-  registerPkiResourceAccessSubRouter(server, {
-    resourceType: ResourceType.CertificateAuthority,
-    paramName: "caId",
-    operationPrefix: "CertificateAuthority",
-    tag: ApiDocsTags.PkiCertificateAuthorities,
-    label: "certificate authority"
-  });
-
-export const registerCertificatePolicyAccessRouter = async (server: FastifyZodProvider) =>
-  registerPkiResourceAccessSubRouter(server, {
-    resourceType: ResourceType.CertificatePolicy,
-    paramName: "policyId",
-    operationPrefix: "CertificatePolicy",
-    tag: ApiDocsTags.PkiCertificatePolicies,
-    label: "certificate policy"
-  });
-
-export const registerCertificateProfileAccessRouter = async (server: FastifyZodProvider) =>
-  registerPkiResourceAccessSubRouter(server, {
-    resourceType: ResourceType.CertificateProfile,
-    paramName: "profileId",
-    operationPrefix: "CertificateProfile",
-    tag: ApiDocsTags.PkiCertificateProfiles,
-    label: "certificate profile"
-  });

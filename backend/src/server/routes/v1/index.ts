@@ -109,12 +109,7 @@ import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
 import { registerPkiCollectionRouter } from "./pki-collection-router";
-import {
-  registerCaAccessRouter,
-  registerCertificatePolicyAccessRouter,
-  registerCertificateProfileAccessRouter,
-  registerPkiResourceAccessMeRouter
-} from "./pki-resource-access-router";
+import { registerPkiResourceAccessRouter } from "./pki-resource-access-router";
 import { registerPkiSubscriberRouter } from "./pki-subscriber-router";
 import { PKI_SYNC_REGISTER_ROUTER_MAP, registerPkiSyncRouter } from "./pki-sync-routers";
 import { registerProjectEnvRouter } from "./project-env-router";
@@ -343,25 +338,17 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
           }
 
           await caRouter.register(registerGeneralCertificateAuthorityRouter);
-          await caRouter.register(registerCaAccessRouter);
         },
         {
           prefix: "/ca"
         }
       );
       await pkiRouter.register(registerCertificateRouter, { prefix: "/certificates" });
-      await pkiRouter.register(registerPkiResourceAccessMeRouter, { prefix: "/resource-access" });
-      await pkiRouter.register(
-        async (policiesRouter) => {
-          await registerCertificatePolicyRouter(policiesRouter as unknown as FastifyZodProvider);
-          await registerCertificatePolicyAccessRouter(policiesRouter as unknown as FastifyZodProvider);
-        },
-        { prefix: "/certificate-policies" }
-      );
+      await pkiRouter.register(registerPkiResourceAccessRouter, { prefix: "/resource-access" });
+      await pkiRouter.register(registerCertificatePolicyRouter, { prefix: "/certificate-policies" });
       await pkiRouter.register(
         async (profilesRouter) => {
           await registerCertificateProfilesRouter(profilesRouter as unknown as FastifyZodProvider);
-          await registerCertificateProfileAccessRouter(profilesRouter as unknown as FastifyZodProvider);
         },
         { prefix: "/certificate-profiles" }
       );

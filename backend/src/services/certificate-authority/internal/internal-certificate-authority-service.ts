@@ -7,11 +7,9 @@ import { Knex } from "knex";
 import { TableName, TCertificateAuthorities, TCertificateTemplates, ProjectType, ResourceType } from "@app/db/schemas";
 import {
   PkiResourcePermissionActions,
-  PkiResourcePermissionSub,
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -47,6 +45,7 @@ import { TCertificateBodyDALFactory } from "@app/services/certificate/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TPkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
 import { TPkiCollectionItemDALFactory } from "@app/services/pki-collection/pki-collection-item-dal";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { CertKeySource } from "@app/services/signer/signer-enums";
@@ -264,7 +263,7 @@ export const internalCertificateAuthorityServiceFactory = ({
   keyStore,
   auditLogService
 }: TInternalCertificateAuthorityServiceFactoryDep) => {
-  const $assertCaAccess = async ({
+  const $assertCaAccess = ({
     actor,
     ca,
     action,
@@ -276,40 +275,23 @@ export const internalCertificateAuthorityServiceFactory = ({
     action: PkiResourcePermissionActions;
     legacyAction: ProjectPermissionCertificateAuthorityActions;
     deniedMessage?: string;
-  }) => {
-    if (pkiResourcePermissionService) {
-      const resourcePermission = await pkiResourcePermissionService.getResourcePermission(
-        {
-          actor,
-          projectId: ca.projectId,
-          resourceType: ResourceType.CertificateAuthority,
-          resourceId: ca.id
-        },
-        action === PkiResourcePermissionActions.Read ? undefined : { readFrom: ReadFrom.Primary }
-      );
-      if (
-        deniedMessage &&
-        !resourcePermission.can({ action, subject: PkiResourcePermissionSub.CertificateAuthority })
-      ) {
-        throw new ForbiddenRequestError({ message: deniedMessage });
-      }
-      resourcePermission.assert({
-        action,
-        subject: PkiResourcePermissionSub.CertificateAuthority
-      });
-      return;
-    }
-    const permission = await projectPermissionService.getProjectPermission({
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      projectPermissionService,
       actor,
       projectId: ca.projectId,
-      type: ProjectType.CertificateManager
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      action,
+      deniedMessage,
+      legacyFallback: (permission) =>
+        permission.assert({
+          action: legacyAction,
+          subject: ProjectPermissionSub.CertificateAuthorities,
+          fields: { name: ca.name }
+        })
     });
-    permission.assert({
-      action: legacyAction,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
-    });
-  };
 
   const $validatePqcLicense = (keyAlgorithm: string, projectId: string) =>
     validatePqcLicense({ keyAlgorithm, projectId, projectDAL, licenseService });

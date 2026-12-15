@@ -7,12 +7,10 @@ import {
   ApplicationPermissionActions,
   ApplicationPermissionSub,
   PkiResourcePermissionActions,
-  PkiResourcePermissionSub,
   TApplicationPermissionService,
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   ProjectPermissionCertificateActions,
@@ -41,6 +39,7 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import type { TCaKeySourceServiceFactory } from "../certificate-authority/ca-key-source/ca-key-source-service";
@@ -482,7 +481,7 @@ export const certificateProfileServiceFactory = ({
   resourceMetadataDAL,
   pkiApplicationProfileDAL
 }: TCertificateProfileServiceFactoryDep) => {
-  const $assertProfileAccess = async ({
+  const $assertProfileAccess = ({
     actor,
     profile,
     action,
@@ -492,34 +491,22 @@ export const certificateProfileServiceFactory = ({
     profile: { id: string; projectId: string; slug: string };
     action: PkiResourcePermissionActions;
     legacyAction: ProjectPermissionCertificateProfileActions;
-  }) => {
-    if (pkiResourcePermissionService) {
-      const resourcePermission = await pkiResourcePermissionService.getResourcePermission(
-        {
-          actor,
-          projectId: profile.projectId,
-          resourceType: ResourceType.CertificateProfile,
-          resourceId: profile.id
-        },
-        action === PkiResourcePermissionActions.Read ? undefined : { readFrom: ReadFrom.Primary }
-      );
-      resourcePermission.assert({
-        action,
-        subject: PkiResourcePermissionSub.CertificateProfile
-      });
-      return;
-    }
-    const permission = await projectPermissionService.getProjectPermission({
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      projectPermissionService,
       actor,
       projectId: profile.projectId,
-      type: ProjectType.CertificateManager
+      resourceType: ResourceType.CertificateProfile,
+      resourceId: profile.id,
+      action,
+      legacyFallback: (permission) =>
+        permission.assert({
+          action: legacyAction,
+          subject: ProjectPermissionSub.CertificateProfiles,
+          fields: { slug: profile.slug }
+        })
     });
-    permission.assert({
-      action: legacyAction,
-      subject: ProjectPermissionSub.CertificateProfiles,
-      fields: { slug: profile.slug }
-    });
-  };
 
   const $assertCrossEntityEditAccess = async ({
     actor,
@@ -535,47 +522,31 @@ export const certificateProfileServiceFactory = ({
     if (!pkiResourcePermissionService) return;
     if (caId) {
       const ca = await certificateAuthorityDAL.findById(caId);
-      const caPerm = await pkiResourcePermissionService.getResourcePermission(
-        {
-          actor,
-          projectId,
-          resourceType: ResourceType.CertificateAuthority,
-          resourceId: caId
-        },
-        { readFrom: ReadFrom.Primary }
-      );
-      if (
-        !caPerm.can({
-          action: PkiResourcePermissionActions.Edit,
-          subject: PkiResourcePermissionSub.CertificateAuthority
-        })
-      ) {
-        const caLabel = ca?.name ?? caId;
-        throw new ForbiddenRequestError({
-          message: `You need Admin or Operator access on certificate authority '${caLabel}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${caLabel}'.`
-        });
-      }
+      const caLabel = ca?.name ?? caId;
+      await assertPkiResourceAccess({
+        pkiResourcePermissionService,
+        projectPermissionService,
+        actor,
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: caId,
+        action: PkiResourcePermissionActions.Edit,
+        deniedMessage: `You need Admin or Operator access on certificate authority '${caLabel}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${caLabel}'.`,
+        legacyFallback: () => {}
+      });
     }
     if (policy) {
-      const policyPerm = await pkiResourcePermissionService.getResourcePermission(
-        {
-          actor,
-          projectId,
-          resourceType: ResourceType.CertificatePolicy,
-          resourceId: policy.id
-        },
-        { readFrom: ReadFrom.Primary }
-      );
-      if (
-        !policyPerm.can({
-          action: PkiResourcePermissionActions.Edit,
-          subject: PkiResourcePermissionSub.CertificatePolicy
-        })
-      ) {
-        throw new ForbiddenRequestError({
-          message: `You need Admin or Operator access on certificate policy '${policy.name}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${policy.name}'.`
-        });
-      }
+      await assertPkiResourceAccess({
+        pkiResourcePermissionService,
+        projectPermissionService,
+        actor,
+        projectId,
+        resourceType: ResourceType.CertificatePolicy,
+        resourceId: policy.id,
+        action: PkiResourcePermissionActions.Edit,
+        deniedMessage: `You need Admin or Operator access on certificate policy '${policy.name}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${policy.name}'.`,
+        legacyFallback: () => {}
+      });
     }
   };
 

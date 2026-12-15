@@ -4,12 +4,6 @@ import { apiRequest } from "@app/config/request";
 
 import { PkiResourceType, TMyPkiResourceRoles, TPkiResourceAccessSummary } from "./types";
 
-const RESOURCE_PATH: Record<PkiResourceType, string> = {
-  [PkiResourceType.CertificateAuthority]: "ca",
-  [PkiResourceType.CertificatePolicy]: "certificate-policies",
-  [PkiResourceType.CertificateProfile]: "certificate-profiles"
-};
-
 export const pkiResourceAccessKeys = {
   list: (resourceType: PkiResourceType, resourceId: string) =>
     ["pki-resource-access", resourceType, resourceId] as const,
@@ -17,7 +11,7 @@ export const pkiResourceAccessKeys = {
 };
 
 export const pkiResourceAccessUrl = (resourceType: PkiResourceType, resourceId: string) =>
-  `/api/v1/cert-manager/${RESOURCE_PATH[resourceType]}/${resourceId}/access`;
+  `/api/v1/cert-manager/resource-access/${resourceType}/${resourceId}`;
 
 export const useGetPkiResourceAccess = ({
   resourceType,

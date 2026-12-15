@@ -105,7 +105,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     // 1. Creator starts as sole Admin.
     const creatorAccessRes = await testServer.inject({
       method: "GET",
-      url: `/api/v1/cert-manager/ca/${ca.id}/access?projectId=${projectId}`,
+      url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}?projectId=${projectId}`,
       headers: { authorization: `Bearer ${creatorToken}` }
     });
     expect(creatorAccessRes.statusCode).toBe(200);
@@ -146,7 +146,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     // 4. Unowned Product Admin can grant Operator to member.
     const grantOperatorRes = await testServer.inject({
       method: "POST",
-      url: `/api/v1/cert-manager/ca/${ca.id}/access`,
+      url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}`,
       headers: { authorization: `Bearer ${otherAdmin.token}` },
       body: {
         actorType: PkiResourceMemberKind.User,
@@ -185,7 +185,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     const soleAdminId = creatorAccess.grants[0].id;
     const removeSoleDenied = await testServer.inject({
       method: "DELETE",
-      url: `/api/v1/cert-manager/ca/${ca.id}/access/${soleAdminId}`,
+      url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}/${soleAdminId}`,
       headers: { authorization: `Bearer ${creatorToken}` }
     });
     expect(removeSoleDenied.statusCode).toBe(400);
@@ -194,7 +194,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     // 7. Removing Operator returns member to default Read.
     const removeMember = await testServer.inject({
       method: "DELETE",
-      url: `/api/v1/cert-manager/ca/${ca.id}/access/${operatorGrantId}`,
+      url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}/${operatorGrantId}`,
       headers: { authorization: `Bearer ${creatorToken}` }
     });
     expect(removeMember.statusCode).toBe(200);
@@ -235,7 +235,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     // Grant member Operator on the profile ONLY.
     await testServer.inject({
       method: "POST",
-      url: `/api/v1/cert-manager/certificate-profiles/${profileId}/access`,
+      url: `/api/v1/cert-manager/resource-access/certificate-profile/${profileId}`,
       headers: { authorization: `Bearer ${creatorToken}` },
       body: {
         actorType: PkiResourceMemberKind.User,
@@ -275,7 +275,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     // Grant otherAdmin Operator on otherCa ONLY; creating profile with policyB fails naming policyB.
     await testServer.inject({
       method: "POST",
-      url: `/api/v1/cert-manager/ca/${otherCa.id}/access`,
+      url: `/api/v1/cert-manager/resource-access/certificate-authority/${otherCa.id}`,
       headers: { authorization: `Bearer ${creatorToken}` },
       body: {
         actorType: PkiResourceMemberKind.User,
@@ -303,7 +303,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     // Grant member Operator on interCa ONLY, then try generate-intermediate with parentCa: must name parentCa.
     await testServer.inject({
       method: "POST",
-      url: `/api/v1/cert-manager/ca/${interCa.id}/access`,
+      url: `/api/v1/cert-manager/resource-access/certificate-authority/${interCa.id}`,
       headers: { authorization: `Bearer ${creatorToken}` },
       body: {
         actorType: PkiResourceMemberKind.User,

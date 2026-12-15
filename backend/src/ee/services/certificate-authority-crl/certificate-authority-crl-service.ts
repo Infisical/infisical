@@ -3,10 +3,8 @@ import * as x509 from "@peculiar/x509";
 import { ProjectType, ResourceType } from "@app/db/schemas";
 import {
   PkiResourcePermissionActions,
-  PkiResourcePermissionSub,
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -34,6 +32,7 @@ import {
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TCertificateAuthorityCrlServiceFactory } from "./certificate-authority-crl-types";
@@ -114,29 +113,20 @@ export const certificateAuthorityCrlServiceFactory = ({
     });
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    if (pkiResourcePermissionService) {
-      const resourcePermission = await pkiResourcePermissionService.getResourcePermission({
-        actor,
-        projectId: ca.projectId,
-        resourceType: ResourceType.CertificateAuthority,
-        resourceId: ca.id
-      });
-      resourcePermission.assert({
-        action: PkiResourcePermissionActions.Read,
-        subject: PkiResourcePermissionSub.CertificateAuthority
-      });
-    } else {
-      const permission = await projectPermissionService.getProjectPermission({
-        actor,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
-      });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.Read,
-        subject: ProjectPermissionSub.CertificateAuthorities
-      });
-    }
+    await assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      projectPermissionService,
+      actor,
+      projectId: ca.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      action: PkiResourcePermissionActions.Read,
+      legacyFallback: (permission) =>
+        permission.assert({
+          action: ProjectPermissionCertificateAuthorityActions.Read,
+          subject: ProjectPermissionSub.CertificateAuthorities
+        })
+    });
 
     const caCrls = await certificateAuthorityCrlDAL.find({ caId: ca.id }, { sort: [["createdAt", "desc"]] });
 
@@ -178,33 +168,21 @@ export const certificateAuthorityCrlServiceFactory = ({
       throw caNotFoundError(caId);
     }
 
-    if (pkiResourcePermissionService) {
-      const resourcePermission = await pkiResourcePermissionService.getResourcePermission(
-        {
-          actor,
-          projectId: ca.projectId,
-          resourceType: ResourceType.CertificateAuthority,
-          resourceId: ca.id
-        },
-        { readFrom: ReadFrom.Primary }
-      );
-      resourcePermission.assert({
-        action: PkiResourcePermissionActions.Edit,
-        subject: PkiResourcePermissionSub.CertificateAuthority
-      });
-    } else {
-      const permission = await projectPermissionService.getProjectPermission({
-        actor,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
-      });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.Edit,
-        subject: ProjectPermissionSub.CertificateAuthorities,
-        fields: { name: ca.name }
-      });
-    }
+    await assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      projectPermissionService,
+      actor,
+      projectId: ca.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      action: PkiResourcePermissionActions.Edit,
+      legacyFallback: (permission) =>
+        permission.assert({
+          action: ProjectPermissionCertificateAuthorityActions.Edit,
+          subject: ProjectPermissionSub.CertificateAuthorities,
+          fields: { name: ca.name }
+        })
+    });
 
     if (!(await isCaCrlAllowed({ orgId: project.orgId, licenseService }))) {
       throw new BadRequestError({
