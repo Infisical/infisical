@@ -11,6 +11,39 @@ import { useV4Rollout } from "./useV4Rollout";
 
 const VIEWED_THIS_SESSION_KEY = "v4-rollout-shout-viewed";
 
+const SHOUT_DELAY_MS = 30_000;
+const TICK_MS = 1_000;
+
+const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"], [type="radio"]), textarea';
+
+// Kept outside React so a route that leaves the org layout and comes back doesn't restart the wait.
+let visibleMs = 0;
+
+const isUserBusy = () => {
+  const active = document.activeElement;
+  const isTyping =
+    active instanceof HTMLElement &&
+    (active.isContentEditable || active.matches(TEXT_ENTRY_SELECTOR));
+  return isTyping || document.querySelector(OVERLAY_SELECTOR) !== null;
+};
+
+const useShoutDelay = (isEligible: boolean) => {
+  const [isDue, setIsDue] = useState(false);
+
+  useEffect(() => {
+    if (!isEligible || isDue) return undefined;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      visibleMs += TICK_MS;
+      if (visibleMs >= SHOUT_DELAY_MS && !isUserBusy()) setIsDue(true);
+    }, TICK_MS);
+    return () => window.clearInterval(interval);
+  }, [isEligible, isDue]);
+
+  return isDue;
+};
+
 const markViewedThisSession = (orgId: string) => {
   try {
     const key = `${VIEWED_THIS_SESSION_KEY}:${orgId}`;
@@ -26,7 +59,9 @@ export const V4RolloutShout = () => {
   const { orgId, exposure, rolloutBucket, rolloutPercentage } = useV4Rollout();
   const switchToNewUi = useSwitchToNewUi("shout");
   const [isDismissed, setIsDismissed] = useState(() => hasV4Preference() || isV4ShoutDismissed());
-  const isVisible = exposure !== undefined && !isDismissed;
+  const isEligible = exposure !== undefined && !isDismissed;
+  const isDue = useShoutDelay(isEligible);
+  const isVisible = isEligible && isDue;
 
   useEffect(() => {
     if (!isVisible || !exposure || rolloutBucket === undefined || !markViewedThisSession(orgId))
@@ -55,7 +90,7 @@ export const V4RolloutShout = () => {
   return (
     <section
       aria-label="New UI"
-      className="fixed right-4 bottom-4 left-4 z-40 flex animate-in gap-4 rounded-md border border-org/40 bg-popover p-5 text-foreground shadow-floating duration-300 fade-in-0 slide-in-from-bottom-4 in-data-[theme=light]:shadow-floating-light sm:left-auto sm:w-[26rem]"
+      className="fixed right-4 bottom-4 left-4 z-40 flex animate-in gap-4 rounded-md border border-org/40 bg-popover p-5 text-foreground shadow-floating duration-300 fade-in-0 slide-in-from-bottom-4 in-data-[theme=light]:shadow-floating-light motion-reduce:animate-none sm:left-auto sm:w-[26rem]"
     >
       <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-org/25 bg-org/10 text-org">
         <ArrowLeftRight className="size-4" />

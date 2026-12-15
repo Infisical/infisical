@@ -34,26 +34,34 @@ import type {
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TActorInput } from "@app/lib/types";
 
+import type { TAuditLogMatchCount } from "./audit-log-count-fns";
 import type { AuditLogEventClass } from "./audit-log-event-classes";
 
+export type TAuditLogReadFilter = {
+  userAgentType?: UserAgentType;
+  eventType?: EventType[];
+  eventClass?: AuditLogEventClass[];
+  endDate: string;
+  startDate: string;
+  projectId?: string;
+  environment?: string;
+  auditLogActorId?: string;
+  actorType?: ActorType;
+  secretPath?: string;
+  secretKey?: string;
+  eventMetadata?: Record<string, string>;
+  certificate?: string;
+};
+
 export type TListProjectAuditLogDTO = {
-  filter: {
-    userAgentType?: UserAgentType;
-    eventType?: EventType[];
-    eventClass?: AuditLogEventClass[];
+  filter: TAuditLogReadFilter & {
     offset?: number;
     limit: number;
-    endDate: string;
-    startDate: string;
-    projectId?: string;
-    environment?: string;
-    auditLogActorId?: string;
-    actorType?: ActorType;
-    secretPath?: string;
-    secretKey?: string;
-    eventMetadata?: Record<string, string>;
-    certificate?: string;
   };
+} & TActorInput;
+
+export type TCountProjectAuditLogDTO = {
+  filter: TAuditLogReadFilter;
 } & TActorInput;
 
 export type TCreateAuditLogDTO = {
@@ -120,6 +128,7 @@ export type TAuditLogServiceFactory = {
   createAuditLog: (data: TCreateAuditLogDTO) => Promise<void>;
   createCollapsedAuditLog: (data: TCreateCollapsedAuditLogDTO) => Promise<void>;
   recordPermissionDenied: (data: TRecordPermissionDeniedDTO) => Promise<void>;
+  countAuditLogs: (arg: TCountProjectAuditLogDTO) => Promise<TAuditLogMatchCount>;
   listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<
     {
       event: {

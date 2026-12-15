@@ -1,6 +1,6 @@
 import { TDbClient } from "@app/db";
 import { ActorContextMemo, type TActorContextBase } from "@app/domains/lib/actor-context";
-import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import { poolStoreConnection, ReadFrom, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import {
   TActorGrantsService,
@@ -13,16 +13,18 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { ActorOrgCache } from "./data-access/actor-org-cache";
 import { BillableActorStore } from "./data-access/billable-actor-store";
-import { ExternalGroupRoleMappingStore } from "./data-access/external-group-role-mapping-store";
-import { IncidentContactStore } from "./data-access/incident-contact-store";
 import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
+import { SubOrgStore } from "./data-access/sub-org-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
 import { TOrganizationsStores } from "./services/dependencies";
-import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
-import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
+import { OrgGroupMembershipService, TOrgGroupMembershipService } from "./services/org-group-memberships/service";
+import {
+  OrgIdentityMembershipService,
+  TOrgIdentityMembershipService
+} from "./services/org-identity-memberships/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
-import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
+import { OrgUserMembershipService, TOrgUserMembershipService } from "./services/org-user-memberships/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
 import { SsoSessionService, TSsoSessionService } from "./services/sso-session/service";
 
@@ -39,27 +41,26 @@ export type {
   TOrgRolePermission
 } from "./services/org-permission/service";
 export type { TSsoSessionService } from "./services/sso-session/service";
-export type { TOrgRoleService } from "./services/org-roles/service";
-export type { TOrgMembershipService } from "./services/org-membership/service";
+export type { TOrgGroupMembershipService } from "./services/org-group-memberships/service";
+export type { TOrgIdentityMembershipService } from "./services/org-identity-memberships/service";
+export type { TOrgUserMembershipService } from "./services/org-user-memberships/service";
 export type {
   TIdentityOwnership,
   TListRootOrganizationsQuery,
   TOrganization,
   TOrganizationName,
   TOrganizationPage,
-  TOrganizationRow
+  TOrganizationView,
+  TOrgTree,
+  TSubOrganization,
+  TSubOrgListQuery
 } from "./services/dependencies";
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
 export { sanitizedOrganizationSchema } from "./router/organization-schemas";
-export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
-export {
-  registerOrganizationRouter,
-  registerOrganizationV2Router,
-  registerUserOrganizationsRouter
-} from "./router/organization-router";
 export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
+export type { TOrganizationSettings, TOrgMfaSettings } from "./services/dependencies";
 
 export type TOrganizationsDeps = {
   db: TDbClient;
@@ -85,11 +86,18 @@ export class OrganizationsModule {
   // Builds the principal and org only; the top level adds the audit configuration (server/lib/actor-context-builder.ts).
   readonly actorContextService: TActorContextService<TActorContextBase>;
 
-  readonly orgMembershipService: TOrgMembershipService;
+  readonly orgUserMembershipService: TOrgUserMembershipService;
 
-  readonly incidentContactsService: TIncidentContactsService;
+  readonly orgIdentityMembershipService: TOrgIdentityMembershipService;
 
-  readonly orgRoleService: TOrgRoleService;
+  readonly orgGroupMembershipService: TOrgGroupMembershipService;
+
+  // License exchanges its key at boot, before this module exists, so it gets this one read instead of the service.
+  // Primary, so the org created at admin signup is seen at once.
+  static instanceOrgReader(db: TDbClient): { findOldestRootOrgId(): Promise<string | null> } {
+    const store = new OrganizationStore(poolStoreConnection(db));
+    return { findOldestRootOrgId: () => store.findOldestRootOrgId({ readFrom: ReadFrom.Primary }) };
+  }
 
   constructor({
     db,
@@ -111,37 +119,41 @@ export class OrganizationsModule {
       this.ssoSessionService,
       new ActorOrgCache(actorOrgCacheTtlSeconds)
     );
+    const transactionRunner = new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
+      organizationStore: new OrganizationStore(singleStoreConnection(trx)),
+      billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
+      organizationLocks: new PostgresOrganizationLocks(trx),
+      locks
+    }));
     this.organizationsService = new OrganizationsService(
       organizationStore,
       new BillableActorStore(connection),
-      new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
-        organizationStore: new OrganizationStore(singleStoreConnection(trx)),
-        billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
-        organizationLocks: new PostgresOrganizationLocks(trx),
-        locks
-      })),
+      new SubOrgStore(connection),
+      transactionRunner,
       membershipService,
       eventEmitterService,
       this.orgPermissionService,
       defaultUserTokenExpiration
     );
-    this.incidentContactsService = new IncidentContactsService(
+    this.orgUserMembershipService = new OrgUserMembershipService(
       this.orgPermissionService,
-      new IncidentContactStore(connection)
+      licenseService,
+      membershipService,
+      roleService,
+      organizationStore,
+      transactionRunner
     );
-    this.orgMembershipService = new OrgMembershipService(
+    this.orgIdentityMembershipService = new OrgIdentityMembershipService(
+      this.orgPermissionService,
+      licenseService,
+      membershipService
+    );
+    this.orgGroupMembershipService = new OrgGroupMembershipService(
       this.orgPermissionService,
       this.actorContextService,
       licenseService,
       membershipService,
-      groupService,
-      roleService
-    );
-    this.orgRoleService = new OrgRoleService(
-      this.orgPermissionService,
-      licenseService,
-      roleService,
-      new ExternalGroupRoleMappingStore(connection)
+      groupService
     );
   }
 }

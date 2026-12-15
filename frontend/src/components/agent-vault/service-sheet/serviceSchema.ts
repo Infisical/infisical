@@ -401,8 +401,7 @@ export const oauthClientSecretSchema = z
 
 const hasDoubleBraces = (text: string) => text.includes("{{") || text.includes("}}");
 
-const PREFIX_BRACES_MESSAGE =
-  "A prefix can't contain {{ or }}. Put a variable reference in the value instead.";
+const PREFIX_BRACES_MESSAGE = "A prefix can't contain {{ or }}.";
 
 // Set by the proxy on every request, so naming one here would either be dropped or corrupt the request.
 const RESERVED_HEADER_NAMES = new Set([

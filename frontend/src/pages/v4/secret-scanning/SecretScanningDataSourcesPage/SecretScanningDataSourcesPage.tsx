@@ -42,6 +42,7 @@ import { useParams } from "@tanstack/react-router";
 import { formatDistanceToNowStrict } from "date-fns";
 
 import { SecretScanningUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionSecretScanningDataSourceActions,
   ProjectPermissionSub
@@ -685,9 +686,16 @@ const DataSources = ({ orgId, projectId }: { orgId: string; projectId: string })
   );
 };
 
-export const SecretScanningDataSourcesPage = () => {
+const SecretScanningDataSourcesPageContent = () => {
   const { orgId } = useParams({ from: route });
   const { data: projectId } = useV4Adapter("secretScanning").useProjectId(orgId);
   if (!projectId) return <Loader size="page" label="Loading data sources" />;
   return <DataSources orgId={orgId} projectId={projectId} />;
 };
+
+export const SecretScanningDataSourcesPage = () => (
+  <>
+    <PageTitle title="Secret Scanning Data Sources" />
+    <SecretScanningDataSourcesPageContent />
+  </>
+);

@@ -1,7 +1,10 @@
+import { AxiosError } from "axios";
+
 import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
 import { findVariableReferences } from "@app/helpers/agentVaultVariables";
 import {
   AgentVaultCredentialType,
+  AgentVaultGrantTargetType,
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
@@ -17,6 +20,7 @@ import {
 import type {
   TAgentVaultActorIdsDTO,
   TAgentVaultBundleSkill,
+  TAgentVaultGrantTarget,
   TAgentVaultHook,
   TAgentVaultMember,
   TAgentVaultMemberProvidedField,
@@ -24,6 +28,7 @@ import type {
   TAgentVaultOauthAuthorization,
   TAgentVaultProductMember,
   TAgentVaultProjectService,
+  TAgentVaultMcpGateway,
   TAgentVaultProxy,
   TAgentVaultService,
   TAgentVaultServiceHookInput,
@@ -31,6 +36,7 @@ import type {
   TAgentVaultSkillFile,
   TAgentVaultVariable,
   TAgentVaultVariableReference,
+  TChangeAgentVaultGrantsDTO,
   TCreateAgentVaultHookDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
@@ -43,6 +49,7 @@ import {
   agentVaultDemoStore,
   demoBundleListItem,
   demoBundleServices,
+  demoGrantKey,
   demoProject,
   seedDemoProject,
   type TDemoBundle,
@@ -333,6 +340,58 @@ const seedServices: TAgentVaultService[] = [
       issuer: "https://mcp.notion.com",
       grantedScopes: [],
       requiredScopes: []
+    },
+    customHeaders: [],
+    variableReferences: [],
+    personalValues: {
+      isConfigured: false,
+      fields: [
+        {
+          field: AgentVaultVariableReferenceField.CredentialValue,
+          isSet: false,
+          updatedAt: null,
+          variableReferences: [],
+          oauth: null
+        }
+      ]
+    },
+    hook: null
+  },
+  {
+    ...base(11, "jira-mcp", "Legacy Jira MCP server for the support team", 1),
+    type: AgentVaultServiceType.Mcp,
+    serverUrl: "https://mcp.jira.acme.dev/sse",
+    transport: AgentVaultMcpTransport.Sse,
+    hostPattern: "mcp.jira.acme.dev:443",
+    allowedTools: null,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "service",
+      memberProvidedFields: [],
+      status: AgentVaultOauthStatus.Connected,
+      issuer: "https://mcp.jira.acme.dev",
+      grantedScopes: [],
+      requiredScopes: [],
+      expiresAt: at(30 * DAY),
+      authorizedAt: at(-1 * DAY),
+      lastError: null
+    },
+    customHeaders: [],
+    variableReferences: [],
+    hook: null
+  },
+  {
+    ...base(12, "stripe-mcp", "Look up customers and invoices", 3),
+    type: AgentVaultServiceType.Mcp,
+    serverUrl: "https://mcp.stripe.com/mcp",
+    transport: AgentVaultMcpTransport.StreamableHttp,
+    hostPattern: "mcp.stripe.com:443",
+    allowedTools: null,
+    credential: {
+      type: AgentVaultCredentialType.Bearer,
+      headerName: "Authorization",
+      headerPrefix: "Bearer ",
+      memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
     },
     customHeaders: [],
     variableReferences: [],
@@ -650,6 +709,35 @@ const supportProxies: TAgentVaultProxy[] = [
   }
 ];
 
+const seedMcpGateways: TAgentVaultMcpGateway[] = [
+  {
+    id: uuid("d3", 1),
+    projectId: "agent-platform",
+    name: "mcp-prod",
+    description: "MCP access for Claude and ChatGPT",
+    publicUrl: "https://mcp.acme.com",
+    mcpUrl: "https://mcp.acme.com/mcp",
+    heartbeat: at(-1),
+    isHealthy: true,
+    pollInterval: 60,
+    createdAt: at(-40 * DAY),
+    updatedAt: at(-40 * DAY)
+  },
+  {
+    id: uuid("d3", 2),
+    projectId: "agent-platform",
+    name: "mcp-eu",
+    description: null,
+    publicUrl: "https://mcp-eu.acme.com",
+    mcpUrl: "https://mcp-eu.acme.com/mcp",
+    heartbeat: null,
+    isHealthy: false,
+    pollInterval: 60,
+    createdAt: at(-1 * DAY),
+    updatedAt: at(-1 * DAY)
+  }
+];
+
 const supportBundles: TDemoBundle[] = [
   {
     id: uuid("b1", 6),
@@ -671,7 +759,18 @@ seedDemoProject("agent-platform", {
   hooks: seedHooks,
   variables: seedVariables,
   skills: seedSkills,
-  proxies: seedProxies
+  proxies: seedProxies,
+  mcpGateways: seedMcpGateways,
+  directGrants: {
+    [demoGrantKey({ type: AgentVaultGrantTargetType.Service, id: serviceId(4) })]: [
+      member(actors[0], 6),
+      member(actors[7], 5)
+    ],
+    [demoGrantKey({ type: AgentVaultGrantTargetType.Skill, id: skillId(3) })]: [
+      member(actors[0], 4),
+      member(actors[6], 4)
+    ]
+  }
 });
 seedDemoProject("support-agents", { proxies: supportProxies, bundles: supportBundles });
 
@@ -737,6 +836,43 @@ const notFound = (what: string) => {
   throw new Error(`${what} not found`);
 };
 
+// Shaped like the server's 400 and 409, so forms put the message under the field the way they do for a live one.
+const refused = (status: 400 | 409, message: string) =>
+  new AxiosError(message, "ERR_BAD_REQUEST", undefined, undefined, {
+    status,
+    statusText: status === 409 ? "Conflict" : "Bad Request",
+    headers: {},
+    config: { headers: {} as never },
+    data: { message }
+  });
+
+// Like the server, names are unique per type: an MCP gateway may share a proxy's name.
+const assertMcpGatewayNameFree = (state: State, name: string) => {
+  if (state.mcpGateways.some((mcpGateway) => mcpGateway.name === name))
+    throw refused(400, `An MCP gateway named '${name}' already exists in this project`);
+};
+
+// The server keeps a public URL unique across the org's projects; demo project names are their ids.
+const assertMcpGatewayUrlFree = (
+  state: State,
+  projectId: string,
+  publicUrl: string,
+  mcpGatewayId?: string
+) => {
+  const isTaken = (mcpGateway: TAgentVaultMcpGateway) =>
+    mcpGateway.id !== mcpGatewayId && mcpGateway.publicUrl === publicUrl;
+  const takenIn = state.mcpGateways.some(isTaken)
+    ? projectId
+    : Object.entries(agentVaultDemoStore.get().projects).find(
+        ([id, project]) => id !== projectId && project.mcpGateways.some(isTaken)
+      )?.[0];
+  if (takenIn)
+    throw refused(
+      409,
+      `'${publicUrl}' is already used by an MCP gateway in project '${takenIn}'. Each MCP gateway needs its own public URL.`
+    );
+};
+
 const matches = (search: string | undefined, ...texts: (string | null | undefined)[]) => {
   const term = search?.trim().toLowerCase();
   if (!term) return true;
@@ -768,9 +904,41 @@ const bundlesOf = (state: State, id: string) =>
     .filter((bundle) => bundle.serviceIds.includes(id))
     .map(({ id: bundleId, name }) => ({ id: bundleId, name }));
 
+// The members granted a bundle, or a service or skill on its own.
+const grantMembersOf = (state: State, target: TAgentVaultGrantTarget) =>
+  target.type === AgentVaultGrantTargetType.AccessBundle
+    ? (state.bundles.find((bundle) => bundle.id === target.id)?.members ?? [])
+    : (state.directGrants[demoGrantKey(target)] ?? []);
+
+// The demo holds no group memberships, so only bundles count.
+const withOtherAccess =
+  (state: State, target: TAgentVaultGrantTarget) =>
+  <T extends { type: AgentVaultMemberType; id: string }>(row: T) => {
+    if (target.type === AgentVaultGrantTargetType.AccessBundle) return row;
+    const accessBundles = state.bundles
+      .filter((bundle) =>
+        (target.type === AgentVaultGrantTargetType.Service
+          ? bundle.serviceIds
+          : bundle.skillIds
+        ).includes(target.id)
+      )
+      .filter((bundle) =>
+        bundle.members.some((granted) => granted.type === row.type && granted.id === row.id)
+      )
+      .map(({ id, name }) => ({ id, name }));
+    const isAdmin = actors.some(
+      (actor) => actor.type === row.type && actor.id === row.id && actor.role === "admin"
+    );
+    return { ...row, otherAccess: { isAdmin, accessBundles, groups: [] } };
+  };
+
+const isGrantedToViewer = (state: State, target: TAgentVaultGrantTarget) =>
+  grantMembersOf(state, target).some((granted) => granted.id === CURRENT_USER_ID);
+
 const projectService = (state: State, service: TAgentVaultService): TAgentVaultProjectService => ({
   ...service,
-  accessBundles: bundlesOf(state, service.id)
+  accessBundles: bundlesOf(state, service.id),
+  isGranted: isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id })
 });
 
 const servicesOf = demoBundleServices;
@@ -792,7 +960,8 @@ const skillWithBundles = (state: State, seed: TDemoSkill): TAgentVaultSkill => (
   accessBundles: state.bundles
     .filter((bundle) => bundle.skillIds.includes(seed.skill.id))
     .map(({ id, name }) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => a.name.localeCompare(b.name)),
+  isGranted: isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Skill, id: seed.skill.id })
 });
 
 const withUsedBy = (state: State, variable: TAgentVaultVariable): TAgentVaultVariable => ({
@@ -823,6 +992,11 @@ const memberName = (actor: TAgentVaultMember | TAgentVaultProductMember) =>
   actor.type === AgentVaultMemberType.User
     ? [actor.firstName, actor.lastName, actor.email].filter(Boolean).join(" ")
     : actor.name;
+
+const withoutDirectGrants = (state: State, target: TAgentVaultGrantTarget): State => {
+  const { [demoGrantKey(target)]: removed, ...directGrants } = state.directGrants;
+  return { ...state, directGrants };
+};
 
 const updateBundle = (state: State, id: string, change: (bundle: TDemoBundle) => TDemoBundle) => ({
   ...state,
@@ -1214,79 +1388,81 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       result
     };
   }),
-  useAccessBundleMembers: query(
-    "accessBundleMembers",
-    (state, _projectId: string, accessBundleId: string, params = {}) => {
-      const rows = (state.bundles.find((bundle) => bundle.id === accessBundleId)?.members ?? [])
+  useGrantMembers: query(
+    "grantMembers",
+    (state, _projectId: string, target: TAgentVaultGrantTarget, params = {}) => {
+      const rows = grantMembersOf(state, target)
         .filter((granted) => !params.actorType || granted.type === params.actorType)
         .filter((granted) => matches(params.search, memberName(granted)));
       return {
-        members: page(rows, params.limit, params.offset),
+        members: page(rows, params.limit, params.offset).map(withOtherAccess(state, target)),
         totalCount: rows.length
       };
     }
   ),
-  useAvailableAccessBundleMembers: query(
-    "availableAccessBundleMembers",
-    (state, _projectId: string, accessBundleId: string, params = {}) => {
-      const granted = new Set(
-        state.bundles.find((bundle) => bundle.id === accessBundleId)?.members.map(({ id }) => id)
-      );
+  useAvailableGrantMembers: query(
+    "availableGrantMembers",
+    (state, _projectId: string, target: TAgentVaultGrantTarget, params = {}) => {
+      const granted = new Set(grantMembersOf(state, target).map(({ id }) => id));
       const rows = actors
         .filter((actor) => !granted.has(actor.id))
         .filter((actor) => !params.actorType || actor.type === params.actorType)
         .filter((actor) => matches(params.search, memberName(actor)));
       return {
-        members: page(rows, params.limit ?? 50, params.offset),
+        members: page(rows, params.limit ?? 50, params.offset).map(withOtherAccess(state, target)),
         totalCount: rows.length
       };
     }
   ),
-  useAddAccessBundleMembers: mutation(
-    ({ accessBundleId, ...ids }: { accessBundleId: string } & TAgentVaultActorIdsDTO, state) => {
-      const wanted = actorIdsOf(ids);
-      const added = actors.filter((actor) => wanted.has(actor.id));
-      const grantedAt = new Date().toISOString();
-      return {
-        state: updateBundle(state, accessBundleId, (bundle) => ({
-          ...bundle,
-          members: [
-            ...bundle.members,
-            ...added
-              .filter((actor) => !bundle.members.some((existing) => existing.id === actor.id))
-              .map((actor) => ({ ...member(actor, 0), grantedAt }))
-          ]
-        })),
-        result: {
-          members: added.map((actor) => ({
-            type: actor.type,
-            id: actor.id,
-            grantedAt
-          })),
-          skipped: []
-        }
-      };
-    }
-  ),
-  useRevokeAccessBundleMembers: mutation(
-    ({ accessBundleId, ...ids }: { accessBundleId: string } & TAgentVaultActorIdsDTO, state) => {
-      const revoked = actorIdsOf(ids);
-      const bundle =
-        state.bundles.find((seed) => seed.id === accessBundleId) ?? notFound("Access bundle");
-      return {
-        state: updateBundle(state, accessBundleId, (seed) => ({
-          ...seed,
-          members: seed.members.filter((granted) => !revoked.has(granted.id))
-        })),
-        result: {
-          members: bundle.members
-            .filter((granted) => revoked.has(granted.id))
-            .map(({ type, id }) => ({ type, id })),
-          skipped: []
-        }
-      };
-    }
-  ),
+  useAddGrants: mutation(({ target, ...ids }: TChangeAgentVaultGrantsDTO, state) => {
+    const wanted = actorIdsOf(ids);
+    const existing = grantMembersOf(state, target);
+    const added = actors.filter(
+      (actor) => wanted.has(actor.id) && !existing.some((granted) => granted.id === actor.id)
+    );
+    const grantedAt = new Date().toISOString();
+    const members = [...existing, ...added.map((actor) => ({ ...member(actor, 0), grantedAt }))];
+    return {
+      state:
+        target.type === AgentVaultGrantTargetType.AccessBundle
+          ? updateBundle(state, target.id, (bundle) => ({ ...bundle, members }))
+          : {
+              ...state,
+              directGrants: { ...state.directGrants, [demoGrantKey(target)]: members }
+            },
+      result: {
+        members: added.map((actor) => ({ type: actor.type, id: actor.id, grantedAt })),
+        skipped: actors
+          .filter((actor) => wanted.has(actor.id) && !added.includes(actor))
+          .map(({ type, id }) => ({ type, id }))
+      }
+    };
+  }),
+  useRevokeGrants: mutation(({ target, ...ids }: TChangeAgentVaultGrantsDTO, state) => {
+    const revoked = actorIdsOf(ids);
+    if (
+      target.type === AgentVaultGrantTargetType.AccessBundle &&
+      !state.bundles.some((seed) => seed.id === target.id)
+    )
+      notFound("Access bundle");
+    const existing = grantMembersOf(state, target);
+    const members = existing.filter((granted) => !revoked.has(granted.id));
+    return {
+      state:
+        target.type === AgentVaultGrantTargetType.AccessBundle
+          ? updateBundle(state, target.id, (bundle) => ({ ...bundle, members }))
+          : {
+              ...state,
+              directGrants: { ...state.directGrants, [demoGrantKey(target)]: members }
+            },
+      result: {
+        members: existing
+          .filter((granted) => revoked.has(granted.id))
+          .map(({ type, id }) => ({ type, id })),
+        skipped: []
+      }
+    };
+  }),
 
   useServices: query("services", (state, _projectId: string, params = {}) => {
     const rows = state.services
@@ -1300,6 +1476,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       .filter(
         (service) =>
           !params.granted ||
+          isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id }) ||
           state.bundles.some(
             (bundle) =>
               bundle.serviceIds.includes(service.id) &&
@@ -1321,6 +1498,12 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       ),
       totalCount: rows.length
     };
+  }),
+  useService: query("service", (state, _projectId: string, id: string) => {
+    const service = state.services.find((seed) => seed.id === id);
+    return (service ? projectService(state, service) : undefined) as NonNullable<
+      ReturnType<typeof projectService>
+    >;
   }),
   useAllServicesRequiringSetup: query("all-services-requiring-setup", (state) =>
     state.services.filter(needsSetup).map((service) => projectService(state, service))
@@ -1354,7 +1537,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     const service = state.services.find((seed) => seed.id === id) ?? notFound("Service");
     return {
       state: {
-        ...state,
+        ...withoutDirectGrants(state, { type: AgentVaultGrantTargetType.Service, id }),
         services: state.services.filter((seed) => seed.id !== id),
         bundles: state.bundles.map((bundle) => ({
           ...bundle,
@@ -1637,6 +1820,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       .filter(
         (seed) =>
           !params.granted ||
+          isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Skill, id: seed.skill.id }) ||
           state.bundles.some(
             (bundle) =>
               bundle.skillIds.includes(seed.skill.id) &&
@@ -1793,7 +1977,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     const seed = state.skills.find((entry) => entry.skill.id === id) ?? notFound("Skill");
     return {
       state: {
-        ...state,
+        ...withoutDirectGrants(state, { type: AgentVaultGrantTargetType.Skill, id }),
         skills: state.skills.filter((entry) => entry.skill.id !== id),
         bundles: state.bundles.map((bundle) => ({
           ...bundle,
@@ -2004,6 +2188,127 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       certificate: `demo-root-ca-for-${proxy.name}-not-a-real-certificate`,
       fingerprint: proxy.rootCaFingerprint ?? "",
       expiresAt: proxy.rootCaExpiresAt ?? new Date().toISOString()
+    };
+  }),
+
+  useMcpGateways: query("mcpGateways", (state, _projectId: string, params = {}) => {
+    const rows = state.mcpGateways.filter((mcpGateway) =>
+      matches(params.search, mcpGateway.name, mcpGateway.description ?? null)
+    );
+    const sorted = sortBy(
+      rows,
+      (a, b) =>
+        params.orderBy === "createdAt"
+          ? (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
+          : a.name.localeCompare(b.name),
+      params.orderDirection
+    );
+    return { mcpGateways: page(sorted, params.limit, params.offset), totalCount: rows.length };
+  }),
+  useCreateMcpGateway: mutation(
+    (
+      dto: { name: string; description?: string; publicUrl: string; pollInterval?: number },
+      state,
+      projectId
+    ) => {
+      assertMcpGatewayNameFree(state, dto.name);
+      assertMcpGatewayUrlFree(state, projectId, dto.publicUrl);
+      const now = new Date().toISOString();
+      const mcpGateway: TAgentVaultMcpGateway = {
+        id: nextId(state, "d3"),
+        projectId,
+        name: dto.name,
+        description: dto.description ?? null,
+        publicUrl: dto.publicUrl,
+        mcpUrl: `${dto.publicUrl}/mcp`,
+        heartbeat: null,
+        isHealthy: false,
+        pollInterval: dto.pollInterval ?? 60,
+        createdAt: now,
+        updatedAt: now
+      };
+      return {
+        state: bump({ ...state, mcpGateways: [...state.mcpGateways, mcpGateway] }),
+        result: {
+          mcpGateway,
+          mcpGatewayToken: `demo-mcp-gateway-token-${state.counter}-not-a-real-credential`
+        }
+      };
+    }
+  ),
+  useUpdateMcpGateway: mutation(
+    (
+      {
+        mcpGatewayId,
+        ...dto
+      }: {
+        mcpGatewayId: string;
+        name?: string;
+        description?: string | null;
+        publicUrl?: string;
+        pollInterval?: number;
+      },
+      state,
+      projectId
+    ) => {
+      const mcpGateway =
+        state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+      if (dto.name !== undefined && dto.name !== mcpGateway.name)
+        assertMcpGatewayNameFree(state, dto.name);
+      if (dto.publicUrl !== undefined && dto.publicUrl !== mcpGateway.publicUrl)
+        assertMcpGatewayUrlFree(state, projectId, dto.publicUrl, mcpGatewayId);
+      const merged = {
+        ...mcpGateway,
+        ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
+        updatedAt: new Date().toISOString()
+      };
+      const updated = { ...merged, mcpUrl: `${merged.publicUrl}/mcp` };
+      return {
+        state: {
+          ...state,
+          mcpGateways: state.mcpGateways.map((seed) => (seed.id === mcpGatewayId ? updated : seed))
+        },
+        result: updated
+      };
+    }
+  ),
+  useDeleteMcpGateway: mutation((mcpGatewayId: string, state) => {
+    const mcpGateway =
+      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    return {
+      state: {
+        ...state,
+        mcpGateways: state.mcpGateways.filter((seed) => seed.id !== mcpGatewayId)
+      },
+      result: { id: mcpGateway.id, name: mcpGateway.name }
+    };
+  }),
+  useRotateMcpGatewayToken: mutation((mcpGatewayId: string, state) => {
+    const mcpGateway =
+      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    // Rotating ends the old token's connection, as the server clears the heartbeat.
+    const rotated = { ...mcpGateway, heartbeat: null, isHealthy: false };
+    return {
+      state: bump({
+        ...state,
+        mcpGateways: state.mcpGateways.map((seed) => (seed.id === mcpGatewayId ? rotated : seed))
+      }),
+      result: {
+        mcpGateway: rotated,
+        mcpGatewayToken: `demo-mcp-gateway-token-${state.counter}-not-a-real-credential`
+      }
+    };
+  }),
+  useRevokeMcpGatewayAccess: mutation((mcpGatewayId: string, state) => {
+    const mcpGateway =
+      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    const revoked = { ...mcpGateway, heartbeat: null, isHealthy: false };
+    return {
+      state: {
+        ...state,
+        mcpGateways: state.mcpGateways.map((seed) => (seed.id === mcpGatewayId ? revoked : seed))
+      },
+      result: revoked
     };
   })
 };

@@ -8,6 +8,7 @@ import {
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionIdentityActions,
@@ -15,8 +16,8 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -33,8 +34,6 @@ import { TMembershipRoleDALFactory } from "@app/services/membership/membership-r
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectAccessRequestDALFactory } from "@app/services/project/project-access-request-dal";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { resolveUsersBySsoExternalId } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
@@ -59,6 +58,7 @@ import {
 } from "./pam-membership-types";
 
 type TPamMembershipServiceFactoryDep = {
+  federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   membershipDAL: Pick<
     TMembershipDALFactory,
     | "create"
@@ -80,7 +80,6 @@ type TPamMembershipServiceFactoryDep = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "findById" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "findBySsoExternalIds">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "lockActorsForOrgAccess">;
   groupDAL: Pick<TGroupDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findById" | "find">;
@@ -88,7 +87,7 @@ type TPamMembershipServiceFactoryDep = {
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   usageMeteringService: TUsageMeteringService;
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -122,6 +121,7 @@ const resourceScope = (projectId: string, resourceType: ResourceType, resourceId
 });
 
 export const pamMembershipServiceFactory = ({
+  federatedAccountService,
   membershipDAL,
   membershipRoleDAL,
   approvalPolicyDAL,
@@ -130,7 +130,6 @@ export const pamMembershipServiceFactory = ({
   pamAccountDAL,
   pamSessionDAL,
   userDAL,
-  userAliasDAL,
   orgDAL,
   groupDAL,
   userGroupMembershipDAL,
@@ -138,7 +137,7 @@ export const pamMembershipServiceFactory = ({
   identityDAL,
   projectPermissionService,
   pamPermissionService,
-  gatewayV2Service,
+  gatewayConnectionService,
   usageMeteringService,
   licenseService,
   eventBusService
@@ -337,7 +336,7 @@ export const pamMembershipServiceFactory = ({
       pamAccountDAL,
       pamSessionDAL,
       userDAL,
-      gatewayV2Service,
+      gatewayConnectionService,
       eventBusService,
       tx
     });
@@ -475,12 +474,10 @@ export const pamMembershipServiceFactory = ({
     const unmatched = emails.filter((e) => !userByEmail.has(e));
     if (unmatched.length) {
       const org = await orgDAL.findById(ctx.org.id);
-      const { resolved, ambiguousIdentifiers } = await resolveUsersBySsoExternalId({
+      const { resolved, ambiguousIdentifiers } = await federatedAccountService.queryOrgMemberAccounts({
         identifiers: unmatched,
         orgId: ctx.org.id,
-        rootOrgId: org?.rootOrgId,
-        userAliasDAL,
-        userDAL
+        rootOrgId: org?.rootOrgId
       });
 
       if (ambiguousIdentifiers.length) {

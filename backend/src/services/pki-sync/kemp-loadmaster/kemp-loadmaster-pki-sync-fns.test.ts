@@ -1,6 +1,24 @@
 import RE2 from "re2";
+import { describe, expect, test, vi } from "vitest";
 
-import { buildIntermediateIdentifier, buildManagedCertNamePattern } from "./kemp-loadmaster-pki-sync-fns";
+import { executeKempLoadMasterOperationWithGateway } from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-fns";
+
+import {
+  buildIntermediateIdentifier,
+  buildManagedCertNamePattern,
+  kempLoadMasterPkiSyncFactory
+} from "./kemp-loadmaster-pki-sync-fns";
+
+vi.mock("@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-fns", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-fns")
+  >()),
+  executeKempLoadMasterOperationWithGateway: vi.fn()
+}));
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+}));
 
 const HEX = "550e8400e29b41d4a716446655440000";
 
@@ -59,5 +77,74 @@ describe("Kemp buildIntermediateIdentifier", () => {
 
   test("falls back to 'ca' for {{commonName}} when the certificate cannot be parsed", () => {
     expect(buildIntermediateIdentifier("not-a-real-pem", "{{commonName}}")).toBe("ca");
+  });
+});
+
+describe("Kemp Virtual Service binding retention", () => {
+  test("keeps a retained destination identifier bound on the Virtual Service when another certificate syncs", async () => {
+    const requestedUrls: string[] = [];
+    const retainedCertName = "Infisical-retainedrsa";
+    const activeCertId = "11111111-2222-3333-4444-555555555555";
+    const activeCertName = "Infisical-11111111222233334444555555555555";
+
+    vi.mocked(executeKempLoadMasterOperationWithGateway).mockImplementationOnce(async (_cfg, _gw, operation) =>
+      operation(async ({ url }: { url?: string }) => {
+        const requestUrl = url ?? "";
+        requestedUrls.push(requestUrl);
+        if (requestUrl.includes("/access/listcert")) {
+          return `<Response stat="200" code="ok"><Success><Data><cert><name>${retainedCertName}</name></cert><cert><name>${activeCertName}</name></cert></Data></Success></Response>` as never;
+        }
+        if (requestUrl.includes("/access/showvs")) {
+          return `<Response stat="200" code="ok"><Success><Data><CertFile>${retainedCertName} ${activeCertName}</CertFile></Data></Success></Response>` as never;
+        }
+        return `<Response stat="200" code="ok"><Success><Data></Data></Success></Response>` as never;
+      })
+    );
+
+    const factory = kempLoadMasterPkiSyncFactory({
+      certificateSyncDAL: {
+        findByPkiSyncId: vi.fn(async () => [
+          { id: "rec-retained", certificateId: "cert-retained", externalIdentifier: retainedCertName },
+          { id: "rec-active", certificateId: activeCertId, externalIdentifier: activeCertName }
+        ]),
+        findByPkiSyncAndCertificate: vi.fn(async (_syncId, certId) =>
+          certId === activeCertId
+            ? { id: "rec-active", certificateId: activeCertId, externalIdentifier: activeCertName }
+            : undefined
+        ),
+        updateById: vi.fn(async () => ({})),
+        addCertificates: vi.fn(async () => []),
+        removeCertificates: vi.fn(async () => []),
+        updateSyncStatus: vi.fn(async () => ({})),
+        findExternalIdentifiersInUse: vi.fn(async () => new Set<string>()),
+        claimExternalIdentifier: vi.fn(async () => ({}))
+      } as never,
+      certificateDAL: {
+        findById: vi.fn(async () => ({ id: activeCertId }))
+      } as never
+    });
+
+    await factory.syncCertificates(
+      {
+        id: "sync-1",
+        destination: "kemp-loadmaster",
+        connection: {
+          credentials: { hostname: "kemp.example.com", username: "bal", password: "secret" }
+        },
+        destinationConfig: { virtualServiceId: "1" },
+        syncOptions: { canRemoveCertificates: true, preserveItemOnRenewal: true },
+        retainedDestinationIdentifiers: new Set([retainedCertName])
+      } as never,
+      {
+        "active-cert": {
+          cert: TEST_CA_PEM,
+          privateKey: "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----",
+          certificateId: activeCertId
+        }
+      } as never
+    );
+
+    expect(requestedUrls.some((url) => url.includes("/access/modvs"))).toBe(false);
+    expect(requestedUrls.some((url) => url.includes("/access/delcert"))).toBe(false);
   });
 });

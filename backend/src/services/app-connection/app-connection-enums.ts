@@ -73,6 +73,7 @@ export enum AppConnection {
   Datadog = "datadog",
   F5BigIp = "f5-big-ip",
   GoDaddy = "godaddy",
+  ZeroSSL = "zerossl",
   Convex = "convex",
   Rundeck = "rundeck",
   Portainer = "portainer",
