@@ -987,8 +987,17 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return [...this.grantStore.rows.memberships.values()].sort(byId);
   }
 
+  // Mirrors MembershipStore.withRoles: oldest first, then by slug, then by id.
   private restore(row: TMemberships) {
-    return Membership.restore({ ...row, roles: this.grantStore.assignmentsOf(row.id) });
+    const roles = this.grantStore
+      .assignmentsOf(row.id)
+      .sort(
+        (a, b) =>
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
+          compare(a.customRoleSlug ?? a.role, b.customRoleSlug ?? b.role) ||
+          compare(a.id, b.id)
+      );
+    return Membership.restore({ ...row, roles });
   }
 
   private writeRoles(membershipId: string, roles: ReturnType<Membership["toJSON"]>["roles"]) {

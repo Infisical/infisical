@@ -97,6 +97,44 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
 
     describe("findByActors", () => {
+      test("should list roles saved together by slug, whatever their row ids", async () => {
+        // Setup
+        const { seed, membershipStore, projectScope, projectId, newUser } = await arrange();
+        const suffix = randomUUID();
+        const slugs = [`role-c-${suffix}`, `role-a-${suffix}`, `role-b-${suffix}`];
+        const customRoleIds = new Map<string, string>();
+        await Promise.all(
+          slugs.map(async (slug) => {
+            const role = await seed.role({ owner: { projectId }, slug });
+            customRoleIds.set(slug, role.id);
+          })
+        );
+        const actor = Actor.user(await newUser());
+        const created = Membership.create({
+          scope: projectScope,
+          actor,
+          roles: slugs.map((role) => ({ role, isTemporary: false })),
+          customRoleIds
+        }).toJSON();
+        const descendingIds = [randomUUID(), randomUUID(), randomUUID()].sort().reverse();
+        const bySlug = [...slugs].sort();
+        await membershipStore.insert(
+          Membership.restore({
+            ...created,
+            roles: created.roles.map((role) => ({
+              ...role,
+              id: descendingIds[bySlug.indexOf(role.customRoleSlug as string)]
+            }))
+          })
+        );
+
+        // Action
+        const [found] = await membershipStore.findByActors(projectScope, [actor]);
+
+        // Assert
+        expect(found.roles.map((assignment) => assignment.effectiveSlug)).toEqual(bySlug);
+      });
+
       test("should return only memberships in the given scope", async () => {
         // Setup
         const { membershipStore, projectScope, orgScope, orgId, newProject, newUser, insertMember } = await arrange();

@@ -1511,7 +1511,11 @@ export class MembershipStore implements TMembershipStore {
           "uuid"
         )
       )
-      .orderBy(`${TableName.MembershipRole}.id`)
+      // Roles saved together share createdAt, so the slug breaks the tie: membership_roles.id is a random UUID, and
+      // ordering by it would change which role a membership lists first every time its roles are saved.
+      .orderBy(`${TableName.MembershipRole}.createdAt`, "asc")
+      .orderByRaw("coalesce(??, ??) asc", [`${TableName.Role}.slug`, `${TableName.MembershipRole}.role`])
+      .orderBy(`${TableName.MembershipRole}.id`, "asc")
       .select(
         `${TableName.MembershipRole}.*`,
         knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),
