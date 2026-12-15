@@ -2071,7 +2071,6 @@ export const registerRoutes = async (
     gatewayReadService,
     gatewayAttachService,
     connectionAccessService,
-    kmsDataKeyService,
     licenseService
   });
 
@@ -4392,7 +4391,6 @@ export const registerRoutes = async (
     certificateRequestService,
     certificateAuthorityDAL,
     connectionAccessService,
-    kmsDataKeyService,
     digicertFns: digicertCaFns,
     projectDAL,
     telemetryService,
@@ -4422,7 +4420,6 @@ export const registerRoutes = async (
     certificateRequestService,
     certificateAuthorityDAL,
     connectionAccessService,
-    kmsDataKeyService,
     resourceMetadataDAL,
     godaddyFns: godaddyCaFns,
     projectDAL,
@@ -4446,7 +4443,6 @@ export const registerRoutes = async (
     },
     certificateAuthorityDAL,
     connectionAccessService,
-    kmsDataKeyService,
     resourceMetadataDAL,
     zerosslFns: zerosslCaFns,
     projectDAL,

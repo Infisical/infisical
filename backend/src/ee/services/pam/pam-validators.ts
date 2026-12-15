@@ -2,7 +2,6 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import type { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   OrgPermissionAppConnectionActions,
   OrgPermissionGatewayActions,
@@ -42,8 +41,7 @@ export type TPamValidatorDeps = {
     TGatewayAttachService,
     "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -171,10 +169,7 @@ export const validateDevicePostureConnections = async (
 };
 
 export const validateRecordingStorageConfig = async (
-  deps: Pick<
-    TPamValidatorDeps,
-    "orgPermissionService" | "connectionAccessService" | "kmsDataKeyService" | "instanceConfigService"
-  >,
+  deps: Pick<TPamValidatorDeps, "orgPermissionService" | "connectionAccessService" | "instanceConfigService">,
   connectionId: string,
   location: TPamRecordingLocation,
   ctx: TActorContext
@@ -196,10 +191,7 @@ export const validateRecordingStorageConfig = async (
 };
 
 export const resolveOverridesRecordingConfig = async (
-  deps: Pick<
-    TPamValidatorDeps,
-    "orgPermissionService" | "connectionAccessService" | "kmsDataKeyService" | "instanceConfigService"
-  >,
+  deps: Pick<TPamValidatorDeps, "orgPermissionService" | "connectionAccessService" | "instanceConfigService">,
   templateSettings: unknown,
   settingsOverrides: TPamAccountSettingsOverrides | null | undefined,
   effectiveConnectionId: string | null | undefined,

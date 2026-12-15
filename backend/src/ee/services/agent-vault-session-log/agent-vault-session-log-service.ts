@@ -88,10 +88,7 @@ type TAgentVaultSessionLogServiceFactoryDep = {
   agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "transaction" | "claimChunk" | "addChunkCounts">;
   agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "addChunkUsage">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connectForProject">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;

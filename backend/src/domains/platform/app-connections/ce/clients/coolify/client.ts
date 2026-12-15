@@ -12,7 +12,7 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { CoolifyConnectionMethod, CoolifyResourceType } from "../../models/providers/coolify/coolify-connection-enums";
 import { TCoolifyRequestConfig, TCoolifyResource } from "../../models/providers/coolify/coolify-connection-types";
-import { TGatewayRequestDeps } from "../shared-gateway/gateway-request";
+import { resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 import { coolifyErrorMessage } from "./errors";
 
 type TCoolifyRequest = {
@@ -90,25 +90,9 @@ export class CoolifyClient {
   }
 
   async request<T>({ method, path, data }: TCoolifyRequest): Promise<T> {
-    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-
-    if (gatewayPoolId && !gatewayRoutingService) {
-      throw new RuleViolationError({
-        message: "This Coolify connection uses a Gateway pool, which is not supported on this operation"
-      });
-    }
-
-    const gatewayId =
-      gatewayPoolId && gatewayRoutingService
-        ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-        : directGatewayId;
-
-    if (gatewayId && !gatewayConnectionService) {
-      throw new RuleViolationError({
-        message: "This Coolify connection uses a Gateway, which is not supported on this operation"
-      });
-    }
+    const { credentials } = this.connection;
+    const { gatewayConnectionService } = this.deps;
+    const gatewayId = await resolveRequestGatewayId("Coolify", this.connection, this.deps);
 
     const url = new URL(`${removeTrailingSlash(credentials.instanceUrl)}/api/v1${path}`);
     const headers = {

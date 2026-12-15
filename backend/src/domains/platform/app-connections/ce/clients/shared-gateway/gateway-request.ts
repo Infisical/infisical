@@ -1,4 +1,5 @@
-import { AxiosRequestConfig } from "axios";
+import { AxiosRequestConfig, AxiosResponse } from "axios";
+import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import {
@@ -7,6 +8,7 @@ import {
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
+import { getTlsServerNameOptions } from "@app/lib/tls";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
@@ -62,6 +64,12 @@ export const gatewayHttpRequest = async <T>(
   { providerName, gatewayId, url, config, tls }: TGatewayHttpRequest,
   gatewayConnectionService: TGatewayRequestDeps["gatewayConnectionService"]
 ): Promise<T> => {
+  if (gatewayId && !gatewayConnectionService) {
+    throw new RuleViolationError({
+      message: `This ${providerName} connection uses a Gateway, which is not supported on this operation`
+    });
+  }
+
   if (!gatewayId || !gatewayConnectionService) {
     const { data } = await safeRequest.request<T>({
       ...config,
@@ -107,6 +115,61 @@ export const gatewayHttpRequest = async <T>(
       });
 
       return data;
+    },
+    {
+      protocol: GatewayProxyProtocol.Tcp,
+      ...platformConnectionDetails
+    }
+  );
+};
+
+type TGatewayHttpsSend = <R>(config: AxiosRequestConfig) => Promise<AxiosResponse<R>>;
+
+type TGatewayHttpsTarget = {
+  gatewayId: string;
+  hostname: string;
+  port: number;
+  tls: { ca?: string; rejectUnauthorized?: boolean };
+};
+
+/**
+ * Opens one TCP proxy through the gateway to `hostname:port` and runs `operation` with a sender that rewrites
+ * `https://hostname:port` URLs onto that proxy, so a multi-request operation pays for one tunnel.
+ */
+export const withGatewayHttpsProxy = async <T>(
+  { gatewayId, hostname, port, tls }: TGatewayHttpsTarget,
+  gatewayConnectionService: NonNullable<TGatewayRequestDeps["gatewayConnectionService"]>,
+  operation: (send: TGatewayHttpsSend) => Promise<T>
+): Promise<T> => {
+  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+    gatewayId,
+    targetHost: hostname,
+    targetPort: port
+  });
+
+  if (!platformConnectionDetails) {
+    throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
+  }
+
+  return gatewayConnectionService.withProxy(
+    async (proxyPort) => {
+      const httpsAgent = new https.Agent({
+        ...getTlsServerNameOptions(hostname),
+        rejectUnauthorized: tls.rejectUnauthorized,
+        ca: tls.ca ? [tls.ca] : undefined
+      });
+
+      const targetBaseUrl = `https://${hostname}:${port}`;
+      const proxyBaseUrl = `https://localhost:${proxyPort}`;
+
+      return operation((config) =>
+        request.request({
+          ...config,
+          url: config.url?.replace(targetBaseUrl, proxyBaseUrl),
+          headers: { ...config.headers, Host: hostname },
+          httpsAgent
+        })
+      );
     },
     {
       protocol: GatewayProxyProtocol.Tcp,

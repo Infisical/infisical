@@ -58,7 +58,7 @@ export const cloudflareConnectionOption = () => ({
   methods: Object.values(CloudflareConnectionMethod) as [CloudflareConnectionMethod.APIToken]
 });
 
-export const cloudflareAuthHeaders = (apiToken: string) => ({
+const cloudflareAuthHeaders = (apiToken: string) => ({
   Authorization: `Bearer ${apiToken}`,
   Accept: "application/json"
 });

@@ -16,14 +16,14 @@ export const SNOWFLAKE_ARRAY_BINDING_THRESHOLD_DISABLED = Number.MAX_SAFE_INTEGE
 const SNOWFLAKE_EXCLUDED_DATABASES = new Set(["SNOWFLAKE", "SNOWFLAKE_SAMPLE_DATA"]);
 const SNOWFLAKE_EXCLUDED_SCHEMAS = new Set(["INFORMATION_SCHEMA"]);
 
-export const SNOWFLAKE_SHOW_PAGE_SIZE = 100;
+const SNOWFLAKE_SHOW_PAGE_SIZE = 100;
 
 const LEADING_SQL_COMMENTS_RE = new RE2(/^(?:[\s\v\u00A0\uFEFF]|(?:--|\/\/)[^\n]*|\/\*[\s\S]*?(?:\*\/|$))*/);
 
 // Matches snowflake-sdk's 3-char prefix check on both raw and comment-stripped SQL.
 const startsWithPutOrGet = (sqlText: string) => ["PUT", "GET"].includes(sqlText.trim().substring(0, 3).toUpperCase());
 
-export const isSnowflakeFileTransferStatement = (sqlText: string) =>
+const isSnowflakeFileTransferStatement = (sqlText: string) =>
   startsWithPutOrGet(sqlText) || startsWithPutOrGet(sqlText.replace(LEADING_SQL_COMMENTS_RE, ""));
 
 export const assertNotSnowflakeFileTransferStatement = (

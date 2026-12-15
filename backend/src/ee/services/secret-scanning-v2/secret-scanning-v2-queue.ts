@@ -277,7 +277,6 @@ export const secretScanningV2QueueServiceFactory = ({
       const { type } = dataSource;
 
       const factory = SECRET_SCANNING_FACTORY_MAP[type]({
-        kmsDataKeyService,
         connectionAccessService,
         instanceConfigService
       });
@@ -435,7 +434,6 @@ export const secretScanningV2QueueServiceFactory = ({
       if (dataSource.connection) connection = await connectionAccessService.revealStored(dataSource.connection);
 
       const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type as SecretScanningDataSource]({
-        kmsDataKeyService,
         connectionAccessService,
         instanceConfigService
       });
@@ -682,7 +680,6 @@ export const secretScanningV2QueueServiceFactory = ({
     isDiscovered?: boolean;
   }) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType as SecretScanningDataSource]({
-      kmsDataKeyService,
       connectionAccessService,
       instanceConfigService
     });
@@ -779,7 +776,6 @@ export const secretScanningV2QueueServiceFactory = ({
     const logDetails = `[dataSourceId=${dataSourceId}] [scanId=${scanId}] [resourceId=${resourceId}] [jobId=${job.id}] retryCount=[${retryCount}/${retryLimit}]`;
 
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
-      kmsDataKeyService,
       connectionAccessService,
       instanceConfigService
     });
@@ -1111,7 +1107,6 @@ export const secretScanningV2QueueServiceFactory = ({
       if (!dataSource) return;
 
       await SECRET_SCANNING_FACTORY_MAP[dataSource.type as SecretScanningDataSource]({
-        kmsDataKeyService,
         connectionAccessService,
         instanceConfigService
       })
@@ -1311,7 +1306,6 @@ export const secretScanningV2QueueServiceFactory = ({
       }
 
       await SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
-        kmsDataKeyService,
         connectionAccessService,
         instanceConfigService
       })
@@ -1322,7 +1316,6 @@ export const secretScanningV2QueueServiceFactory = ({
 
   const processDataSourceEvent = async ({ dataSourceType, event }: TQueueSecretScanningDataSourceEvent) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
-      kmsDataKeyService,
       connectionAccessService,
       instanceConfigService
     });
@@ -1381,7 +1374,6 @@ export const secretScanningV2QueueServiceFactory = ({
     payload: TQueueSecretScanningResourceDiffScanPayload["payload"];
   }) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
-      kmsDataKeyService,
       connectionAccessService,
       instanceConfigService
     });

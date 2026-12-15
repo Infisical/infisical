@@ -106,7 +106,7 @@ describe("AWS PCA createCertificateAuthority setup check", () => {
   const runSetup = () => {
     const fns = AwsPcaCertificateAuthorityFns({
       connectionAccessService: {
-        reveal: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }),
+        findById: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }),
         connectForProject: vi.fn().mockResolvedValue({})
       },
       certificateAuthorityDAL: {}

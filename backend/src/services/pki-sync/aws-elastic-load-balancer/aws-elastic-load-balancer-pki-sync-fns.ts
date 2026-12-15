@@ -22,7 +22,6 @@ import {
   TAwsConnectionConfig
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { delay } from "@app/lib/delay";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -60,7 +59,6 @@ const { withRateLimitRetry, executeWithConcurrencyLimit } = awsConnectionQueue;
 
 type TAwsElasticLoadBalancerPkiSyncFactoryDeps = {
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
     | "removeCertificates"
@@ -78,7 +76,6 @@ const getAwsElbClient = async (
   connectionId: string,
   region: AWSRegion,
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
-  kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService
 ): Promise<ElasticLoadBalancingV2Client> => {
   const appConnection = await connectionAccessService.reveal(connectionId);
@@ -121,7 +118,6 @@ const getAwsAcmClient = async (
   connectionId: string,
   region: AWSRegion,
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
-  kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService
 ): Promise<ACMClient> => {
   const appConnection = await connectionAccessService.reveal(connectionId);
@@ -161,14 +157,12 @@ const getAwsAcmClient = async (
 };
 
 export const awsElasticLoadBalancerPkiSyncFactory = ({
-  kmsDataKeyService,
   connectionAccessService,
   certificateSyncDAL,
   certificateDAL,
   instanceConfigService
 }: TAwsElasticLoadBalancerPkiSyncFactoryDeps) => {
   const acmFactory = awsCertificateManagerPkiSyncFactory({
-    kmsDataKeyService,
     connectionAccessService,
     certificateSyncDAL,
     certificateDAL,
@@ -286,7 +280,6 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
       pkiSync.connection.id,
       region as AWSRegion,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     );
     const listenerAttachmentErrors: Array<{ name: string; error: string }> = [];
@@ -366,7 +359,6 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
           pkiSync.connection.id,
           region as AWSRegion,
           connectionAccessService,
-          kmsDataKeyService,
           instanceConfigService
         );
 
@@ -493,14 +485,12 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
       pkiSync.connection.id,
       region as AWSRegion,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     );
     const acmClient = await getAwsAcmClient(
       pkiSync.connection.id,
       region as AWSRegion,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     );
 

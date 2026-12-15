@@ -7,7 +7,6 @@ import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   AzureKeyVaultConnectionCertificateOutputCredentialsSchema,
   AzureKeyVaultConnectionClientSecretOutputCredentialsSchema,
-  AzureKeyVaultConnectionManagedIdentityOutputCredentialsSchema,
   AzureKeyVaultConnectionOAuthOutputCredentialsSchema,
   AzureKeyVaultConnectionSchema,
   ValidateAzureKeyVaultConnectionCredentialsSchema
@@ -49,8 +48,4 @@ export type TAzureKeyVaultConnectionClientSecretCredentials = z.infer<
 
 export type TAzureKeyVaultConnectionCertificateCredentials = z.infer<
   typeof AzureKeyVaultConnectionCertificateOutputCredentialsSchema
->;
-
-export type TAzureKeyVaultConnectionManagedIdentityCredentials = z.infer<
-  typeof AzureKeyVaultConnectionManagedIdentityOutputCredentialsSchema
 >;

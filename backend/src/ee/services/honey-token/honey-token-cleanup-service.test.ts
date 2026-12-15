@@ -46,7 +46,7 @@ const buildService = (tokens: ReturnType<typeof token>[]) => {
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
       })
     },
-    connectionAccessService: { findById: async () => null },
+    connectionAccessService: { reveal: async () => null },
     alertService: {
       deleteAlertsForDeletedResources: async (
         { resourceType, resourceIds }: { resourceType: string; resourceIds: string[] },

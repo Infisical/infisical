@@ -52,8 +52,12 @@ export const gitLabConnectionOption = ({
   oauthClientId: INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID
 });
 
+/** The instance's base URL, normalized so two references to one instance compare equal. */
+export const resolveGitLabInstanceUrl = (instanceUrl?: string) =>
+  instanceUrl ? removeTrailingSlash(instanceUrl) : IntegrationUrls.GITLAB_URL;
+
 export const getGitLabInstanceUrl = async (instanceUrl?: string) => {
-  const gitLabInstanceUrl = instanceUrl ? removeTrailingSlash(instanceUrl) : IntegrationUrls.GITLAB_URL;
+  const gitLabInstanceUrl = resolveGitLabInstanceUrl(instanceUrl);
 
   await blockLocalAndPrivateIpAddresses(gitLabInstanceUrl);
 
@@ -77,10 +81,6 @@ const gitLabAuthHeaders = (method: GitLabConnectionMethod, accessToken: string):
   method === GitLabConnectionMethod.OAuth
     ? { Authorization: `Bearer ${accessToken}` }
     : { "PRIVATE-TOKEN": accessToken };
-
-/** The instance's base URL, normalized so two references to one instance compare equal. */
-export const resolveGitLabInstanceUrl = (instanceUrl?: string) =>
-  instanceUrl ? removeTrailingSlash(instanceUrl) : IntegrationUrls.GITLAB_URL;
 
 /** Authenticates as a token rather than the connection, for calls a token makes about itself. */
 export const gitLabTokenRequestAuth = (instanceUrl: string | undefined, token: string): TGitLabRequestAuth => ({

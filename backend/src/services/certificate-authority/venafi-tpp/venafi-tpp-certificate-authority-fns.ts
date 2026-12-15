@@ -145,7 +145,6 @@ const sanToVenafiFormat = (san: {
 const getVenafiTppConnection = async (
   appConnectionId: string,
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
-  kmsDataKeyService: TKmsDataKeyService,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const appConnection = await connectionAccessService.reveal(appConnectionId);
@@ -398,7 +397,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     actor: TActorContext;
   }) => {
     const { appConnectionId, policyDN } = configuration;
-    const appConnection = await connectionAccessService.reveal(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
 
     if (!appConnection) {
       throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.VenafiTpp);
@@ -484,7 +483,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       if (configuration.appConnectionId) {
-        const appConnection = await connectionAccessService.reveal(configuration.appConnectionId);
+        const appConnection = await connectionAccessService.findById(configuration.appConnectionId);
         if (!appConnection) {
           throw new NotFoundError({
             message: `App connection with ID '${configuration.appConnectionId}' not found`
@@ -639,7 +638,6 @@ export const VenafiTppCertificateAuthorityFns = ({
     const { credentials, gatewayId } = await getVenafiTppConnection(
       venafiCa.configuration.appConnectionId,
       connectionAccessService,
-      kmsDataKeyService,
       gatewayRoutingService
     );
 

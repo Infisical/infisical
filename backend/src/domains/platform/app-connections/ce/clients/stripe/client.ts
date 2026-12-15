@@ -5,7 +5,6 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
@@ -51,7 +50,7 @@ export const stripeConnectionOption = ({
   };
 };
 
-export const stripeSecretKey = (INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string) => {
+const stripeSecretKey = (INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string) => {
   if (!INF_APP_CONNECTION_STRIPE_SECRET_KEY) {
     throw new ExternalSystemError({
       message: "Stripe is not configured on this instance. Set the Stripe App Connection credentials to enable it."
@@ -94,9 +93,8 @@ const REFRESH_LOCK_DURATION_MS = 30 * 1000;
 // fifteen seconds rides out a queue of several without turning a stuck lock into a hung rotation.
 const REFRESH_LOCK_SETTINGS = { retryCount: 60, retryDelay: 250, retryJitter: 100 };
 
-export type TStripeClientDeps = {
+type TStripeClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;
-  kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   instanceConfigService: TInstanceConfigService;
 };

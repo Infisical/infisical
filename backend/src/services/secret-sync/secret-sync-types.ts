@@ -2,7 +2,6 @@ import { Job } from "bullmq";
 
 import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import {
   TChefSync,
@@ -684,7 +683,6 @@ export type DestinationDuplicateCheckFn = (opts: {
 export type TPreSaveTransformDeps = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne">;
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 

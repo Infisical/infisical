@@ -6,7 +6,6 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
 
 import { ConnectionProviderRegistry } from "../clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "../clients/credential-rotation/credential-rotation-providers";
@@ -123,7 +122,6 @@ export const buildAppConnections = ({
   const registry = new ConnectionProviderRegistry({
     instanceConfigService: unused<TInstanceConfigService>("instanceConfigService"),
     kmsDataKeyService,
-    keyStore: unused<TKeyStoreFactory>("keyStore"),
     gateway: gatewayServices,
     legacyPorts,
     dependents
@@ -131,7 +129,7 @@ export const buildAppConnections = ({
   // Real registry, with whatever methods a test overrides.
   const providerRegistry: TConnectionProviderRegistry = {
     listOptions: (projectType) => registry.listOptions(projectType),
-    validateCredentials: (config, actorId) => registry.validateCredentials(config, actorId),
+    validateCredentials: (config) => registry.validateCredentials(config),
     gatewayPoolFilter: (provider, method) => registry.gatewayPoolFilter(provider, method),
     transitionCredentialsToPlatform: (config, save) => registry.transitionCredentialsToPlatform(config, save),
     withFederatedCredential: (connection) => registry.withFederatedCredential(connection),

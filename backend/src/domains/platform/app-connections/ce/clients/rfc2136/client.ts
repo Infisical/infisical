@@ -10,7 +10,7 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { Rfc2136ConnectionMethod } from "../../models/providers/rfc2136/rfc2136-connection-enums";
 import { TRfc2136Connection } from "../../models/providers/rfc2136/rfc2136-connection-types";
-import { TGatewayRequestDeps } from "../shared-gateway/gateway-request";
+import { resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 import { rfc2136ErrorMessage } from "./errors";
 
 export const RFC2136_REQUEST_TIMEOUT_MS = 10_000;
@@ -89,24 +89,15 @@ export class Rfc2136Client {
 
   // Runs the operation with a client whose every message goes directly to the server or through one Gateway proxy.
   async execute<T>(operation: (client: TDnsUpdateClient) => Promise<T>, abortSignal?: AbortSignal): Promise<T> {
-    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
+    const { credentials } = this.connection;
+    const { gatewayConnectionService } = this.deps;
     const key = {
       name: credentials.tsigKeyName,
       algorithm: credentials.tsigAlgorithm,
       secret: Buffer.from(credentials.tsigSecret, "base64")
     };
 
-    if (gatewayPoolId && !gatewayRoutingService) {
-      throw new RuleViolationError({
-        message: "This DNS Server (RFC 2136) connection uses a Gateway pool, which is not supported on this operation"
-      });
-    }
-
-    const gatewayId =
-      gatewayPoolId && gatewayRoutingService
-        ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-        : directGatewayId;
+    const gatewayId = await resolveRequestGatewayId("DNS Server (RFC 2136)", this.connection, this.deps);
 
     if (!gatewayId) {
       // Dial the address that passed the private-IP check, so a second DNS lookup cannot point somewhere else.

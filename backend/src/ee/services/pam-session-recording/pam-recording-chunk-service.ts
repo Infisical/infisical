@@ -44,7 +44,7 @@ type TPamSessionChunkServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -120,13 +120,12 @@ export const pamSessionChunkServiceFactory = ({
     const location = getRecordingLocation(backend, account.settingsOverrides, account.templateSettings);
     if (!connectionId || !location) return null;
 
-    const raw = await connectionAccessService.reveal(connectionId);
-    if (!raw) {
+    const appConnection = await connectionAccessService.reveal(connectionId);
+    if (!appConnection) {
       logger.warn({ connectionId, accountId }, `Recording app connection not found [connectionId=${connectionId}]`);
       return null;
     }
 
-    const appConnection = raw;
     return buildExternalRecordingConfig(location, appConnection, instanceConfigService);
   };
   const checkSessionViewAccess = async (

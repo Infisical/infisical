@@ -1,5 +1,4 @@
 import { CamundaClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import {
@@ -17,7 +16,6 @@ import { TSecretSyncPayload } from "../secret-sync-payload";
 
 type TCamundaSecretSyncFactoryDeps = {
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
 };
 
 const getCamundaSecrets = async ({ accessToken, clusterUUID }: TCamundaListSecrets) => {

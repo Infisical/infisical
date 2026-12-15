@@ -54,14 +54,9 @@ export class BitbucketClient {
   constructor(private readonly connection: Pick<TBitbucketConnectionConfig, "credentials">) {}
 
   async getUser() {
-    const { email, apiToken } = this.connection.credentials;
-
     try {
       const { data } = await request.get<{ username: string }>(`${IntegrationUrls.BITBUCKET_API_URL}/2.0/user`, {
-        headers: {
-          Authorization: bitbucketAuthHeader(email, apiToken),
-          Accept: "application/json"
-        }
+        headers: this.headers
       });
 
       return data;
@@ -82,27 +77,20 @@ export class BitbucketClient {
     return this.connection.credentials;
   }
 
-  async listWorkspaces(search?: string) {
-    let allWorkspaces: TBitbucketWorkspace[] = [];
-
+  async listWorkspaces(search?: string): Promise<TBitbucketWorkspace[]> {
     const baseUrl = new URL(`${IntegrationUrls.BITBUCKET_API_URL}/2.0/user/workspaces`);
     baseUrl.searchParams.set("pagelen", BITBUCKET_PAGE_SIZE.toString());
     if (search) {
       baseUrl.searchParams.set("q", `slug ~ "${search.replace(/"/g, "")}"`);
     }
 
-    const endpoint = baseUrl.toString();
     try {
-      const { data }: { data: BitbucketWorkspacesResponse } = await request.get<BitbucketWorkspacesResponse>(endpoint, {
-        headers: this.headers
-      });
+      const { data } = await request.get<BitbucketWorkspacesResponse>(baseUrl.toString(), { headers: this.headers });
 
-      allWorkspaces = allWorkspaces.concat(data.values.map((membership) => ({ slug: membership.workspace.slug })));
+      return data.values.map((membership) => ({ slug: membership.workspace.slug }));
     } catch (error) {
-      ensureBitbucketRateLimitNotExceeded(error);
+      return ensureBitbucketRateLimitNotExceeded(error);
     }
-
-    return allWorkspaces;
   }
 
   async listRepositories(workspaceSlug: string, search?: string) {

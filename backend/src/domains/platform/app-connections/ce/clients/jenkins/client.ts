@@ -69,14 +69,8 @@ export class JenkinsClient {
   }
 
   async request<T>({ method, path, data, params }: TJenkinsRequest): Promise<T> {
-    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-
-    const gatewayId = await resolveRequestGatewayId(
-      "Jenkins",
-      { gatewayId: directGatewayId, gatewayPoolId },
-      { gatewayConnectionService, gatewayRoutingService }
-    );
+    const { credentials } = this.connection;
+    const gatewayId = await resolveRequestGatewayId("Jenkins", this.connection, this.deps);
 
     const url = new URL(`${this.resolveInstanceUrl()}${path}`);
     // An API token authenticates through the Basic header, which also exempts the request from
@@ -105,7 +99,7 @@ export class JenkinsClient {
         url,
         config: { ...baseRequestConfig, headers }
       },
-      gatewayConnectionService
+      this.deps.gatewayConnectionService
     );
   }
 

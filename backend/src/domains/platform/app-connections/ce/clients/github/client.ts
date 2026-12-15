@@ -182,7 +182,7 @@ export const resolveGitHubInstanceApiUrl = async (config: {
   return apiBase;
 };
 
-export const PLATFORM_GITHUB_CREDENTIAL_HOST = "github.com";
+const PLATFORM_GITHUB_CREDENTIAL_HOST = "github.com";
 
 export const assertPlatformGitHubHostAllowed = (host?: string | null) => {
   const { isCloud } = getConfig();
@@ -569,29 +569,28 @@ export class GitHubClient {
     const gatewayConnectionDetails = effectiveGatewayId
       ? await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
       : undefined;
-    const resolvedConn = { gatewayId: effectiveGatewayId };
+    const fetchPage = (url: string) =>
+      requestWithGitHubGateway<R>(
+        { gatewayId: effectiveGatewayId },
+        gatewayConnectionService,
+        {
+          url,
+          method: "GET",
+          headers: {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${token}`,
+            "X-GitHub-Api-Version": "2022-11-28"
+          }
+        },
+        gatewayConnectionDetails
+      );
+    const toItems = (data: R) => (dataMapper ? dataMapper(data) : (data as unknown as T[]));
 
     let results: T[] = [];
     const maxIterations = 1000;
 
-    // Make initial request to get link header
-    const firstResponse: AxiosResponse<R> = await requestWithGitHubGateway<R>(
-      resolvedConn,
-      gatewayConnectionService,
-      {
-        url: initialUrlObj.toString(),
-        method: "GET",
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
-          "X-GitHub-Api-Version": "2022-11-28"
-        }
-      },
-      gatewayConnectionDetails
-    );
-
-    const firstPageItems = dataMapper ? dataMapper(firstResponse.data) : (firstResponse.data as unknown as T[]);
-    results = results.concat(firstPageItems);
+    const firstResponse = await fetchPage(initialUrlObj.toString());
+    results = results.concat(toItems(firstResponse.data));
 
     const linkHeader = parseGitHubLinkHeader(firstResponse.headers.link as string | undefined);
     const lastPageUrl = linkHeader.last;
@@ -606,29 +605,12 @@ export class GitHubClient {
       for (let pageNum = 2; pageNum <= totalPages && pageNum - 1 < maxIterations; pageNum += 1) {
         const pageUrlObj = new URL(initialUrlObj.toString());
         pageUrlObj.searchParams.set("page", pageNum.toString());
-
-        pageRequests.push(
-          requestWithGitHubGateway<R>(
-            resolvedConn,
-            gatewayConnectionService,
-            {
-              url: pageUrlObj.toString(),
-              method: "GET",
-              headers: {
-                Accept: "application/vnd.github+json",
-                Authorization: `Bearer ${token}`,
-                "X-GitHub-Api-Version": "2022-11-28"
-              }
-            },
-            gatewayConnectionDetails
-          )
-        );
+        pageRequests.push(fetchPage(pageUrlObj.toString()));
       }
       const responses = await Promise.all(pageRequests);
 
       for (const response of responses) {
-        const items = dataMapper ? dataMapper(response.data) : (response.data as unknown as T[]);
-        results = results.concat(items);
+        results = results.concat(toItems(response.data));
       }
     } else {
       // Fallback in case last link isn't present
@@ -637,23 +619,8 @@ export class GitHubClient {
 
       while (url && i < maxIterations) {
         // eslint-disable-next-line no-await-in-loop
-        const response: AxiosResponse<R> = await requestWithGitHubGateway<R>(
-          resolvedConn,
-          gatewayConnectionService,
-          {
-            url,
-            method: "GET",
-            headers: {
-              Accept: "application/vnd.github+json",
-              Authorization: `Bearer ${token}`,
-              "X-GitHub-Api-Version": "2022-11-28"
-            }
-          },
-          gatewayConnectionDetails
-        );
-
-        const items = dataMapper ? dataMapper(response.data) : (response.data as unknown as T[]);
-        results = results.concat(items);
+        const response = await fetchPage(url);
+        results = results.concat(toItems(response.data));
 
         url = extractNextPageUrl(response.headers.link as string | undefined);
         i += 1;
@@ -749,12 +716,11 @@ export class GitHubClient {
     // PAT validation
     if (method === GitHubConnectionMethod.Pat) {
       try {
-        const apiUrl = await resolveGitHubInstanceApiUrl(config);
         await requestWithGitHubGateway(
           resolvedConfig,
           gatewayConnectionService,
           {
-            url: `https://${apiUrl}/user`,
+            url: `https://${apiBaseUrl}/user`,
             method: "GET",
             headers: {
               Accept: "application/vnd.github+json",

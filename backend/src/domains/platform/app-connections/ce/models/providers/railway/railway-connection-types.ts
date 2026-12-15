@@ -43,12 +43,6 @@ export type TRailwayResponse<T = unknown> = {
   }[];
 };
 
-export type TAccountProjectListResponse = TRailwayResponse<{
-  projects: {
-    edges: TProjectEdge[];
-  };
-}>;
-
 export interface TProjectEdge {
   node: {
     id: string;

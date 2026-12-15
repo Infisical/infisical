@@ -54,10 +54,7 @@ export type TDelegatedApprovalDecisionServiceFactoryDep = {
   delegatedApprovalPolicyDAL: Pick<TDelegatedApprovalPolicyDALFactory, "findOne">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "findByIdForUpdate" | "updateById" | "transaction">;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "reveal" | "revealMany" | "saveRefreshedCredentials"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "revealMany">;
   membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   approvalResources: Record<DelegatedApprovalSupportedPolicyType, Pick<TApprovalResource, "postApprovalTxRoutine">>;

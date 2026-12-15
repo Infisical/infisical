@@ -7,7 +7,6 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -243,7 +242,7 @@ import { WinRMClient, winRMConnectionOption } from "./winrm/client";
 import { ZabbixClient, zabbixConnectionOption } from "./zabbix/client";
 import { ZeroSslClient, zeroSslConnectionOption } from "./zerossl/client";
 
-export type TAppConnectionCredentialsValidator = (
+type TAppConnectionCredentialsValidator = (
   appConnection: TAppConnectionConfig,
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
@@ -252,7 +251,7 @@ export type TAppConnectionCredentialsValidator = (
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">
 ) => Promise<TAppConnection["credentials"]>;
 
-export type TAppConnectionTransitionCredentialsToPlatform = (
+type TAppConnectionTransitionCredentialsToPlatform = (
   appConnection: TAppConnectionConfig,
   callback: (credentials: TAppConnection["credentials"]) => Promise<TAppConnectionRaw>,
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
@@ -263,7 +262,7 @@ const validateSqlCredentials = ((
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => new SqlClient(config, { gatewayConnectionService }).validateCredentials()) as TAppConnectionCredentialsValidator;
 
-export const listAppConnectionOptions = async (
+const listAppConnectionOptions = async (
   instanceConfigService: TInstanceConfigService,
   productConnectionCatalog: ProductConnectionCatalog,
   projectType?: ProjectType
@@ -398,7 +397,7 @@ export const listAppConnectionOptions = async (
     .sort((a, b) => a.name.localeCompare(b.name));
 };
 
-export const validateAppConnectionCredentials = async (
+const validateAppConnectionCredentials = async (
   appConnection: TAppConnectionConfig,
   gatewayConnectionService: TGatewayServices["gatewayConnectionService"],
   gatewayReadService: Pick<TGatewayServices["gatewayReadService"], "getGatewayById">,
@@ -407,9 +406,7 @@ export const validateAppConnectionCredentials = async (
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
     kmsDataKeyService: TKmsDataKeyService;
     instanceConfigService: TInstanceConfigService;
-    keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
     oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
-    actorId?: string;
   }
 ): Promise<TAppConnection["credentials"]> => {
   const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnectionProvider, TAppConnectionCredentialsValidator> = {
@@ -711,9 +708,7 @@ export const validateAppConnectionCredentials = async (
 };
 
 // Only for connections we return to the user, who pastes these values into the cloud provider.
-export const addAppConnectionFederatedCredential = (
-  appConnection: TAppConnection
-): TAppConnectionWithFederatedCredential => {
+const addAppConnectionFederatedCredential = (appConnection: TAppConnection): TAppConnectionWithFederatedCredential => {
   if (
     appConnection.app === AppConnectionProvider.GCP &&
     appConnection.method === GcpConnectionMethod.WorkloadIdentityFederation
@@ -776,7 +771,7 @@ const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Partial<
   [AppConnectionProvider.OracleDB]: transferSqlCredentialsToPlatform
 };
 
-export const getAppConnectionGatewayPoolFilter = (
+const getAppConnectionGatewayPoolFilter = (
   app: AppConnectionProvider,
   method: TAppConnection["method"]
 ): { filter: TGatewayPoolMemberFilter; unavailableMessage: string } | undefined => {
@@ -788,7 +783,6 @@ export const getAppConnectionGatewayPoolFilter = (
 type TConnectionProviderRegistryDeps = {
   instanceConfigService: TInstanceConfigService;
   kmsDataKeyService: TKmsDataKeyService;
-  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
   gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService">;
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
   dependents: { get(): TAppConnectionsDependents };
@@ -806,7 +800,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
     );
   }
 
-  validateCredentials(config: TAppConnectionConfig, actorId: string) {
+  validateCredentials(config: TAppConnectionConfig) {
     const ports = this.deps.legacyPorts.get();
     return validateAppConnectionCredentials(
       config,
@@ -817,9 +811,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
         gitHubAppDAL: ports.gitHubAppDAL,
         kmsDataKeyService: this.deps.kmsDataKeyService,
         instanceConfigService: this.deps.instanceConfigService,
-        keyStore: this.deps.keyStore,
-        oidcIssuerService: ports.oidcIssuerService,
-        actorId
+        oidcIssuerService: ports.oidcIssuerService
       }
     );
   }

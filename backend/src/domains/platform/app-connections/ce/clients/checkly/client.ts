@@ -191,7 +191,7 @@ export class ChecklyClient {
     }));
   }
 
-  async getCheckGroup(accountId: string, groupId: string) {
+  private async getCheckGroup(accountId: string, groupId: string) {
     try {
       type ChecklyGroupResponse = {
         id: number;
@@ -258,32 +258,6 @@ export class ChecklyClient {
   async getCheckGroupEnvironmentVariables(accountId: string, groupId: string) {
     const group = await this.getCheckGroup(accountId, groupId);
     return group?.environmentVariables || [];
-  }
-
-  async upsertCheckGroupEnvironmentVariables(
-    accountId: string,
-    groupId: string,
-    variables: Array<{ key: string; value: string; locked?: boolean }>
-  ) {
-    const existingVars = await this.getCheckGroupEnvironmentVariables(accountId, groupId);
-    const varMap = new Map(existingVars.map((v) => [v.key, v]));
-
-    for (const newVar of variables) {
-      varMap.set(newVar.key, {
-        key: newVar.key,
-        value: newVar.value,
-        locked: newVar.locked ?? false
-      });
-    }
-
-    return this.updateCheckGroupEnvironmentVariables(accountId, groupId, Array.from(varMap.values()));
-  }
-
-  async deleteCheckGroupEnvironmentVariable(accountId: string, groupId: string, variableKey: string) {
-    const existingVars = await this.getCheckGroupEnvironmentVariables(accountId, groupId);
-    const filteredVars = existingVars.filter((v) => v.key !== variableKey);
-
-    return this.updateCheckGroupEnvironmentVariables(accountId, groupId, filteredVars);
   }
 
   private healthcheck() {

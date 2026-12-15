@@ -4,7 +4,6 @@ import {
   ZEROSSL_ERROR_CODES,
   ZeroSslApiError
 } from "@app/domains/platform/app-connections/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
 import {
   CertificateIssuanceOperation,
@@ -54,7 +53,6 @@ export type TZeroSslCertificateRequestServiceDep = {
 export type TProcessZeroSslRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
     "findByIdForUpdate" | "attachCertificateIfUnlinked" | "updateMetadataIfPending" | "setPendingMessage"
@@ -81,7 +79,7 @@ export type TProcessZeroSslRequestResult =
 
 const getOrCreateClient = async (
   request: TCertificateRequests,
-  deps: Pick<TProcessZeroSslRequestDeps, "certificateAuthorityDAL" | "connectionAccessService" | "kmsDataKeyService">,
+  deps: Pick<TProcessZeroSslRequestDeps, "certificateAuthorityDAL" | "connectionAccessService">,
   clientCache?: Map<string, TZeroSslApiClient>
 ): Promise<TZeroSslApiClient> => {
   if (!request.caId) {

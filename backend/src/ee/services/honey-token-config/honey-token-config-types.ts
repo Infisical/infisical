@@ -22,10 +22,7 @@ export type THoneyTokenConfigServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal">;
 };
 
 export type THoneyTokenConfigProviderUpsertInput<T extends HoneyTokenType = HoneyTokenType> = {

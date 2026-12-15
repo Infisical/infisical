@@ -30,7 +30,13 @@ import {
   TAzureKeyVaultConnectionCredentials
 } from "../../models/providers/azure-key-vault/azure-key-vault-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
-import { AzureTokenClient, cachedManagedIdentityAccessToken, isAzureAccessTokenValid } from "../shared-azure/client";
+import {
+  azureTokenErrorMessage,
+  AzureTokenClient,
+  cachedAzureAccessToken,
+  cachedManagedIdentityAccessToken,
+  exchangeAzureAuthorizationCode
+} from "../shared-azure/client";
 
 export const azureKeyVaultConnectionOption = ({
   INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID
@@ -50,7 +56,7 @@ export const azureKeyVaultConnectionOption = ({
   };
 };
 
-export type TAzureKeyVaultClientDeps = {
+type TAzureKeyVaultClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -221,65 +227,37 @@ export class AzureKeyVaultClient {
 
       case AzureKeyVaultConnectionMethod.ClientSecret:
         const clientSecretCredentials = appConnection.credentials as TAzureKeyVaultConnectionClientSecretCredentials;
+        const { clientId, clientSecret, tenantId } = clientSecretCredentials;
 
-        const { accessToken, expiresAt, clientId, clientSecret, tenantId } = clientSecretCredentials;
-
-        if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
-          return { accessToken };
-        }
-
-        const { data: clientData } = await new AzureTokenClient(
-          tenantId
-        ).withClientSecret<ExchangeCodeAzureKeyVaultResponse>({
-          scope: `https://vault.azure.net/.default`,
-          clientId,
-          clientSecret
-        });
-
-        const updatedClientCredentials = {
-          ...clientSecretCredentials,
-          accessToken: clientData.access_token,
-          expiresAt: currentTime + clientData.expires_in * 1000
+        return {
+          accessToken: await cachedAzureAccessToken(
+            { connectionId: appConnection.id, credentials: clientSecretCredentials },
+            () =>
+              new AzureTokenClient(tenantId).withClientSecret<ExchangeCodeAzureKeyVaultResponse>({
+                scope: `https://vault.azure.net/.default`,
+                clientId,
+                clientSecret
+              }),
+            connectionAccessService
+          )
         };
-
-        await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
-
-        return { accessToken: clientData.access_token };
 
       case AzureKeyVaultConnectionMethod.Certificate:
         const certificateCredentials = appConnection.credentials as TAzureKeyVaultConnectionCertificateCredentials;
 
-        const {
-          accessToken: certAccessToken,
-          expiresAt: certExpiresAt,
-          clientId: certClientId,
-          tenantId: certTenantId,
-          certificateBody,
-          privateKey
-        } = certificateCredentials;
-
-        if (isAzureAccessTokenValid({ accessToken: certAccessToken, expiresAt: certExpiresAt })) {
-          return { accessToken: certAccessToken };
-        }
-
-        const { data: certificateData } = await new AzureTokenClient(
-          certTenantId
-        ).withCertificate<ExchangeCodeAzureKeyVaultResponse>({
-          scope: `https://vault.azure.net/.default`,
-          clientId: certClientId,
-          privateKey,
-          certificateBody
-        });
-
-        const updatedCertificateCredentials = {
-          ...certificateCredentials,
-          accessToken: certificateData.access_token,
-          expiresAt: currentTime + certificateData.expires_in * 1000
+        return {
+          accessToken: await cachedAzureAccessToken(
+            { connectionId: appConnection.id, credentials: certificateCredentials },
+            () =>
+              new AzureTokenClient(certificateCredentials.tenantId).withCertificate<ExchangeCodeAzureKeyVaultResponse>({
+                scope: `https://vault.azure.net/.default`,
+                clientId: certificateCredentials.clientId,
+                privateKey: certificateCredentials.privateKey,
+                certificateBody: certificateCredentials.certificateBody
+              }),
+            connectionAccessService
+          )
         };
-
-        await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedCertificateCredentials);
-
-        return { accessToken: certificateData.access_token };
 
       case AzureKeyVaultConnectionMethod.ManagedIdentity:
         return {
@@ -319,54 +297,23 @@ export class AzureKeyVaultClient {
           });
         }
 
-        let tokenResp: AxiosResponse<ExchangeCodeAzureKeyVaultResponse> | null = null;
-        let tokenError: AxiosError | null = null;
         const oauthCredentials = inputCredentials as { code: string; tenantId?: string };
-        try {
-          tokenResp = await new AzureTokenClient(
-            oauthCredentials.tenantId
-          ).exchangeAuthorizationCode<ExchangeCodeAzureKeyVaultResponse>({
+        const tokenData = await exchangeAzureAuthorizationCode<ExchangeCodeAzureKeyVaultResponse>(
+          oauthCredentials.tenantId,
+          {
             code: oauthCredentials.code,
             scope: `openid offline_access https://vault.azure.net/.default`,
             clientId: INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID,
             clientSecret: INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET,
             redirectUri: `${SITE_URL}/organization/app-connections/azure/oauth/callback`
-          });
-        } catch (e: unknown) {
-          if (e instanceof AxiosError) {
-            tokenError = e;
-          } else {
-            throw new RuleViolationError({
-              message: "Unable to validate connection: verify credentials"
-            });
           }
-        }
-
-        if (tokenError) {
-          if (tokenError instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (tokenError?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
-          } else {
-            throw new ExternalSystemError({
-              message: "Failed to get access token"
-            });
-          }
-        }
-
-        if (!tokenResp) {
-          throw new ExternalSystemError({
-            message: `Failed to get access token: Token was empty with no error`
-          });
-        }
+        );
 
         return {
           tenantId: oauthCredentials.tenantId,
-          accessToken: tokenResp.data.access_token,
-          refreshToken: tokenResp.data.refresh_token,
-          expiresAt: Date.now() + tokenResp.data.expires_in * 1000
+          accessToken: tokenData.access_token,
+          refreshToken: tokenData.refresh_token,
+          expiresAt: Date.now() + tokenData.expires_in * 1000
         };
 
       case AzureKeyVaultConnectionMethod.ClientSecret:
@@ -396,11 +343,7 @@ export class AzureKeyVaultClient {
           };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           } else {
             throw new ExternalSystemError({
               message: "Failed to get access token"
@@ -441,11 +384,7 @@ export class AzureKeyVaultClient {
           };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           } else if (isBadRequestError(e)) {
             throw e;
           } else {
@@ -478,11 +417,7 @@ export class AzureKeyVaultClient {
           return { tenantId: managedIdentityTenantId, clientId: managedIdentityClientId, ...managedIdentityToken };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           }
           throw e;
         }

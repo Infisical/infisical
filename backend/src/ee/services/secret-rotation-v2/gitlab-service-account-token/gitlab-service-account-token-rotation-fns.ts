@@ -14,7 +14,7 @@ export const gitLabServiceAccountTokenRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  kmsDataKeyService,
+  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   _keyStore,
@@ -34,7 +34,6 @@ export const gitLabServiceAccountTokenRotationFactory: TRotationFactory<
     rotationInterval,
     secretsMapping,
     connectionAccessService,
-    kmsDataKeyService,
     instanceConfigService,
     tokensPath: `/groups/${encodeURIComponent(groupId)}/service_accounts/${encodeURIComponent(serviceAccountId)}/personal_access_tokens`,
     resourceLabel,

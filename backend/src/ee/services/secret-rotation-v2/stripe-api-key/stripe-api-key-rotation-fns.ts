@@ -35,7 +35,7 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  kmsDataKeyService,
+  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   keyStore,
@@ -58,7 +58,6 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
   const $assertAuthorized = () =>
     new StripeClient(connection, {
       connectionAccessService,
-      kmsDataKeyService,
       keyStore,
       instanceConfigService
     }).assertAuthorized();

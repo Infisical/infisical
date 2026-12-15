@@ -8,7 +8,7 @@ import forge from "node-forge";
 import * as pkijs from "pkijs";
 import RE2 from "re2";
 
-import { parsePemCertificateChain, splitPemChain } from "@app/lib/certificates/x509-fns";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
 import { pqcOidToName } from "@app/lib/crypto/pqc/pqc-utils";
@@ -46,8 +46,6 @@ import {
 } from "./certificate-types";
 
 const STORED_SERIAL_NUMBER_HEX_LENGTH = 40;
-
-export { parsePemCertificateChain };
 
 export const toMinimalSerialNumber = (serialNumber: string) => serialNumber.toLowerCase().replace(/^0+(?=.)/, "");
 

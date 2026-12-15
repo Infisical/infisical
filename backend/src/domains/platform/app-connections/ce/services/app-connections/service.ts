@@ -29,6 +29,7 @@ import {
 } from "../../models/app-connection-types";
 import { ConnectionMethod } from "../../models/connection-method";
 import { ConnectionScope } from "../../models/connection-scope";
+import { TRotateAtUtc } from "../../models/credential-rotation/rotation-schedule";
 import { GatewayRoute } from "../../models/gateway-route";
 import { TCredentialRotationService } from "../credential-rotation/service";
 import {
@@ -87,8 +88,6 @@ const PENDING_DCV_REQUESTS_SHOWN = 3;
 
 const GATEWAY_PLAN_MESSAGE =
   "Your current plan does not support gateway usage with app connections. Please upgrade your plan or contact Infisical Sales for assistance.";
-
-type TRotationSchedule = { hours: number; minutes: number };
 
 const isDatabaseError = (error: unknown, code: DatabaseErrorCode): error is DatabaseError =>
   error instanceof DatabaseError && (error.error as { code?: string })?.code === code;
@@ -317,8 +316,7 @@ export class AppConnectionsService implements TAppConnectionsService {
 
     const { credentials: validatedCredentials, gatewayId: validationGatewayId } = await this.validate(
       { app, credentials, method, orgId: actor.org.id, projectId, version: 2, projectType } as TAppConnectionConfig,
-      { gatewayId, gatewayPoolId },
-      actor
+      { gatewayId, gatewayPoolId }
     );
 
     // Revokes what the new rotation replaced. Run only after commit.
@@ -459,8 +457,7 @@ export class AppConnectionsService implements TAppConnectionsService {
       isPlatformManagedCredentials: params.isPlatformManagedCredentials
     });
 
-    const { method, name } = connection;
-    const { connectionMethod } = connection;
+    const { method, name, connectionMethod } = connection;
     const { usesGitHubApp, handsCredentialsToGateway, providerName } = connectionMethod;
     const { validatesGatewayAsCredentials } = connection.planReroute(route, { hasCredentials: Boolean(credentials) });
 
@@ -512,8 +509,7 @@ export class AppConnectionsService implements TAppConnectionsService {
           method,
           projectType
         } as TAppConnectionConfig,
-        route,
-        actor
+        route
       );
       updatedCredentials = validated.credentials;
       validationGatewayId = validated.gatewayId;
@@ -750,18 +746,17 @@ export class AppConnectionsService implements TAppConnectionsService {
   // Validation only dials and reads, so retrying on another pool member is safe.
   private async validate(
     config: TAppConnectionConfig,
-    route: { gatewayId?: string | null; gatewayPoolId?: string | null },
-    actor: TActorContext
+    route: { gatewayId?: string | null; gatewayPoolId?: string | null }
   ) {
     const runValidation = (gatewayId: string | null | undefined) =>
-      this.providers.validateCredentials({ ...config, gatewayId } as TAppConnectionConfig, actor.principal.id);
+      this.providers.validateCredentials({ ...config, gatewayId } as TAppConnectionConfig);
 
     if (route.gatewayPoolId) {
       const outcome = await this.gateway.gatewayRoutingService.runWithPoolFailover(
         { poolId: route.gatewayPoolId, ...this.providers.gatewayPoolFilter(config.app, config.method) },
         runValidation
       );
-      return { credentials: outcome.result, gatewayId: outcome.gatewayId as string | null | undefined };
+      return { credentials: outcome.result, gatewayId: outcome.gatewayId };
     }
 
     return { credentials: await runValidation(route.gatewayId), gatewayId: route.gatewayId };
@@ -772,26 +767,13 @@ export class AppConnectionsService implements TAppConnectionsService {
       connectionId: string;
       hasNewCredentials: boolean;
       isAutoRotationEnabled?: boolean;
-      rotation?: { rotationInterval?: number; rotateAtUtc?: TRotationSchedule };
-      existingRotation: { rotationInterval: number; rotateAtUtc: TRotationSchedule } | null;
+      rotation?: { rotationInterval?: number; rotateAtUtc?: TRotateAtUtc };
+      existingRotation: { rotationInterval: number; rotateAtUtc: TRotateAtUtc } | null;
     },
     stores: TAppConnectionsStores,
     tx: TTransaction
   ): Promise<(() => Promise<void>) | undefined> {
     const { connectionId, hasNewCredentials, isAutoRotationEnabled, rotation, existingRotation } = change;
-    // New creds tore the rotation down before the save, so restart it on the requested or previous schedule.
-    const restart = () =>
-      updateCredentialRotation(stores, {
-        connectionId,
-        isAutoRotationEnabled: true,
-        rotationInterval: rotation?.rotationInterval ?? existingRotation!.rotationInterval,
-        rotateAtUtc: rotation?.rotateAtUtc ?? existingRotation!.rotateAtUtc
-      });
-
-    if (isAutoRotationEnabled === undefined && !rotation) {
-      if (hasNewCredentials && existingRotation) await restart();
-      return undefined;
-    }
 
     if (isAutoRotationEnabled === false) {
       // Keep the schedule, just stop running it. New creds already stopped it.
@@ -801,8 +783,14 @@ export class AppConnectionsService implements TAppConnectionsService {
       return undefined;
     }
 
+    // New creds tore the rotation down before the save, so restart it on the requested or previous schedule.
     if (hasNewCredentials && existingRotation) {
-      await restart();
+      await updateCredentialRotation(stores, {
+        connectionId,
+        isAutoRotationEnabled: true,
+        rotationInterval: rotation?.rotationInterval ?? existingRotation.rotationInterval,
+        rotateAtUtc: rotation?.rotateAtUtc ?? existingRotation.rotateAtUtc
+      });
       return undefined;
     }
 

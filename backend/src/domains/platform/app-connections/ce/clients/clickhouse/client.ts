@@ -18,6 +18,7 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { ClickHouseConnectionMethod } from "../../models/providers/clickhouse/clickhouse-connection-enums";
 import { TClickHouseConnection } from "../../models/providers/clickhouse/clickhouse-connection-types";
+import { resolveRequestGatewayId } from "../shared-gateway/gateway-request";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -112,19 +113,9 @@ export class ClickHouseClient {
   ) {}
 
   async execute<T>(operation: (client: ClickHouseDriverClient) => Promise<T>): Promise<T> {
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
-
-    if (gatewayPoolId && !gatewayRoutingService) {
-      throw new RuleViolationError({
-        message: "This ClickHouse connection uses a Gateway pool, which is not supported on this operation"
-      });
-    }
-
-    const gatewayId =
-      gatewayPoolId && gatewayRoutingService
-        ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-        : directGatewayId;
+    const { gatewayConnectionService } = this.deps;
+    const { credentials } = this.connection;
+    const gatewayId = await resolveRequestGatewayId("ClickHouse", this.connection, this.deps);
 
     if (gatewayId) {
       const [targetHost] = await verifyHostInputValidity({

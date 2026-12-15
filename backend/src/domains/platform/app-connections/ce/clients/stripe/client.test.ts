@@ -84,7 +84,6 @@ const authorize = () =>
     { id: "connection-id" },
     {
       connectionAccessService: connectionAccessService as never,
-      kmsDataKeyService: {} as never,
       keyStore: keyStore as never,
       instanceConfigService
     }

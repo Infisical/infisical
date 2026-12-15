@@ -293,7 +293,6 @@ export const secretScanningV2ServiceFactory = ({
   ) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
     if (!factory.updateWebhook || !isDataSourceWebhookRequired(dataSource)) return undefined;
@@ -403,7 +402,6 @@ export const secretScanningV2ServiceFactory = ({
 
     const factory = SECRET_SCANNING_FACTORY_MAP[payload.type]({
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
 
@@ -575,7 +573,6 @@ export const secretScanningV2ServiceFactory = ({
 
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
 
@@ -708,7 +705,6 @@ export const secretScanningV2ServiceFactory = ({
 
     const factory = SECRET_SCANNING_FACTORY_MAP[type]({
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
 
@@ -894,7 +890,6 @@ export const secretScanningV2ServiceFactory = ({
     const dataSourceWithConnection = { ...dataSource, connection } as TSecretScanningDataSourceWithConnection;
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
     const { noun } = AUTO_SYNC_DESCRIPTION_HELPER[dataSource.type];
@@ -1163,7 +1158,6 @@ export const secretScanningV2ServiceFactory = ({
 
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type]({
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     });
 

@@ -15,7 +15,7 @@ export const fireworksConnectionOption = () => {
   };
 };
 
-export type TFireworksUser = {
+type TFireworksUser = {
   name: string;
   displayName: string;
   email: string;

@@ -29,13 +29,3 @@ export type TChefDataBag = {
 export type TChefDataBagItem = {
   name: string;
 };
-
-export type TGetChefDataBagItem = {
-  serverUrl?: string;
-  userName: string;
-  privateKey: string;
-  orgName: string;
-  dataBagName: string;
-  dataBagItemName: string;
-  gatewayId?: string | null;
-};

@@ -32,13 +32,13 @@ const JIRA_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const JIRA_PAGE_SIZE = 50;
 const JIRA_MAX_PAGES = 10;
 
-export type TJiraClientDeps = {
+type TJiraClientDeps = {
   gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   signal?: AbortSignal;
 };
 
-export type TJiraClientConnection = DiscriminativePick<
+type TJiraClientConnection = DiscriminativePick<
   TJiraConnectionConfig,
   "method" | "credentials" | "gatewayId" | "gatewayPoolId"
 >;
@@ -58,8 +58,7 @@ export const jiraConnectionOption = () => ({
   ]
 });
 
-export const isJiraCloud = (config: Pick<TJiraConnectionConfig, "method">) =>
-  config.method === JiraConnectionMethod.ApiToken;
+const isJiraCloud = (config: Pick<TJiraConnectionConfig, "method">) => config.method === JiraConnectionMethod.ApiToken;
 
 // Jira Data Center only serves v2 of the REST API
 const getJiraRestApiPath = (config: Pick<TJiraConnectionConfig, "method">) =>

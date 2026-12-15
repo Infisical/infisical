@@ -10,7 +10,6 @@ import { RailwayConnectionMethod } from "../../models/providers/railway/railway-
 import {
   RailwayAccountWorkspaceListSchema,
   RailwayGetProjectsByProjectTokenSchema,
-  RailwayGetSubscriptionTypeSchema,
   RailwayProjectsListSchema,
   RailwayWorkspaceProjectsListSchema
 } from "../../models/providers/railway/railway-connection-schemas";
@@ -183,16 +182,6 @@ export class RailwayClient {
       `mutation deploymentRedeploy($deploymentId: String!) { deploymentRedeploy(id: $deploymentId) { id } }`,
       { deploymentId: variables.input.deploymentId }
     );
-  }
-
-  async getSubscriptionType(projectId: string) {
-    const res = await this.send(`query project($projectId: String!) { project(id: $projectId) { subscriptionType }}`, {
-      projectId
-    });
-
-    const data = await RailwayGetSubscriptionTypeSchema.parseAsync(res);
-
-    return data.project.subscriptionType;
   }
 
   private async fetchProjects(): Promise<RailwayProject[]> {

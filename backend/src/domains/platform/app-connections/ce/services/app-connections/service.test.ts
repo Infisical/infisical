@@ -594,3 +594,49 @@ describe("a project that does not exist", () => {
     await expect(result).rejects.toThrow(`Could not find project with ID ${PROJECT_ID}`);
   });
 });
+
+describe("findAppConnectionUsageById", () => {
+  test("groups what uses the connection by project", async () => {
+    const built = build({}, { orgPermission: orgAbility(OrgPermissionAppConnectionActions.Read) });
+    const project = (id: string) => ({
+      projectId: id,
+      projectName: id,
+      projectSlug: id,
+      projectType: "secret-manager"
+    });
+    built.stores.connectionUsageStore.usageRows.push(
+      { kind: "secretSyncs", connectionIds: [CONNECTION_ID], row: { id: "sync-1", name: "sync", ...project("p1") } },
+      { kind: "secretRotations", connectionIds: [CONNECTION_ID], row: { id: "rot-1", name: "rot", ...project("p1") } },
+      { kind: "dataSources", connectionIds: [CONNECTION_ID], row: { id: "ds-1", name: "ds", ...project("p2") } },
+      { kind: "dataSources", connectionIds: ["another-connection"], row: { id: "ds-2", name: "ds", ...project("p3") } }
+    );
+
+    const usage = await built.appConnectionsService.findAppConnectionUsageById(
+      AppConnectionProvider.AWS,
+      CONNECTION_ID,
+      actor
+    );
+
+    expect(usage).toEqual([
+      {
+        id: "p1",
+        name: "p1",
+        slug: "p1",
+        type: "secret-manager",
+        resources: {
+          secretSyncs: [{ id: "sync-1", name: "sync" }],
+          secretRotations: [{ id: "rot-1", name: "rot" }],
+          dataSources: [],
+          externalCas: []
+        }
+      },
+      {
+        id: "p2",
+        name: "p2",
+        slug: "p2",
+        type: "secret-manager",
+        resources: { secretSyncs: [], secretRotations: [], dataSources: [{ id: "ds-1", name: "ds" }], externalCas: [] }
+      }
+    ]);
+  });
+});

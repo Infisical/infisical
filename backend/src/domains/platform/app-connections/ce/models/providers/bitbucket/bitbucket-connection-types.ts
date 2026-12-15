@@ -51,8 +51,3 @@ export type TBitbucketEnvironment = {
   slug: string;
   name: string;
 };
-
-export type TBitbucketEnvironmentsResponse = {
-  values: TBitbucketEnvironment[];
-  next?: string;
-};

@@ -161,7 +161,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
   secretRotationV2DAL: TSecretRotationV2DALFactory;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "revealStored"
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
   >;
   secretsPermissionService: TSecretsPermissionService;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
@@ -1014,8 +1014,6 @@ export const secretRotationV2ServiceFactory = ({
           }
         }
       }
-
-      if (isBadRequestError(err)) throw err;
 
       throw err;
     }

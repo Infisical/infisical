@@ -31,7 +31,6 @@ import {
   TAwsConnectionConfig
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
@@ -163,7 +162,6 @@ const generateCertificateName = (certificateName: string, pkiSync: TPkiSyncWithC
 
 type TAwsCertificateManagerPkiSyncFactoryDeps = {
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
     | "removeCertificates"
@@ -181,7 +179,6 @@ const getAwsAcmClient = async (
   connectionId: string,
   region: AWSRegion,
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
-  kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService
 ): Promise<ACMClient> => {
   const appConnection = await connectionAccessService.reveal(connectionId);
@@ -221,7 +218,6 @@ const getAwsAcmClient = async (
 };
 
 export const awsCertificateManagerPkiSyncFactory = ({
-  kmsDataKeyService,
   connectionAccessService,
   certificateSyncDAL,
   certificateDAL,
@@ -397,7 +393,6 @@ export const awsCertificateManagerPkiSyncFactory = ({
       pkiSync.connection.id,
       destinationConfig.region as AWSRegion,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     );
 
@@ -823,7 +818,6 @@ export const awsCertificateManagerPkiSyncFactory = ({
       pkiSync.connection.id,
       destinationConfig.region as AWSRegion,
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService
     );
 

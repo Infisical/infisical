@@ -151,7 +151,7 @@ export const secretSyncServiceFactory = ({
     };
   };
 
-  const preSaveTransformDeps = { secretV2BridgeDAL, connectionAccessService, kmsDataKeyService, oidcIssuerService };
+  const preSaveTransformDeps = { secretV2BridgeDAL, connectionAccessService, oidcIssuerService };
 
   // The sync worker reads its folders with every access check disabled, so this is the only place
   // the actor's read access to them is established. A sync including subfolders reads the whole

@@ -32,7 +32,7 @@ type TPortainerRequest = {
   timeoutMs?: number;
 };
 
-export const PORTAINER_REQUEST_TIMEOUT_MS = 30_000;
+const PORTAINER_REQUEST_TIMEOUT_MS = 30_000;
 const PORTAINER_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export const portainerConnectionOption = () => ({
@@ -79,14 +79,8 @@ export class PortainerClient {
     params,
     timeoutMs = PORTAINER_REQUEST_TIMEOUT_MS
   }: TPortainerRequest): Promise<T> {
-    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-
-    const gatewayId = await resolveRequestGatewayId(
-      "Portainer",
-      { gatewayId: directGatewayId, gatewayPoolId },
-      { gatewayConnectionService, gatewayRoutingService }
-    );
+    const { credentials } = this.connection;
+    const gatewayId = await resolveRequestGatewayId("Portainer", this.connection, this.deps);
 
     const url = new URL(`${this.resolveInstanceUrl()}/api${path}`);
     const headers = {
@@ -111,7 +105,7 @@ export class PortainerClient {
         url,
         config: { ...baseRequestConfig, headers }
       },
-      gatewayConnectionService
+      this.deps.gatewayConnectionService
     );
   }
 

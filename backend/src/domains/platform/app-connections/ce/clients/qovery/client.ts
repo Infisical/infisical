@@ -26,7 +26,7 @@ export const qoveryAuthHeaders = (accessToken: string) => ({
 
 const sleep = () => delay(applyJitter(QOVERY_RETRY_DELAY_MS));
 
-export type TQoveryResource = { id: string; name: string };
+type TQoveryResource = { id: string; name: string };
 
 export const qoveryConnectionOption = () => {
   return {

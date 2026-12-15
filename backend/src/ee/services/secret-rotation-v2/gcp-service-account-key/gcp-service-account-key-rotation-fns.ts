@@ -52,7 +52,7 @@ export const gcpServiceAccountKeyRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  kmsDataKeyService,
+  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   _keyStore,
@@ -69,7 +69,6 @@ export const gcpServiceAccountKeyRotationFactory: TRotationFactory<
 
     return new GcpClient(secretRotation.connection, {
       connectionAccessService,
-      kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService
     }).getAccessToken();

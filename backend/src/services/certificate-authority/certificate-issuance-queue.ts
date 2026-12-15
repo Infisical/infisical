@@ -372,7 +372,6 @@ export const certificateIssuanceQueueFactory = ({
 
   const digicertDomainValidation = digiCertDomainValidationFactory({
     connectionAccessService,
-    kmsDataKeyService,
     instanceConfigService,
     oidcIssuerService,
     gatewayConnectionService,

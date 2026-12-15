@@ -69,10 +69,7 @@ type TDelegatedApprovalDispatchConsumerDep = {
   >;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "update">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "reveal" | "saveRefreshedCredentials" | "revealMany"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "revealMany">;
 };
 
 export type TDelegatedApprovalDispatchConsumer = ReturnType<typeof delegatedApprovalDispatchConsumerFactory>;

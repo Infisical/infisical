@@ -1762,7 +1762,6 @@ export const certificateAuthorityServiceFactory = ({
           {
             certificateAuthorityDAL,
             connectionAccessService,
-            kmsDataKeyService,
             certificateRequestDAL,
             certificateRequestService,
             resourceMetadataDAL,
@@ -1779,7 +1778,6 @@ export const certificateAuthorityServiceFactory = ({
           {
             certificateAuthorityDAL,
             connectionAccessService,
-            kmsDataKeyService,
             certificateRequestDAL,
             certificateRequestService,
             digicertFns,
@@ -1798,7 +1796,6 @@ export const certificateAuthorityServiceFactory = ({
           {
             certificateAuthorityDAL,
             connectionAccessService,
-            kmsDataKeyService,
             certificateRequestDAL,
             certificateRequestService,
             resourceMetadataDAL,

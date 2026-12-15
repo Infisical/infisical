@@ -5,9 +5,6 @@ import { DiscriminativePick } from "@app/lib/types";
 import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  AzureAppConfigurationConnectionClientSecretOutputCredentialsSchema,
-  AzureAppConfigurationConnectionManagedIdentityOutputCredentialsSchema,
-  AzureAppConfigurationConnectionOAuthOutputCredentialsSchema,
   AzureAppConfigurationConnectionSchema,
   ValidateAzureAppConfigurationConnectionCredentialsSchema
 } from "./azure-app-configuration-connection-schemas";
@@ -42,15 +39,3 @@ export type ExchangeCodeAzureAppConfigurationResponse = {
   refresh_token: string;
   id_token: string;
 };
-
-export type TAzureAppConfigurationConnectionCredentials = z.infer<
-  typeof AzureAppConfigurationConnectionOAuthOutputCredentialsSchema
->;
-
-export type TAzureAppConfigurationConnectionClientSecretCredentials = z.infer<
-  typeof AzureAppConfigurationConnectionClientSecretOutputCredentialsSchema
->;
-
-export type TAzureAppConfigurationConnectionManagedIdentityCredentials = z.infer<
-  typeof AzureAppConfigurationConnectionManagedIdentityOutputCredentialsSchema
->;

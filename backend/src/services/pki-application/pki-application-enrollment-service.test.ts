@@ -36,11 +36,6 @@ const resolveSecurityGroupNames = vi
   .spyOn(LdapClient.prototype, "resolveSecurityGroupNames")
   .mockReturnValue(undefined as never);
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  decryptAppConnection: vi.fn().mockResolvedValue({})
-}));
-
 const APPLICATION_ID = "5b0f7a52-1f43-4c55-9a8e-0f6b8f2f6a11";
 const PROFILE_ID = "8d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a";
 const OTHER_PROFILE_ID = "1d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a";

@@ -160,7 +160,7 @@ export type TAppConnectionsDependents = {
 export type TConnectionProviderRegistry = {
   listOptions(projectType?: ProjectType): Promise<{ name: string; app: AppConnectionProvider }[]>;
   // Signs in with the creds and returns them in the shape we store.
-  validateCredentials(config: TAppConnectionConfig, actorId: string): Promise<TAppConnection["credentials"]>;
+  validateCredentials(config: TAppConnectionConfig): Promise<TAppConnection["credentials"]>;
   // Undefined when any pool member can serve the method.
   gatewayPoolFilter(
     provider: AppConnectionProvider,

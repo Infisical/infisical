@@ -34,7 +34,7 @@ export const powerDnsConnectionOption = () => {
   };
 };
 
-export const powerDnsApiUrl = (apiUrl: string, path: string, serverId?: string) =>
+const powerDnsApiUrl = (apiUrl: string, path: string, serverId?: string) =>
   `${removeTrailingSlash(apiUrl)}/api/v1/servers/${encodeURIComponent(serverId || POWERDNS_DEFAULT_SERVER_ID)}${path}`;
 
 const toLoggableError = (error: unknown) => {
@@ -137,15 +137,9 @@ export class PowerDnsClient {
   }
 
   private async request<T>({ method, path, data, params }: TPowerDnsRequest): Promise<T> {
-    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
+    const { credentials } = this.connection;
     const { apiUrl, apiKey, serverId, sslCertificate, sslRejectUnauthorized } = credentials;
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-
-    const gatewayId = await resolveRequestGatewayId(
-      "PowerDNS",
-      { gatewayId: directGatewayId, gatewayPoolId },
-      { gatewayConnectionService, gatewayRoutingService }
-    );
+    const gatewayId = await resolveRequestGatewayId("PowerDNS", this.connection, this.deps);
 
     const url = new URL(powerDnsApiUrl(apiUrl, path, serverId));
     const headers = {
@@ -171,7 +165,7 @@ export class PowerDnsClient {
         config: { ...baseRequestConfig, headers },
         tls: { ca: sslCertificate, rejectUnauthorized: sslRejectUnauthorized }
       },
-      gatewayConnectionService
+      this.deps.gatewayConnectionService
     );
   }
 }

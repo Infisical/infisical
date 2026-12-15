@@ -11,7 +11,6 @@ import {
 } from "@app/db/schemas";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import {
   TBitbucketDataSource,
@@ -327,11 +326,7 @@ export type TSecretScanningFactoryUpdateWebhook<
 >;
 
 export type TSecretScanningFactoryParams = {
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
-  >;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
 };
 

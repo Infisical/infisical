@@ -38,7 +38,7 @@ export const MicrosoftEntraTokenResource = {
 } as const;
 
 // Sent to Intune on every call to attribute the request.
-export const INTUNE_CALLER_INFO = "Infisical";
+const INTUNE_CALLER_INFO = "Infisical";
 
 export const microsoftIntuneConnectionOption = () => {
   return {

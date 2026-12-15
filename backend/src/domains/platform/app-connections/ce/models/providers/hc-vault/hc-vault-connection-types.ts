@@ -15,8 +15,6 @@ export type THCVaultConnectionInput = z.infer<typeof ValidateHCVaultConnectionCr
 
 export type TValidateHCVaultConnectionCredentialsSchema = typeof ValidateHCVaultConnectionCredentialsSchema;
 
-export type TValidateHCVaultConnectionCredentials = z.infer<typeof ValidateHCVaultConnectionCredentialsSchema>;
-
 export type THCVaultConnectionConfig = DiscriminativePick<THCVaultConnectionInput, "method" | "app" | "credentials"> & {
   orgId: string;
 };

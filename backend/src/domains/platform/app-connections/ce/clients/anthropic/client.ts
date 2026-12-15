@@ -10,7 +10,7 @@ import {
   TAnthropicMessageResponse
 } from "../../models/providers/anthropic/anthropic-connection-types";
 
-export const ANTHROPIC_API_BASE_URL = "https://api.anthropic.com/v1";
+const ANTHROPIC_API_BASE_URL = "https://api.anthropic.com/v1";
 const ANTHROPIC_API_VERSION = "2023-06-01";
 const ANTHROPIC_MODELS_PAGE_SIZE = 1000;
 const ANTHROPIC_MODELS_MAX_PAGES = 5;

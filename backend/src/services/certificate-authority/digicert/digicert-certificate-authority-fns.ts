@@ -241,7 +241,6 @@ export const DigiCertCertificateAuthorityFns = ({
 }: TDigiCertCertificateAuthorityFnsDeps) => {
   const dnsZoneLookupDeps: TDnsZoneLookupDeps = {
     connectionAccessService,
-    kmsDataKeyService,
     instanceConfigService,
     oidcIssuerService,
     gatewayConnectionService,

@@ -122,7 +122,6 @@ export const buildProviderLookups = ({
     githubRadar: new GitHubRadarLookups(connect, instanceConfigService),
     gcp: new GcpLookups(connect, {
       connectionAccessService,
-      kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService
     }),
@@ -157,7 +156,7 @@ export const buildProviderLookups = ({
     onepass: new OnePassLookups(connect),
     keeper: new KeeperLookups(connect),
     cloud66: new Cloud66Lookups(connect),
-    heroku: new HerokuLookups(connect, { connectionAccessService, kmsDataKeyService, instanceConfigService }),
+    heroku: new HerokuLookups(connect, { connectionAccessService, instanceConfigService }),
     render: new RenderLookups(connect),
     flyio: new FlyioLookups(connect),
     triggerDev: new TriggerDevLookups(connect),

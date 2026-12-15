@@ -1372,8 +1372,8 @@
     },
     {
       "files": [
-        "src/domains/platform/app-connections/ce/clients/**",
-        "src/domains/platform/app-connections/ee/clients/**"
+        "src/domains/platform/app-connections/ce/clients/connection-provider-registry.ts",
+        "src/domains/platform/app-connections/ce/clients/provider-lookups.ts"
       ],
       "rules": {
         "eslint/no-restricted-imports": [

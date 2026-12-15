@@ -35,7 +35,7 @@ const BASE64 = new RE2("^[A-Za-z0-9+/]+={0,2}$");
 
 export type TKnownHostKey = { keyType: string; key: Buffer };
 
-export const KNOWN_HOST_KEY_EXAMPLE = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQAB...";
+const KNOWN_HOST_KEY_EXAMPLE = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQAB...";
 
 export const parseKnownHostKeys = (value: string): TKnownHostKey[] => {
   const keys: TKnownHostKey[] = [];

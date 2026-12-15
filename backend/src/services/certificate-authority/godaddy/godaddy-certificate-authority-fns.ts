@@ -223,7 +223,7 @@ export const GoDaddyCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, productType } = configuration;
 
-    const appConnection = await connectionAccessService.reveal(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
     }
@@ -300,7 +300,7 @@ export const GoDaddyCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { appConnectionId } = configuration;
-      const appConnection = await connectionAccessService.reveal(appConnectionId);
+      const appConnection = await connectionAccessService.findById(appConnectionId);
       if (!appConnection) {
         throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
       }

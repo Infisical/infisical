@@ -119,36 +119,30 @@ export const ldapCredentialRotationProviderFactory: TCredentialRotationProviderF
     }
   };
 
-  const issueInitialCredentials: TCredentialRotationIssueInitialCredentials<
-    TLdapStrategyConfig,
-    TLdapGeneratedCredential
-  > = async (credentials) => {
-    const ldapCredentials = credentials as TLdapCredentialRotationCredentials;
-    const connectionConfig = buildConnectionConfig(ldapCredentials);
-
-    const strategyConfig: TLdapStrategyConfig = { provider: ldapCredentials.provider };
-
+  // Sets a new password, then binds with it. If that bind fails, sets the old password back so the connection keeps
+  // working.
+  const rotatePassword = async (ldapCredentials: TLdapCredentialRotationCredentials, successMessage: string) => {
     const newPassword = generatePassword();
 
-    const referredUrl = await modifyLdapPassword(connectionConfig, newPassword, connection.name, services);
+    const referredUrl = await modifyLdapPassword(
+      buildConnectionConfig(ldapCredentials),
+      newPassword,
+      connection.name,
+      services
+    );
 
-    const updatedCredentials = {
-      ...ldapCredentials,
-      password: newPassword
-    };
-
-    const verifyConfig = buildConnectionConfig(updatedCredentials);
+    const updatedCredentials = { ...ldapCredentials, password: newPassword };
+    const updatedConfig = buildConnectionConfig(updatedCredentials);
 
     try {
-      await verifyLdapCredentials(verifyConfig, services, referredUrl);
+      await verifyLdapCredentials(updatedConfig, services, referredUrl);
     } catch (verifyError) {
       logger.error(
         verifyError,
         `credentialRotation: LDAP verification failed after password change, attempting revert [connection=${connection.name}]`
       );
       try {
-        const revertConfig = buildConnectionConfig(updatedCredentials);
-        await modifyLdapPassword(revertConfig, ldapCredentials.password, connection.name, services);
+        await modifyLdapPassword(updatedConfig, ldapCredentials.password, connection.name, services);
         logger.info(`credentialRotation: LDAP password reverted successfully [connection=${connection.name}]`);
       } catch (revertError) {
         logger.error(
@@ -159,17 +153,30 @@ export const ldapCredentialRotationProviderFactory: TCredentialRotationProviderF
       throw verifyError;
     }
 
-    logger.info(`credentialRotation: LDAP initial credential rotation succeeded [connection=${connection.name}]`);
+    logger.info(`credentialRotation: ${successMessage} [connection=${connection.name}]`);
 
-    const now = new Date().toISOString();
     const generatedCredential: TLdapGeneratedCredential = {
       dn: ldapCredentials.dn,
       password: newPassword,
-      createdAt: now
+      createdAt: new Date().toISOString()
     };
 
+    return { generatedCredential, updatedCredentials };
+  };
+
+  const issueInitialCredentials: TCredentialRotationIssueInitialCredentials<
+    TLdapStrategyConfig,
+    TLdapGeneratedCredential
+  > = async (credentials) => {
+    const ldapCredentials = credentials as TLdapCredentialRotationCredentials;
+
+    const { generatedCredential, updatedCredentials } = await rotatePassword(
+      ldapCredentials,
+      "LDAP initial credential rotation succeeded"
+    );
+
     return {
-      strategyConfig,
+      strategyConfig: { provider: ldapCredentials.provider },
       generatedCredentials: [generatedCredential, null],
       updatedCredentials
     };
@@ -179,43 +186,12 @@ export const ldapCredentialRotationProviderFactory: TCredentialRotationProviderF
     _strategyConfig,
     credentials
   ) => {
-    const ldapCredentials = credentials as TLdapCredentialRotationCredentials;
-    const connectionConfig = buildConnectionConfig(ldapCredentials);
+    const { generatedCredential } = await rotatePassword(
+      credentials as TLdapCredentialRotationCredentials,
+      "LDAP credential rotation succeeded"
+    );
 
-    const newPassword = generatePassword();
-
-    const referredUrl = await modifyLdapPassword(connectionConfig, newPassword, connection.name, services);
-
-    const updatedCredentials = { ...ldapCredentials, password: newPassword };
-    const verifyConfig = buildConnectionConfig(updatedCredentials);
-
-    try {
-      await verifyLdapCredentials(verifyConfig, services, referredUrl);
-    } catch (verifyError) {
-      logger.error(
-        verifyError,
-        `credentialRotation: LDAP verification failed after password change, attempting revert [connection=${connection.name}]`
-      );
-      try {
-        const revertConfig = buildConnectionConfig(updatedCredentials);
-        await modifyLdapPassword(revertConfig, ldapCredentials.password, connection.name, services);
-        logger.info(`credentialRotation: LDAP password reverted successfully [connection=${connection.name}]`);
-      } catch (revertError) {
-        logger.error(
-          revertError,
-          `credentialRotation: LDAP password revert failed -- connection may require manual repair [connection=${connection.name}]`
-        );
-      }
-      throw verifyError;
-    }
-
-    logger.info(`credentialRotation: LDAP credential rotation succeeded [connection=${connection.name}]`);
-
-    return {
-      dn: ldapCredentials.dn,
-      password: newPassword,
-      createdAt: new Date().toISOString()
-    };
+    return generatedCredential;
   };
 
   const mergeCredentials: TCredentialRotationMergeCredentials<TLdapGeneratedCredential> = (

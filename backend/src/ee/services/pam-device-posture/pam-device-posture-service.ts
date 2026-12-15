@@ -62,7 +62,7 @@ type TPamDevicePostureServiceFactoryDep = {
   pamPermissionService: Pick<TPamPermissionService, "getPamPermission" | "assertAccountAccess" | "canAccessAccount">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "getActiveGrants">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
 };
 
 export type TPamDevicePostureServiceFactory = ReturnType<typeof pamDevicePostureServiceFactory>;
@@ -290,15 +290,18 @@ export const pamDevicePostureServiceFactory = ({
     await Promise.all(
       connectionIds.map(async (config) => {
         try {
-          const raw = await connectionAccessService.reveal(config.connectionId);
-          if (!raw || raw.app !== AppConnectionProvider.SentinelOne) {
+          const summary = await connectionAccessService.findById(config.connectionId);
+          const connection =
+            summary?.app === AppConnectionProvider.SentinelOne
+              ? await connectionAccessService.reveal<TSentinelOneConnection>(config.connectionId)
+              : null;
+          if (!connection) {
             facts[config.connectionId] = {
               error: "The SentinelOne connection for this check is no longer available."
             };
             return;
           }
           if (config.provider === PamDevicePostureProvider.SentinelOne) {
-            const connection = raw as TSentinelOneConnection;
             const agent = await new SentinelOneClient(connection).getAgentBySerial(serialNumber);
             facts[config.connectionId] = { facts: toSentinelOneDeviceFacts({ serial: serialNumber, agent }) };
           }

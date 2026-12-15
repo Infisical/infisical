@@ -5,7 +5,6 @@ import {
   TGitLabRequestAuth
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -49,7 +48,6 @@ export const gitLabTokenRotationFactory = ({
   rotationInterval: number;
   secretsMapping: { tokenId: string; token: string };
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
-  kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   /** a GitLab token collection, e.g. `/groups/:id/access_tokens` */
   tokensPath: string;

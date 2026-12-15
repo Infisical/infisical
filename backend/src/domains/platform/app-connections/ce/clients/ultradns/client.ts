@@ -23,7 +23,7 @@ const MAX_ZONE_PAGES = 100;
 
 export const ULTRADNS_REQUEST_TIMEOUT_MS = 10_000;
 
-export const ultraDnsRequest = createRequestClient({ timeout: ULTRADNS_REQUEST_TIMEOUT_MS });
+const ultraDnsRequest = createRequestClient({ timeout: ULTRADNS_REQUEST_TIMEOUT_MS });
 
 export const ultraDnsSingleAttemptRequest = createRequestClient(
   { timeout: ULTRADNS_REQUEST_TIMEOUT_MS },

@@ -3,6 +3,7 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
+import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { DatabricksConnectionMethod } from "../../models/providers/databricks/databricks-connection-enums";
@@ -56,15 +57,11 @@ export class DatabricksClient<TConnection extends TDatabricksRequestConfig = TDa
   ) {}
 
   async request<T>({ path, headers, ...requestConfig }: TDatabricksRequest): Promise<T> {
-    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
+    const { credentials } = this.connection;
 
     assertDatabricksGatewaySupported(this.connection, this.deps);
 
-    const gatewayId = await resolveRequestGatewayId(
-      "Databricks",
-      { gatewayId: directGatewayId, gatewayPoolId },
-      this.deps
-    );
+    const gatewayId = await resolveRequestGatewayId("Databricks", this.connection, this.deps);
 
     const url = new URL(`${removeTrailingSlash(credentials.workspaceUrl)}${path}`);
 
@@ -153,6 +150,13 @@ export class DatabricksClient<TConnection extends TDatabricksRequestConfig = TDa
       const totalResults = data.totalResults ?? resources.length;
       if (allServicePrincipals.length >= totalResults || resources.length < itemsPerPage) {
         break;
+      }
+
+      if (currentPage >= maxPages) {
+        logger.warn(
+          { count: allServicePrincipals.length, totalResults },
+          `Databricks service principal list truncated after ${maxPages} pages`
+        );
       }
 
       startIndex += itemsPerPage;

@@ -24,12 +24,7 @@ export const openAIConnectionOption = () => {
 export class OpenAIClient {
   constructor(private readonly connection: Pick<TOpenAIConnectionConfig, "credentials">) {}
 
-  /**
-   * Verifies an OpenAI admin API key by listing admin API keys (requires a valid admin key).
-   * Resolves on a 200 and throws the underlying request error otherwise, so callers can wrap
-   * it in their own domain-specific error.
-   */
-  async verifyAdminApiKey() {
+  private verifyAdminApiKey() {
     return request.get(`${OPENAI_API_BASE_URL}/organization/admin_api_keys?limit=1`, {
       headers: {
         Authorization: `Bearer ${this.connection.credentials.apiKey}`,

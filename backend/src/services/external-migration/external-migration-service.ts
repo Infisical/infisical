@@ -7,6 +7,7 @@ import {
   TConnectionAccessService,
   TDopplerConnection,
   convertVaultValueToString,
+  DopplerClient,
   HCVaultAuthType,
   HcVaultClient,
   JsonValue,
@@ -54,7 +55,6 @@ import {
   assertVaultPathsWithinMount,
   buildVaultFolderImportPlan,
   decryptEnvKeyDataFn,
-  DopplerClient,
   importVaultDataFn,
   parseEnvKeyDataFn,
   TVaultFolderImportUnit,
@@ -633,11 +633,11 @@ export const externalMigrationServiceFactory = ({
     keepVaultStructure: boolean;
     auditLogInfo: AuditLogInfo;
   }) => {
-    const connection = (await connectionAccessService.connectForProject(
+    const connection = await connectionAccessService.connectForProject<THCVaultConnection>(
       AppConnectionProvider.HCVault,
       { connectionId, projectId },
       actor
-    )) as THCVaultConnection;
+    );
 
     if (!vaultSecretPaths.length) {
       throw new BadRequestError({ message: "At least one Vault secret path is required" });
@@ -849,16 +849,15 @@ export const externalMigrationServiceFactory = ({
 
   // ─── Doppler In-Platform Migration ──────────────────────────────────────────
 
-  // connectionAccessService.connect does the permission check.
   const getDopplerConnection = (connectionId: string, actor: TActorContext) =>
     connectionAccessService.connect<TDopplerConnection>(AppConnectionProvider.Doppler, connectionId, actor);
 
   const getDopplerConnectionForImport = (connectionId: string, projectId: string, actor: TActorContext) =>
-    connectionAccessService.connectForProject(
+    connectionAccessService.connectForProject<TDopplerConnection>(
       AppConnectionProvider.Doppler,
       { connectionId, projectId },
       actor
-    ) as Promise<TDopplerConnection>;
+    );
 
   const getDopplerProjects = async ({ connectionId, actor }: { connectionId: string; actor: TActorContext }) => {
     const appConnection = await getDopplerConnection(connectionId, actor);

@@ -15,7 +15,7 @@ import {
 } from "../../models/providers/convex/convex-connection-types";
 import { convexErrorMessage } from "./errors";
 
-export const CONVEX_API_BASE_URL = "https://api.convex.dev";
+const CONVEX_API_BASE_URL = "https://api.convex.dev";
 
 const CONVEX_DEPLOYMENT_PAGE_SIZE = 100;
 const CONVEX_DEPLOYMENT_MAX_PAGES = 50;

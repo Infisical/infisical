@@ -25,7 +25,7 @@ type TChefGatewayConnectionService = Pick<
 const CHEF_REQUEST_TIMEOUT_MS = 30_000;
 const CHEF_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
-export const chefServerUrl = (serverUrl?: string) => {
+const chefServerUrl = (serverUrl?: string) => {
   return serverUrl ? removeTrailingSlash(serverUrl) : IntegrationUrls.CHEF_API_URL;
 };
 
@@ -214,184 +214,88 @@ type TChefClientConnection = {
   gatewayId?: string | null;
 };
 
+type TChefDataBagItemRef = { dataBagName: string; dataBagItemName: string };
+
+const toChefError = (error: unknown, failedAction: string, fallbackMessage: string) => {
+  // gatewayConnectionService.withProxy re-throws callback failures as BadRequestError, so wrap
+  // both error types to preserve the Chef operation context in the message
+  if (error instanceof AxiosError || isBadRequestError(error)) {
+    return new RuleViolationError({
+      message: `Failed to ${failedAction}: ${error.message || "Unknown error"}`
+    });
+  }
+  return new RuleViolationError({ message: fallbackMessage });
+};
+
 export class ChefClient {
   constructor(
     private readonly connection: TChefClientConnection,
     private readonly gatewayConnectionService: TChefGatewayConnectionService | undefined
   ) {}
 
-  private request<T>(requestConfig: AxiosRequestConfig) {
-    return requestWithChefGateway<T>(this.connection.gatewayId, this.gatewayConnectionService, requestConfig);
+  private signedRequest<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, data?: TChefDataBagItemContent) {
+    const { serverUrl, userName, privateKey } = this.connection.credentials;
+    const body = data === undefined ? "" : JSON.stringify(data);
+
+    return requestWithChefGateway<T>(this.connection.gatewayId, this.gatewayConnectionService, {
+      method,
+      url: buildSecureUrl(chefServerUrl(serverUrl), path),
+      ...(data !== undefined && { data }),
+      headers: chefAuthHeaders(method, path, body, userName, privateKey)
+    });
+  }
+
+  private dataBagPath(...segments: string[]) {
+    return [`/organizations/${this.connection.credentials.orgName}/data`, ...segments].join("/");
   }
 
   async validateCredentials() {
-    const { credentials: inputCredentials } = this.connection;
+    const { credentials } = this.connection;
 
     try {
-      const path = `/organizations/${inputCredentials.orgName}/users/${inputCredentials.userName}`;
-
-      const hostServerUrl = chefServerUrl(inputCredentials.serverUrl);
-
-      const headers = chefAuthHeaders("GET", path, "", inputCredentials.userName, inputCredentials.privateKey);
-
-      const secureUrl = buildSecureUrl(hostServerUrl, path);
-      await this.request({
-        method: "GET",
-        url: secureUrl,
-        headers
-      });
+      await this.signedRequest("GET", `/organizations/${credentials.orgName}/users/${credentials.userName}`);
     } catch (error: unknown) {
-      // gatewayConnectionService.withProxy re-throws callback failures as BadRequestError, so wrap
-      // both error types to preserve the Chef operation context in the message
-      if (error instanceof AxiosError || isBadRequestError(error)) {
-        throw new RuleViolationError({
-          message: `Failed to validate Chef credentials: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to validate Chef connection: verify credentials"
-      });
+      throw toChefError(error, "validate Chef credentials", "Unable to validate Chef connection: verify credentials");
     }
 
-    return inputCredentials;
+    return credentials;
   }
 
   async listDataBags(): Promise<TChefDataBag[]> {
-    const { serverUrl, userName, privateKey, orgName } = this.connection.credentials;
-
     try {
-      const path = `/organizations/${orgName}/data`;
-      const body = "";
-
-      const hostServerUrl = chefServerUrl(serverUrl);
-
-      const headers = chefAuthHeaders("GET", path, body, userName, privateKey);
-
-      const secureUrl = buildSecureUrl(hostServerUrl, path);
-      const res = await this.request<Record<string, string>>({
-        method: "GET",
-        url: secureUrl,
-        headers
-      });
-
-      return Object.keys(res.data).map((name) => ({
-        name
-      }));
+      const res = await this.signedRequest<Record<string, string>>("GET", this.dataBagPath());
+      return Object.keys(res.data).map((name) => ({ name }));
     } catch (error) {
-      if (error instanceof AxiosError || isBadRequestError(error)) {
-        throw new RuleViolationError({
-          message: `Failed to list Chef data bags: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to list Chef data bags"
-      });
+      throw toChefError(error, "list Chef data bags", "Unable to list Chef data bags");
     }
   }
 
   async listDataBagItems(dataBagName: string): Promise<TChefDataBagItem[]> {
-    const { serverUrl, userName, privateKey, orgName } = this.connection.credentials;
-
     try {
-      const path = `/organizations/${orgName}/data/${dataBagName}`;
-      const body = "";
-
-      const hostServerUrl = chefServerUrl(serverUrl);
-
-      const headers = chefAuthHeaders("GET", path, body, userName, privateKey);
-
-      const secureUrl = buildSecureUrl(hostServerUrl, path);
-      const res = await this.request<Record<string, string>>({
-        method: "GET",
-        url: secureUrl,
-        headers
-      });
-
-      return Object.keys(res.data).map((name) => ({
-        name
-      }));
+      const res = await this.signedRequest<Record<string, string>>("GET", this.dataBagPath(dataBagName));
+      return Object.keys(res.data).map((name) => ({ name }));
     } catch (error) {
-      if (error instanceof AxiosError || isBadRequestError(error)) {
-        throw new RuleViolationError({
-          message: `Failed to list Chef data bag items: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to list Chef data bag items"
-      });
+      throw toChefError(error, "list Chef data bag items", "Unable to list Chef data bag items");
     }
   }
 
-  async getDataBagItem({
-    dataBagName,
-    dataBagItemName
-  }: {
-    dataBagName: string;
-    dataBagItemName: string;
-  }): Promise<TChefDataBagItemContent> {
-    const { serverUrl, userName, privateKey, orgName } = this.connection.credentials;
-
+  async getDataBagItem({ dataBagName, dataBagItemName }: TChefDataBagItemRef): Promise<TChefDataBagItemContent> {
     try {
-      const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
-      const body = "";
-
-      const hostServerUrl = chefServerUrl(serverUrl);
-
-      const headers = chefAuthHeaders("GET", path, body, userName, privateKey);
-
-      const secureUrl = buildSecureUrl(hostServerUrl, path);
-      const res = await this.request<TChefDataBagItemContent>({
-        method: "GET",
-        url: secureUrl,
-        headers
-      });
-
+      const res = await this.signedRequest<TChefDataBagItemContent>(
+        "GET",
+        this.dataBagPath(dataBagName, dataBagItemName)
+      );
       return res.data;
     } catch (error) {
-      if (error instanceof AxiosError || isBadRequestError(error)) {
-        throw new RuleViolationError({
-          message: `Failed to get Chef data bag item: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to get Chef data bag item"
-      });
+      throw toChefError(error, "get Chef data bag item", "Unable to get Chef data bag item");
     }
   }
 
-  async createDataBagItem({
-    dataBagName,
-    data
-  }: {
-    dataBagName: string;
-    data: TChefDataBagItemContent;
-  }): Promise<void> {
-    const { serverUrl, userName, privateKey, orgName } = this.connection.credentials;
-
+  async createDataBagItem({ dataBagName, data }: { dataBagName: string; data: TChefDataBagItemContent }) {
     try {
-      const path = `/organizations/${orgName}/data/${dataBagName}`;
-      const body = JSON.stringify(data);
-
-      const hostServerUrl = chefServerUrl(serverUrl);
-
-      const headers = chefAuthHeaders("POST", path, body, userName, privateKey);
-
-      const secureUrl = buildSecureUrl(hostServerUrl, path);
-      await this.request({
-        method: "POST",
-        url: secureUrl,
-        data,
-        headers
-      });
+      await this.signedRequest("POST", this.dataBagPath(dataBagName), data);
     } catch (error) {
-      if (error instanceof AxiosError || isBadRequestError(error)) {
-        throw new RuleViolationError({
-          message: `Failed to create Chef data bag item: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to create Chef data bag item"
-      });
+      throw toChefError(error, "create Chef data bag item", "Unable to create Chef data bag item");
     }
   }
 
@@ -399,72 +303,19 @@ export class ChefClient {
     dataBagName,
     dataBagItemName,
     data
-  }: {
-    dataBagName: string;
-    dataBagItemName: string;
-    data: TChefDataBagItemContent;
-  }): Promise<void> {
-    const { serverUrl, userName, privateKey, orgName } = this.connection.credentials;
-
+  }: TChefDataBagItemRef & { data: TChefDataBagItemContent }) {
     try {
-      const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
-      const body = JSON.stringify(data);
-
-      const hostServerUrl = chefServerUrl(serverUrl);
-
-      const headers = chefAuthHeaders("PUT", path, body, userName, privateKey);
-
-      const secureUrl = buildSecureUrl(hostServerUrl, path);
-      await this.request({
-        method: "PUT",
-        url: secureUrl,
-        data,
-        headers
-      });
+      await this.signedRequest("PUT", this.dataBagPath(dataBagName, dataBagItemName), data);
     } catch (error) {
-      if (error instanceof AxiosError || isBadRequestError(error)) {
-        throw new RuleViolationError({
-          message: `Failed to update Chef data bag item: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to update Chef data bag item"
-      });
+      throw toChefError(error, "update Chef data bag item", "Unable to update Chef data bag item");
     }
   }
 
-  async removeDataBagItem({
-    dataBagName,
-    dataBagItemName
-  }: {
-    dataBagName: string;
-    dataBagItemName: string;
-  }): Promise<void> {
-    const { serverUrl, userName, privateKey, orgName } = this.connection.credentials;
-
+  async removeDataBagItem({ dataBagName, dataBagItemName }: TChefDataBagItemRef) {
     try {
-      const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
-      const body = "";
-
-      const hostServerUrl = chefServerUrl(serverUrl);
-
-      const headers = chefAuthHeaders("DELETE", path, body, userName, privateKey);
-
-      const secureUrl = buildSecureUrl(hostServerUrl, path);
-      await this.request({
-        method: "DELETE",
-        url: secureUrl,
-        headers
-      });
+      await this.signedRequest("DELETE", this.dataBagPath(dataBagName, dataBagItemName));
     } catch (error) {
-      if (error instanceof AxiosError || isBadRequestError(error)) {
-        throw new RuleViolationError({
-          message: `Failed to remove Chef data bag item: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to remove Chef data bag item"
-      });
+      throw toChefError(error, "remove Chef data bag item", "Unable to remove Chef data bag item");
     }
   }
 }

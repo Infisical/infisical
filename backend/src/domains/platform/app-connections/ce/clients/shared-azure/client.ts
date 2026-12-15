@@ -1,3 +1,6 @@
+import { AxiosError } from "axios";
+
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
@@ -22,6 +25,33 @@ export const isAzureAccessTokenValid = <T extends { accessToken?: string; expire
     credentials.expiresAt &&
     credentials.expiresAt > Date.now() + AZURE_ACCESS_TOKEN_REFRESH_BUFFER_MS
   );
+
+type TAzureTokenResponse = { access_token: string; expires_in: number };
+
+export const azureTokenErrorMessage = (error: AxiosError) =>
+  `Failed to get access token: ${
+    (error.response?.data as { error_description?: string } | undefined)?.error_description || "Unknown error"
+  }`;
+
+/** Returns the stored token while it is valid, else requests a new one and saves it with the credentials. */
+export const cachedAzureAccessToken = async <T extends { accessToken?: string; expiresAt?: number }>(
+  { connectionId, credentials }: { connectionId: string; credentials: T },
+  requestToken: () => Promise<{ data: TAzureTokenResponse }>,
+  connectionAccessService: TRefreshedCredentialsWriter
+) => {
+  if (isAzureAccessTokenValid(credentials)) return credentials.accessToken;
+
+  const requestedAt = Date.now();
+  const { data } = await requestToken();
+
+  await connectionAccessService.saveRefreshedCredentials(connectionId, {
+    ...credentials,
+    accessToken: data.access_token,
+    expiresAt: requestedAt + data.expires_in * 1000
+  });
+
+  return data.access_token;
+};
 
 // Not stored with the credentials, so the issuer follows SITE_URL if it changes. Without SITE_URL there is no issuer,
 // but reading the connection must still work.
@@ -194,6 +224,20 @@ export class AzureTokenClient {
     return { accessToken: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 };
   }
 }
+
+/** Exchanges an OAuth authorization code during validation, with the error messages the connection form shows. */
+export const exchangeAzureAuthorizationCode = async <T>(
+  tenantId: string | undefined,
+  params: Parameters<AzureTokenClient["exchangeAuthorizationCode"]>[0]
+) => {
+  try {
+    const { data } = await new AzureTokenClient(tenantId).exchangeAuthorizationCode<T>(params);
+    return data;
+  } catch (error) {
+    if (error instanceof AxiosError) throw new RuleViolationError({ message: azureTokenErrorMessage(error) });
+    throw new RuleViolationError({ message: "Unable to validate connection: verify credentials" });
+  }
+};
 
 export const cachedManagedIdentityAccessToken = async (
   {

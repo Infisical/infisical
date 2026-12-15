@@ -73,7 +73,7 @@ type TDigiCertOrdersResponse = {
   }[];
 };
 
-export type TDigiCertOrder = {
+type TDigiCertOrder = {
   orderId: number;
   commonName: string;
   organizationName: string;

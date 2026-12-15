@@ -1,11 +1,11 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { RuleViolationError } from "@app/domains/lib/errors";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../../ce/models/app-connection-enums";
 import { TConnectAppConnection } from "../../../ce/services/dependencies";
 import { TOCIConnection } from "../../models/providers/oci/oci-connection-types";
+import { assertEnterpriseAppConnectionsPlan } from "../enterprise-plan-check";
 import { OciClient } from "./client";
 
 type TListOCIVaultsDTO = {
@@ -19,16 +19,6 @@ type TListOCIVaultKeysDTO = {
   vaultOcid: string;
 };
 
-// Enterprise check
-const checkPlan = async (licenseService: TLicenseService, orgId: string) => {
-  const plan = await licenseService.getPlan(orgId);
-  if (!plan.has(PlanFeature.EnterpriseAppConnections))
-    throw new RuleViolationError({
-      message:
-        "Failed to use app connection due to plan restriction. Upgrade plan to access enterprise app connections."
-    });
-};
-
 export class OciLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,
@@ -36,7 +26,7 @@ export class OciLookups {
   ) {}
 
   async listCompartments(connectionId: string, actor: TActorContext) {
-    await checkPlan(this.licenseService, actor.org.id);
+    await assertEnterpriseAppConnectionsPlan(this.licenseService, actor.org.id);
 
     const appConnection = await this.getAppConnection<TOCIConnection>(AppConnectionProvider.OCI, connectionId, actor);
 
@@ -50,7 +40,7 @@ export class OciLookups {
   }
 
   async listVaults({ connectionId, compartmentOcid }: TListOCIVaultsDTO, actor: TActorContext) {
-    await checkPlan(this.licenseService, actor.org.id);
+    await assertEnterpriseAppConnectionsPlan(this.licenseService, actor.org.id);
 
     const appConnection = await this.getAppConnection<TOCIConnection>(AppConnectionProvider.OCI, connectionId, actor);
 
@@ -64,7 +54,7 @@ export class OciLookups {
   }
 
   async listVaultKeys({ connectionId, compartmentOcid, vaultOcid }: TListOCIVaultKeysDTO, actor: TActorContext) {
-    await checkPlan(this.licenseService, actor.org.id);
+    await assertEnterpriseAppConnectionsPlan(this.licenseService, actor.org.id);
 
     const appConnection = await this.getAppConnection<TOCIConnection>(AppConnectionProvider.OCI, connectionId, actor);
 

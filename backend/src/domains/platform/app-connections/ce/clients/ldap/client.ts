@@ -37,6 +37,7 @@ import {
   DIRECTORY_MACHINE_LIST_DEFAULT_LIMIT,
   DIRECTORY_MACHINE_LIST_MAX_LIMIT
 } from "../../models/providers/ldap/ldap-directory-limits";
+import { resolveRequestGatewayId } from "../shared-gateway/gateway-request";
 import { isLdapReferral, isLdapReferralError, LdapReferralError, LdapTargetConfigurationError } from "./errors";
 
 const LDAP_TIMEOUT = 15_000;
@@ -61,7 +62,7 @@ export const extractDomainFromDN = (dn: string): string | null => {
  * Extracts the hostname from an LDAP referral URL.
  * e.g. "ldap://dc2.americas.test.com:389/CN=user,DC=americas,DC=test,DC=com" → "dc2.americas.test.com"
  */
-export const extractHostFromReferralUrl = (referralUrl: string): string | null => {
+const extractHostFromReferralUrl = (referralUrl: string): string | null => {
   try {
     const url = new URL(referralUrl);
     return url.hostname || null;
@@ -90,7 +91,7 @@ const constructLdapUrl = (protocol: string, host: string, port: number): string 
  * Normalizes an LDAP URL to always include an explicit port.
  * e.g. "ldaps://dc1.test.com" → "ldaps://dc1.test.com:636"
  */
-export const normalizeLdapUrl = (url: string): string => {
+const normalizeLdapUrl = (url: string): string => {
   const { protocol, host, port } = parseLdapUrl(url);
   return constructLdapUrl(protocol, host, port);
 };
@@ -115,7 +116,7 @@ const getRootDomain = (hostname: string): string | null => {
  * host to prevent credential forwarding to attacker-controlled servers via
  * a crafted referral response.
  */
-export const buildReferralUrl = (originalUrl: string, targetDomain: string): string => {
+const buildReferralUrl = (originalUrl: string, targetDomain: string): string => {
   const { protocol, host, port } = parseLdapUrl(originalUrl);
 
   if (isIP(targetDomain) !== 0) {
@@ -537,20 +538,11 @@ export class LdapClient {
   }
 
   async execute<T>(operation: (client: ldap.Client) => Promise<T>): Promise<T> {
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-    const { gatewayId: directGatewayId, gatewayPoolId, credentials } = this.connection;
+    const { gatewayConnectionService } = this.deps;
+    const { credentials } = this.connection;
     const { protocol, host, port } = parseLdapUrl(credentials.url);
     const appCfg = getConfig();
-
-    if (gatewayPoolId && !gatewayRoutingService) {
-      throw new RuleViolationError({
-        message: "Pool-backed connections require gatewayRoutingService at the call site"
-      });
-    }
-    const gatewayId =
-      gatewayPoolId && gatewayRoutingService
-        ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-        : directGatewayId;
+    const gatewayId = await resolveRequestGatewayId("LDAP", this.connection, this.deps);
 
     if (gatewayId) {
       await blockLocalAndPrivateIpAddresses(credentials.url, true);

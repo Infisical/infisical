@@ -6,7 +6,6 @@ import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   AzureDevOpsConnectionClientSecretOutputCredentialsSchema,
-  AzureDevOpsConnectionManagedIdentityOutputCredentialsSchema,
   AzureDevOpsConnectionOAuthOutputCredentialsSchema,
   AzureDevOpsConnectionSchema,
   ValidateAzureDevOpsConnectionCredentialsSchema
@@ -36,10 +35,6 @@ export type TAzureDevOpsConnectionClientSecretCredentials = z.infer<
   typeof AzureDevOpsConnectionClientSecretOutputCredentialsSchema
 >;
 
-export type TAzureDevOpsConnectionManagedIdentityCredentials = z.infer<
-  typeof AzureDevOpsConnectionManagedIdentityOutputCredentialsSchema
->;
-
 export interface ExchangeCodeAzureDevOpsResponse {
   token_type: string;
   scope: string;
@@ -58,10 +53,4 @@ export interface TAzureDevOpsRegisteredApp {
   createdDateTime: string;
   identifierUris?: string[];
   signInAudience?: string;
-}
-
-export interface TAzureDevOpsListRegisteredAppsResponse {
-  "@odata.context": string;
-  "@odata.nextLink"?: string;
-  value: TAzureDevOpsRegisteredApp[];
 }

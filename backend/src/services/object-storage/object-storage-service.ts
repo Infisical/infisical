@@ -36,7 +36,7 @@ const DEFAULT_RETENTION_DAYS = 30;
 const CORS_CHECK_TIMEOUT_MS = 15_000;
 
 type TObjectStorageServiceFactoryDep = {
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<TKeyStoreFactory, "incrementByIfUnderLimitWithFixedExpiry">;
 };

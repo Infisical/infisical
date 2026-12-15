@@ -125,7 +125,7 @@ const buildClients: Record<
     buildClient: async () => {
       const fns = AwsPcaCertificateAuthorityFns({
         connectionAccessService: {
-          reveal: async () => connection,
+          findById: async () => connection,
           connectForProject: async () => connection
         },
         kmsDataKeyService,
@@ -170,7 +170,6 @@ const buildClients: Record<
     buildClient: async () => {
       const fns = awsCertificateManagerPkiSyncFactory({
         connectionAccessService,
-        kmsDataKeyService,
         instanceConfigService,
         certificateSyncDAL: { findByPkiSyncId: stopAfterClientIsBuilt },
         certificateDAL: {}
@@ -183,7 +182,6 @@ const buildClients: Record<
     buildClient: async () => {
       const fns = awsElasticLoadBalancerPkiSyncFactory({
         connectionAccessService,
-        kmsDataKeyService,
         instanceConfigService,
         certificateSyncDAL: {
           findByPkiSyncId: async () => [{ certificateId: "cert-1", externalIdentifier: "arn" }]

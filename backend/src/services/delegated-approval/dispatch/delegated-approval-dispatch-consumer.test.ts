@@ -113,8 +113,7 @@ const buildConsumer = ({
     projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", name: "Project", type: "secret-manager" }) },
     connectionAccessService: {
       revealMany: vi.fn().mockResolvedValue([{ id: "connection-1", orgId: ORG_ID, app: "servicenow" }])
-    },
-    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() }
+    }
   } as never);
 
   return { consumer, row: () => row, updateWithDetails, approvalUpdate };

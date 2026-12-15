@@ -22,7 +22,7 @@ import { ImpervaRequestError, toImpervaRequestError } from "./errors";
 export const IMPERVA_PROV_HOST = "my.imperva.com";
 export const IMPERVA_PROV_BASE_PATH = "/api/prov/v2";
 export const IMPERVA_REST_HOST = "api.imperva.com";
-export const IMPERVA_SITES_BASE_PATH = "/sites-mgmt/v3";
+const IMPERVA_SITES_BASE_PATH = "/sites-mgmt/v3";
 export const IMPERVA_CERTIFICATES_BASE_PATH = "/certificates-ui/v3";
 
 const IMPERVA_HTTPS_PORT = 443;
@@ -42,7 +42,7 @@ export type TImpervaRequestArgs = Omit<AxiosRequestConfig, "url" | "baseURL" | "
 
 export type TImpervaRequestFn = <R>(args: TImpervaRequestArgs) => Promise<R>;
 
-export const getImpervaAuthHeaders = (credentials: TImpervaCredentials): Record<string, string> => ({
+const getImpervaAuthHeaders = (credentials: TImpervaCredentials): Record<string, string> => ({
   "x-API-Id": credentials.apiId,
   "x-API-Key": credentials.apiKey
 });

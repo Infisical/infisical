@@ -37,14 +37,13 @@ import {
   TGcpConnectionForAuth,
   TGcpConnectionWorkloadIdentityFederationCredentials
 } from "../../models/providers/gcp/gcp-connection-types";
-import { TCipherPairSource, TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { isGcpServiceDisabledError, toGcpDiscoveryError, TGoogleApiError } from "./errors";
 
 // Impersonation reads our own service account from instance config. WIF signs a token and caches GCP's access
 // token in the connection's credentials.
 export type TGcpClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;
-  kmsDataKeyService: TCipherPairSource;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: Pick<TInstanceConfigService, "getOverridableEnv">;
 };

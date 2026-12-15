@@ -11,7 +11,7 @@ import { JIRA_AI_TOOLS } from "./jira/ai-tools";
 import { LINEAR_AI_TOOLS } from "./linear/ai-tools";
 
 // Apps listed here can be added as context to any AI feature
-export const APP_CONNECTION_AI_TOOLS: Partial<
+const APP_CONNECTION_AI_TOOLS: Partial<
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Record<AppConnectionProvider, Record<string, TAppConnectionAiTool<any, any>>>
 > = {

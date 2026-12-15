@@ -37,9 +37,3 @@ export type TChecklyGroupEnvironmentVariable = {
   value: string;
   locked: boolean;
 };
-
-export type TChecklyGroup = {
-  id: string;
-  name: string;
-  environmentVariables?: TChecklyGroupEnvironmentVariable[];
-};

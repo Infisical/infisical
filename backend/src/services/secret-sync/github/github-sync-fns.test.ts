@@ -570,7 +570,6 @@ describe("gitHubPreSaveTransformDestinationConfig", () => {
   });
   const deps = {
     connectionAccessService,
-    kmsDataKeyService: {} as any,
     secretV2BridgeDAL: {} as any,
     oidcIssuerService: {} as any
   };

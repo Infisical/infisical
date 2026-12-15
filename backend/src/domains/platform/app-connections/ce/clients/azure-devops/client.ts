@@ -1,4 +1,4 @@
-import { AxiosError, AxiosResponse } from "axios";
+import { AxiosError } from "axios";
 
 /* eslint-disable no-case-declarations */
 import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
@@ -20,7 +20,12 @@ import {
   TAzureDevOpsConnectionCredentials
 } from "../../models/providers/azure-devops/azure-devops-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
-import { AzureTokenClient, cachedManagedIdentityAccessToken, isAzureAccessTokenValid } from "../shared-azure/client";
+import {
+  AzureTokenClient,
+  cachedAzureAccessToken,
+  cachedManagedIdentityAccessToken,
+  exchangeAzureAuthorizationCode
+} from "../shared-azure/client";
 
 type TAzureDevOpsProject = {
   id: string;
@@ -40,7 +45,7 @@ type TAzureDevOpsProjectsResponse = {
   value: TAzureDevOpsProject[];
 };
 
-export type TAzureDevOpsClientDeps = {
+type TAzureDevOpsClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;
   instanceConfigService: TInstanceConfigService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
@@ -168,30 +173,18 @@ export class AzureDevOpsClient {
 
       case AzureDevOpsConnectionMethod.ClientSecret:
         const clientSecretCredentials = appConnection.credentials as TAzureDevOpsConnectionClientSecretCredentials;
+        const { clientId, clientSecret, tenantId: clientTenantId } = clientSecretCredentials;
 
-        const { accessToken, expiresAt, clientId, clientSecret, tenantId: clientTenantId } = clientSecretCredentials;
-
-        if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
-          return accessToken;
-        }
-
-        const { data: clientData } = await new AzureTokenClient(
-          clientTenantId
-        ).withClientSecret<ExchangeCodeAzureDevOpsResponse>({
-          scope: `https://app.vssps.visualstudio.com/.default`,
-          clientId,
-          clientSecret
-        });
-
-        const updatedClientCredentials = {
-          ...clientSecretCredentials,
-          accessToken: clientData.access_token,
-          expiresAt: currentTime + clientData.expires_in * 1000
-        };
-
-        await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
-
-        return clientData.access_token;
+        return cachedAzureAccessToken(
+          { connectionId: appConnection.id, credentials: clientSecretCredentials },
+          () =>
+            new AzureTokenClient(clientTenantId).withClientSecret<ExchangeCodeAzureDevOpsResponse>({
+              scope: `https://app.vssps.visualstudio.com/.default`,
+              clientId,
+              clientSecret
+            }),
+          connectionAccessService
+        );
 
       case AzureDevOpsConnectionMethod.ManagedIdentity:
         return cachedManagedIdentityAccessToken(
@@ -261,57 +254,24 @@ export class AzureDevOpsClient {
           });
         }
 
-        let tokenResp: AxiosResponse<ExchangeCodeAzureDevOpsResponse> | null = null;
-        let tokenError: AxiosError | null = null;
-
-        try {
-          const oauthCredentials = inputCredentials as { code: string; tenantId: string; orgName: string };
-          tokenResp = await new AzureTokenClient(
-            oauthCredentials.tenantId
-          ).exchangeAuthorizationCode<ExchangeCodeAzureDevOpsResponse>({
+        const oauthCredentials = inputCredentials as { code: string; tenantId: string; orgName: string };
+        const tokenData = await exchangeAzureAuthorizationCode<ExchangeCodeAzureDevOpsResponse>(
+          oauthCredentials.tenantId,
+          {
             code: oauthCredentials.code,
             scope: `https://app.vssps.visualstudio.com/.default`,
             clientId: INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID,
             clientSecret: INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_SECRET,
             redirectUri: `${SITE_URL}/organization/app-connections/azure/oauth/callback`
-          });
-        } catch (e: unknown) {
-          if (e instanceof AxiosError) {
-            tokenError = e;
-          } else {
-            throw new RuleViolationError({
-              message: "Unable to validate connection: verify credentials"
-            });
           }
-        }
+        );
 
-        if (tokenError) {
-          if (tokenError instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (tokenError?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
-          } else {
-            throw new ExternalSystemError({
-              message: "Failed to get access token"
-            });
-          }
-        }
-
-        if (!tokenResp) {
-          throw new ExternalSystemError({
-            message: `Failed to get access token: Token was empty with no error`
-          });
-        }
-
-        const oauthCredentials = inputCredentials as { code: string; tenantId: string; orgName: string };
         return {
           tenantId: oauthCredentials.tenantId,
           orgName: oauthCredentials.orgName,
-          accessToken: tokenResp.data.access_token,
-          refreshToken: tokenResp.data.refresh_token,
-          expiresAt: Date.now() + tokenResp.data.expires_in * 1000
+          accessToken: tokenData.access_token,
+          refreshToken: tokenData.refresh_token,
+          expiresAt: Date.now() + tokenData.expires_in * 1000
         };
 
       case AzureDevOpsConnectionMethod.AccessToken:

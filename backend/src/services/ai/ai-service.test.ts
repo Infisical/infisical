@@ -26,8 +26,7 @@ describe("generateStructuredOutput", () => {
         })),
         connect
       },
-      orgPermissionService: {},
-      kmsDataKeyService: {}
+      orgPermissionService: {}
     } as never);
 
     await expect(

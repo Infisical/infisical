@@ -19,12 +19,12 @@ export const ociConnectionOption = () => {
 export class OciClient {
   constructor(private readonly connection: Pick<TOCIConnectionConfig, "credentials">) {}
 
-  async authProvider() {
+  authProvider() {
     const {
       credentials: { fingerprint, privateKey, region, tenancyOcid, userOcid }
     } = this.connection;
 
-    const provider = new common.SimpleAuthenticationDetailsProvider(
+    return new common.SimpleAuthenticationDetailsProvider(
       tenancyOcid,
       userOcid,
       fingerprint,
@@ -32,12 +32,10 @@ export class OciClient {
       null,
       common.Region.fromRegionId(region)
     );
-
-    return provider;
   }
 
   async validateCredentials() {
-    const provider = await this.authProvider();
+    const provider = this.authProvider();
 
     try {
       const identityClient = new identity.IdentityClient({
@@ -61,7 +59,7 @@ export class OciClient {
   }
 
   async listCompartments() {
-    const provider = await this.authProvider();
+    const provider = this.authProvider();
 
     const identityClient = new identity.IdentityClient({ authenticationDetailsProvider: provider });
     const keyManagementClient = new keymanagement.KmsVaultClient({
@@ -106,7 +104,7 @@ export class OciClient {
   }
 
   async listVaults(compartmentOcid: string) {
-    const provider = await this.authProvider();
+    const provider = this.authProvider();
 
     const keyManagementClient = new keymanagement.KmsVaultClient({
       authenticationDetailsProvider: provider
@@ -120,7 +118,7 @@ export class OciClient {
   }
 
   async listVaultKeys(compartmentOcid: string, vaultOcid: string) {
-    const provider = await this.authProvider();
+    const provider = this.authProvider();
 
     const kmsVaultClient = new keymanagement.KmsVaultClient({
       authenticationDetailsProvider: provider

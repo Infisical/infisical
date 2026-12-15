@@ -10,6 +10,7 @@ import { blockLocalAndPrivateIpAddresses, pickValidatedAddress, validateAndPinUr
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { SmbConnectionMethod } from "../../models/providers/smb/smb-connection-enums";
 import { TSmbConnectionConfig } from "../../models/providers/smb/smb-connection-types";
+import { resolveRequestGatewayId } from "../shared-gateway/gateway-request";
 
 export const smbConnectionOption = () => {
   return {
@@ -37,18 +38,9 @@ export class SmbClient {
   async executeWithPotentialGateway<T>(
     operation: (targetHost: string, targetPort: number, targetAddress?: string) => Promise<T>
   ): Promise<T> {
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-    const { gatewayId: directGatewayId, gatewayPoolId, credentials } = this.connection;
-
-    if (gatewayPoolId && !gatewayRoutingService) {
-      throw new RuleViolationError({
-        message: "Pool-backed connections require gatewayRoutingService at the call site"
-      });
-    }
-    const gatewayId =
-      gatewayPoolId && gatewayRoutingService
-        ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-        : directGatewayId;
+    const { gatewayConnectionService } = this.deps;
+    const { credentials } = this.connection;
+    const gatewayId = await resolveRequestGatewayId("Windows (SMB)", this.connection, this.deps);
 
     if (gatewayId) {
       await blockLocalAndPrivateIpAddresses(`smb://${credentials.host}:${credentials.port}`, true);

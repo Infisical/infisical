@@ -86,9 +86,3 @@ export const RailwayGetProjectsByProjectTokenSchema = z.object({
     project: RailwayProjectEdgeSchema.shape.node
   })
 });
-
-export const RailwayGetSubscriptionTypeSchema = z.object({
-  project: z.object({
-    subscriptionType: z.enum(["free", "hobby", "pro", "trial"])
-  })
-});

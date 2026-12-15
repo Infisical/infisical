@@ -163,7 +163,6 @@ const buildConsumer = ({
       )
     },
     membershipDAL: { isUserProjectMember: vi.fn().mockResolvedValue(isRequesterProjectMember) },
-    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
     auditLogService: { createAuditLog },
     approvalResources: { [ApprovalPolicyType.SecretAccess]: { postApprovalTxRoutine } },
     decisionNotifiers: { [ApprovalPolicyType.SecretAccess]: notify }

@@ -47,7 +47,7 @@ type TResolveScope = (req: FastifyRequest) => TAppConnectionScope;
 
 type TAppConnectionRouteContext = ReturnType<typeof buildAppConnectionRouteContext>;
 
-export const buildAppConnectionRouteContext = ({
+const buildAppConnectionRouteContext = ({
   server,
   services,
   app,
@@ -87,7 +87,7 @@ export const buildAppConnectionRouteContext = ({
   return { server, services, app, appName, appNameForOpId, sanitizedResponseSchema, tags };
 };
 
-export const buildListAppConnectionsRoute = (
+const buildListAppConnectionsRoute = (
   { server, services, app, appName, appNameForOpId, sanitizedResponseSchema, tags }: TAppConnectionRouteContext,
   {
     description = `List the ${appName} Connections for the current organization or project.`,
@@ -136,7 +136,7 @@ export const buildListAppConnectionsRoute = (
   });
 };
 
-export const buildListAvailableAppConnectionsRoute = (
+const buildListAvailableAppConnectionsRoute = (
   { server, services, app, appName, appNameForOpId, tags }: TAppConnectionRouteContext,
   {
     description = `List the ${appName} Connections the current user has permission to establish connections within this project.`
@@ -194,7 +194,7 @@ export const buildListAvailableAppConnectionsRoute = (
   });
 };
 
-export const buildGetAppConnectionRoute = (
+const buildGetAppConnectionRoute = (
   { server, services, app, appName, appNameForOpId, sanitizedResponseSchema, tags }: TAppConnectionRouteContext,
   {
     description = `Get the specified ${appName} Connection by ID.`,
@@ -245,7 +245,7 @@ export const buildGetAppConnectionRoute = (
   });
 };
 
-export const buildGetAppConnectionByNameRoute = (
+const buildGetAppConnectionByNameRoute = (
   { server, services, app, appName, appNameForOpId, sanitizedResponseSchema, tags }: TAppConnectionRouteContext,
   {
     description = `Get the specified ${appName} Connection by name.`,
@@ -308,7 +308,7 @@ export const buildGetAppConnectionByNameRoute = (
   });
 };
 
-export const buildCreateAppConnectionRoute = <I extends TAppConnectionInput>(
+const buildCreateAppConnectionRoute = <I extends TAppConnectionInput>(
   { server, services, app, appName, appNameForOpId, sanitizedResponseSchema, tags }: TAppConnectionRouteContext,
   {
     createSchema,
@@ -395,7 +395,7 @@ export const buildCreateAppConnectionRoute = <I extends TAppConnectionInput>(
   });
 };
 
-export const buildUpdateAppConnectionRoute = <I extends TAppConnectionInput>(
+const buildUpdateAppConnectionRoute = <I extends TAppConnectionInput>(
   ctx: TAppConnectionRouteContext,
   {
     updateSchema,
@@ -481,7 +481,7 @@ export const buildUpdateAppConnectionRoute = <I extends TAppConnectionInput>(
   });
 };
 
-export const buildDeleteAppConnectionRoute = (
+const buildDeleteAppConnectionRoute = (
   ctx: TAppConnectionRouteContext,
   {
     description = `Delete the specified ${ctx.appName} Connection.`,
@@ -542,7 +542,7 @@ export const buildDeleteAppConnectionRoute = (
   });
 };
 
-export const buildRotateAppConnectionCredentialsRoute = (
+const buildRotateAppConnectionCredentialsRoute = (
   ctx: TAppConnectionRouteContext,
   {
     description = `Rotate the credentials for the specified ${ctx.appName} Connection.`,

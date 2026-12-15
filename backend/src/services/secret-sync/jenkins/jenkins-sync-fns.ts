@@ -2,7 +2,6 @@
 import { isAxiosError } from "axios";
 import RE2 from "re2";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   JenkinsClient,
   jenkinsErrorMessage,
@@ -58,7 +57,7 @@ export const buildJenkinsSecretTextCredentialXml = (id: string, secret: string) 
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // A gateway that is missing or not allowed is a configuration problem a retry will not fix, while a
   // tunnel that could not be opened never reached Jenkins and is left to the queue's retries
-  if ((isBadRequestError(error) && !(error instanceof GatewayTransportError)) || error instanceof RuleViolationError) {
+  if (isBadRequestError(error) && !(error instanceof GatewayTransportError)) {
     return new SecretSyncError({ message: error.message, secretKey, shouldRetry: false });
   }
 

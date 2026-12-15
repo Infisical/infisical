@@ -34,21 +34,6 @@ interface ApiResponse<T> {
   [key: string]: unknown;
 }
 
-export const getProjectEnvironmentVariables = (project: VercelApp): Record<string, string> => {
-  const envVars: Record<string, string> = {};
-
-  if (!project.envs) return envVars;
-
-  project.envs.forEach((env) => {
-    if (env.slug && env.type !== "gitBranch") {
-      const { id, slug } = env;
-      envVars[id] = slug;
-    }
-  });
-
-  return envVars;
-};
-
 export class VercelClient {
   constructor(private readonly connection: Pick<TVercelConnectionConfig, "credentials">) {}
 

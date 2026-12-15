@@ -38,10 +38,7 @@ type TDelegatedApprovalServiceFactoryDep = {
   delegatedApprovalPolicyDAL: TDelegatedApprovalPolicyDALFactory;
   delegatedApprovalRequestDAL: TDelegatedApprovalRequestDALFactory;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials" | "within" | "reveal"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connectForProject" | "within">;
   licenseService: TLicenseService;
   eventEmitter: TEventEmitter;
 };

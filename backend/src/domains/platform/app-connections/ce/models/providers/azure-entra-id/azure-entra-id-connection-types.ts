@@ -6,7 +6,6 @@ import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   AzureEntraIdConnectionClientSecretOutputCredentialsSchema,
-  AzureEntraIdConnectionManagedIdentityOutputCredentialsSchema,
   AzureEntraIdConnectionSchema,
   ValidateAzureEntraIdConnectionCredentialsSchema
 } from "./azure-entra-id-connection-schemas";
@@ -39,8 +38,4 @@ export type ExchangeCodeAzureEntraIdResponse = {
 
 export type TAzureEntraIdConnectionClientSecretCredentials = z.infer<
   typeof AzureEntraIdConnectionClientSecretOutputCredentialsSchema
->;
-
-export type TAzureEntraIdConnectionManagedIdentityCredentials = z.infer<
-  typeof AzureEntraIdConnectionManagedIdentityOutputCredentialsSchema
 >;

@@ -94,10 +94,7 @@ export type THoneyTokenServiceFactoryDep = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   folderDAL: Pick<
     TSecretFolderDALFactory,

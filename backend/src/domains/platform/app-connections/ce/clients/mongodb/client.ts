@@ -17,7 +17,7 @@ export const mongoDBConnectionOption = () => {
   };
 };
 
-export type TMongoDBConnectionCredentials = {
+type TMongoDBConnectionCredentials = {
   host: string;
   port?: number;
   database: string;
@@ -28,7 +28,7 @@ export type TMongoDBConnectionCredentials = {
   tlsCertificate?: string;
 };
 
-export type TCreateMongoClientOptions = {
+type TCreateMongoClientOptions = {
   authCredentials?: { username: string; password: string };
   validateConnection?: boolean;
 };

@@ -42,15 +42,6 @@ export type VercelAppMeta = {
   githubCommitAuthorName?: string;
 };
 
-export type VercelDeployment = {
-  id: string;
-  name: string;
-  url: string;
-  created: number;
-  meta?: VercelAppMeta;
-  target?: "production" | "preview" | "development";
-};
-
 export type VercelApp = {
   name: string;
   id: string;

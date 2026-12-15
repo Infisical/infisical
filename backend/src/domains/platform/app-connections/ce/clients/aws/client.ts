@@ -247,15 +247,7 @@ export class AwsClient {
     }
 
     try {
-      const awsConfig = await this.getConfig();
-
-      const sts = new STSClient({
-        region: stsRegion.region ?? awsConfig.region,
-        credentials: awsConfig.credentials,
-        ...(stsEndpoint && stsRegion.isValidEndpoint ? { endpoint: stsEndpoint } : {})
-      });
-
-      await sts.send(new GetCallerIdentityCommand({}));
+      await this.getCallerIdentity();
     } catch (error: unknown) {
       logger.error(error, "Error validating AWS connection credentials");
 
@@ -288,24 +280,28 @@ export class AwsClient {
 
   async getAccountId(): Promise<string | null> {
     try {
-      const awsConfig = await this.getConfig();
-
-      const stsEndpoint =
-        this.connection.method === AwsConnectionMethod.AssumeRole ? this.connection.credentials.stsEndpoint : undefined;
-      const stsRegion = getStsSigningRegion(stsEndpoint);
-
-      const sts = new STSClient({
-        region: stsRegion.region ?? awsConfig.region,
-        credentials: awsConfig.credentials,
-        ...(stsEndpoint && stsRegion.isValidEndpoint ? { endpoint: stsEndpoint } : {})
-      });
-
-      const response = await sts.send(new GetCallerIdentityCommand({}));
+      const response = await this.getCallerIdentity();
       return response.Account ?? null;
     } catch (error) {
       logger.error(error, "Failed to retrieve AWS account ID via STS");
       return null;
     }
+  }
+
+  private async getCallerIdentity() {
+    const awsConfig = await this.getConfig();
+
+    const stsEndpoint =
+      this.connection.method === AwsConnectionMethod.AssumeRole ? this.connection.credentials.stsEndpoint : undefined;
+    const stsRegion = getStsSigningRegion(stsEndpoint);
+
+    const sts = new STSClient({
+      region: stsRegion.region ?? awsConfig.region,
+      credentials: awsConfig.credentials,
+      ...(stsEndpoint && stsRegion.isValidEndpoint ? { endpoint: stsEndpoint } : {})
+    });
+
+    return sts.send(new GetCallerIdentityCommand({}));
   }
 
   async listKmsKeys({

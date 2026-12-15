@@ -1,4 +1,4 @@
-import { AxiosError, AxiosResponse } from "axios";
+import { AxiosError } from "axios";
 
 /* eslint-disable no-case-declarations */
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
@@ -13,7 +13,7 @@ import {
   ExchangeCodeAzureAppConfigurationResponse,
   TAzureAppConfigurationConnectionConfig
 } from "../../models/providers/azure-app-configuration/azure-app-configuration-connection-types";
-import { AzureTokenClient } from "../shared-azure/client";
+import { azureTokenErrorMessage, AzureTokenClient, exchangeAzureAuthorizationCode } from "../shared-azure/client";
 
 export const azureAppConfigurationConnectionOption = ({
   INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID
@@ -60,54 +60,23 @@ export class AzureAppConfigurationClient {
           });
         }
 
-        let tokenResp: AxiosResponse<ExchangeCodeAzureAppConfigurationResponse> | null = null;
-        let tokenError: AxiosError | null = null;
         const oauthCredentials = inputCredentials as { code: string; tenantId?: string };
-        try {
-          tokenResp = await new AzureTokenClient(
-            oauthCredentials.tenantId
-          ).exchangeAuthorizationCode<ExchangeCodeAzureAppConfigurationResponse>({
+        const tokenData = await exchangeAzureAuthorizationCode<ExchangeCodeAzureAppConfigurationResponse>(
+          oauthCredentials.tenantId,
+          {
             code: oauthCredentials.code,
             scope: `openid offline_access https://azconfig.io/.default`,
             clientId: INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID,
             clientSecret: INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_SECRET,
             redirectUri: `${SITE_URL}/organization/app-connections/azure/oauth/callback`
-          });
-        } catch (e: unknown) {
-          if (e instanceof AxiosError) {
-            tokenError = e;
-          } else {
-            throw new RuleViolationError({
-              message: "Unable to validate connection: verify credentials"
-            });
           }
-        }
-
-        if (tokenError) {
-          if (tokenError instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (tokenError?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
-          } else {
-            throw new ExternalSystemError({
-              message: "Failed to get access token"
-            });
-          }
-        }
-
-        if (!tokenResp) {
-          throw new ExternalSystemError({
-            message: `Failed to get access token: Token was empty with no error`
-          });
-        }
+        );
 
         return {
           tenantId: oauthCredentials.tenantId,
-          accessToken: tokenResp.data.access_token,
-          refreshToken: tokenResp.data.refresh_token,
-          expiresAt: Date.now() + tokenResp.data.expires_in * 1000
+          accessToken: tokenData.access_token,
+          refreshToken: tokenData.refresh_token,
+          expiresAt: Date.now() + tokenData.expires_in * 1000
         };
 
       case AzureAppConfigurationConnectionMethod.ClientSecret:
@@ -137,11 +106,7 @@ export class AzureAppConfigurationClient {
           };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           } else {
             throw new ExternalSystemError({
               message: "Failed to get access token"
@@ -172,11 +137,7 @@ export class AzureAppConfigurationClient {
           return { tenantId: managedIdentityTenantId, clientId: managedIdentityClientId, ...managedIdentityToken };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           }
           throw e;
         }

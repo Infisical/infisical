@@ -25,6 +25,7 @@ import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import {
   doesCompositePrivateKeyMatch,
@@ -182,7 +183,6 @@ import {
   normalizePemText,
   normalizeThumbprint,
   parseCertificateBody,
-  parsePemCertificateChain,
   resolveCertificateStatus,
   revocationReasonToCrlCode,
   softDeleteCertificates

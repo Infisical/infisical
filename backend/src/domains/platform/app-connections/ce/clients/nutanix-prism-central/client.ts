@@ -1,17 +1,16 @@
 import { AxiosRequestConfig } from "axios";
 import crypto from "crypto";
-import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { getMissingGatewayMessage, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { isBadRequestError } from "@app/lib/errors/guards";
-import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { NutanixPrismCentralConnectionMethod } from "../../models/providers/nutanix-prism-central/nutanix-prism-central-connection-enums";
 import { TNutanixPrismCentralConnectionConfig } from "../../models/providers/nutanix-prism-central/nutanix-prism-central-connection-types";
+import { withGatewayHttpsProxy } from "../shared-gateway/gateway-request";
 
 export const NUTANIX_DEFAULT_PORT = 9440;
 
@@ -26,7 +25,7 @@ export const nutanixPrismCentralConnectionOption = () => {
   };
 };
 
-export const buildNutanixAuthHeaders = (
+const buildNutanixAuthHeaders = (
   credentials: TNutanixPrismCentralConnectionConfig["credentials"],
   method: NutanixPrismCentralConnectionMethod
 ): Record<string, string> => {
@@ -135,51 +134,30 @@ export class NutanixPrismCentralClient {
     const { hostname, port: credPort } = credentials;
     const port = credPort ?? NUTANIX_DEFAULT_PORT;
 
-    if (gatewayId && gatewayConnectionService) {
-      await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
-
-      const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-        gatewayId,
-        targetHost: hostname,
-        targetPort: port
-      });
-
-      if (!platformConnectionDetails) {
-        throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
+    if (gatewayId) {
+      if (!gatewayConnectionService) {
+        throw new RuleViolationError({ message: getMissingGatewayMessage(gatewayId) });
       }
 
-      return gatewayConnectionService.withProxy(
-        async (proxyPort) => {
-          const httpsAgent = new https.Agent({
-            ...getTlsServerNameOptions(hostname),
-            rejectUnauthorized: credentials.sslRejectUnauthorized,
-            ca: credentials.sslCertificate ? [credentials.sslCertificate] : undefined
-          });
+      await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-          const proxyBaseUrl = `https://localhost:${proxyPort}`;
-          const targetBaseUrl = `https://${hostname}:${port}`;
-
-          const makeRequest: TNutanixMakeRequest = async <R>(requestCfg: AxiosRequestConfig) => {
-            const resp = await request.request<R>({
+      return withGatewayHttpsProxy(
+        {
+          gatewayId,
+          hostname,
+          port,
+          tls: { ca: credentials.sslCertificate, rejectUnauthorized: credentials.sslRejectUnauthorized }
+        },
+        gatewayConnectionService,
+        (send) =>
+          operation(async <R>(requestCfg: AxiosRequestConfig) => {
+            const resp = await send<R>({
               ...requestCfg,
-              url: requestCfg.url?.replace(targetBaseUrl, proxyBaseUrl),
-              headers: {
-                ...buildNutanixAuthHeaders(credentials, method),
-                ...requestCfg.headers,
-                Host: hostname
-              },
-              httpsAgent,
+              headers: { ...buildNutanixAuthHeaders(credentials, method), ...requestCfg.headers },
               maxRedirects: 0
             });
             return { data: resp.data, headers: resp.headers as Record<string, string | undefined> };
-          };
-
-          return operation(makeRequest);
-        },
-        {
-          protocol: GatewayProxyProtocol.Tcp,
-          ...platformConnectionDetails
-        }
+          })
       );
     }
 

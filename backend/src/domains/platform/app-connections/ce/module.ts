@@ -666,7 +666,6 @@ export class AppConnectionsModule {
     this.providerRegistry = new ConnectionProviderRegistry({
       instanceConfigService: deps.instanceConfigService,
       kmsDataKeyService: deps.kmsDataKeyService,
-      keyStore: deps.keyStore,
       gateway: deps.gateway,
       legacyPorts: this.legacyPorts,
       dependents: this.dependents

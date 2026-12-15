@@ -1,4 +1,4 @@
-import { AxiosError, AxiosResponse } from "axios";
+import { AxiosError } from "axios";
 
 /* eslint-disable no-case-declarations */
 import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
@@ -22,10 +22,16 @@ import {
   TAzureClientSecretsRegisteredApp
 } from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
-import { AzureTokenClient, cachedManagedIdentityAccessToken, isAzureAccessTokenValid } from "../shared-azure/client";
+import {
+  azureTokenErrorMessage,
+  AzureTokenClient,
+  cachedAzureAccessToken,
+  cachedManagedIdentityAccessToken,
+  exchangeAzureAuthorizationCode
+} from "../shared-azure/client";
 import { generateClientAssertion } from "../shared-azure/client-assertion";
 
-export type TAzureClientSecretsClientDeps = {
+type TAzureClientSecretsClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;
   instanceConfigService: TInstanceConfigService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
@@ -121,57 +127,37 @@ export class AzureClientSecretsClient {
         return data.access_token;
       }
       case AzureClientSecretsConnectionMethod.ClientSecret: {
-        const accessTokenCredentials =
+        const clientSecretCredentials =
           appConnection.credentials as TAzureClientSecretsConnectionClientSecretCredentials;
-        const { accessToken, expiresAt, clientId, clientSecret, tenantId } = accessTokenCredentials;
-        if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
-          return accessToken;
-        }
+        const { clientId, clientSecret, tenantId } = clientSecretCredentials;
 
-        const { data: clientData } = await new AzureTokenClient(
-          tenantId
-        ).withClientSecret<ExchangeCodeAzureClientSecretsResponse>({
-          scope: `https://graph.microsoft.com/.default`,
-          clientId,
-          clientSecret
-        });
-
-        const updatedClientCredentials = {
-          ...accessTokenCredentials,
-          accessToken: clientData.access_token,
-          expiresAt: currentTime + clientData.expires_in * 1000
-        };
-
-        await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
-
-        return clientData.access_token;
+        return cachedAzureAccessToken(
+          { connectionId: appConnection.id, credentials: clientSecretCredentials },
+          () =>
+            new AzureTokenClient(tenantId).withClientSecret<ExchangeCodeAzureClientSecretsResponse>({
+              scope: `https://graph.microsoft.com/.default`,
+              clientId,
+              clientSecret
+            }),
+          connectionAccessService
+        );
       }
 
       case AzureClientSecretsConnectionMethod.Certificate: {
-        const accessTokenCredentials = appConnection.credentials as TAzureClientSecretsConnectionCertificateCredentials;
-        const { accessToken, expiresAt, clientId, tenantId, certificateBody, privateKey } = accessTokenCredentials;
-        if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
-          return accessToken;
-        }
+        const certificateCredentials = appConnection.credentials as TAzureClientSecretsConnectionCertificateCredentials;
+        const { clientId, tenantId, certificateBody, privateKey } = certificateCredentials;
 
-        const { data: clientData } = await new AzureTokenClient(
-          tenantId
-        ).withCertificate<ExchangeCodeAzureClientSecretsResponse>({
-          scope: `https://graph.microsoft.com/.default`,
-          clientId,
-          privateKey,
-          certificateBody
-        });
-
-        const updatedClientCredentials = {
-          ...accessTokenCredentials,
-          accessToken: clientData.access_token,
-          expiresAt: currentTime + clientData.expires_in * 1000
-        };
-
-        await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
-
-        return clientData.access_token;
+        return cachedAzureAccessToken(
+          { connectionId: appConnection.id, credentials: certificateCredentials },
+          () =>
+            new AzureTokenClient(tenantId).withCertificate<ExchangeCodeAzureClientSecretsResponse>({
+              scope: `https://graph.microsoft.com/.default`,
+              clientId,
+              privateKey,
+              certificateBody
+            }),
+          connectionAccessService
+        );
       }
 
       case AzureClientSecretsConnectionMethod.ManagedIdentity:
@@ -235,54 +221,22 @@ export class AzureClientSecretsClient {
           });
         }
 
-        let tokenResp: AxiosResponse<ExchangeCodeAzureClientSecretsResponse> | null = null;
-        let tokenError: AxiosError | null = null;
-
-        try {
-          tokenResp = await new AzureTokenClient(
-            inputCredentials.tenantId
-          ).exchangeAuthorizationCode<ExchangeCodeAzureClientSecretsResponse>({
+        const tokenData = await exchangeAzureAuthorizationCode<ExchangeCodeAzureClientSecretsResponse>(
+          inputCredentials.tenantId,
+          {
             code: inputCredentials.code,
             scope: `openid offline_access https://graph.microsoft.com/.default`,
             clientId: INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID,
             clientSecret: INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET,
             redirectUri: `${SITE_URL}/organization/app-connections/azure/oauth/callback`
-          });
-        } catch (e: unknown) {
-          if (e instanceof AxiosError) {
-            tokenError = e;
-          } else {
-            throw new RuleViolationError({
-              message: "Unable to validate connection: verify credentials"
-            });
           }
-        }
-
-        if (tokenError) {
-          if (tokenError instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (tokenError?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
-          } else {
-            throw new ExternalSystemError({
-              message: "Failed to get access token"
-            });
-          }
-        }
-
-        if (!tokenResp) {
-          throw new ExternalSystemError({
-            message: `Failed to get access token: Token was empty with no error`
-          });
-        }
+        );
 
         return {
           tenantId: inputCredentials.tenantId,
-          accessToken: tokenResp.data.access_token,
-          refreshToken: tokenResp.data.refresh_token,
-          expiresAt: Date.now() + tokenResp.data.expires_in * 1000
+          accessToken: tokenData.access_token,
+          refreshToken: tokenData.refresh_token,
+          expiresAt: Date.now() + tokenData.expires_in * 1000
         };
       }
 
@@ -307,11 +261,7 @@ export class AzureClientSecretsClient {
           };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           } else {
             throw new ExternalSystemError({
               message: "Failed to get access token"
@@ -354,11 +304,7 @@ export class AzureClientSecretsClient {
           };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           } else if (isBadRequestError(e)) {
             throw e;
           } else {
@@ -393,11 +339,7 @@ export class AzureClientSecretsClient {
           return { tenantId, clientId, ...managedIdentityToken };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           }
           throw e;
         }

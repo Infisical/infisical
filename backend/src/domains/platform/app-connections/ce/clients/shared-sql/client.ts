@@ -28,7 +28,7 @@ import { TSqlConnectionConfig } from "../../models/providers/shared-sql/sql-conn
 
 const EXTERNAL_REQUEST_TIMEOUT = 10 * 1000;
 
-export const SQL_CONNECTION_CLIENT_MAP = {
+const SQL_CONNECTION_CLIENT_MAP = {
   [AppConnectionProvider.Postgres]: "pg",
   [AppConnectionProvider.MsSql]: "mssql",
   [AppConnectionProvider.MySql]: "mysql2",
@@ -226,7 +226,7 @@ export class SqlClient {
   ) {}
 
   /** Connects directly, without a gateway. The caller destroys the client. */
-  async connect() {
+  private async connect() {
     const {
       app,
       credentials: { host: baseHost, database, port, password, username }
@@ -328,7 +328,6 @@ export class SqlClient {
       );
     }
 
-    // Non-gateway path
     const client = await this.connect();
     try {
       return await operation(client);

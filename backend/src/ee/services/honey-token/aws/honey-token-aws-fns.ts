@@ -47,7 +47,7 @@ type TConfigProviderDep = {
   honeyTokenConfigDAL: THoneyTokenConfigDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -78,7 +78,7 @@ export const verifyAwsStackDeployment = async ({
   connectionId: string;
   stackName: string;
   awsRegion: string;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal">;
   instanceConfigService: TInstanceConfigService;
 }): Promise<{ deployed: boolean; status: string | null }> => {
   try {
@@ -87,8 +87,7 @@ export const verifyAwsStackDeployment = async ({
       return { deployed: false, status: null };
     }
 
-    const decryptedConnection = appConnection;
-    const awsConfig = parseAwsConnectionConfig(decryptedConnection);
+    const awsConfig = parseAwsConnectionConfig(appConnection);
     const { credentials: awsCredentials } = await new AwsClient(awsConfig, instanceConfigService).getConfig();
 
     const cfn = new CloudFormationClient({ credentials: awsCredentials, region: awsRegion });

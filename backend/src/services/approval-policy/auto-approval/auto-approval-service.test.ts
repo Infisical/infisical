@@ -116,6 +116,7 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
     connectionAccessService: {
+      findById: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
       reveal: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
       findByIds: vi.fn()
     } as never,
@@ -835,11 +836,13 @@ describe("autoApprovalService checks that need another check", () => {
 describe("autoApprovalService.evaluate loading a condition's connection", () => {
   const jiraConnection = { id: "connection-1", orgId: "org-1", projectId: null, app: "jira", name: "Jira" };
 
-  const setupLoad = () => {
+  const setupLoad = (summary: object = jiraConnection) => {
     const txReveal = vi.fn(async () => jiraConnection);
+    const txFindById = vi.fn(async () => summary);
     const connectionAccessService = {
+      findById: vi.fn(async () => summary),
       reveal: vi.fn(async () => jiraConnection),
-      within: vi.fn(() => ({ reveal: txReveal }))
+      within: vi.fn(() => ({ findById: txFindById, reveal: txReveal }))
     };
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
@@ -866,7 +869,7 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
         ctx: { requester: { email: "dev@acme.com" } },
         tx: tx as never
       });
-    return { connectionAccessService, txReveal, evaluate };
+    return { connectionAccessService, txFindById, txReveal, evaluate };
   };
 
   // Secret change requests pass the pool to read the primary; only a transaction can be joined.
@@ -876,17 +879,28 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
     const evidence = await evaluate({});
 
     expect(connectionAccessService.within).not.toHaveBeenCalled();
+    expect(connectionAccessService.findById).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
     expect(connectionAccessService.reveal).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
     expect(evidence.approvedByRuleId).toBe("rule-1");
   });
 
   test("joins the caller's transaction when handed one", async () => {
-    const { connectionAccessService, txReveal, evaluate } = setupLoad();
+    const { connectionAccessService, txFindById, txReveal, evaluate } = setupLoad();
 
     const evidence = await evaluate({ isTransaction: true, executionPromise: Promise.resolve() });
 
     expect(connectionAccessService.within).toHaveBeenCalledOnce();
+    expect(txFindById).toHaveBeenCalledWith("connection-1");
     expect(txReveal).toHaveBeenCalledWith("connection-1");
     expect(evidence.approvedByRuleId).toBe("rule-1");
+  });
+
+  test("never decrypts a connection from another org", async () => {
+    const { connectionAccessService, evaluate } = setupLoad({ ...jiraConnection, orgId: "other-org" });
+
+    const evidence = await evaluate();
+
+    expect(connectionAccessService.reveal).not.toHaveBeenCalled();
+    expect(evidence.approvedByRuleId).toBeNull();
   });
 });

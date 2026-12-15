@@ -204,7 +204,6 @@ describe("stripeApiKeyRotationFactory", () => {
 
       expect(authorizeMock).toHaveBeenCalledWith("connection-id", {
         connectionAccessService: {},
-        kmsDataKeyService: {},
         keyStore: {},
         instanceConfigService
       });

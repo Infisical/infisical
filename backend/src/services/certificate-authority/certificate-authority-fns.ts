@@ -9,7 +9,7 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
+import { keyAlgorithmToAlgCfg, parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { derivePublicKeyFromSecret, getPqcCrypto, isPqcAlgorithm, PqcCryptoKey } from "@app/lib/crypto/pqc";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -29,7 +29,6 @@ import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cer
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import {
   ECDSA_SIGNATURE_ALGORITHMS,
-  parsePemCertificateChain,
   RSA_SIGNATURE_ALGORITHMS,
   toMinimalSerialNumber
 } from "../certificate/certificate-fns";

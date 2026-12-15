@@ -106,6 +106,11 @@ const summarize = (connection: AppConnection): TAppConnectionSummary => {
   return summary;
 };
 
+const revealConnection = async <T extends TAppConnection = TAppConnection>(
+  connection: AppConnection,
+  kmsDataKeyService: TCipherPairSource
+) => (await decryptAppConnection(connection.toJSON(), kmsDataKeyService)) as TRevealedAppConnection<T>;
+
 const saveRefreshed = async (
   appConnectionStore: Pick<TAppConnectionStore, "save">,
   kmsDataKeyService: TCipherPairSource,
@@ -151,9 +156,7 @@ export class ConnectionAccessService implements TConnectionAccessService {
 
   async reveal<T extends TAppConnection = TAppConnection>(id: string, options?: TReadOptions) {
     const connection = await this.appConnectionStore.findById(id, options);
-    return connection
-      ? ((await decryptAppConnection(connection.toJSON(), this.kmsDataKeyService)) as TRevealedAppConnection<T>)
-      : null;
+    return connection ? revealConnection<T>(connection, this.kmsDataKeyService) : null;
   }
 
   async revealMany(
@@ -162,12 +165,7 @@ export class ConnectionAccessService implements TConnectionAccessService {
     options?: TReadOptions
   ) {
     const connections = await this.appConnectionStore.findByIds(ids, filter, options);
-    return Promise.all(
-      connections.map(
-        async (connection) =>
-          (await decryptAppConnection(connection.toJSON(), this.kmsDataKeyService)) as TRevealedAppConnection
-      )
-    );
+    return Promise.all(connections.map((connection) => revealConnection(connection, this.kmsDataKeyService)));
   }
 
   async revealStored<T extends TAppConnection = TAppConnection>(stored: TStoredAppConnection) {
@@ -280,9 +278,7 @@ export class ConnectionAccessService implements TConnectionAccessService {
       reveal: <T extends TAppConnection = TAppConnection>(id: string) =>
         runner.run(async ({ stores }) => {
           const connection = await stores.appConnectionStore.findById(id);
-          return connection
-            ? ((await decryptAppConnection(connection.toJSON(), txDataKeyService)) as TRevealedAppConnection<T>)
-            : null;
+          return connection ? revealConnection<T>(connection, txDataKeyService) : null;
         }),
       saveRefreshedCredentials: (id, credentials, condition) =>
         runner.run(async ({ stores }) =>

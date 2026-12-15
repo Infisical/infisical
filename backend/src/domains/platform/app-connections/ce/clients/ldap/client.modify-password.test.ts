@@ -542,7 +542,7 @@ describe("LdapClient.modifyPassword", () => {
           gatewayConnectionService: new FakeGatewayConnectionService()
         }).modifyPassword({ dn: USER_DN, changes: activeDirectoryPasswordReset("x"), errorSeparator: "--" })
       ).rejects.toThrow(
-        "Provider Modify Error -- Pool-backed connections require gatewayRoutingService at the call site"
+        "Provider Modify Error -- This LDAP connection uses a Gateway pool, which is not supported on this operation"
       );
 
       expect(createClient).not.toHaveBeenCalled();

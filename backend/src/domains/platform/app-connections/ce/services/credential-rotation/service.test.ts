@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TTransaction } from "@app/domains/lib/transactions";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import {
+  OrgPermissionAppConnectionActions,
+  OrgPermissionSubjects
+} from "@app/domains/platform/organizations/ce/module";
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 
 import { CREDENTIAL_ROTATION_PROVIDERS } from "../../clients/credential-rotation/credential-rotation-providers";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
@@ -47,11 +57,18 @@ const encrypted = (value: unknown) => Buffer.from(typeof value === "string" ? va
 const decrypted = (value: Buffer | null | undefined) =>
   value ? (JSON.parse(value.toString()) as Record<string, unknown>) : value;
 
-const build = ({ credentials = STORED_CREDENTIALS }: { credentials?: object } = {}) => {
+const build = ({
+  credentials = STORED_CREDENTIALS,
+  ...buildOptions
+}: { credentials?: object } & Pick<
+  Parameters<typeof buildAppConnections>[0] & object,
+  "orgPermission" | "providers"
+> = {}) => {
   const lock = { release: vi.fn().mockResolvedValue(undefined) };
   const acquireLock = vi.fn().mockResolvedValue(lock);
   const queue = vi.fn().mockResolvedValue(undefined);
   const built = buildAppConnections({
+    ...buildOptions,
     gateway: { gatewayConnectionService: {} as never, gatewayRoutingService: {} as never },
     keyStore: { acquireLock },
     queueService: { queue, start: vi.fn(), upsertJobScheduler: vi.fn() }
@@ -306,6 +323,99 @@ describe("updateRotation", () => {
       rotationInterval: seeded.rotationInterval,
       nextRotationAt: seeded.nextRotationAt
     });
+  });
+});
+
+describe("updateAppConnection rotation changes", () => {
+  const actor = actorContext({ principal: userPrincipal(), org: actorOrg({ id: "org-1" }) });
+  const editor = Permission.fromRules({
+    rules: [{ action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections }]
+  });
+  const NEW_CREDENTIALS = { ...STORED_CREDENTIALS, password: "replaced" };
+
+  const buildForUpdate = () =>
+    build({ orgPermission: editor, providers: { validateCredentials: async (config) => config.credentials } });
+
+  const update = (built: ReturnType<typeof build>, change: Record<string, unknown>) =>
+    built.appConnectionsService.updateAppConnection(
+      AppConnectionProvider.LDAP,
+      { connectionId: built.connection.id, ...change },
+      actor
+    );
+
+  test("disabling pauses the rotation and keeps its schedule", async () => {
+    const built = buildForUpdate();
+    built.seedRotation();
+
+    await update(built, { isAutoRotationEnabled: false });
+
+    expect(built.storedConnection().isAutoRotationEnabled).toBe(false);
+    expect(built.storedRotation()).toMatchObject({ nextRotationAt: null, rotationInterval: 7 });
+  });
+
+  test("a new schedule alone reschedules the rotation", async () => {
+    const built = buildForUpdate();
+    built.seedRotation();
+
+    await update(built, { rotation: { rotationInterval: 30 } });
+
+    expect(built.storedRotation()).toMatchObject({
+      rotationInterval: 30,
+      nextRotationAt: new Date("2027-01-09T03:00:00.000Z")
+    });
+  });
+
+  test("new credentials restart the rotation on its previous schedule", async () => {
+    const built = buildForUpdate();
+    built.seedRotation({ nextRotationAt: null });
+
+    await update(built, { credentials: NEW_CREDENTIALS });
+
+    expect(decrypted(built.storedConnection().encryptedCredentials)).toEqual(NEW_CREDENTIALS);
+    expect(built.storedConnection().isAutoRotationEnabled).toBe(true);
+    expect(built.storedRotation()).toMatchObject({
+      rotationInterval: 7,
+      nextRotationAt: new Date("2026-12-17T03:00:00.000Z")
+    });
+  });
+
+  test("new credentials with rotation disabled leave the rotation paused", async () => {
+    const built = buildForUpdate();
+    built.seedRotation();
+
+    await update(built, { credentials: NEW_CREDENTIALS, isAutoRotationEnabled: false });
+
+    expect(built.storedConnection().isAutoRotationEnabled).toBe(false);
+    expect(built.storedRotation()?.nextRotationAt).toBeNull();
+  });
+
+  test("enabling on a connection without a rotation creates one and revokes the replaced credential after commit", async () => {
+    const postCommitCallback = vi.fn();
+    provider.issueInitialCredentials.mockResolvedValue({
+      strategyConfig: STRATEGY_CONFIG,
+      generatedCredentials: [{ password: "new" }, null],
+      updatedCredentials: { ...STORED_CREDENTIALS, password: "new" },
+      postCommitCallback
+    });
+    const built = buildForUpdate();
+
+    await update(built, {
+      isAutoRotationEnabled: true,
+      rotation: { rotationInterval: 30, rotateAtUtc: { hours: 0, minutes: 0 } }
+    });
+
+    expect(built.storedConnection().isAutoRotationEnabled).toBe(true);
+    expect(built.storedRotation()).toMatchObject({ rotationInterval: 30, rotateAtUtc: { hours: 0, minutes: 0 } });
+    expect(postCommitCallback).toHaveBeenCalledTimes(1);
+  });
+
+  test("enabling on a connection without a rotation needs the whole schedule", async () => {
+    const built = buildForUpdate();
+
+    await expect(update(built, { isAutoRotationEnabled: true, rotation: { rotationInterval: 30 } })).rejects.toThrow(
+      "Rotation interval and schedule are required when enabling rotation"
+    );
+    expect(built.state.rotations.size).toBe(0);
   });
 });
 

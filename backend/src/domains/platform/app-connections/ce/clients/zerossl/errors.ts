@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 
-export type TZeroSslErrorPayload = {
+type TZeroSslErrorPayload = {
   success?: boolean;
   error?: {
     code?: number;
@@ -22,7 +22,7 @@ export class ZeroSslApiError extends Error {
   }
 }
 
-export const parseZeroSslErrorPayload = (data: unknown): TZeroSslErrorPayload["error"] | undefined => {
+const parseZeroSslErrorPayload = (data: unknown): TZeroSslErrorPayload["error"] | undefined => {
   if (!data || typeof data !== "object") return undefined;
   const payload = data as TZeroSslErrorPayload;
   if (payload.success !== false) return undefined;

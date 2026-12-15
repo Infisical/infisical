@@ -13,7 +13,12 @@ import {
   TAzureEntraIdConnectionConfig
 } from "../../models/providers/azure-entra-id/azure-entra-id-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
-import { AzureTokenClient, cachedManagedIdentityAccessToken, isAzureAccessTokenValid } from "../shared-azure/client";
+import {
+  azureTokenErrorMessage,
+  AzureTokenClient,
+  cachedAzureAccessToken,
+  cachedManagedIdentityAccessToken
+} from "../shared-azure/client";
 
 type TAzureSyncJob = {
   templateId: string;
@@ -39,7 +44,7 @@ type TAzureServicePrincipalsResponse = {
 
 const SCIM_SERVICE_PRINCIPALS_LIMIT = 5;
 
-export type TAzureEntraIdClientDeps = {
+type TAzureEntraIdClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
@@ -84,35 +89,21 @@ export class AzureEntraIdClient {
       });
     }
 
-    const currentTime = Date.now();
-
     switch (appConnection.method as string) {
       case AzureEntraIdConnectionMethod.ClientSecret: {
         const clientSecretCredentials = appConnection.credentials as TAzureEntraIdConnectionClientSecretCredentials;
+        const { clientId, clientSecret, tenantId } = clientSecretCredentials;
 
-        const { accessToken, expiresAt, clientId, clientSecret, tenantId } = clientSecretCredentials;
-
-        if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
-          return accessToken;
-        }
-
-        const { data: clientData } = await new AzureTokenClient(
-          tenantId
-        ).withClientSecret<ExchangeCodeAzureEntraIdResponse>({
-          scope: `https://graph.microsoft.com/.default`,
-          clientId,
-          clientSecret
-        });
-
-        const updatedClientCredentials = {
-          ...clientSecretCredentials,
-          accessToken: clientData.access_token,
-          expiresAt: currentTime + clientData.expires_in * 1000
-        };
-
-        await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedClientCredentials);
-
-        return clientData.access_token;
+        return cachedAzureAccessToken(
+          { connectionId: appConnection.id, credentials: clientSecretCredentials },
+          () =>
+            new AzureTokenClient(tenantId).withClientSecret<ExchangeCodeAzureEntraIdResponse>({
+              scope: `https://graph.microsoft.com/.default`,
+              clientId,
+              clientSecret
+            }),
+          connectionAccessService
+        );
       }
       case AzureEntraIdConnectionMethod.ManagedIdentity:
         return cachedManagedIdentityAccessToken(
@@ -231,11 +222,7 @@ export class AzureEntraIdClient {
           };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           } else {
             throw new ExternalSystemError({
               message: "Failed to get access token"
@@ -263,11 +250,7 @@ export class AzureEntraIdClient {
           return { tenantId, clientId, ...managedIdentityToken };
         } catch (e: unknown) {
           if (e instanceof AxiosError) {
-            throw new RuleViolationError({
-              message: `Failed to get access token: ${
-                (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
-              }`
-            });
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
           }
           throw e;
         }

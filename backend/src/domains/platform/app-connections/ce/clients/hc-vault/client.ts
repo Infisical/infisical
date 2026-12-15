@@ -36,6 +36,7 @@ import {
   THCVaultMountResponse,
   TResolvedKvMount
 } from "../../models/providers/hc-vault/hc-vault-connection-types";
+import { resolveRequestGatewayId } from "../shared-gateway/gateway-request";
 import {
   isVault404Error,
   isVaultGateway301Error,
@@ -201,18 +202,8 @@ export class HcVaultClient {
   }
 
   async request<T>(requestConfig: AxiosRequestConfig, gatewayDetails?: TGatewayDetails): Promise<AxiosResponse<T>> {
-    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
-    const { gatewayId: directGatewayId, gatewayPoolId } = this.connection;
-
-    if (gatewayPoolId && !gatewayRoutingService) {
-      throw new RuleViolationError({
-        message: "Pool-backed connections require gatewayRoutingService at the call site"
-      });
-    }
-    const gatewayId =
-      gatewayPoolId && gatewayRoutingService
-        ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-        : directGatewayId;
+    const { gatewayConnectionService } = this.deps;
+    const gatewayId = await resolveRequestGatewayId("HashiCorp Vault", this.connection, this.deps);
 
     const url = new URL(requestConfig.url as string);
     await blockLocalAndPrivateIpAddresses(url.toString(), Boolean(gatewayId));

@@ -2,7 +2,6 @@ import { AxiosError, AxiosResponse } from "axios";
 
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
@@ -26,7 +25,6 @@ interface HerokuOAuthTokenResponse {
 
 export type THerokuClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;
-  kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
 };
 

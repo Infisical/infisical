@@ -196,10 +196,7 @@ export class AppConnection {
       });
     }
 
-    return {
-      isGatewayChanging,
-      validatesGatewayAsCredentials: connectionMethod.authenticatesAsGateway && isGatewayChanging
-    };
+    return { validatesGatewayAsCredentials: connectionMethod.authenticatesAsGateway && isGatewayChanging };
   }
 
   /** Refuses to save when `current`, read again under the row lock, is on another route than this one was read on. */

@@ -105,7 +105,6 @@ describe("planReroute", () => {
 
     expect(() => connection.planReroute(moved, { hasCredentials: false })).toThrow("needs them again");
     expect(connection.planReroute(moved, { hasCredentials: true })).toEqual({
-      isGatewayChanging: true,
       validatesGatewayAsCredentials: false
     });
   });
@@ -114,11 +113,9 @@ describe("planReroute", () => {
     const connection = kubernetes(KubernetesConnectionMethod.GatewayServiceAccount);
 
     expect(connection.planReroute(GatewayRoute.of({ gatewayPoolId: "pool-1" }), { hasCredentials: false })).toEqual({
-      isGatewayChanging: true,
       validatesGatewayAsCredentials: true
     });
     expect(connection.planReroute(GatewayRoute.of({ gatewayId: "gw-1" }), { hasCredentials: false })).toEqual({
-      isGatewayChanging: false,
       validatesGatewayAsCredentials: false
     });
   });

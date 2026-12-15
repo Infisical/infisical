@@ -1,7 +1,6 @@
 /* eslint-disable no-await-in-loop */
 import { isAxiosError } from "axios";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   CoolifyClient,
   coolifyErrorMessage,
@@ -50,7 +49,7 @@ const getOwnedEnvVars = (
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // A gateway that is missing or not allowed is a configuration problem a retry will not fix, while a
   // tunnel that could not be opened never reached Coolify and is left to the queue's retries
-  if ((isBadRequestError(error) && !(error instanceof GatewayTransportError)) || error instanceof RuleViolationError) {
+  if (isBadRequestError(error) && !(error instanceof GatewayTransportError)) {
     return new SecretSyncError({ message: error.message, secretKey, shouldRetry: false });
   }
 

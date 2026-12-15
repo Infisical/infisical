@@ -707,7 +707,7 @@ export const executeAcmeOrder = async (
         case AcmeDnsProvider.GcpCloudDns: {
           await gcpCloudDnsInsertTxtRecord(
             connection as TGcpConnection,
-            { connectionAccessService, kmsDataKeyService, oidcIssuerService, instanceConfigService },
+            { connectionAccessService, oidcIssuerService, instanceConfigService },
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
@@ -813,7 +813,7 @@ export const executeAcmeOrder = async (
         case AcmeDnsProvider.GcpCloudDns: {
           await gcpCloudDnsDeleteTxtRecord(
             connection as TGcpConnection,
-            { connectionAccessService, kmsDataKeyService, oidcIssuerService, instanceConfigService },
+            { connectionAccessService, oidcIssuerService, instanceConfigService },
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
@@ -990,7 +990,7 @@ export const AcmeCertificateAuthorityFns = ({
 
     const { dnsAppConnectionId, directoryUrl, accountEmail, dnsProviderConfig, eabKid, eabHmacKey, dnsResolver } =
       configuration;
-    const appConnection = await connectionAccessService.reveal(dnsAppConnectionId);
+    const appConnection = await connectionAccessService.findById(dnsAppConnectionId);
 
     if (!appConnection) {
       throw caAppConnectionNotFoundError(
@@ -1087,7 +1087,7 @@ export const AcmeCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { dnsAppConnectionId, dnsProviderConfig, dnsResolver } = configuration;
-      const appConnection = await connectionAccessService.reveal(dnsAppConnectionId);
+      const appConnection = await connectionAccessService.findById(dnsAppConnectionId);
 
       if (!appConnection) {
         throw caAppConnectionNotFoundError(

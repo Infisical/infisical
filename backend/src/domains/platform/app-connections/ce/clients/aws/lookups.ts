@@ -7,22 +7,22 @@ import { TAwsConnection } from "../../models/providers/aws/aws-connection-types"
 import { TConnectAppConnection } from "../../services/dependencies";
 import { AwsClient } from "./client";
 
-export type TListAwsConnectionKmsKeys = {
+type TListAwsConnectionKmsKeys = {
   connectionId: string;
   region: AWSRegion;
   destination: SecretSync.AWSParameterStore | SecretSync.AWSSecretsManager;
 };
 
-export type TListAwsConnectionIamUsers = {
+type TListAwsConnectionIamUsers = {
   connectionId: string;
 };
 
-export type TListAwsConnectionLoadBalancers = {
+type TListAwsConnectionLoadBalancers = {
   connectionId: string;
   region: AWSRegion;
 };
 
-export type TListAwsConnectionListeners = {
+type TListAwsConnectionListeners = {
   connectionId: string;
   region: AWSRegion;
   loadBalancerArn: string;

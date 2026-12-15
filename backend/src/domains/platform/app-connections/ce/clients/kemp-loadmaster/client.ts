@@ -1,20 +1,18 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 import { XMLParser } from "fast-xml-parser";
-import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { getMissingGatewayMessage, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
-import { request } from "@app/lib/config/request";
 import { isBadRequestError } from "@app/lib/errors/guards";
-import { getTlsServerNameOptions } from "@app/lib/tls";
 import { safeRequest } from "@app/lib/validator";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { KempLoadMasterConnectionMethod } from "../../models/providers/kemp-loadmaster/kemp-loadmaster-connection-enums";
 import { TKempLoadMasterConnectionConfig } from "../../models/providers/kemp-loadmaster/kemp-loadmaster-connection-types";
+import { withGatewayHttpsProxy } from "../shared-gateway/gateway-request";
 
-export const KEMP_LOADMASTER_DEFAULT_PORT = 8443;
+const KEMP_LOADMASTER_DEFAULT_PORT = 8443;
 
 const KEMP_LOADMASTER_REQUEST_TIMEOUT_MS = 30_000;
 const KEMP_LOADMASTER_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
@@ -173,50 +171,27 @@ export class KempLoadMasterClient {
     const { hostname, port: credPort } = credentials;
     const port = credPort ?? KEMP_LOADMASTER_DEFAULT_PORT;
 
-    if (gatewayId && gatewayConnectionService) {
-      const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-        gatewayId,
-        targetHost: hostname,
-        targetPort: port
-      });
+    const limits = {
+      timeout: KEMP_LOADMASTER_REQUEST_TIMEOUT_MS,
+      maxContentLength: KEMP_LOADMASTER_MAX_RESPONSE_BYTES,
+      maxBodyLength: KEMP_LOADMASTER_MAX_RESPONSE_BYTES
+    };
 
-      if (!platformConnectionDetails) {
-        throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
+    if (gatewayId) {
+      if (!gatewayConnectionService) {
+        throw new RuleViolationError({ message: getMissingGatewayMessage(gatewayId) });
       }
 
-      return gatewayConnectionService.withProxy(
-        async (proxyPort) => {
-          const httpsAgent = new https.Agent({
-            ...getTlsServerNameOptions(hostname),
-            rejectUnauthorized: credentials.sslRejectUnauthorized,
-            ca: credentials.sslCertificate ? [credentials.sslCertificate] : undefined
-          });
-
-          const proxyBaseUrl = `https://localhost:${proxyPort}`;
-          const targetBaseUrl = `https://${hostname}:${port}`;
-
-          const makeRequest = async <R>(requestCfg: AxiosRequestConfig): Promise<R> => {
-            const resp = await request.request<R>({
-              ...requestCfg,
-              url: requestCfg.url?.replace(targetBaseUrl, proxyBaseUrl),
-              headers: {
-                ...requestCfg.headers,
-                Host: hostname
-              },
-              httpsAgent,
-              timeout: KEMP_LOADMASTER_REQUEST_TIMEOUT_MS,
-              maxContentLength: KEMP_LOADMASTER_MAX_RESPONSE_BYTES,
-              maxBodyLength: KEMP_LOADMASTER_MAX_RESPONSE_BYTES
-            });
-            return resp.data;
-          };
-
-          return operation(makeRequest);
-        },
+      return withGatewayHttpsProxy(
         {
-          protocol: GatewayProxyProtocol.Tcp,
-          ...platformConnectionDetails
-        }
+          gatewayId,
+          hostname,
+          port,
+          tls: { ca: credentials.sslCertificate, rejectUnauthorized: credentials.sslRejectUnauthorized }
+        },
+        gatewayConnectionService,
+        (send) =>
+          operation(async <R>(requestCfg: AxiosRequestConfig) => (await send<R>({ ...requestCfg, ...limits })).data)
       );
     }
 
@@ -228,9 +203,7 @@ export class KempLoadMasterClient {
         rejectUnauthorized: credentials.sslRejectUnauthorized,
         servername: hostname,
         allowPrivateIps: getConfig().ALLOW_INTERNAL_IP_CONNECTIONS,
-        timeout: KEMP_LOADMASTER_REQUEST_TIMEOUT_MS,
-        maxContentLength: KEMP_LOADMASTER_MAX_RESPONSE_BYTES,
-        maxBodyLength: KEMP_LOADMASTER_MAX_RESPONSE_BYTES
+        ...limits
       });
       return resp.data;
     };

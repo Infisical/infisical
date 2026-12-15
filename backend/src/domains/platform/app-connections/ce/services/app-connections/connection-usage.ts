@@ -27,10 +27,9 @@ export const groupConnectionUsageByProject = (data: TConnectionUsageRows): TConn
     resources.forEach((resource) => {
       const { projectId, projectName, projectSlug, projectType, name, id, ...rest } = resource;
 
-      const projectKey = projectId;
-
-      if (!projectMap.has(projectKey)) {
-        projectMap.set(projectKey, {
+      let project = projectMap.get(projectId);
+      if (!project) {
+        project = {
           id: projectId,
           name: projectName,
           slug: projectSlug,
@@ -41,10 +40,10 @@ export const groupConnectionUsageByProject = (data: TConnectionUsageRows): TConn
             dataSources: [],
             externalCas: []
           }
-        });
+        };
+        projectMap.set(projectId, project);
       }
 
-      const project = projectMap.get(projectKey)!;
       project.resources[resourceType as keyof TConnectionProjectUsage["resources"]].push({
         name,
         id,

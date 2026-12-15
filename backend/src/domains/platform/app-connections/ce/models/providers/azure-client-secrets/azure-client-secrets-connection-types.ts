@@ -7,7 +7,6 @@ import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   AzureClientSecretsConnectionCertificateOutputCredentialsSchema,
   AzureClientSecretsConnectionClientSecretOutputCredentialsSchema,
-  AzureClientSecretsConnectionManagedIdentityOutputCredentialsSchema,
   AzureClientSecretsConnectionOAuthOutputCredentialsSchema,
   AzureClientSecretsConnectionSchema,
   ValidateAzureClientSecretsConnectionCredentialsSchema
@@ -44,10 +43,6 @@ export type TAzureClientSecretsConnectionCertificateCredentials = z.infer<
   typeof AzureClientSecretsConnectionCertificateOutputCredentialsSchema
 >;
 
-export type TAzureClientSecretsConnectionManagedIdentityCredentials = z.infer<
-  typeof AzureClientSecretsConnectionManagedIdentityOutputCredentialsSchema
->;
-
 export interface ExchangeCodeAzureClientSecretsResponse {
   token_type: string;
   scope: string;
@@ -72,12 +67,4 @@ export interface TAzureClientSecretsListRegisteredAppsResponse {
   "@odata.context": string;
   "@odata.nextLink"?: string;
   value: TAzureClientSecretsRegisteredApp[];
-}
-
-export interface TAzureClientSecret {
-  keyId: string;
-  displayName?: string;
-  startDateTime: string;
-  endDateTime: string;
-  secretText?: string;
 }

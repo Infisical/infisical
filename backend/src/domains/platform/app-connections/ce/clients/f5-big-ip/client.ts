@@ -1,20 +1,15 @@
 import { AxiosRequestConfig } from "axios";
-import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import {
-  GatewayProxyProtocol,
-  getMissingGatewayMessage,
-  TGatewayConnectionService
-} from "@app/domains/platform/gateway/ce/module";
+import { getMissingGatewayMessage, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { isBadRequestError } from "@app/lib/errors/guards";
-import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { F5BigIpConnectionMethod } from "../../models/providers/f5-big-ip/f5-big-ip-connection-enums";
 import { TF5BigIpConnectionConfig } from "../../models/providers/f5-big-ip/f5-big-ip-connection-types";
+import { withGatewayHttpsProxy } from "../shared-gateway/gateway-request";
 
 export const F5_BIG_IP_DEFAULT_PORT = 443;
 export const F5_BIG_IP_LOGIN_PROVIDER = "tmos";
@@ -128,47 +123,18 @@ export class F5BigIpClient {
 
       await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-      const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-        gatewayId,
-        targetHost: hostname,
-        targetPort: port
-      });
-
-      if (!platformConnectionDetails) {
-        throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
-      }
-
-      return gatewayConnectionService.withProxy(
-        async (proxyPort) => {
-          const httpsAgent = new https.Agent({
-            ...getTlsServerNameOptions(hostname),
-            rejectUnauthorized: credentials.sslRejectUnauthorized,
-            ca: credentials.sslCertificate ? [credentials.sslCertificate] : undefined
-          });
-
-          const proxyBaseUrl = `https://localhost:${proxyPort}`;
-          const targetBaseUrl = `https://${hostname}:${port}`;
-
-          const makeRequest = async <R>(requestCfg: AxiosRequestConfig): Promise<R> => {
-            const resp = await request.request<R>({
-              ...requestCfg,
-              url: requestCfg.url?.replace(targetBaseUrl, proxyBaseUrl),
-              headers: {
-                ...requestCfg.headers,
-                Host: hostname
-              },
-              httpsAgent,
-              maxRedirects: 0
-            });
-            return resp.data;
-          };
-
-          return operation(makeRequest);
-        },
+      return withGatewayHttpsProxy(
         {
-          protocol: GatewayProxyProtocol.Tcp,
-          ...platformConnectionDetails
-        }
+          gatewayId,
+          hostname,
+          port,
+          tls: { ca: credentials.sslCertificate, rejectUnauthorized: credentials.sslRejectUnauthorized }
+        },
+        gatewayConnectionService,
+        (send) =>
+          operation(
+            async <R>(requestCfg: AxiosRequestConfig) => (await send<R>({ ...requestCfg, maxRedirects: 0 })).data
+          )
       );
     }
 
@@ -192,64 +158,6 @@ export class F5BigIpClient {
 
   /** Sends one request, opening the gateway proxy for it alone. */
   private async request<T>(requestConfig: AxiosRequestConfig): Promise<T> {
-    const { gatewayId, credentials } = this.connection;
-    const gatewayConnectionService = this.gatewayConnectionService as TF5BigIpGatewayConnectionService;
-    const { hostname, port: credPort } = credentials;
-    const port = credPort ?? F5_BIG_IP_DEFAULT_PORT;
-
-    if (gatewayId) {
-      await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
-
-      const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-        gatewayId,
-        targetHost: hostname,
-        targetPort: port
-      });
-
-      if (!platformConnectionDetails) {
-        throw new RuleViolationError({ message: "Unable to connect to gateway, no platform connection details found" });
-      }
-
-      return gatewayConnectionService.withProxy(
-        async (proxyPort) => {
-          const httpsAgent = new https.Agent({
-            ...getTlsServerNameOptions(hostname),
-            rejectUnauthorized: credentials.sslRejectUnauthorized,
-            ca: credentials.sslCertificate ? [credentials.sslCertificate] : undefined
-          });
-
-          const proxyUrl = `https://localhost:${proxyPort}`;
-          const finalRequestConfig: AxiosRequestConfig = {
-            ...requestConfig,
-            url: requestConfig.url?.replace(`https://${hostname}:${port}`, proxyUrl),
-            headers: {
-              ...requestConfig.headers,
-              Host: hostname
-            },
-            httpsAgent,
-            maxRedirects: 0
-          };
-
-          const resp = await request.request<T>(finalRequestConfig);
-          return resp.data;
-        },
-        {
-          protocol: GatewayProxyProtocol.Tcp,
-          ...platformConnectionDetails
-        }
-      );
-    }
-
-    const httpsAgent = await buildSsrfSafeAgent(`https://${hostname}:${port}`, {
-      ca: credentials.sslCertificate,
-      rejectUnauthorized: credentials.sslRejectUnauthorized,
-      servername: hostname
-    });
-    const resp = await request.request<T>({
-      ...requestConfig,
-      httpsAgent,
-      maxRedirects: 0
-    });
-    return resp.data;
+    return this.execute((makeRequest) => makeRequest<T>(requestConfig));
   }
 }

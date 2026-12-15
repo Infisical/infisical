@@ -487,7 +487,6 @@ const syncCertificatesToDestination = async (
       checkPkiSyncDestination(pkiSync, PkiSync.AwsCertificateManager as PkiSync);
       const awsCertificateManagerPkiSync = awsCertificateManagerPkiSyncFactory({
         connectionAccessService: dependencies.connectionAccessService,
-        kmsDataKeyService: dependencies.kmsDataKeyService,
         certificateDAL: dependencies.certificateDAL,
         certificateSyncDAL: dependencies.certificateSyncDAL,
         instanceConfigService: dependencies.instanceConfigService
@@ -517,7 +516,6 @@ const syncCertificatesToDestination = async (
       checkPkiSyncDestination(pkiSync, PkiSync.AwsElasticLoadBalancer as PkiSync);
       const awsElasticLoadBalancerPkiSync = awsElasticLoadBalancerPkiSyncFactory({
         connectionAccessService: dependencies.connectionAccessService,
-        kmsDataKeyService: dependencies.kmsDataKeyService,
         certificateDAL: dependencies.certificateDAL,
         certificateSyncDAL: dependencies.certificateSyncDAL,
         instanceConfigService: dependencies.instanceConfigService
@@ -645,7 +643,6 @@ const syncCertificatesToDestination = async (
         certificateSyncDAL: dependencies.certificateSyncDAL,
         gcpAuthDeps: {
           connectionAccessService: dependencies.connectionAccessService,
-          kmsDataKeyService: dependencies.kmsDataKeyService,
           oidcIssuerService: dependencies.oidcIssuerService,
           instanceConfigService: dependencies.instanceConfigService
         }
@@ -1015,7 +1012,6 @@ export const PkiSyncFns = {
         checkPkiSyncDestination(pkiSync, PkiSync.AwsCertificateManager as PkiSync);
         const awsCertificateManagerPkiSync = awsCertificateManagerPkiSyncFactory({
           connectionAccessService: dependencies.connectionAccessService,
-          kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
           instanceConfigService: dependencies.instanceConfigService
@@ -1054,7 +1050,6 @@ export const PkiSyncFns = {
         checkPkiSyncDestination(pkiSync, PkiSync.AwsElasticLoadBalancer as PkiSync);
         const awsElasticLoadBalancerPkiSync = awsElasticLoadBalancerPkiSyncFactory({
           connectionAccessService: dependencies.connectionAccessService,
-          kmsDataKeyService: dependencies.kmsDataKeyService,
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
           instanceConfigService: dependencies.instanceConfigService
@@ -1214,7 +1209,6 @@ export const PkiSyncFns = {
           certificateSyncDAL: dependencies.certificateSyncDAL,
           gcpAuthDeps: {
             connectionAccessService: dependencies.connectionAccessService,
-            kmsDataKeyService: dependencies.kmsDataKeyService,
             oidcIssuerService: dependencies.oidcIssuerService,
             instanceConfigService: dependencies.instanceConfigService
           }

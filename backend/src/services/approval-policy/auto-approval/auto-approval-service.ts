@@ -145,7 +145,7 @@ type TAutoApprovalServiceFactoryDep = {
   approvalPolicyAutoApprovalDAL: TApprovalPolicyAutoApprovalDALFactory;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "connectForProject" | "listAvailable" | "saveRefreshedCredentials" | "within" | "reveal"
+    "findById" | "findByIds" | "connectForProject" | "listAvailable" | "within" | "reveal"
   >;
   aiService: Pick<TAiServiceFactory, "getOrgAiModel" | "runJudge">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
@@ -208,13 +208,15 @@ export const autoApprovalServiceFactory = ({
     tx?: Knex;
   }): Promise<TAppConnection | null> => {
     // Callers pass either a transaction or the pool itself (to read the primary), and only a transaction can be joined.
-    const connection = tx?.isTransaction
-      ? await connectionAccessService.within(sealKnexTransaction(tx)).reveal(connectionId)
-      : await connectionAccessService.reveal(connectionId, tx ? { readFrom: ReadFrom.Primary } : undefined);
-    if (!connection || connection.orgId !== orgId || (connection.projectId && connection.projectId !== projectId)) {
+    const readOptions = tx ? { readFrom: ReadFrom.Primary } : undefined;
+    const access = tx?.isTransaction ? connectionAccessService.within(sealKnexTransaction(tx)) : null;
+    const summary = access
+      ? await access.findById(connectionId)
+      : await connectionAccessService.findById(connectionId, readOptions);
+    if (!summary || summary.orgId !== orgId || (summary.projectId && summary.projectId !== projectId)) {
       return null;
     }
-    return connection;
+    return access ? access.reveal(connectionId) : connectionAccessService.reveal(connectionId, readOptions);
   };
 
   const $findGroupIdsInProject = async (projectId: string, groupIds: string[], tx?: Knex) => {

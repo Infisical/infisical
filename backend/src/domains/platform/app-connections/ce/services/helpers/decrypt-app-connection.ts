@@ -2,7 +2,7 @@ import { TAppConnections } from "@app/db/schemas";
 
 import { TAppConnection, TAppConnectionConfiguration } from "../../models/app-connection-types";
 import { AppConnectionCredentialRotationStatus } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
-import { TAppConnectionListing, TCipherPairSource } from "../dependencies";
+import { TAppConnectionListing, TCipherPairSource, TRevealedAppConnection } from "../dependencies";
 import { decryptJson, decryptText, hashEncryptedCredentials } from "./connection-cipher";
 
 export const decryptAppConnection = async (
@@ -40,7 +40,7 @@ export const decryptAppConnection = async (
       ? await decryptJson<TAppConnectionConfiguration>(kmsDataKeyService, appConnection, encryptedConfiguration)
       : undefined,
     credentialsHash: hashEncryptedCredentials(encryptedCredentials)
-  } as TAppConnection;
+  } as TRevealedAppConnection;
 };
 
 /** A listed connection as the list endpoints return it, with the rotation schedule the list shows. */

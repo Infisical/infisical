@@ -28,10 +28,7 @@ const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
 
 type TAiServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findById" | "updateById">;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "connect" | "saveRefreshedCredentials" | "reveal"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connect" | "reveal">;
   orgPermissionService: TOrgPermissionService;
 };
 
@@ -72,7 +69,7 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
       throw new BadRequestError({ message: "Choose a model for the AI connection" });
     }
 
-    const raw = await connectionAccessService.reveal(connectionId);
+    const raw = await connectionAccessService.findById(connectionId);
     if (!raw || raw.orgId !== actor.org.id) {
       throw new NotFoundError({ message: `Could not find App Connection with ID '${connectionId}'` });
     }

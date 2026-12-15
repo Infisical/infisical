@@ -497,7 +497,7 @@ export const AwsPcaCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, certificateAuthorityArn, region } = configuration;
 
-    const appConnection = await connectionAccessService.reveal(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
       throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.AWS);
     }
@@ -584,7 +584,7 @@ export const AwsPcaCertificateAuthorityFns = ({
     if (configuration) {
       const { appConnectionId, certificateAuthorityArn, region } = configuration;
 
-      const appConnection = await connectionAccessService.reveal(appConnectionId);
+      const appConnection = await connectionAccessService.findById(appConnectionId);
       if (!appConnection) {
         throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.AWS);
       }
