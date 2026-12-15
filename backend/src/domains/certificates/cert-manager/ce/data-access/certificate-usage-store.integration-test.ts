@@ -4,7 +4,7 @@ import { Knex } from "knex";
 
 import { poolStoreConnection, ReadFrom } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { buildAccessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
+import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { Meter } from "@app/domains/platform/license/ce/module";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
@@ -19,7 +19,7 @@ describe("CertManagerModule usage counters", () => {
   const build = () => {
     const { organizationsService } = buildOrganizationsModule(h.db);
     const { projectResourcePermissionService } = buildProjectsModule(h.db);
-    const { actorGrantsService } = buildAccessControlServices(h.db);
+    const { actorGrantsService } = accessControlServices(h.db);
     return {
       module: new CertManagerModule({
         db: h.db,

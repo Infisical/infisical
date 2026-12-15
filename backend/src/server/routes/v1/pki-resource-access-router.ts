@@ -101,7 +101,7 @@ const registerPkiResourceAccessSubRouter = async (
         })
       }
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const resourceId = (req.params as Record<string, string>)[paramName];
       return server.services.pkiResourceAccess.listAccess({
@@ -133,7 +133,7 @@ const registerPkiResourceAccessSubRouter = async (
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const resourceId = (req.params as Record<string, string>)[paramName];
-      const grant = await server.services.pkiResourceAccess.grantAccess({
+      const { grant, resourceName, actorLabel } = await server.services.pkiResourceAccess.grantAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
         resourceType,
@@ -151,9 +151,11 @@ const registerPkiResourceAccessSubRouter = async (
           metadata: {
             resourceType,
             resourceId,
+            resourceName,
             membershipId: grant.id,
             actorType: grant.actorType,
             actorId: grant.actorId,
+            actorLabel,
             role: grant.role
           }
         }
@@ -184,7 +186,7 @@ const registerPkiResourceAccessSubRouter = async (
     handler: async (req) => {
       const params = req.params as Record<string, string>;
       const resourceId = params[paramName];
-      const grant = await server.services.pkiResourceAccess.updateAccess({
+      const { grant, resourceName, actorLabel } = await server.services.pkiResourceAccess.updateAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
         resourceType,
@@ -201,9 +203,11 @@ const registerPkiResourceAccessSubRouter = async (
           metadata: {
             resourceType,
             resourceId,
+            resourceName,
             membershipId: grant.id,
             actorType: grant.actorType,
             actorId: grant.actorId,
+            actorLabel,
             role: grant.role
           }
         }
@@ -249,12 +253,16 @@ const registerPkiResourceAccessSubRouter = async (
           metadata: {
             resourceType,
             resourceId,
-            membershipId: result.membershipId
+            resourceName: result.resourceName,
+            membershipId: result.membershipId,
+            actorType: result.actorType,
+            actorId: result.actorId,
+            actorLabel: result.actorLabel
           }
         }
       });
 
-      return result;
+      return { membershipId: result.membershipId };
     }
   });
 };
@@ -283,7 +291,7 @@ export const registerPkiResourceAccessMeRouter = async (server: FastifyZodProvid
         })
       }
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) =>
       server.services.pkiResourceAccess.listMyRoles({
         actor: req.actor,

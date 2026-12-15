@@ -277,16 +277,18 @@ const ProfileDetail = ({
     resourceId: profile.id
   });
   const caps = resourceAccess?.callerCapabilities;
-  const effectiveEditBlocked = caps
-    ? caps.canEdit
+  let effectiveEditBlocked = editBlocked;
+  if (caps) {
+    effectiveEditBlocked = caps.canEdit
       ? undefined
-      : unownedAdminReason(PkiResourceType.CertificateProfile, caps.isImplicitAdmin)
-    : editBlocked;
-  const deleteBlocked = caps
-    ? caps.canDelete
+      : unownedAdminReason(PkiResourceType.CertificateProfile, caps.isImplicitAdmin);
+  }
+  let deleteBlocked = blocked(ProjectPermissionCertificateProfileActions.Delete);
+  if (caps) {
+    deleteBlocked = caps.canDelete
       ? undefined
-      : fullAccessRequiredReason(PkiResourceType.CertificateProfile, caps.isImplicitAdmin)
-    : blocked(ProjectPermissionCertificateProfileActions.Delete);
+      : fullAccessRequiredReason(PkiResourceType.CertificateProfile, caps.isImplicitAdmin);
+  }
   const issuerItems = issuerItemsOf({ orgId, profile, authorities, backQuery });
   return (
     <Stack gap={24}>

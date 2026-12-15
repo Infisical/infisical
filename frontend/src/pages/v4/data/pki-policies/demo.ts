@@ -316,11 +316,24 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
       ]
     }),
   useSubscription: () => ok({ pkiPqc: true, pkiApprovals: true } as SubscriptionPlan),
-  useMyResourceRoles: () => ok({ isProjectAdmin: true, rolesByResourceId: {} }),
+  useMyResourceRoles: (resourceType) => {
+    const all = demoResourceGrants.use();
+    const prefix = `${resourceType}:`;
+    const rolesByResourceId: Record<string, "admin" | "operator"> = {};
+    for (const [k, list] of Object.entries(all)) {
+      if (!k.startsWith(prefix)) continue;
+      const resourceId = k.slice(prefix.length);
+      const match = list.find((g) => g.actorId === "demo-user-1");
+      if (match) {
+        rolesByResourceId[resourceId] = match.role === PkiResourceRole.Admin ? "admin" : "operator";
+      }
+    }
+    return ok({ isProjectAdmin: true, rolesByResourceId });
+  },
   useResourceAccess: ({ resourceType, resourceId }) => {
     const all = demoResourceGrants.use();
     const key = grantStoreKey(resourceType, resourceId);
-    const grants = all[key] ?? [
+    const grants: TPkiResourceAccessGrant[] = all[key] ?? [
       {
         id: "demo-admin-1",
         actorType: PkiResourceMemberKind.User,
@@ -332,8 +345,8 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
       }
     ];
     return ok({
-      adminCount: grants.filter((g) => g.role === PkiResourceRole.Admin).length,
-      operatorCount: grants.filter((g) => g.role === PkiResourceRole.Operator).length,
+      adminCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Admin).length,
+      operatorCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Operator).length,
       callerCapabilities: {
         canRead: true,
         canEdit: true,

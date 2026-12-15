@@ -1,14 +1,34 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
+import { caKeys } from "@app/hooks/api/ca/queries";
 
 import { pkiResourceAccessKeys, pkiResourceAccessUrl } from "./queries";
 import {
+  PkiResourceType,
   TGrantPkiResourceAccessDTO,
   TPkiResourceAccessGrant,
   TRevokePkiResourceAccessDTO,
   TUpdatePkiResourceAccessDTO
 } from "./types";
+
+const invalidateResourceAccess = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  resourceType: PkiResourceType,
+  resourceId: string
+) => {
+  queryClient.invalidateQueries({
+    queryKey: pkiResourceAccessKeys.list(resourceType, resourceId)
+  });
+  queryClient.invalidateQueries({
+    queryKey: pkiResourceAccessKeys.myRoles(resourceType)
+  });
+  if (resourceType === PkiResourceType.CertificateAuthority) {
+    queryClient.invalidateQueries({ queryKey: caKeys.listCasByProjectId(true) });
+  } else if (resourceType === PkiResourceType.CertificatePolicy) {
+    queryClient.invalidateQueries({ queryKey: ["list-certificate-policies"] });
+  }
+};
 
 export const useGrantPkiResourceAccess = () => {
   const queryClient = useQueryClient();
@@ -21,12 +41,7 @@ export const useGrantPkiResourceAccess = () => {
       return data.grant;
     },
     onSuccess: (_, { resourceType, resourceId }) => {
-      queryClient.invalidateQueries({
-        queryKey: pkiResourceAccessKeys.list(resourceType, resourceId)
-      });
-      queryClient.invalidateQueries({
-        queryKey: pkiResourceAccessKeys.myRoles(resourceType)
-      });
+      invalidateResourceAccess(queryClient, resourceType, resourceId);
     }
   });
 };
@@ -47,12 +62,7 @@ export const useUpdatePkiResourceAccess = () => {
       return data.grant;
     },
     onSuccess: (_, { resourceType, resourceId }) => {
-      queryClient.invalidateQueries({
-        queryKey: pkiResourceAccessKeys.list(resourceType, resourceId)
-      });
-      queryClient.invalidateQueries({
-        queryKey: pkiResourceAccessKeys.myRoles(resourceType)
-      });
+      invalidateResourceAccess(queryClient, resourceType, resourceId);
     }
   });
 };
@@ -67,12 +77,7 @@ export const useRevokePkiResourceAccess = () => {
       return data;
     },
     onSuccess: (_, { resourceType, resourceId }) => {
-      queryClient.invalidateQueries({
-        queryKey: pkiResourceAccessKeys.list(resourceType, resourceId)
-      });
-      queryClient.invalidateQueries({
-        queryKey: pkiResourceAccessKeys.myRoles(resourceType)
-      });
+      invalidateResourceAccess(queryClient, resourceType, resourceId);
     }
   });
 };

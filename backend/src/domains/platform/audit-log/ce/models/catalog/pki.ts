@@ -1177,9 +1177,11 @@ type GrantPkiResourceAccessEvent = {
   metadata: {
     resourceType: string;
     resourceId: string;
+    resourceName: string;
     membershipId: string;
     actorType: string;
     actorId: string;
+    actorLabel: string;
     role: string;
   };
 };
@@ -1189,9 +1191,11 @@ type UpdatePkiResourceAccessEvent = {
   metadata: {
     resourceType: string;
     resourceId: string;
+    resourceName: string;
     membershipId: string;
     actorType: string;
     actorId: string;
+    actorLabel: string;
     role: string;
   };
 };
@@ -1201,7 +1205,11 @@ type RevokePkiResourceAccessEvent = {
   metadata: {
     resourceType: string;
     resourceId: string;
+    resourceName: string;
     membershipId: string;
+    actorType: string;
+    actorId: string;
+    actorLabel: string;
   };
 };
 

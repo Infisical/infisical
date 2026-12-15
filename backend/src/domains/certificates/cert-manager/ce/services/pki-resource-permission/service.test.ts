@@ -43,7 +43,9 @@ const arrange = () => {
   const userActor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
   const identityActor = () => actorContext({ principal: identityPrincipal({ id: identityId }), org });
 
-  const addOrgRole = (actor: { userId?: string; identityId?: string; groupId?: string }) =>
+  type TTestSeedActor = { userId: string } | { identityId: string } | { groupId: string };
+
+  const addOrgRole = (actor: TTestSeedActor) =>
     projects.seed.membership({
       scope: AccessScope.Organization,
       orgId,
@@ -51,10 +53,7 @@ const arrange = () => {
       roles: [{ role: OrgMembershipRole.Member }]
     });
 
-  const addProjectRole = (
-    actor: { userId?: string; identityId?: string; groupId?: string },
-    role: ProjectMembershipRole
-  ) =>
+  const addProjectRole = (actor: TTestSeedActor, role: ProjectMembershipRole) =>
     projects.seed.membership({
       scope: AccessScope.Project,
       orgId,
@@ -70,7 +69,7 @@ const arrange = () => {
     role,
     isActive = true
   }: {
-    actor: { userId?: string; identityId?: string; groupId?: string };
+    actor: TTestSeedActor;
     resourceType: TPkiManagedResourceType;
     resourceId: string;
     role: TPkiResourceRole;

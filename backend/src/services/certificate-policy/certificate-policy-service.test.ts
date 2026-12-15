@@ -284,11 +284,14 @@ describe("CertificatePolicyService", () => {
         data: createData
       });
 
-      expect(mockCertificatePolicyDAL.create).toHaveBeenCalledWith({
-        ...createData,
-        projectId: "project-123",
-        name: expect.any(String)
-      });
+      expect(mockCertificatePolicyDAL.create).toHaveBeenCalledWith(
+        {
+          ...createData,
+          projectId: "project-123",
+          name: expect.any(String)
+        },
+        expect.anything()
+      );
       expect(result).toEqual(sampleTemplate);
     });
 
@@ -1398,7 +1401,7 @@ describe("CertificatePolicyService", () => {
 
       expect(mockCertificatePolicyDAL.findById).toHaveBeenCalledWith("policy-123");
       expect(mockCertificatePolicyDAL.isPolicyInUse).toHaveBeenCalledWith("policy-123");
-      expect(mockCertificatePolicyDAL.deleteById).toHaveBeenCalledWith("policy-123");
+      expect(mockCertificatePolicyDAL.deleteById).toHaveBeenCalledWith("policy-123", expect.anything());
       expect(result).toEqual(sampleTemplate);
     });
 

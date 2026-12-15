@@ -30,7 +30,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
 
-import { useUser } from "@app/context";
+import { useV4Session } from "../../data/session/contract";
 import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import {
   PkiResourceMemberKind,
@@ -106,7 +106,9 @@ const grantDescription = (grant: TPkiResourceAccessGrant): string | undefined =>
   if (!grant.details) return undefined;
   if ("email" in grant.details) return grant.details.email ?? grant.details.username ?? undefined;
   if ("slug" in grant.details) return grant.details.slug;
-  return grant.details.authMethod ? `Machine identity · ${grant.details.authMethod}` : "Machine identity";
+  return grant.details.authMethod
+    ? `Machine identity (${grant.details.authMethod})`
+    : "Machine identity";
 };
 
 const actorIconName = (actorType: PkiResourceMemberKind) => {
@@ -125,6 +127,12 @@ const actorPluralLabel = (kind: PkiResourceMemberKind) => {
   if (kind === PkiResourceMemberKind.User) return "users";
   if (kind === PkiResourceMemberKind.Identity) return "machine identities";
   return "groups";
+};
+
+const actorFieldLabel = (kind: PkiResourceMemberKind) => {
+  if (kind === PkiResourceMemberKind.User) return "User";
+  if (kind === PkiResourceMemberKind.Identity) return "Machine identity";
+  return "Group";
 };
 
 export const unownedAdminReason = (
@@ -171,7 +179,7 @@ const ManageResourceAccessSheet = ({
     {
       orgId,
       offset: 0,
-      limit: 200,
+      limit: 100,
       scope: [SearchIdentitiesScope.OrganizationScope],
       search: {}
     },
@@ -179,7 +187,7 @@ const ManageResourceAccessSheet = ({
   );
   const { data: orgGroupsData } = accessAdapter.useOrgGroups({
     organizationId: orgId,
-    limit: 200,
+    limit: 100,
     offset: 0
   });
 
@@ -200,7 +208,10 @@ const ManageResourceAccessSheet = ({
   const candidateOptions = useMemo(() => {
     if (tab === PkiResourceMemberKind.User) {
       return orgUsers
-        .filter((u) => u.isActive && u.user?.id && !existingActorIds.has(u.user.id))
+        .filter((u) => {
+          const isActive = u.membership ? u.membership.isActive : u.groups.length > 0;
+          return isActive && u.user?.id && !existingActorIds.has(u.user.id);
+        })
         .map((u) => {
           const fullName = [u.user.firstName, u.user.lastName].filter(Boolean).join(" ");
           return {
@@ -256,7 +267,7 @@ const ManageResourceAccessSheet = ({
       setNewRole(PkiResourceRole.Operator);
       setAdding(false);
     } catch (error) {
-      failed(error, "Could not grant access");
+      failed("Could not grant access", error);
     }
   };
 
@@ -270,7 +281,7 @@ const ManageResourceAccessSheet = ({
       });
       saved("Role updated");
     } catch (error) {
-      failed(error, "Could not update role");
+      failed("Could not update role", error);
     }
   };
 
@@ -283,7 +294,7 @@ const ManageResourceAccessSheet = ({
       });
       saved("Removed role");
     } catch (error) {
-      failed(error, "Could not remove role");
+      failed("Could not remove role", error);
     }
   };
 
@@ -301,8 +312,7 @@ const ManageResourceAccessSheet = ({
         <SheetHeader>
           <SheetTitle>Manage access</SheetTitle>
           <SheetDescription>
-            {resourceName} · All Certificate Manager members have Read access by default. Assign
-            Admin or Operator roles below.
+            {`Manage roles for ${resourceName}. All Certificate Manager members have Read access by default.`}
           </SheetDescription>
         </SheetHeader>
         <SheetBody>
@@ -337,15 +347,7 @@ const ManageResourceAccessSheet = ({
             {adding && canManage && (
               <Card variant="framed" title={`Add ${actorSingularLabel(tab)}`}>
                 <Stack gap={16}>
-                  <Field
-                    label={
-                      tab === PkiResourceMemberKind.User
-                        ? "User"
-                        : tab === PkiResourceMemberKind.Identity
-                          ? "Machine identity"
-                          : "Group"
-                    }
-                  >
+                  <Field label={actorFieldLabel(tab)}>
                     <Combobox
                       label={actorSingularLabel(tab)}
                       placeholder={`Select a ${actorSingularLabel(tab)}...`}
@@ -384,7 +386,10 @@ const ManageResourceAccessSheet = ({
                     <Button
                       variant="primary"
                       size="sm"
-                      disabled={!selectedActorId || grantMutation.isPending}
+                      loading={grantMutation.isPending}
+                      disabledReason={
+                        !selectedActorId ? `Select a ${actorSingularLabel(tab)} first.` : undefined
+                      }
                       onClick={handleGrant}
                     >
                       Save
@@ -413,7 +418,7 @@ const ManageResourceAccessSheet = ({
                 description="All Certificate Manager members still have Read access by default."
               />
             ) : (
-              <List aria-label="Resource access members">
+              <List label="Resource access members">
                 {filteredGrants.map((grant) => {
                   const isSoleAdmin =
                     grant.role === PkiResourceRole.Admin && summary.adminCount <= 1;
@@ -431,7 +436,7 @@ const ManageResourceAccessSheet = ({
                       badge={
                         <Badge
                           size="sm"
-                          tone={grant.role === PkiResourceRole.Admin ? "info" : "neutral"}
+                          tone={grant.role === PkiResourceRole.Admin ? "info" : "outline"}
                         >
                           {grant.role === PkiResourceRole.Admin ? "Admin" : "Operator"}
                         </Badge>
@@ -504,7 +509,7 @@ export const PkiResourceRoleCell = ({
   role?: "admin" | "operator";
   isProjectAdmin: boolean;
 }) => {
-  const { user } = useUser();
+  const { user } = useV4Session();
   const grantMutation = useV4Adapter("pkiPolicies").useGrantResourceAccess();
 
   if (role === "admin") {
@@ -515,7 +520,7 @@ export const PkiResourceRoleCell = ({
     );
   }
   if (role === "operator") {
-    return <Badge tone="neutral">Operator</Badge>;
+    return <Badge tone="outline">Operator</Badge>;
   }
   if (isProjectAdmin && user?.id) {
     return (
@@ -535,7 +540,7 @@ export const PkiResourceRoleCell = ({
             });
             saved("Admin access granted");
           } catch (error) {
-            failed(error, "Could not grant admin access");
+            failed("Could not grant admin access", error);
           }
         }}
       >
@@ -543,7 +548,7 @@ export const PkiResourceRoleCell = ({
       </Button>
     );
   }
-  return <Badge tone="neutral">Read</Badge>;
+  return <Badge tone="soft">Read</Badge>;
 };
 
 export const PkiResourceAccessCard = ({
@@ -557,7 +562,7 @@ export const PkiResourceAccessCard = ({
   resourceId: string;
   resourceName: string;
 }) => {
-  const { user } = useUser();
+  const { user } = useV4Session();
   const pkiAdapter = useV4Adapter("pkiPolicies");
   const { data: summary, isPending } = pkiAdapter.useResourceAccess({
     resourceType,
@@ -580,7 +585,7 @@ export const PkiResourceAccessCard = ({
       });
       saved("Admin access granted");
     } catch (error) {
-      failed(error, "Could not grant admin access");
+      failed("Could not grant admin access", error);
     }
   };
 
@@ -606,7 +611,7 @@ export const PkiResourceAccessCard = ({
                 variant="outline"
                 size="sm"
                 icon="shield"
-                disabled={grantMutation.isPending}
+                loading={grantMutation.isPending}
                 onClick={handleAddMyselfAsAdmin}
               >
                 Get admin access

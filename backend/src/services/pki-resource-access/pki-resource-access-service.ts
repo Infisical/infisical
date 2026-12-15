@@ -8,7 +8,7 @@ import {
   TPkiResourcePermissionService,
   TPkiResourceRole
 } from "@app/domains/certificates/cert-manager/ce/module";
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, type TActorKind, type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
@@ -56,9 +56,15 @@ export interface TPkiResourceAccessService {
     resourceType: TPkiManagedResourceType;
   }): Promise<{ isProjectAdmin: boolean; rolesByResourceId: Record<string, "admin" | "operator"> }>;
   listAccess(dto: TListPkiResourceAccessDTO): Promise<TPkiResourceAccessSummary>;
-  grantAccess(dto: TGrantPkiResourceAccessDTO): Promise<TPkiResourceAccessGrant>;
-  updateAccess(dto: TUpdatePkiResourceAccessDTO): Promise<TPkiResourceAccessGrant>;
-  revokeAccess(dto: TRevokePkiResourceAccessDTO): Promise<{ membershipId: string }>;
+  grantAccess(dto: TGrantPkiResourceAccessDTO): Promise<{ grant: TPkiResourceAccessGrant; resourceName: string; actorLabel: string }>;
+  updateAccess(dto: TUpdatePkiResourceAccessDTO): Promise<{ grant: TPkiResourceAccessGrant; resourceName: string; actorLabel: string }>;
+  revokeAccess(dto: TRevokePkiResourceAccessDTO): Promise<{
+    membershipId: string;
+    resourceName: string;
+    actorType: PkiResourceMemberKind;
+    actorId: string;
+    actorLabel: string;
+  }>;
   grantCreatorFullAccess(dto: TGrantCreatorFullAccessDTO, tx: Knex): Promise<void>;
   grantActorsFullAccess(
     input: {
@@ -108,10 +114,18 @@ const toActor = (actorType: PkiResourceMemberKind, actorId: string): Actor => {
   return Actor.group(actorId);
 };
 
-const toMemberKind = (actorType: ActorType): PkiResourceMemberKind => {
+const toMemberKind = (actorType: TActorKind): PkiResourceMemberKind => {
   if (actorType === ActorType.USER) return PkiResourceMemberKind.User;
   if (actorType === ActorType.IDENTITY) return PkiResourceMemberKind.Identity;
   return PkiResourceMemberKind.Group;
+};
+
+const formatActorLabel = (grant: TPkiResourceAccessGrant): string => {
+  if (!grant.details) return grant.actorId;
+  if ("email" in grant.details) {
+    return grant.details.name || grant.details.email || grant.details.username || grant.actorId;
+  }
+  return grant.details.name || grant.actorId;
 };
 
 export const pkiResourceAccessServiceFactory = ({
@@ -163,7 +177,7 @@ export const pkiResourceAccessServiceFactory = ({
       ...new Set(memberships.filter((m) => m.actor.type === ActorType.IDENTITY).map((m) => m.actor.id))
     ];
     const groupIds = [
-      ...new Set(memberships.filter((m) => toMemberKind(m.actor.type as ActorType) === PkiResourceMemberKind.Group).map((m) => m.actor.id))
+      ...new Set(memberships.filter((m) => m.actor.type === "group").map((m) => m.actor.id))
     ];
 
     const [users, identities, groups] = await Promise.all([
@@ -232,7 +246,16 @@ export const pkiResourceAccessServiceFactory = ({
   }: TListPkiResourceAccessDTO): Promise<TPkiResourceAccessSummary> => {
     await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
 
-    // Read from primary so the UI capability flags and listed grants always agree with write paths.
+    // Assert Read on primary before loading the access roster (blocks delegated OAuth tokens that get none()).
+    const permission = await pkiResourcePermissionService.getResourcePermission(
+      { actor, projectId, resourceType, resourceId },
+      { readFrom: ReadFrom.Primary }
+    );
+    permission.assert({
+      action: PkiResourcePermissionActions.Read,
+      subject: PKI_RESOURCE_PERMISSION_SUB[resourceType]
+    });
+
     const callerCapabilities = await pkiResourcePermissionService.getCallerCapabilities(
       { actor, projectId, resourceType, resourceId },
       { readFrom: ReadFrom.Primary }
@@ -277,8 +300,8 @@ export const pkiResourceAccessServiceFactory = ({
     actorType,
     actorId,
     role
-  }: TGrantPkiResourceAccessDTO): Promise<TPkiResourceAccessGrant> => {
-    await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
+  }: TGrantPkiResourceAccessDTO) => {
+    const resource = await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
 
     const permission = await pkiResourcePermissionService.getResourcePermission(
       { actor, projectId, resourceType, resourceId },
@@ -299,20 +322,34 @@ export const pkiResourceAccessServiceFactory = ({
       resourceId
     } as const;
 
+    // Verify target belongs to this organization (including groups, which parentAccess does not validate).
+    if (actorType === PkiResourceMemberKind.Group) {
+      const groupOrgMembership = await membershipService.getMember(
+        { scope: "organization", orgId: actor.org.id },
+        Actor.group(actorId),
+        { readFrom: ReadFrom.Primary }
+      );
+      if (!groupOrgMembership?.isActive) {
+        throw new BadRequestError({
+          message: "The target group does not belong to this organization, so access was not granted."
+        });
+      }
+    } else {
+      const principalActor = targetActor as TPrincipalActor;
+      const orgAccess = await membershipService.findEffectiveOrgMembership({
+        actor: principalActor,
+        orgId: actor.org.id
+      });
+      if (!orgAccess?.isActive) {
+        throw new BadRequestError({
+          message: "The target member is not an active member of this organization, so access was not granted."
+        });
+      }
+    }
+
     const existing = await membershipService.getMember(scope, targetActor, { readFrom: ReadFrom.Primary });
     let saved: Membership;
     if (existing) {
-      if (actorType !== PkiResourceMemberKind.Group) {
-        const orgAccess = await membershipService.findEffectiveOrgMembership({
-          actor: targetActor,
-          orgId: actor.org.id
-        });
-        if (!orgAccess?.isActive) {
-          throw new BadRequestError({
-            message: "The target member is no longer an active member of this organization, so access was not granted."
-          });
-        }
-      }
       const res = await membershipService.changeMembership({
         membershipId: existing.id,
         roles: [roleInput],
@@ -340,7 +377,7 @@ export const pkiResourceAccessServiceFactory = ({
     if (!grant) {
       throw new BadRequestError({ message: "Could not save access grant." });
     }
-    return grant;
+    return { grant, resourceName: resource.name, actorLabel: formatActorLabel(grant) };
   };
 
   const updateAccess = async ({
@@ -350,8 +387,8 @@ export const pkiResourceAccessServiceFactory = ({
     resourceId,
     membershipId,
     role
-  }: TUpdatePkiResourceAccessDTO): Promise<TPkiResourceAccessGrant> => {
-    await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
+  }: TUpdatePkiResourceAccessDTO) => {
+    const resource = await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
 
     const permission = await pkiResourcePermissionService.getResourcePermission(
       { actor, projectId, resourceType, resourceId },
@@ -388,7 +425,7 @@ export const pkiResourceAccessServiceFactory = ({
     if (!grant) {
       throw new BadRequestError({ message: "Could not update access grant." });
     }
-    return grant;
+    return { grant, resourceName: resource.name, actorLabel: formatActorLabel(grant) };
   };
 
   const revokeAccess = async ({
@@ -397,8 +434,8 @@ export const pkiResourceAccessServiceFactory = ({
     resourceType,
     resourceId,
     membershipId
-  }: TRevokePkiResourceAccessDTO): Promise<{ membershipId: string }> => {
-    await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
+  }: TRevokePkiResourceAccessDTO) => {
+    const resource = await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
 
     const permission = await pkiResourcePermissionService.getResourcePermission(
       { actor, projectId, resourceType, resourceId },
@@ -422,13 +459,24 @@ export const pkiResourceAccessServiceFactory = ({
       throw new NotFoundError({ message: `Access grant with ID '${membershipId}' not found.` });
     }
 
+    const details = await $buildDetailsMap([existing]);
+    const existingGrant = $toGrant(existing, details, new Date());
+    const actorType = toMemberKind(existing.actor.type);
+    const actorLabel = existingGrant ? formatActorLabel(existingGrant) : existing.actor.id;
+
     await membershipService.removeMembers({
       scope,
       membershipIds: [membershipId],
       mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
     });
 
-    return { membershipId };
+    return {
+      membershipId,
+      resourceName: resource.name,
+      actorType,
+      actorId: existing.actor.id,
+      actorLabel
+    };
   };
 
   const grantActorsFullAccess: TPkiResourceAccessService["grantActorsFullAccess"] = async (

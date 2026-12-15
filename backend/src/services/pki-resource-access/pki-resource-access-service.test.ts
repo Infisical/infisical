@@ -46,17 +46,17 @@ const arrange = () => {
     pkiResourcePermissionService,
     certificateAuthorityDAL: {
       findById: vi.fn(async (id: string) =>
-        id === caId ? ({ id: caId, projectId, name: "corp-root-ca" } as never) : undefined
+        (id === caId ? { id: caId, projectId, name: "corp-root-ca" } : undefined) as never
       )
     },
     certificatePolicyDAL: {
       findById: vi.fn(async (id: string) =>
-        id === policyId ? ({ id: policyId, projectId, name: "tls-server" } as never) : undefined
+        (id === policyId ? { id: policyId, projectId, name: "tls-server" } : null) as never
       )
     },
     certificateProfileDAL: {
       findById: vi.fn(async (id: string) =>
-        id === profileId ? ({ id: profileId, projectId, slug: "web-tls" } as never) : undefined
+        (id === profileId ? { id: profileId, projectId, slug: "web-tls" } : null) as never
       )
     },
     userDAL: {
@@ -173,7 +173,7 @@ describe("pkiResourceAccessService", () => {
     expect(initial.callerCapabilities.canEdit).toBe(false);
     expect(initial.grants).toHaveLength(0);
 
-    const selfGrant = await accessService.grantAccess({
+    const { grant: selfGrant } = await accessService.grantAccess({
       actor: actorForUser(adminUserId),
       projectId,
       resourceType: ResourceType.CertificateAuthority,
@@ -218,7 +218,7 @@ describe("pkiResourceAccessService", () => {
       role: ResourceMembershipRole.Admin
     });
 
-    const demoted = await accessService.updateAccess({
+    const { grant: demoted } = await accessService.updateAccess({
       actor: actorForUser(adminUserId),
       projectId,
       resourceType: ResourceType.CertificateAuthority,
@@ -234,7 +234,7 @@ describe("pkiResourceAccessService", () => {
       arrange();
     await seedOrgAndProject();
 
-    const identityGrant = await accessService.grantAccess({
+    const { grant: identityGrant } = await accessService.grantAccess({
       actor: actorForUser(adminUserId),
       projectId,
       resourceType: ResourceType.CertificatePolicy,
@@ -247,7 +247,7 @@ describe("pkiResourceAccessService", () => {
     expect(identityGrant.role).toBe(ResourceMembershipRole.Operator);
     expect(identityGrant.details).toEqual({ name: "terraform-bot", authMethod: "universal-auth" });
 
-    const groupGrant = await accessService.grantAccess({
+    const { grant: groupGrant } = await accessService.grantAccess({
       actor: actorForUser(adminUserId),
       projectId,
       resourceType: ResourceType.CertificatePolicy,
@@ -373,6 +373,19 @@ describe("pkiResourceAccessService", () => {
         actorId: randomUUID(),
         role: ResourceMembershipRole.Operator
       })
-    ).rejects.toBeInstanceOf(RuleViolationError);
+    ).rejects.toBeInstanceOf(BadRequestError);
+
+    // Foreign group not belonging to this organization must also be refused.
+    await expect(
+      accessService.grantAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: caId,
+        actorType: PkiResourceMemberKind.Group,
+        actorId: randomUUID(),
+        role: ResourceMembershipRole.Admin
+      })
+    ).rejects.toBeInstanceOf(BadRequestError);
   });
 });
