@@ -160,7 +160,7 @@ import {
   type ImportSecretsRequest,
   ImportSecretsSheet
 } from "./secrets/import-secrets/import-secrets-sheet";
-import { SecretDropzone } from "./secrets/import-secrets/secret-dropzone";
+import { SecretDropOverlay, useSecretFileDrop } from "./secrets/import-secrets/secret-dropzone";
 import {
   ROW_ACTION_SLOTS,
   type RowContext,
@@ -1776,6 +1776,11 @@ export const OverviewPage = () => {
     ProjectPermissionSecretActions.Create,
     anySecret
   );
+  const uploadBlock = writeBlock ?? createBlock;
+  const fileDrop = useSecretFileDrop({
+    disabledReason: uploadBlock,
+    onFile: (file) => setImportRequest({ step: "upload", file })
+  });
   const addBlocks: AddNewBlocks = {
     secret: createBlock,
     upload: createBlock,
@@ -2079,43 +2084,34 @@ export const OverviewPage = () => {
     if (isFiltered) return <NoResultsState size="default" filters onClear={clearFilters} />;
     if (createBlock) return <EmptyState icon="key" title="This table is empty" />;
     return (
-      <SecretDropzone
-        disabledReason={writeBlock}
-        onFile={(file) => setImportRequest({ step: "upload", file })}
-      >
-        <div className={styles.dropPad}>
-          <EmptyState
-            icon="upload"
-            title="This table is empty"
-            description="Drag and drop a secrets file here"
-            actions={
-              <>
-                {gate(
-                  writeBlock,
-                  <Button
-                    variant="outline"
-                    icon="upload"
-                    disabledReason={writeBlock}
-                    onClick={() => setImportRequest({ step: "upload" })}
-                  >
-                    Upload secrets
-                  </Button>
-                )}
-                {gate(
-                  writeBlock,
-                  <Button
-                    icon="plus"
-                    disabledReason={writeBlock}
-                    onClick={() => openFlow("secret")}
-                  >
-                    Add a new secret
-                  </Button>
-                )}
-              </>
-            }
-          />
-        </div>
-      </SecretDropzone>
+      <div className={styles.dropPad}>
+        <EmptyState
+          icon="upload"
+          title="This table is empty"
+          description="Drag and drop a secrets file here"
+          actions={
+            <>
+              {gate(
+                writeBlock,
+                <Button
+                  variant="outline"
+                  icon="upload"
+                  disabledReason={writeBlock}
+                  onClick={() => setImportRequest({ step: "upload" })}
+                >
+                  Upload secrets
+                </Button>
+              )}
+              {gate(
+                writeBlock,
+                <Button icon="plus" disabledReason={writeBlock} onClick={() => openFlow("secret")}>
+                  Add a new secret
+                </Button>
+              )}
+            </>
+          }
+        />
+      </div>
     );
   })();
   const unavailableState = (() => {
@@ -2323,7 +2319,8 @@ export const OverviewPage = () => {
     <BreadthContext value={holdBreadth}>
       <ReferenceSourceProvider value={referenceSource}>
         <div ref={root}>
-          <div>
+          <div className={styles.dropRoot} {...fileDrop.handlers}>
+            <SecretDropOverlay isDragActive={fileDrop.isDragActive} disabledReason={uploadBlock} />
             <div>
               <div className={styles.page}>
                 <PageHeader
