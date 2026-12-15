@@ -1,22 +1,12 @@
 /* eslint-disable no-await-in-loop */
 import RE2 from "re2";
 
-import {
-  AppConnectionProvider,
-  LdapClient,
-  LdapTargetConfigurationError,
-  toLdapConnectionConfig,
-  TWinRMConnection,
-  TWinRMCredentials,
-  TWinRMGatewayDeps,
-  WinRMClient
-} from "@app/domains/platform/app-connections/ce/module";
+import { TWinRMGatewayDeps, WinRMClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService,
-  WinRmRpcEndpoint,
-  WinRmRunCommandResult
+  WinRmRpcEndpoint
 } from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
@@ -43,17 +33,12 @@ import {
   runHealthCheckCommand,
   THealthCheckCommandResult
 } from "../pki-sync-health-check-command-fns";
-import {
-  HOST_COMMAND_TIMEOUT_MS,
-  HostCommandKind,
-  renderHostCommandContext,
-  THostCommandContext,
-  THostCommandExecutionResult,
-  toPowerShellLiteral
-} from "../pki-sync-host-command-fns";
-import { describeHostFailure, resolveGatewayLabel, withReachabilityDeadline } from "../pki-sync-host-error-fns";
+import { findCertificateThumbprint, HostCommandKind, THostCommandCertificate } from "../pki-sync-host-command-fns";
+import { describeHostFailure, resolveGatewayLabel } from "../pki-sync-host-error-fns";
 import { buildPostSyncCommandPlan, runPostSyncCommand, TPostSyncCommandPlan } from "../pki-sync-post-sync-command-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
+import { executeWinRMHostCommand, testWinRMReachability } from "../pki-sync-winrm-fns";
+import { buildWinRMTarget, TWinRMSyncTarget } from "../pki-sync-winrm-target-fns";
 import { WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT } from "./windows-server-pki-sync-constants";
 import { TWindowsServerPkiSyncConfig } from "./windows-server-pki-sync-types";
 
@@ -96,87 +81,6 @@ const resolveWindowsExportOptions = (options: TWindowsServerSyncOptions) => ({
 
 const TRAILING_BACKSLASH = new RE2("\\\\+$");
 const joinWindowsPath = (dir: string, name: string): string => `${dir.replace(TRAILING_BACKSLASH, "")}\\${name}`;
-
-type TWinRMSyncTarget = {
-  credentials: TWinRMCredentials;
-  gatewayId?: string;
-  gatewayPoolId?: string | null;
-};
-
-type TGatewayServices = Pick<
-  TWindowsServerPkiSyncFactoryDeps,
-  "gatewayConnectionService" | "gatewayRoutingService" | "keyStore"
->;
-
-const DEFAULT_WINRM_PORT = 5985;
-const DEFAULT_WINRM_HTTPS_PORT = 5986;
-
-const buildLdapBackedWinRMTarget = async (
-  pkiSync: THealthCheckTarget,
-  gatewayServices: TGatewayServices
-): Promise<TWinRMSyncTarget> => {
-  const { connection } = pkiSync;
-  const { host, port, sslEnabled, sslRejectUnauthorized, sslCertificate } =
-    pkiSync.destinationConfig as TWindowsServerPkiSyncConfig;
-
-  const credentials = await new LdapClient(toLdapConnectionConfig(connection), {
-    gatewayConnectionService: gatewayServices.gatewayConnectionService,
-    gatewayRoutingService: gatewayServices.gatewayRoutingService
-  })
-    .resolveHostCredentials({ host, connectionName: connection.name }, gatewayServices.keyStore)
-    .catch((err: unknown) => {
-      if (err instanceof LdapTargetConfigurationError) {
-        throw new PkiSyncError({ shouldRetry: false, message: err.message });
-      }
-      throw err;
-    });
-
-  return {
-    credentials: {
-      ...credentials,
-      port: port ?? (sslEnabled ? DEFAULT_WINRM_HTTPS_PORT : DEFAULT_WINRM_PORT),
-      sslEnabled,
-      sslRejectUnauthorized,
-      sslCertificate
-    },
-    gatewayId: connection.gatewayId,
-    gatewayPoolId: connection.gatewayPoolId
-  };
-};
-
-const buildWinRMTarget = async (
-  pkiSync: THealthCheckTarget,
-  gatewayServices: TGatewayServices
-): Promise<TWinRMSyncTarget> => {
-  const { connection } = pkiSync;
-
-  if (connection.app === AppConnectionProvider.LDAP) return buildLdapBackedWinRMTarget(pkiSync, gatewayServices);
-
-  if (connection.app !== AppConnectionProvider.WinRM) {
-    throw new PkiSyncError({
-      shouldRetry: false,
-      message: `A ${connection.app} connection cannot deliver to a Windows Server sync.`
-    });
-  }
-
-  const credentials = connection.credentials as TWinRMConnection["credentials"];
-
-  const winrmCredentials: TWinRMCredentials = {
-    host: credentials.host,
-    port: credentials.port ?? DEFAULT_WINRM_PORT,
-    username: credentials.username,
-    password: credentials.password,
-    sslEnabled: credentials.sslEnabled,
-    sslRejectUnauthorized: credentials.sslRejectUnauthorized,
-    sslCertificate: credentials.sslCertificate
-  };
-
-  return {
-    credentials: winrmCredentials,
-    gatewayId: connection.gatewayId,
-    gatewayPoolId: connection.gatewayPoolId
-  };
-};
 
 // Deletes files for tracked certificates that are no longer in the active set (revoked, expired, or
 // unlinked from the sync) and drops their tracking rows. Paths just (re)written this run are skipped
@@ -248,22 +152,6 @@ export const reconcileWindowsServerRemovals = async (args: {
   return { removed, failedRemovals };
 };
 
-const executeWindowsServerHostCommand = async (
-  kind: HostCommandKind,
-  plan: { command: string; context: THostCommandContext },
-  target: TWinRMSyncTarget,
-  gatewayDeps: TWinRMGatewayDeps
-): Promise<THostCommandExecutionResult> => {
-  const result = await new WinRMClient(target, gatewayDeps).execute<WinRmRunCommandResult>({
-    endpoint: WinRmRpcEndpoint.RunCommand,
-    params: {
-      command: renderHostCommandContext(plan.command, plan.context, toPowerShellLiteral),
-      timeoutMs: HOST_COMMAND_TIMEOUT_MS[kind]
-    }
-  });
-  return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode };
-};
-
 const runWindowsServerHealthCheckCommand = async ({
   pkiSync,
   certificateMap,
@@ -296,7 +184,7 @@ const runWindowsServerHealthCheckCommand = async ({
     secretsToRedact: [plan.context.pkcs12Password],
     execute: async () => {
       if (target instanceof Error) throw target;
-      return executeWindowsServerHostCommand(HostCommandKind.HealthCheck, plan, target, gatewayDeps);
+      return executeWinRMHostCommand(HostCommandKind.HealthCheck, plan, target, gatewayDeps);
     }
   });
 };
@@ -315,7 +203,7 @@ const runWindowsServerPostSyncCommand = ({
   runPostSyncCommand({
     syncId,
     secretsToRedact: [plan.context.pkcs12Password],
-    execute: () => executeWindowsServerHostCommand(HostCommandKind.PostSync, plan, target, gatewayDeps)
+    execute: () => executeWinRMHostCommand(HostCommandKind.PostSync, plan, target, gatewayDeps)
   });
 
 export const windowsServerPkiSyncFactory = ({
@@ -349,7 +237,7 @@ export const windowsServerPkiSyncFactory = ({
     // Paths confirmed on the host this run. Keeps the removal pass from deleting a file a renewal
     // just rewrote under the same name, and tells the post-sync command what landed.
     const deliveredPaths = new Set<string>();
-    const deliveredCertificates: Array<{ paths: string[]; commonName?: string }> = [];
+    const deliveredCertificates: THostCommandCertificate[] = [];
     const target = await buildWinRMTarget(pkiSync, gatewayDeps);
     const gatewayLabel = await resolveGatewayLabel(gatewayReadService, target.gatewayId);
     const describeFailure = (error: unknown) =>
@@ -425,7 +313,11 @@ export const windowsServerPkiSyncFactory = ({
         });
 
         paths.forEach((deliveredPath) => deliveredPaths.add(deliveredPath));
-        deliveredCertificates.push({ paths, commonName: certData.commonName ?? undefined });
+        deliveredCertificates.push({
+          paths,
+          commonName: certData.commonName ?? undefined,
+          thumbprint: findCertificateThumbprint(cert)
+        });
         if (typeof certificateId === "string") {
           let record = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);
           if (!record) {
@@ -548,20 +440,8 @@ export const windowsServerPkiSyncFactory = ({
     });
 
   const testReachability = async (pkiSync: TPkiSyncWithCredentials): Promise<void> => {
-    const target = await buildWinRMTarget(pkiSync, gatewayDeps);
     const { host } = pkiSync.destinationConfig as TWindowsServerPkiSyncConfig;
-
-    try {
-      await withReachabilityDeadline(() =>
-        new WinRMClient(target, gatewayDeps).execute({ endpoint: WinRmRpcEndpoint.Test })
-      );
-    } catch (err) {
-      const gatewayLabel = await resolveGatewayLabel(gatewayReadService, target.gatewayId);
-      throw new PkiSyncError({
-        shouldRetry: false,
-        message: describeHostFailure({ error: err, host, gatewayLabel, transport: "WinRM" })
-      });
-    }
+    await testWinRMReachability(pkiSync, gatewayDeps, () => host);
   };
 
   return { syncCertificates, removeCertificates, runHealthCheck, testReachability };

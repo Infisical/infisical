@@ -252,5 +252,8 @@ backend/src/services/certificate-v3/certificate-v3-service.test.ts:generic-api-k
 docs/documentation/platform/pki/ca/private-ca.mdx:generic-api-key:366
 backend/src/domains/platform/gateway/ee/clients/gateway-agent/client.test.ts:generic-password:39
 backend/src/domains/platform/gateway/ee/clients/gateway-agent/client.test.ts:generic-password:114
-backend/src/services/pki-sync/f5-big-ip/f5-big-ip-pki-sync-fns.test.ts:generic-password:105
-backend/src/services/pki-sync/kemp-loadmaster/kemp-loadmaster-pki-sync-fns.test.ts:generic-password:130
+backend/src/domains/platform/user-accounts/ce/services/credentials/service.integration-test.ts:generic-password:54
+backend/src/domains/platform/user-federation/ee/clients/ldap/client.integration-test.ts:generic-password:190
+backend/src/domains/platform/user-federation/ee/clients/ldap/client.integration-test.ts:generic-password:203
+backend/src/services/pki-sync/f5-big-ip/f5-big-ip-pki-sync-fns.test.ts:generic-password:102
+backend/src/services/pki-sync/kemp-loadmaster/kemp-loadmaster-pki-sync-fns.test.ts:generic-password:127

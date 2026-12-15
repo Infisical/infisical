@@ -4,7 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { createNotification } from "@app/components/notifications";
 import {
   hasAnyFilter,
-  isCertificateOrderTheOnlyFilter
+  isCertificateOrderTheOnlyFilter,
+  isKeyAlgorithmAllowedForPkiSync
 } from "@app/components/pki-syncs/forms/pki-sync-filter-fns";
 import {
   Button,
@@ -48,17 +49,24 @@ type Props = {
     data?: {
       certificateId?: string;
       commonName?: string;
+      keyAlgorithm?: string | null;
     };
   };
   handlePopUpToggle: (popUpName: "managePkiSyncs", state?: boolean) => void;
   applicationName?: string;
 };
 
-const getSyncUnavailableReason = (sync: TPkiSync): string | null => {
+const getSyncUnavailableReason = (
+  sync: TPkiSync,
+  keyAlgorithm?: string | null,
+  isAttached?: boolean
+): string | null => {
   if (!sync.applicationId) return "Not attached to an Application";
   if (!hasAnyFilter(sync.filters)) return "No filters set";
   if (!isCertificateOrderTheOnlyFilter(sync.filters))
     return "Selects certificates by profile or metadata";
+  if (!isAttached && !isKeyAlgorithmAllowedForPkiSync(sync.destination, keyAlgorithm))
+    return "Supports RSA certificates only";
   return null;
 };
 
@@ -78,7 +86,7 @@ export const CertificateManagePkiSyncsModal = ({
   const { currentOrg } = useOrganization();
   const { currentProject } = useProject();
   const navigate = useNavigate();
-  const { certificateId, commonName } = popUp.data || {};
+  const { certificateId, commonName, keyAlgorithm } = popUp.data || {};
 
   const { data: pkiSyncs = [], isPending } = useListPkiSyncsWithCertificate(
     currentProject?.id || "",
@@ -279,7 +287,11 @@ export const CertificateManagePkiSyncsModal = ({
                 </TableHeader>
                 <TableBody>
                   {paginatedSyncs.map((sync) => {
-                    const unavailableReason = getSyncUnavailableReason(sync);
+                    const unavailableReason = getSyncUnavailableReason(
+                      sync,
+                      keyAlgorithm,
+                      initialSyncIds.has(sync.id)
+                    );
                     const managesItsOwnCertificates = Boolean(unavailableReason);
 
                     return (

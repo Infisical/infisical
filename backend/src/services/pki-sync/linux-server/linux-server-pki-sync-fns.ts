@@ -46,9 +46,11 @@ import {
   THealthCheckCommandResult
 } from "../pki-sync-health-check-command-fns";
 import {
+  findCertificateThumbprint,
   HOST_COMMAND_TIMEOUT_MS,
   HostCommandKind,
   renderHostCommandContext,
+  THostCommandCertificate,
   THostCommandContext,
   toPosixShellLiteral
 } from "../pki-sync-host-command-fns";
@@ -454,7 +456,7 @@ export const linuxServerPkiSyncFactory = ({
     // Paths confirmed on the host this run. Keeps the removal pass from deleting a file a renewal
     // just rewrote under the same name, and tells the post-sync command what landed.
     const deliveredPaths = new Set<string>();
-    const deliveredCertificates: Array<{ paths: string[]; commonName?: string }> = [];
+    const deliveredCertificates: THostCommandCertificate[] = [];
     let uploaded = 0;
     let removed = 0;
 
@@ -546,7 +548,11 @@ export const linuxServerPkiSyncFactory = ({
           }
 
           const primaryPath = writtenPaths[0];
-          deliveredCertificates.push({ paths: writtenPaths, commonName: certData.commonName ?? undefined });
+          deliveredCertificates.push({
+            paths: writtenPaths,
+            commonName: certData.commonName ?? undefined,
+            thumbprint: findCertificateThumbprint(cert)
+          });
           if (typeof certificateId === "string") {
             let record = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);
             if (!record) {

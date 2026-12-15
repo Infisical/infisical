@@ -23,6 +23,11 @@ export type TBitbucketVariable = {
   type: string;
 };
 
+export type TBitbucketListVariablesResponse = {
+  values: TBitbucketVariable[];
+  next?: string;
+};
+
 export type TBitbucketListVariables = {
   workspaceSlug: string;
   repositorySlug: string;

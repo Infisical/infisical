@@ -12,18 +12,24 @@ import {
   hasAnyFilter
 } from "@app/components/pki-syncs/forms/pki-sync-filter-fns";
 import {
+  isEmptyIisBindingRow,
+  isEmptyPrivateKeyAccessRow
+} from "@app/components/pki-syncs/forms/schemas/windows-certificate-store-pki-sync-destination-schema";
+import {
   BOOLEAN_SYNC_OPTION_FIELDS,
   getPaloAltoNetworksProfileLabel,
   getSyncOptionDisplayValue,
   getUnusedExportOptionKeys,
   isPaloAltoNetworksPkiSync,
   KEY_VALUE_SYNC_OPTION_FIELDS,
-  VALUE_SYNC_OPTION_FIELDS
+  VALUE_SYNC_OPTION_FIELDS,
+  WINDOWS_CERTIFICATE_STORE_LABELS
 } from "@app/helpers/pkiSyncs";
-import type { PkiSyncExportFormat } from "@app/hooks/api/pkiSyncs/enums";
+import { PkiSync, type PkiSyncExportFormat } from "@app/hooks/api/pkiSyncs/enums";
 import type {
   TPaloAltoNetworksSslTlsProfilePkiSync,
-  TPkiSyncFilters
+  TPkiSyncFilters,
+  TWindowsIisBinding
 } from "@app/hooks/api/pkiSyncs/types";
 
 import { ProviderLabel } from "../../../../components/provider-label";
@@ -89,6 +95,11 @@ const paloAltoItems = (config: TPaloAltoNetworksReviewConfig): [string, ReactNod
     : [])
 ];
 
+export const iisBindingLabel = (binding: TWindowsIisBinding) =>
+  `${binding.siteName} ${binding.ipAddress}:${binding.port}${binding.hostname ? `:${binding.hostname}` : ""}${
+    binding.sni ? ", SNI" : ""
+  }`;
+
 export const PkiSyncReviewFields = ({ applicationId }: { applicationId?: string } = {}) => {
   const { values } = usePkiSyncDraft();
   const { projectId } = usePkiSyncScope();
@@ -112,11 +123,19 @@ export const PkiSyncReviewFields = ({ applicationId }: { applicationId?: string 
     applicationId
   });
 
+  const isStore = destination === PkiSync.WindowsCertificateStore;
+  const iisBindings = ((options?.iisBindings ?? []) as TWindowsIisBinding[]).filter(
+    (binding) => !isEmptyIisBindingRow(binding)
+  );
+  const privateKeyAccounts = ((options?.privateKeyAccess ?? []) as { identity?: string }[]).filter(
+    (row) => !isEmptyPrivateKeyAccessRow(row)
+  );
+
   const { syncOption } = usePkiSyncOption(destination!);
   const acceptsOnlyCertificateOrders =
     getPkiSyncCertificateCap({
       destinationMaxCertificates: syncOption?.maxCertificates,
-      syncOptions: options,
+      syncOptions: { ...options, iisBindings },
       destinationConfig: config
     }) !== undefined;
 
@@ -166,6 +185,23 @@ export const PkiSyncReviewFields = ({ applicationId }: { applicationId?: string 
         ][])
       : []),
     ...(config?.sslEnabled ? ([["WinRM transport", "HTTPS"]] as [string, ReactNode][]) : []),
+    ...(isStore
+      ? ([
+          ["Certificate store", WINDOWS_CERTIFICATE_STORE_LABELS[config?.store as string]],
+          [
+            "IIS bindings",
+            iisBindings.length ? (
+              <Stack key="iis-bindings" gap={4}>
+                {iisBindings.map((binding) => (
+                  <span key={iisBindingLabel(binding)}>{iisBindingLabel(binding)}</span>
+                ))}
+              </Stack>
+            ) : (
+              "None"
+            )
+          ]
+        ] as [string, ReactNode][])
+      : []),
     ...(isPaloAltoNetworksPkiSync(destination) && config
       ? paloAltoItems(config as TPaloAltoNetworksReviewConfig)
       : [])
@@ -173,6 +209,25 @@ export const PkiSyncReviewFields = ({ applicationId }: { applicationId?: string 
 
   const optionItems: [string, ReactNode][] = [
     ["Auto-sync", enabledBadge(Boolean(isAutoSyncEnabled))],
+    ...(isStore
+      ? ([
+          ["Private key export", options?.allowPrivateKeyExport ? "Allowed" : "Not allowed"],
+          ...(privateKeyAccounts.length
+            ? [
+                [
+                  "Private key access",
+                  <Inline key="private-key-access" gap={4}>
+                    {privateKeyAccounts.map((account) => (
+                      <Badge key={account.identity} tone="soft">
+                        {account.identity}
+                      </Badge>
+                    ))}
+                  </Inline>
+                ]
+              ]
+            : [])
+        ] as [string, ReactNode][])
+      : []),
     ...BOOLEAN_SYNC_OPTION_FIELDS.flatMap(({ key, label }): [string, ReactNode][] => {
       const value = options?.[key];
       if (typeof value !== "boolean" || inapplicableOptionKeys.has(key)) return [];
