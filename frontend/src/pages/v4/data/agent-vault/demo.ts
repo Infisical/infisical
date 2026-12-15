@@ -4,6 +4,7 @@ import {
   AgentVaultHttpMethod,
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability,
+  AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
   AgentVaultServiceType,
@@ -1007,43 +1008,31 @@ const memberName = (member: TAgentVaultProductMember) =>
     : member.name;
 
 const DEMO_MCP_ORG = { id: "demo", name: "Acme" };
+const DEMO_MCP_PROJECT = { id: "agent-platform", name: "Agent Platform" };
 
-const mcpService = (
-  index: number,
-  name: string,
-  hostPattern: string,
-  extra: Partial<TAgentVaultMcpAuthorizationService> = {}
-): TAgentVaultMcpAuthorizationService => ({
-  id: uuid("d6", index),
-  name,
-  type: AgentVaultServiceType.Mcp,
-  hostPattern,
-  credentialType: AgentVaultCredentialType.Bearer,
-  serverUrl: `https://${hostPattern.replace(/:443$/, "")}/mcp`,
-  needsPersonalSetup: false,
-  personalValuesSet: false,
-  mcpAvailability: AgentVaultMcpAvailability.Available,
-  ...extra
-});
-
-const DEMO_MCP_SERVICES = [
-  mcpService(1, "linear-mcp", "mcp.linear.app:443"),
-  mcpService(2, "notion-mcp", "mcp.notion.com:443", {
-    credentialType: AgentVaultCredentialType.OAuth,
-    needsPersonalSetup: true
-  }),
-  mcpService(3, "atlassian-mcp", "mcp.atlassian.com:443", {
-    mcpAvailability: AgentVaultMcpAvailability.UnsupportedTransport
-  }),
-  mcpService(4, "sentry-mcp", "mcp.sentry.dev:443"),
-  mcpService(5, "github-mcp", "api.githubcopilot.com:443", {
-    credentialType: AgentVaultCredentialType.OAuth,
-    needsPersonalSetup: true,
-    personalValuesSet: true
-  }),
-  mcpService(6, "stripe-mcp", "mcp.stripe.com:443", { needsPersonalSetup: true }),
-  mcpService(7, "zendesk-mcp", "mcp.zendesk.com:443")
-];
+// The approval page lists the project's MCP services from the shared store, so Connect on it writes where Services
+// reads, and the row shows the new state without a refetch.
+const demoMcpServices = (project: TDemoProject): TAgentVaultMcpAuthorizationService[] =>
+  project.services.flatMap((service) =>
+    service.type === AgentVaultServiceType.Mcp
+      ? [
+          {
+            id: service.id,
+            name: service.name,
+            type: service.type,
+            hostPattern: service.hostPattern,
+            credentialType: service.credential.type,
+            serverUrl: service.serverUrl,
+            needsPersonalSetup: Boolean(service.personalValues),
+            personalValuesSet: service.personalValues?.isConfigured ?? false,
+            mcpAvailability:
+              service.transport === AgentVaultMcpTransport.Sse
+                ? AgentVaultMcpAvailability.UnsupportedTransport
+                : AgentVaultMcpAvailability.Available
+          }
+        ]
+      : []
+  );
 
 // The backend's exact refusal messages (agent-vault-mcp-endpoint-service.ts), so the demo reads like the product.
 const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
@@ -1060,10 +1049,10 @@ const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
 
 // The client ID picks the scenario: "claude" is an app Infisical recognizes, "demo-<refusal>" is refused with that
 // code, and anything else names itself.
-const demoMcpAuthorizationRequest = ({
-  clientId,
-  orgId
-}: TGetAgentVaultMcpAuthorizationRequestDTO): TAgentVaultMcpAuthorizationRequest => {
+const demoMcpAuthorizationRequest = (
+  { clientId, orgId }: TGetAgentVaultMcpAuthorizationRequestDTO,
+  services: TAgentVaultMcpAuthorizationService[]
+): TAgentVaultMcpAuthorizationRequest => {
   const app =
     clientId === "claude"
       ? { id: clientId, name: "Claude", host: "claude.ai", key: "claude" }
@@ -1088,9 +1077,9 @@ const demoMcpAuthorizationRequest = ({
     app,
     organization: DEMO_MCP_ORG,
     refusal: null,
-    project: { id: "agent-platform", name: "Agent Platform" },
+    project: DEMO_MCP_PROJECT,
     mcpGateway: { name: "prod-us-east", publicUrl: "https://mcp.acme.com" },
-    services: DEMO_MCP_SERVICES
+    services
   };
 };
 
@@ -1660,12 +1649,15 @@ export const agentVaultDemo: AgentVaultAdapter = {
       scopes: []
     })
   ),
-  useMcpAuthorizationRequest: (_, params) => ({
-    data: params ? demoMcpAuthorizationRequest(params) : undefined,
-    isPending: false,
-    error: null,
-    refetch: async () => undefined
-  }),
+  useMcpAuthorizationRequest: (_, params) => {
+    const project = demoProject(agentVaultDemoStore.use(), DEMO_MCP_PROJECT.id);
+    return {
+      data: params ? demoMcpAuthorizationRequest(params, demoMcpServices(project)) : undefined,
+      isPending: false,
+      error: null,
+      refetch: async () => undefined
+    };
+  },
   useCreateMcpAuthorization: fixtureMutation(() => ({ callbackUrl: "" })),
   useDenyMcpAuthorization: fixtureMutation(() => ({ callbackUrl: "" }))
 };

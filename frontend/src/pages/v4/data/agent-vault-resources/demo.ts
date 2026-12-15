@@ -379,6 +379,35 @@ const seedServices: TAgentVaultService[] = [
     customHeaders: [],
     variableReferences: [],
     hook: null
+  },
+  {
+    ...base(12, "stripe-mcp", "Look up customers and invoices", 3),
+    type: AgentVaultServiceType.Mcp,
+    serverUrl: "https://mcp.stripe.com/mcp",
+    transport: AgentVaultMcpTransport.StreamableHttp,
+    hostPattern: "mcp.stripe.com:443",
+    allowedTools: null,
+    credential: {
+      type: AgentVaultCredentialType.Bearer,
+      headerName: "Authorization",
+      headerPrefix: "Bearer ",
+      memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
+    },
+    customHeaders: [],
+    variableReferences: [],
+    personalValues: {
+      isConfigured: false,
+      fields: [
+        {
+          field: AgentVaultVariableReferenceField.CredentialValue,
+          isSet: false,
+          updatedAt: null,
+          variableReferences: [],
+          oauth: null
+        }
+      ]
+    },
+    hook: null
   }
 ];
 
