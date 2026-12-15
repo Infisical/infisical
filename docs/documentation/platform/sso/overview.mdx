@@ -66,11 +66,12 @@ On a self-hosted instance, an organization admin can turn on **Skip email verifi
 
 The setting works within these limits:
 
-- Only addresses on your organization's [verified email domains](/documentation/platform/email-domain) can sign in, whether the setting is on or off.
-- For OIDC, a member whose identity provider marks the address as unverified still gets a verification code.
-- Name and email changes from your identity provider aren't synced. That still requires [SSO enforcement](#sso-enforcement).
-- Infisical Cloud doesn't offer the setting.
-- Enabling an OIDC configuration requires working SMTP unless the setting is on, and so does turning the setting off while OIDC is active. SAML doesn't check SMTP.
+- Only addresses on your organization's [verified email domains](/documentation/platform/email-domain) can sign in, whether the setting is on or off
+- For OIDC, a member whose identity provider marks the address as unverified still gets a verification code
+- Name and email changes from your identity provider aren't synced (that still requires [SSO enforcement](#sso-enforcement))
+- Infisical Cloud doesn't offer the setting
+- Enabling an OIDC configuration requires working SMTP unless the setting is on
+- Turning the setting off while OIDC is active requires working SMTP (SAML never checks SMTP)
 
 <Warning>
   Turn this on only if your identity provider verifies every email address it sends. If users can set their own email address at the identity provider, someone could take over another member's account on the same domain.

@@ -27,7 +27,7 @@ export const TrustSsoEmailsField = () => {
       <FieldContent>
         <FieldTitle>Skip email verification</FieldTitle>
         <FieldDescription>
-          Members signing in through SAML or OIDC for the first time aren't sent a verification
+          Members signing in through SAML or OIDC for the first time aren&apos;t sent a verification
           code. Turn this on only if your identity provider verifies every email address it sends.
         </FieldDescription>
       </FieldContent>
