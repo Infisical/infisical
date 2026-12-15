@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { CheckIcon, ClipboardListIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Card,
   CardContent,
@@ -65,8 +66,8 @@ export const ProjectMemberDetailsSection = ({ membership }: Props) => {
                 <TooltipTrigger asChild>
                   <IconButton
                     aria-label={isCopyingId ? "User ID copied" : "Copy user ID to clipboard"}
-                    onClick={() => {
-                      navigator.clipboard.writeText(userId);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(userId))) return;
                       setCopyTextId("Copied");
                     }}
                     variant="ghost"
@@ -91,8 +92,8 @@ export const ProjectMemberDetailsSection = ({ membership }: Props) => {
                     aria-label={
                       isCopyingEmail ? "User email copied" : "Copy user email to clipboard"
                     }
-                    onClick={() => {
-                      navigator.clipboard.writeText(email);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(email))) return;
                       setCopyEmail("Copied");
                     }}
                     variant="ghost"

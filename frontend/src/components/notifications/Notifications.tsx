@@ -8,6 +8,7 @@ import { IconButton } from "@app/components/v3/generic/IconButton";
 import { Toaster } from "@app/components/v3/generic/Toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3/generic/Tooltip";
 import { useTheme } from "@app/components/v3/platform/ThemeProvider";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { isV4Href } from "@app/helpers/v4Bridge";
 import { useTimedReset } from "@app/hooks";
 
@@ -47,8 +48,7 @@ const ToastCopyButton = ({ value, name }: { value: string; name: string }) => {
           className="size-5"
           onClick={(e) => {
             e.stopPropagation();
-            navigator.clipboard
-              .writeText(value)
+            copyToClipboard(value, e.currentTarget)
               .then(() => setCopyText("Copied"))
               .catch(() => {
                 // clipboard write failed (e.g. denied permissions); leave the state unchanged
@@ -151,8 +151,7 @@ export const createNotification = (
         label: `Copy ${copy.name}`,
         onClick: (event) => {
           event.preventDefault();
-          navigator.clipboard
-            .writeText(copy.value)
+          copyToClipboard(copy.value)
             .then(() => toast.success(`Copied ${copy.name}`, { toasterId: CIPHER_TOASTER_ID }))
             .catch(() =>
               toast.error(`Couldn't copy ${copy.name}`, {

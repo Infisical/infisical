@@ -29,7 +29,15 @@ process.env.BREACHED_PASSWORD_CHECK_ENABLED = "false";
 export default {
   name: "knex-env",
   transformMode: "ssr",
-  async setup() {
+  // A spec can set environment variables its server boots with through its docblock, such as
+  // `@vitest-environment-options {"env": {"SITE_URL": "http://localhost:8080"}}`. Vitest keys those options by the
+  // environment's name, which here is this file's configured path. They are put back at teardown, since every spec runs
+  // in the same process.
+  async setup(_global: unknown, options: Record<string, { env?: Record<string, string> } | undefined> = {}) {
+    const specEnv: Record<string, string> = Object.assign({}, ...Object.values(options).map((option) => option?.env));
+    const previousEnv = Object.fromEntries(Object.keys(specEnv).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, specEnv);
+
     const logger = initLogger();
     const databaseCredentials = getDatabaseCredentials(logger);
 
@@ -132,6 +140,11 @@ export default {
         await redis.flushdb("ASYNC");
         redis.disconnect();
         await db.destroy();
+
+        for (const [key, value] of Object.entries(previousEnv)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
       }
     };
   }

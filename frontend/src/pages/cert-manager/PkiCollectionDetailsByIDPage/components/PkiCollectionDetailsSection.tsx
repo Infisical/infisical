@@ -1,5 +1,6 @@
 import { CheckIcon, CopyIcon, PencilIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import { IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/context";
@@ -66,8 +67,8 @@ export const PkiCollectionDetailsSection = ({ collectionId, handlePopUpOpen }: P
                     variant="ghost"
                     size="xs"
                     className="ml-2"
-                    onClick={() => {
-                      navigator.clipboard.writeText(pkiCollection.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(pkiCollection.id))) return;
                       setCopyTextId("Copied");
                     }}
                   >

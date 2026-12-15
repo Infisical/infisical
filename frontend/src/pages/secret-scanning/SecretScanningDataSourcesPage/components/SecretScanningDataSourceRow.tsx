@@ -1,7 +1,7 @@
 import { formatDistanceToNowStrict } from "date-fns";
 import { CopyIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import { SecretScanningScanStatusBadge } from "@app/components/secret-scanning";
 import {
@@ -65,8 +65,8 @@ export const SecretScanningDataSourceRow = ({ dataSource, onDelete, onEdit }: Pr
   const sourceDetails = SECRET_SCANNING_DATA_SOURCE_MAP[type];
   const resourceDescription = RESOURCE_DESCRIPTION_HELPER[type];
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(id);
+  const handleCopyId = async () => {
+    if (!(await copyToClipboardOrNotify(id))) return;
     createNotification({ text: "Data source ID copied to clipboard", type: "info" });
   };
 

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -384,9 +384,9 @@ export const OrgGroupsTable = ({ handlePopUpOpen }: Props) => {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent sideOffset={2} align="end">
                             <DropdownMenuItem
-                              onClick={(e) => {
+                              onClick={async (e) => {
                                 e.stopPropagation();
-                                navigator.clipboard.writeText(id);
+                                if (!(await copyToClipboardOrNotify(id))) return;
                                 createNotification({
                                   text: "Copied group ID to clipboard",
                                   type: "info"

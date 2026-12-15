@@ -5,12 +5,14 @@ import { TableName } from "@app/db/schemas";
 import type { TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 
+import { AgentVaultServiceType } from "../agent-vault/agent-vault-enums";
 import {
   AgentVaultPatternRelation,
   parseHostPatterns,
   relateHostPatterns,
   TAgentVaultHostPattern
 } from "../agent-vault/agent-vault-host-pattern-fns";
+import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 
 export type TAgentVaultResolveDALFactory = ReturnType<typeof agentVaultResolveDALFactory>;
 
@@ -477,7 +479,96 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
     }
   };
 
+  /**
+   * What an MCP session with serviceScope 'all' reaches, read live: every MCP service of the project for an owner who
+   * reaches every bundle (accessBundleIds null), with no bundle named, otherwise the MCP services in the bundles they
+   * reach and the ones granted to them directly. One row per service, credited to its first reached bundle by name so
+   * the same service always reports the same bundle; a service reached only by a direct grant names no bundle. Empty
+   * reach is nothing, never everything.
+   */
+  const findOwnerMcpServices = async (
+    {
+      projectId,
+      accessBundleIds,
+      grantedServiceIds,
+      serviceId,
+      onPrimary
+    }: { projectId: string; serviceId?: string } & TAgentVaultServiceReach & TResolveReadOptions,
+    tx?: Knex
+  ): Promise<TResolveServiceRow[]> => {
+    if (accessBundleIds?.length === 0 && !grantedServiceIds?.length) return [];
+    try {
+      const conn = tx || (onPrimary ? db : db.replicaNode());
+      const query = conn(TableName.AgentVaultService)
+        .where(`${TableName.AgentVaultService}.projectId`, projectId)
+        .where(`${TableName.AgentVaultService}.type`, AgentVaultServiceType.Mcp)
+        .whereNull(`${TableName.AgentVaultService}.sessionId`);
+      if (serviceId) void query.where(`${TableName.AgentVaultService}.id`, serviceId);
+      const serviceColumns = SERVICE_COLUMNS.map((column) => db.ref(column).withSchema(TableName.AgentVaultService));
+
+      // An admin reaches every service by role, not through a bundle: naming one that happens to hold the service would
+      // credit it in logs with access it didn't grant.
+      if (!accessBundleIds) {
+        void query.select(
+          ...serviceColumns,
+          db.raw("NULL::uuid AS ??", ["accessBundleId"]),
+          db.raw("NULL::text AS ??", ["accessBundleName"])
+        );
+      } else {
+        void query
+          .join(
+            TableName.AgentVaultAccessBundleService,
+            `${TableName.AgentVaultAccessBundleService}.serviceId`,
+            `${TableName.AgentVaultService}.id`
+          )
+          .join(TableName.AgentVaultAccessBundle, function joinProjectBundle(this: Knex.JoinClause) {
+            this.on(
+              `${TableName.AgentVaultAccessBundle}.id`,
+              `${TableName.AgentVaultAccessBundleService}.accessBundleId`
+            ).andOn(`${TableName.AgentVaultAccessBundle}.projectId`, `${TableName.AgentVaultService}.projectId`);
+          })
+          .whereIn(`${TableName.AgentVaultAccessBundle}.id`, accessBundleIds)
+          .distinctOn(`${TableName.AgentVaultService}.id`)
+          .select(
+            ...serviceColumns,
+            db.ref("id").withSchema(TableName.AgentVaultAccessBundle).as("accessBundleId"),
+            db.ref("name").withSchema(TableName.AgentVaultAccessBundle).as("accessBundleName")
+          )
+          .orderBy(`${TableName.AgentVaultService}.id`, "asc")
+          .orderBy(`${TableName.AgentVaultAccessBundle}.name`, "asc");
+      }
+
+      const throughBundle = (accessBundleIds?.length === 0 ? [] : await query) as unknown as Omit<
+        TResolveServiceRow,
+        "position"
+      >[];
+      const throughBundleIds = new Set(throughBundle.map((row) => row.id));
+      const grantedOnlyIds = accessBundleIds
+        ? (grantedServiceIds ?? []).filter((id) => !throughBundleIds.has(id) && (!serviceId || id === serviceId))
+        : [];
+      const grantedOnly = grantedOnlyIds.length
+        ? ((await conn(TableName.AgentVaultService)
+            .where(`${TableName.AgentVaultService}.projectId`, projectId)
+            .where(`${TableName.AgentVaultService}.type`, AgentVaultServiceType.Mcp)
+            .whereNull(`${TableName.AgentVaultService}.sessionId`)
+            .whereIn(`${TableName.AgentVaultService}.id`, grantedOnlyIds)
+            .select(
+              ...serviceColumns,
+              db.raw("NULL::uuid AS ??", ["accessBundleId"]),
+              db.raw("NULL::text AS ??", ["accessBundleName"])
+            )) as unknown as Omit<TResolveServiceRow, "position">[])
+        : [];
+
+      return [...throughBundle, ...grantedOnly]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((row, position) => ({ ...row, accessBundleId: row.accessBundleId ?? null, position }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault owner MCP services" });
+    }
+  };
+
   return {
+    findOwnerMcpServices,
     findResolvableServices,
     findServiceOverrides,
     findSessionSkills,

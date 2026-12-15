@@ -3,7 +3,10 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Inline } from "@infisical/cipher/ui/layout";
 import type { DataListItem } from "@infisical/cipher/ui/list";
 
-import { getPaloAltoNetworksProfileLabel } from "@app/helpers/pkiSyncs";
+import {
+  getPaloAltoNetworksProfileLabel,
+  WINDOWS_CERTIFICATE_STORE_LABELS
+} from "@app/helpers/pkiSyncs";
 import {
   PKI_SYNC_EXPORT_FORMAT_LABELS,
   PkiSync,
@@ -204,6 +207,20 @@ const destinationRows = (pkiSync: TPkiSync): DataListItem[] => {
         [
           "Export format",
           exportFormatOf(pkiSync.syncOptions.exportFormat ?? PkiSyncExportFormat.Pkcs12)
+        ]
+      ];
+    }
+    case PkiSync.WindowsCertificateStore: {
+      const host = hostOf(pkiSync.destinationConfig);
+      return [
+        ...(host ? [["Target host", host] as DataListItem] : []),
+        ...(pkiSync.destinationConfig.sslEnabled
+          ? [["WinRM transport", "HTTPS"] as DataListItem]
+          : []),
+        [
+          "Certificate store",
+          WINDOWS_CERTIFICATE_STORE_LABELS[pkiSync.destinationConfig.store] ??
+            pkiSync.destinationConfig.store
         ]
       ];
     }

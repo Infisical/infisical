@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   SecretSyncImportStatusBadge,
@@ -120,18 +120,15 @@ export const SecretSyncRow = ({
 
   const [isIdCopied, setIsIdCopied] = useToggle(false);
 
-  const handleCopyId = useCallback(() => {
+  const handleCopyId = useCallback(async () => {
+    if (!(await copyToClipboardOrNotify(id))) return;
     setIsIdCopied.on();
-    navigator.clipboard.writeText(id);
-
     createNotification({
       text: "Secret Sync ID copied to clipboard",
       type: "info"
     });
 
-    const timer = setTimeout(() => setIsIdCopied.off(), 2000);
-
-    return () => clearTimeout(timer);
+    setTimeout(() => setIsIdCopied.off(), 2000);
   }, [isIdCopied]);
 
   const destinationDetails = SECRET_SYNC_MAP[destination];

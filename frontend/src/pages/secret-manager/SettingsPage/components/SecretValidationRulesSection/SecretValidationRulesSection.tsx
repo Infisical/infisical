@@ -12,7 +12,7 @@ import {
   TriangleAlertIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { GlobPatternTooltip, ProjectPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -780,8 +780,8 @@ export const SecretValidationRulesSection = () => {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem
-                            onClick={() => {
-                              navigator.clipboard.writeText(rule.id);
+                            onClick={async () => {
+                              if (!(await copyToClipboardOrNotify(rule.id))) return;
                               createNotification({
                                 text: "Rule ID copied to clipboard",
                                 type: "success"

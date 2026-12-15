@@ -13,6 +13,7 @@ import { TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import type { TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -105,6 +106,7 @@ export const ProjectsPage = () => {
   return (
     <TooltipProvider>
       <Stack gap={32}>
+        <PageTitle title="Projects" />
         <PageHeader
           title={`${organization.isSubOrganization ? "Sub-organization" : "Organization"} overview`}
         />
