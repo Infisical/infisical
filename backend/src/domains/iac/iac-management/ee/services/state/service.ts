@@ -1,12 +1,13 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacStateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IacStateDocument, TIacStateOutput, TIacStateResource } from "../../models/iac-state-document";
 import { IacStateVersion } from "../../models/iac-state-version";
 import { TIacCipher, TIacClock, TIacStateVersionStore, TIacStores, TIacProjectSettingsStore } from "../dependencies";
-import { TIacPermissionService } from "../permission/service";
+import { lockProjectSettings } from "../helpers/run-lifecycle";
+import { TIacPermissionService, userIdOf } from "../permission/service";
 
 type TProjectInput = { actor: TActorContext; projectId: string };
 type TVersionInput = TProjectInput & { stateVersionId: string };
@@ -25,6 +26,10 @@ export type TIacStateService = {
   getCurrent(input: TProjectInput): Promise<TIacStateSummary | null>;
   getVersion(input: TVersionInput): Promise<TIacStateSummary>;
   getRawState(input: TVersionInput): Promise<{ version: IacStateVersion; state: Buffer }>;
+  // Makes an uploaded state file the project's current state, as a new version. Earlier versions are kept.
+  importState(
+    input: TProjectInput & { state: Buffer }
+  ): Promise<{ version: IacStateVersion; replacedStateVersionId: string | null }>;
 };
 
 export class IacStateService implements TIacStateService {
@@ -61,6 +66,38 @@ export class IacStateService implements TIacStateService {
   async getRawState({ actor, projectId, stateVersionId }: TVersionInput) {
     await this.assertCan(actor, projectId, ProjectPermissionIacStateActions.ReadRaw);
     return this.load(projectId, stateVersionId);
+  }
+
+  async importState({ actor, projectId, state }: TProjectInput & { state: Buffer }) {
+    await this.assertCan(actor, projectId, ProjectPermissionIacStateActions.Import);
+    const document = IacStateDocument.parse(state);
+    document.assertImportable();
+    const encryptedState = await this.cipher.encrypt(projectId, state);
+
+    return this.transactionRunner.run(async ({ stores }) => {
+      const projectSettings = await lockProjectSettings(stores, projectId);
+      const currentId = projectSettings.currentStateVersionId;
+      const current = currentId ? await stores.stateVersionStore.findById(projectId, currentId) : null;
+      if (current?.checksum === document.checksum) {
+        throw new StateConflictError({ message: "This file is already the project's current state" });
+      }
+      const userId = userIdOf(actor);
+      const version = IacStateVersion.create({
+        projectId,
+        previousVersion: await stores.stateVersionStore.findLatestVersionNumber(projectId),
+        runId: null,
+        createdByUserId: userId,
+        checksum: document.checksum,
+        lineage: document.lineage,
+        resourceCount: document.resourceCount,
+        sizeBytes: document.sizeBytes,
+        now: this.clock.now()
+      });
+      projectSettings.recordImportedState({ userId, stateVersionId: version.id });
+      await stores.stateVersionStore.insert(version, encryptedState);
+      await stores.projectSettingsStore.save(projectSettings);
+      return { version, replacedStateVersionId: currentId };
+    });
   }
 
   private async assertCan(actor: TActorContext, projectId: string, action: ProjectPermissionIacStateActions) {

@@ -1,11 +1,13 @@
 import { z } from "zod";
 
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { IacEngine } from "../models/iac-project-settings";
 import { IacRunKind, IacRunStatus } from "../models/iac-run";
+import { IAC_STATE_MAX_BYTES } from "../models/iac-state-document";
 import { IacVariableCategory } from "../models/iac-variable";
 import {
   IacRunJobSchema,
@@ -445,6 +447,58 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       });
       return { versions: versions.map(serializeStateVersion), ...rest };
     }
+  });
+
+  // The file is stored byte for byte, so it is read as a buffer whatever content type the client names.
+  await server.register(async (scope: FastifyZodProvider) => {
+    scope.removeContentTypeParser("application/json");
+    scope.addContentTypeParser(
+      ["application/json", "application/octet-stream"],
+      { parseAs: "buffer" },
+      (_req, body, done) => {
+        done(null, body);
+      }
+    );
+
+    scope.route({
+      method: "POST",
+      url: "/:projectId/state-versions",
+      bodyLimit: IAC_STATE_MAX_BYTES,
+      config: { rateLimit: writeLimit },
+      schema: {
+        operationId: "importIacState",
+        description:
+          "Make an existing Terraform or OpenTofu state file the project's current state. Send the file itself as the request body. It is saved as a new state version; earlier versions are kept.",
+        params: ProjectParams,
+        body: z.instanceof(Buffer),
+        response: { 200: z.object({ stateVersion: IacStateVersionSchema }) }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const { version, replacedStateVersionId } = await services.iacStateService.importState({
+          actor: req.actor,
+          projectId: req.params.projectId,
+          state: req.body
+        });
+        const stateVersion = serializeStateVersion(version);
+        await services.auditLogRecorderService.record(req.actor, {
+          projectId: req.params.projectId,
+          event: {
+            type: EventType.IAC_STATE_IMPORT,
+            metadata: {
+              stateVersionId: stateVersion.id,
+              version: stateVersion.version,
+              replacedStateVersionId,
+              lineage: stateVersion.lineage,
+              resourceCount: stateVersion.resourceCount,
+              sizeBytes: stateVersion.sizeBytes,
+              checksum: stateVersion.checksum
+            }
+          }
+        });
+        return { stateVersion };
+      }
+    });
   });
 
   server.route({

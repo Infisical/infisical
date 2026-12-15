@@ -260,6 +260,27 @@ export const demoInfraManagerActions = {
       ...infraProject,
       settings: { ...infraProject.settings, lock: null }
     })),
+  importState: async (projectId: string, file: File, importedBy: string) => {
+    let resources: { instances?: unknown[] }[];
+    try {
+      resources = JSON.parse(await file.text()).resources ?? [];
+    } catch {
+      throw new Error("The state is not valid JSON");
+    }
+    update(projectId, (infraProject) => ({
+      ...infraProject,
+      stateVersions: [
+        {
+          id: id("sv"),
+          createdAt: new Date().toISOString(),
+          createdBy: importedBy,
+          resourceCount: resources.reduce((sum, r) => sum + (r.instances?.length ?? 0), 0),
+          sizeBytes: file.size
+        },
+        ...infraProject.stateVersions
+      ]
+    }));
+  },
   upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) =>
     update(projectId, (infraProject) => {
       const next: TInfraVariable = {

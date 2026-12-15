@@ -79,7 +79,8 @@ const buildAdminRules = () => {
     [
       ProjectPermissionIacStateActions.ReadRaw,
       ProjectPermissionIacStateActions.Lock,
-      ProjectPermissionIacStateActions.ForceUnlock
+      ProjectPermissionIacStateActions.ForceUnlock,
+      ProjectPermissionIacStateActions.Import
     ],
     ProjectPermissionSub.IacState
   );

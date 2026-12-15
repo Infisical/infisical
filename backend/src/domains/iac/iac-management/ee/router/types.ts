@@ -1,4 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 
 import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunKind } from "../models/iac-run";
@@ -58,4 +59,5 @@ export type TIacRouterServices = {
   iacVcsConnectionService: TIacVcsConnectionService;
   iacExecutorService: TIacExecutorService;
   iacIntegrations: TIacIntegrations;
+  auditLogRecorderService: TAuditLogRecorderService;
 };

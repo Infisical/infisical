@@ -372,7 +372,9 @@ export enum ProjectPermissionIacStateActions {
   // The raw state file, which holds whatever secrets the providers wrote into it.
   ReadRaw = "read-raw",
   Lock = "lock",
-  ForceUnlock = "force-unlock"
+  ForceUnlock = "force-unlock",
+  // Replaces the project's state with an uploaded file, outside any run.
+  Import = "import"
 }
 
 export enum ProjectPermissionIacSettingsActions {

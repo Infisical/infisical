@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { DatabaseIcon, LockIcon, SearchIcon, UnlockIcon } from "lucide-react";
+import { DatabaseIcon, LockIcon, SearchIcon, UnlockIcon, UploadIcon } from "lucide-react";
 
+import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   Alert,
@@ -60,6 +61,8 @@ import { useOrganization, useProject, useUser } from "@app/context";
 import {
   formatInfraBytes,
   formatInfraRelativeTime,
+  INFRA_STATE_IMPORT_COPY,
+  INFRA_STATE_MAX_BYTES,
   infraManagerActions,
   InfraStateBackendType,
   TInfraResource,
@@ -201,6 +204,10 @@ const ResourceSheet = ({
 export const InfraStatePage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
+  const { user } = useUser();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [overwriteFile, setOverwriteFile] = useState<File | null>(null);
   const infraProject = useInfraProject(projectId);
   const { resources, outputs, stateVersions, settings } = infraProject;
   const [search, setSearch] = useState("");
@@ -221,6 +228,28 @@ export const InfraStatePage = () => {
     );
   };
   const current = stateVersions[0];
+  const importState = async (file: File) => {
+    setIsImporting(true);
+    await runInfraAction(
+      infraManagerActions.importState(projectId, file, user.email ?? user.username),
+      INFRA_STATE_IMPORT_COPY.success,
+      INFRA_STATE_IMPORT_COPY.failure
+    );
+    setIsImporting(false);
+  };
+  const pickFile = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > INFRA_STATE_MAX_BYTES) {
+      createNotification({
+        title: INFRA_STATE_IMPORT_COPY.failure,
+        text: INFRA_STATE_IMPORT_COPY.tooLarge,
+        type: "error"
+      });
+      return;
+    }
+    if (current) setOverwriteFile(file);
+    else importState(file);
+  };
   const term = search.trim().toLowerCase();
   const displayed = resources.filter((r) => !term || r.address.toLowerCase().includes(term));
 
@@ -233,6 +262,26 @@ export const InfraStatePage = () => {
         title="State"
         description="The resources this project manages, its outputs, and every version of its state."
       >
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".tfstate,.json,application/json"
+          className="hidden"
+          aria-label="State file"
+          onChange={(event) => {
+            pickFile(event.target.files?.[0]);
+            // eslint-disable-next-line no-param-reassign -- lets the same file be picked again
+            event.target.value = "";
+          }}
+        />
+        <Button
+          variant="outline"
+          isPending={isImporting}
+          onClick={() => fileInput.current?.click()}
+        >
+          <UploadIcon />
+          Import State
+        </Button>
         {lock ? (
           <Button variant="outline" onClick={unlock}>
             <UnlockIcon />
@@ -431,8 +480,7 @@ export const InfraStatePage = () => {
             <CardHeader>
               <CardTitle>State Versions</CardTitle>
               <CardDescription>
-                Each apply writes a new version. Rolling back writes an earlier version as the
-                newest one, without changing real infrastructure.
+                Each apply or import writes a new version. Earlier versions are kept.
               </CardDescription>
             </CardHeader>
             {stateVersions.length === 0 ? (
@@ -440,7 +488,10 @@ export const InfraStatePage = () => {
                 <Empty className="border">
                   <EmptyHeader>
                     <EmptyTitle>No state yet</EmptyTitle>
-                    <EmptyDescription>The first apply writes the first version.</EmptyDescription>
+                    <EmptyDescription>
+                      The first apply writes the first version. To bring a project you already
+                      manage elsewhere, import its state file.
+                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               </CardContent>
@@ -502,6 +553,19 @@ export const InfraStatePage = () => {
 
       <LockDialog isOpen={isLockOpen} onOpenChange={setIsLockOpen} />
       <ResourceSheet resource={resource} onClose={() => setResource(null)} />
+      <ConfirmationAlertDialog
+        isOpen={Boolean(overwriteFile)}
+        onOpenChange={(open) => !open && setOverwriteFile(null)}
+        title={INFRA_STATE_IMPORT_COPY.overwriteTitle}
+        description={INFRA_STATE_IMPORT_COPY.overwriteDescription(overwriteFile?.name ?? "")}
+        confirmKey="import"
+        confirmLabel="Import State"
+        confirmVariant="danger"
+        onConfirm={() => {
+          if (overwriteFile) importState(overwriteFile);
+          setOverwriteFile(null);
+        }}
+      />
       <ConfirmationAlertDialog
         isOpen={isForceUnlockOpen}
         onOpenChange={setIsForceUnlockOpen}

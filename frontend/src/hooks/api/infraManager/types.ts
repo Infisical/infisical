@@ -244,6 +244,8 @@ export type TInfraManagerActions = {
   lock: (projectId: string, lockedBy: string, reason: string) => Promise<void>;
   // `force` releases a lock the caller does not hold; forcing a run's lock ends that run.
   unlock: (projectId: string, options: { force: boolean }) => Promise<void>;
+  // Makes the file the project's current state, as a new version.
+  importState: (projectId: string, file: File, importedBy: string) => Promise<void>;
   upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) => Promise<void>;
   deleteVariable: (projectId: string, variableId: string) => Promise<void>;
   updateSettings: (projectId: string, patch: Partial<TInfraSettings>) => Promise<void>;

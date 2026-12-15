@@ -291,6 +291,23 @@ export class IacProjectSettings {
     this.record.currentStateVersionId = input.stateVersionId;
   }
 
+  // The only way the state pointer moves outside a run. Whoever locked the project by hand may still import, which
+  // is how a migration keeps runs out while the state is replaced.
+  recordImportedState(input: { userId: string | null; stateVersionId: string }): void {
+    const { lock } = this;
+    if (lock?.kind === "run") {
+      throw new StateConflictError({
+        message: "A run is in progress. Wait for it to finish, or cancel or discard it, before importing state."
+      });
+    }
+    if (lock && lock.userId !== input.userId) {
+      throw new StateConflictError({
+        message: "The project was locked by someone else. Ask them to unlock it before importing state."
+      });
+    }
+    this.record.currentStateVersionId = input.stateVersionId;
+  }
+
   toJSON(): TIacProjectSettingsRecord {
     return { ...this.record };
   }

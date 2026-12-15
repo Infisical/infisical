@@ -875,5 +875,8 @@ export enum EventType {
   PERMISSION_DENIED = "permission-denied",
 
   // Audit Log Settings
-  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
+  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
+
+  // Infrastructure Management
+  IAC_STATE_IMPORT = "iac-state-import"
 }

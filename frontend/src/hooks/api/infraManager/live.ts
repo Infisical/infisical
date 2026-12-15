@@ -652,7 +652,7 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
       stateVersions: apiStateVersions.map((version) => ({
         id: version.id,
         createdAt: version.createdAt,
-        createdBy: userName(version.createdByUserId, "Run"),
+        createdBy: userName(version.createdByUserId, version.runId ? "Run" : "Import"),
         runId: version.runId ?? undefined,
         resourceCount: version.resourceCount,
         sizeBytes: version.sizeBytes
@@ -740,6 +740,14 @@ export const infraManagerActions: TInfraManagerActions = {
   },
   unlock: async (projectId, { force }) => {
     await apiRequest.post(`${base(projectId)}/state/unlock`, { force });
+    await refresh(projectId);
+  },
+  importState: async (projectId, file) => {
+    // Sent as the file's own bytes: the server stores exactly what it receives.
+    await apiRequest.post(`${base(projectId)}/state-versions`, file, {
+      headers: { "Content-Type": "application/json" },
+      transformRequest: (data) => data
+    });
     await refresh(projectId);
   },
   upsertVariable: async (projectId, variable) => {

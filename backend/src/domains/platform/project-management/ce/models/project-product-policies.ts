@@ -140,7 +140,7 @@ export class ProjectProductPolicy {
       listedRoles: [
         {
           ...ADMIN,
-          description: "Full access: settings, access control, raw state and force-unlock"
+          description: "Full access: settings, access control, raw state, state import and force-unlock"
         },
         {
           slug: ProjectMembershipRole.IacOperator,

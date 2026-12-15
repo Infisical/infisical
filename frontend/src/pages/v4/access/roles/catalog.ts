@@ -2984,6 +2984,11 @@ export const IAC_SUBJECTS: PermissionSubject[] = [
         value: "force-unlock",
         label: "Force unlock",
         description: "Release a lock held by a run or another member, ending that run"
+      },
+      {
+        value: "import",
+        label: "Import state",
+        description: "Replace the current state with an uploaded state file"
       }
     ]
   },

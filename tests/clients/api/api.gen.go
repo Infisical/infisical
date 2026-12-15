@@ -52140,6 +52140,9 @@ type ListIacStateVersionsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ImportIacStateJSONBody defines parameters for ImportIacState.
+type ImportIacStateJSONBody = interface{}
+
 // LockIacStateJSONBody defines parameters for LockIacState.
 type LockIacStateJSONBody struct {
 	Reason *string `json:"reason,omitempty"`
@@ -67842,6 +67845,9 @@ type CreateIacRunJSONRequestBody CreateIacRunJSONBody
 
 // UpdateIacSettingsJSONRequestBody defines body for UpdateIacSettings for application/json ContentType.
 type UpdateIacSettingsJSONRequestBody UpdateIacSettingsJSONBody
+
+// ImportIacStateJSONRequestBody defines body for ImportIacState for application/json ContentType.
+type ImportIacStateJSONRequestBody = ImportIacStateJSONBody
 
 // LockIacStateJSONRequestBody defines body for LockIacState for application/json ContentType.
 type LockIacStateJSONRequestBody LockIacStateJSONBody
@@ -128748,6 +128754,39 @@ func (c *ClientWithResponses) ListIacStateVersionsWithResponse(ctx context.Conte
 		req.queryParam("limit", params.Limit)
 	}
 	res := new(ListIacStateVersionsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ImportIacStateResponse is the answer to ImportIacState.
+type ImportIacStateResponse struct {
+	Response
+	JSON200 *struct {
+		StateVersion struct {
+			Checksum        string    `json:"checksum"`
+			CreatedAt       time.Time `json:"createdAt"`
+			CreatedByUserId *string   `json:"createdByUserId"`
+			Id              string    `json:"id"`
+			Lineage         string    `json:"lineage"`
+			ProjectId       string    `json:"projectId"`
+			ResourceCount   float32   `json:"resourceCount"`
+			RunId           *string   `json:"runId"`
+			SizeBytes       float32   `json:"sizeBytes"`
+			Version         float32   `json:"version"`
+		} `json:"stateVersion"`
+	}
+}
+
+// ImportIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions with a typed body.
+func (c *ClientWithResponses) ImportIacStateWithResponse(ctx context.Context, projectId string, body ImportIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
+	return c.ImportIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ImportIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions.
+func (c *ClientWithResponses) ImportIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state-versions")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(ImportIacStateResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

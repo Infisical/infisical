@@ -185,6 +185,7 @@ export const registerApiRoutes = async (
           async (iacServer: FastifyZodProvider) => {
             const iacServices = {
               ...domains.iacManagement,
+              auditLogRecorderService: domains.auditLog.auditLogRecorderService,
               // Legacy services exist only on a running server, so this resolves per request, not at registration.
               get iacIntegrations() {
                 return server.services.iacIntegrations;

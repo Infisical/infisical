@@ -12,6 +12,19 @@ import {
   TInfraSettings
 } from "./types";
 
+// Matches the server's limit on a state file.
+export const INFRA_STATE_MAX_BYTES = 64 * 1024 * 1024;
+
+export const INFRA_STATE_IMPORT_COPY = {
+  action: "Import state",
+  tooLarge: "The file is larger than the 64 MB limit for a state file.",
+  overwriteTitle: "Replace the current state?",
+  overwriteDescription: (fileName: string) =>
+    `${fileName} becomes the current state, and the next run plans against it. The state you have now stays in the version history. If the file doesn't match your real infrastructure, the next apply can create duplicates or destroy resources.`,
+  success: "State imported",
+  failure: "Couldn't import state"
+};
+
 export type InfraTone = "success" | "info" | "warning" | "danger" | "neutral";
 
 export const INFRA_RUN_STATUS_DISPLAY: Record<InfraRunStatus, { label: string; tone: InfraTone }> =

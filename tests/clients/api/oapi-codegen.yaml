@@ -603,6 +603,7 @@ output-options:
     - listIacStateVersions
     - getIacStateVersion
     - downloadIacStateVersion
+    - importIacState
     - getIacVcsConnection
     - saveIacVcsConnection
     - deleteIacVcsConnection

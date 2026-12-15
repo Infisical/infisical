@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
@@ -46,6 +46,8 @@ import { PageTitle } from "@app/components/PageTitle";
 import {
   formatInfraBytes,
   formatInfraRelativeTime,
+  INFRA_STATE_IMPORT_COPY,
+  INFRA_STATE_MAX_BYTES,
   InfraStateBackendType,
   type TInfraOutput,
   type TInfraResource,
@@ -128,6 +130,50 @@ export const InfraStatePage = () => {
   const [forcing, setForcing] = useState(false);
   const [viewing, setViewing] = useState<TInfraResource>();
   const current = stateVersions[0];
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [overwriteFile, setOverwriteFile] = useState<File>();
+  const importState = async (file: File) => {
+    setImporting(true);
+    await attempt(
+      actions.importState(projectId, file, actor),
+      INFRA_STATE_IMPORT_COPY.success,
+      INFRA_STATE_IMPORT_COPY.failure
+    );
+    setImporting(false);
+  };
+  const pickFile = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > INFRA_STATE_MAX_BYTES) {
+      failed(INFRA_STATE_IMPORT_COPY.failure, new Error(INFRA_STATE_IMPORT_COPY.tooLarge));
+      return;
+    }
+    if (current) setOverwriteFile(file);
+    else importState(file);
+  };
+  const lockAction = settings.lock ? (
+    <Button
+      variant="outline"
+      icon="lock"
+      onClick={() => {
+        if (settings.lock?.heldBy === "run" || settings.lock?.heldBy === "member") {
+          setForcing(true);
+          return;
+        }
+        attempt(
+          actions.unlock(projectId, { force: false }),
+          "State unlocked",
+          "Couldn't unlock state"
+        );
+      }}
+    >
+      Unlock state
+    </Button>
+  ) : (
+    <Button variant="outline" icon="lock" onClick={() => setLocking(true)}>
+      Lock state
+    </Button>
+  );
   const term = search.trim().toLowerCase();
   const visibleResources = resources.filter(
     (resource) =>
@@ -232,29 +278,29 @@ export const InfraStatePage = () => {
           title="State"
           description="The resources this project manages, its outputs, and every stored state version."
           actions={
-            settings.lock ? (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".tfstate,.json,application/json"
+                hidden
+                aria-label="State file"
+                onChange={(event) => {
+                  pickFile(event.target.files?.[0]);
+                  // eslint-disable-next-line no-param-reassign -- lets the same file be picked again
+                  event.target.value = "";
+                }}
+              />
               <Button
                 variant="outline"
-                icon="lock"
-                onClick={() => {
-                  if (settings.lock?.heldBy === "run" || settings.lock?.heldBy === "member") {
-                    setForcing(true);
-                    return;
-                  }
-                  attempt(
-                    actions.unlock(projectId, { force: false }),
-                    "State unlocked",
-                    "Couldn't unlock state"
-                  );
-                }}
+                icon="upload"
+                loading={importing}
+                onClick={() => fileInput.current?.click()}
               >
-                Unlock state
+                {INFRA_STATE_IMPORT_COPY.action}
               </Button>
-            ) : (
-              <Button variant="outline" icon="lock" onClick={() => setLocking(true)}>
-                Lock state
-              </Button>
-            )
+              {lockAction}
+            </>
           }
           tabs={
             <Tabs
@@ -384,7 +430,7 @@ export const InfraStatePage = () => {
               <EmptyState
                 icon="history"
                 title="No state versions"
-                description="Each apply stores a new version."
+                description="Each apply stores a new version. To bring a project you already manage elsewhere, import its state file."
               />
             }
           />
@@ -408,6 +454,31 @@ export const InfraStatePage = () => {
           }}
         />
       )}
+      <AlertDialog
+        open={Boolean(overwriteFile)}
+        onOpenChange={(open) => !open && setOverwriteFile(undefined)}
+      >
+        <AlertDialogContent tone="danger" icon="upload" confirmText="import">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{INFRA_STATE_IMPORT_COPY.overwriteTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {INFRA_STATE_IMPORT_COPY.overwriteDescription(overwriteFile?.name ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (overwriteFile) importState(overwriteFile);
+                setOverwriteFile(undefined);
+              }}
+            >
+              {INFRA_STATE_IMPORT_COPY.action}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={forcing} onOpenChange={setForcing}>
         <AlertDialogContent tone="danger" confirmText="unlock">
           <AlertDialogHeader>

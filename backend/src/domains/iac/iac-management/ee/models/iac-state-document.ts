@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 export const IAC_STATE_MAX_BYTES = 64 * 1024 * 1024;
+const SUPPORTED_STATE_VERSION = 4;
 const SENSITIVE_PLACEHOLDER = "(sensitive)";
 
 export type TIacStateResource = {
@@ -77,6 +78,25 @@ export class IacStateDocument {
       throw new RuleViolationError({ message: "The state is not a state file" });
     }
     return new IacStateDocument(raw, state as TRawState);
+  }
+
+  // What an upload must be before it replaces a project's state. The engine's own writes are not held to this: it
+  // would refuse to read back a state it could not use.
+  assertImportable(): void {
+    if (this.state.version !== SUPPORTED_STATE_VERSION) {
+      throw new RuleViolationError({
+        message: `Only state files in format version ${SUPPORTED_STATE_VERSION} can be imported. Open the state with a current Terraform or OpenTofu release to upgrade it, then export it again.`
+      });
+    }
+    if (!Number.isInteger(this.state.serial) || (this.state.serial as number) < 0) {
+      throw new RuleViolationError({ message: "The state file has no serial number, so it is not a complete state" });
+    }
+    if (!this.lineage) {
+      throw new RuleViolationError({ message: "The state file has no lineage, so it is not a complete state" });
+    }
+    if (this.state.resources !== undefined && !Array.isArray(this.state.resources)) {
+      throw new RuleViolationError({ message: "The state file's resources are not a list" });
+    }
   }
 
   get lineage() {
