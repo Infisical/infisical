@@ -309,13 +309,7 @@ export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;
 
 export type UiVersion = "v4";
 
-export type V4SwitchSource =
-  | "settings-card"
-  | "account-menu"
-  | "top-bar"
-  | "shout"
-  | "legacy-notice"
-  | "other";
+export type V4SwitchSource = "settings-card" | "account-menu" | "top-bar" | "shout" | "other";
 
 export type V4SwitchedProperties = {
   source: V4SwitchSource;

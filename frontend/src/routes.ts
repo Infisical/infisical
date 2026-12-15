@@ -271,11 +271,6 @@ const certManagerRoutes = route("/organizations/$orgId/cert-manager", [
     route("/overview", "cert-manager/DashboardPage/route.tsx"),
     route("/policies", "cert-manager/PoliciesPage/route.tsx"),
     route("/inventory", "cert-manager/InventoryPage/route.tsx"),
-    route("/subscribers", [
-      index("cert-manager/PkiSubscribersPage/route.tsx"),
-      route("/$subscriberName", "cert-manager/PkiSubscriberDetailsByIDPage/route.tsx")
-    ]),
-    route("/certificate-templates", [index("cert-manager/PkiTemplateListPage/route.tsx")]),
     route("/certificate-authorities", "cert-manager/CertificateAuthoritiesPage/route.tsx"),
     route("/discovery", [
       index("cert-manager/DiscoveryPage/route.tsx"),
@@ -323,6 +318,13 @@ const certManagerRoutes = route("/organizations/$orgId/cert-manager", [
     route("/identities/$identityId", "project/IdentityDetailsByIDPage/route-cert-manager.tsx"),
     route("/members/$membershipId", "project/MemberDetailsByIDPage/route-cert-manager.tsx"),
     route("/groups/$groupId", "project/GroupDetailsByIDPage/route-cert-manager.tsx")
+  ]),
+  route("/subscribers", [
+    index("redirects/cert-manager-subscribers-redirect.tsx"),
+    route("/$subscriberName", "redirects/cert-manager-subscriber-redirect.tsx")
+  ]),
+  route("/certificate-templates", [
+    index("redirects/cert-manager-certificate-templates-redirect.tsx")
   ])
 ]);
 

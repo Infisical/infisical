@@ -355,28 +355,6 @@ export type TDeleteCaCrossSignedCertificateDTO = {
   caId: string;
 };
 
-export type TCreateCertificateDTO = {
-  caId?: string;
-  certificateTemplateId?: string;
-  pkiCollectionId?: string;
-  friendlyName?: string;
-  commonName: string;
-  subjectAltNames: string; // sans
-  ttl: string; // string compatible with ms
-  notBefore?: string;
-  notAfter?: string;
-  keyUsages: string[];
-  extendedKeyUsages: string[];
-};
-
-export type TCreateCertificateResponse = {
-  certificate: string;
-  issuingCertificate: string;
-  certificateChain: string;
-  privateKey: string;
-  serialNumber: string;
-};
-
 export type TCreateCertificateV3DTO = {
   profileId: string;
   pkiCollectionId?: string;
@@ -400,7 +378,12 @@ export type TCreateCertificateV3DTO = {
   keyAlgorithm?: string;
 };
 
-export type TCreateCertificateV3Response = TCreateCertificateResponse & {
+export type TCreateCertificateV3Response = {
+  certificate: string;
+  issuingCertificate: string;
+  certificateChain: string;
+  privateKey: string;
+  serialNumber: string;
   projectId: string;
   profileName: string;
   certificateId: string;
