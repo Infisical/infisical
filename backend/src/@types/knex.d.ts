@@ -596,9 +596,18 @@ import {
   TProjectTemplateIdentityMemberships,
   TProjectTemplateIdentityMembershipsInsert,
   TProjectTemplateIdentityMembershipsUpdate,
+  TProjectTemplateV2ProjectLinks,
+  TProjectTemplateV2ProjectLinksInsert,
+  TProjectTemplateV2ProjectLinksUpdate,
+  TProjectTemplateV2ResourceLinks,
+  TProjectTemplateV2ResourceLinksInsert,
+  TProjectTemplateV2ResourceLinksUpdate,
   TProjectTemplates,
   TProjectTemplatesInsert,
   TProjectTemplatesUpdate,
+  TProjectTemplatesV2,
+  TProjectTemplatesV2Insert,
+  TProjectTemplatesV2Update,
   TProjectTemplateUserMemberships,
   TProjectTemplateUserMembershipsInsert,
   TProjectTemplateUserMembershipsUpdate,
@@ -1641,6 +1650,21 @@ declare module "knex/types/tables" {
       TProjectTemplateIdentityMemberships,
       TProjectTemplateIdentityMembershipsInsert,
       TProjectTemplateIdentityMembershipsUpdate
+    >;
+    [TableName.ProjectTemplateV2]: KnexOriginal.CompositeTableType<
+      TProjectTemplatesV2,
+      TProjectTemplatesV2Insert,
+      TProjectTemplatesV2Update
+    >;
+    [TableName.ProjectTemplateV2ProjectLink]: KnexOriginal.CompositeTableType<
+      TProjectTemplateV2ProjectLinks,
+      TProjectTemplateV2ProjectLinksInsert,
+      TProjectTemplateV2ProjectLinksUpdate
+    >;
+    [TableName.ProjectTemplateV2ResourceLink]: KnexOriginal.CompositeTableType<
+      TProjectTemplateV2ResourceLinks,
+      TProjectTemplateV2ResourceLinksInsert,
+      TProjectTemplateV2ResourceLinksUpdate
     >;
     [TableName.TotpConfig]: KnexOriginal.CompositeTableType<TTotpConfigs, TTotpConfigsInsert, TTotpConfigsUpdate>;
     [TableName.ProjectSplitBackfillIds]: KnexOriginal.CompositeTableType<
