@@ -21,7 +21,10 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
-import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  crlReasonCodeToNameMap,
+  getCertificateProviderReference
+} from "@app/hooks/api/certificates/constants";
 import {
   formatDateUTC,
   UtcDateWithLocalTooltip
@@ -32,7 +35,6 @@ import {
   getCertificateDisplayStatus,
   getCertSourceLabel,
   getCertValidUntilBadgeDetails,
-  getCertificateProviderReference,
   getRevokedAtNote
 } from "../../CertificatesPage/components/CertificatesTable.utils";
 import { CertificateMetadataSection } from "./CertificateMetadataSection";

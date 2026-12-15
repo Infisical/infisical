@@ -15,8 +15,8 @@ import {
 import { AWS_ACM_CERTIFICATE_VALIDITY_DAYS } from "../certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-enums";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { createDistinguishedName } from "../certificate-authority/certificate-authority-fns";
-import { validateGoDaddyIssuanceInputs } from "../certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { validateGcpCasIssuanceInputs } from "../certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
+import { validateGoDaddyIssuanceInputs } from "../certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import {
   ZEROSSL_VALIDITY_DAYS_200,
   ZEROSSL_VALIDITY_DAYS_90

@@ -1573,7 +1573,9 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
     it("throws RetryableCaError on transient token fetch failure before create and ExternalCaPendingError when resuming", async () => {
       const { getGcpConnectionAuthToken } = await import("@app/services/app-connection/gcp/gcp-connection-fns");
       const tokenMock = vi.mocked(getGcpConnectionAuthToken);
-      tokenMock.mockRejectedValueOnce(new GatewayTimeoutError({ message: "GCP STS did not respond within 30 seconds" }));
+      tokenMock.mockRejectedValueOnce(
+        new GatewayTimeoutError({ message: "GCP STS did not respond within 30 seconds" })
+      );
       const { fns } = buildFns();
 
       await expect(order(fns)).rejects.toBeInstanceOf(RetryableCaError);
@@ -1609,9 +1611,9 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
       const leafKeys = generateKeyPairSync("ec", { namedCurve: "P-256" });
       const privateKey = leafKeys.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-      const publicKeyBase64 = Buffer.from(leafKeys.publicKey.export({ type: "spki", format: "pem" }).toString()).toString(
-        "base64"
-      );
+      const publicKeyBase64 = Buffer.from(
+        leafKeys.publicKey.export({ type: "spki", format: "pem" }).toString()
+      ).toString("base64");
 
       // 404 on GET -> calls onSubmitted with recheckOriginal: true, then POSTs
       getMock.mockRejectedValueOnce(googleError(404, { status: "NOT_FOUND" }));
@@ -1629,10 +1631,7 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       getMock.mockReset();
       postMock.mockReset();
       onSubmitted.mockReset();
-      const existingCert = await issueFor(
-        { config: { publicKey: { key: publicKeyBase64 } } },
-        edgeCertName
-      );
+      const existingCert = await issueFor({ config: { publicKey: { key: publicKeyBase64 } } }, edgeCertName);
       getMock.mockResolvedValueOnce({ data: existingCert });
 
       await order(fns, { onSubmitted, resume: { sentToPool: POOL, privateKey } });

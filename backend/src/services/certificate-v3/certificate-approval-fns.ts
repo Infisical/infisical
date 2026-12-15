@@ -701,7 +701,6 @@ export const certificateApprovalServiceFactory = (
       ttl
     });
 
-
     const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";
 
     const mappedReconstructedRequest = buildRevalidationRequest({

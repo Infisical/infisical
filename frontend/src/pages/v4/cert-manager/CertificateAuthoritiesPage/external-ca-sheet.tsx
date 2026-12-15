@@ -182,7 +182,7 @@ const CONNECTION_DESCRIPTIONS: Partial<Record<ExternalCaType, string>> = {
   [CaType.ADCS]: "Holds the Windows domain credentials and Gateway used to reach the AD CS server.",
   [CaType.AWS_PCA]: "Used to communicate with AWS Private Certificate Authority.",
   [CaType.AWS_ACM_PUBLIC_CA]: "Used to issue, export, renew and revoke certificates through ACM.",
-    [CaType.GCP_CAS]: "Provides GCP credentials for Google Cloud Certificate Authority Service.",
+  [CaType.GCP_CAS]: "Provides GCP credentials for Google Cloud Certificate Authority Service.",
   [CaType.DIGICERT]: "Provides the CertCentral API key used to place orders.",
   [CaType.VENAFI_TPP]: "Holds the credentials for your Venafi Trust Protection Platform instance.",
   [CaType.GODADDY]: "Provides the API key and secret used to place certificate orders.",
