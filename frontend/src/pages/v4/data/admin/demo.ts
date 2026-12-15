@@ -65,6 +65,7 @@ const config = createFixtureStore<TServerConfig>({
   invalidatingCache: false,
   isPublicSecretSharingDisabled: false,
   isClickhouseAuditLogEnabled: false,
+  isInfraManagementEnabled: true,
   latestAvailableVersion: null,
   instanceId: "7c1e9a52-3d4f-4b8e-a0c6-2f5e8d9b1a37",
   createdAt: "2024-03-14T09:00:00Z",

@@ -18,6 +18,9 @@ export class FakeGatewayReadService implements TGatewayReadService {
 
   readonly pools = new Map<string, TGatewayPoolRecord>();
 
+  // gatewayId -> the pool ids it is a member of.
+  readonly poolMemberships = new Map<string, string[]>();
+
   // Only what the token check reads.
   readonly relays = new Map<string, Pick<TRelayRecord, "id" | "orgId" | "tokenVersion">>();
 
@@ -81,6 +84,17 @@ export class FakeGatewayReadService implements TGatewayReadService {
     const pool = this.pools.get(poolId);
     if (!pool || (orgId !== undefined && pool.orgId !== orgId)) return null;
     return { ...pool };
+  }
+
+  async findGatewayByIdentity({ identityId, orgId }: { identityId: string; orgId: string }) {
+    const gateway = [...this.gateways.values()].find(
+      (candidate) => candidate.identityId === identityId && candidate.orgId === orgId
+    );
+    return gateway ? { ...gateway } : null;
+  }
+
+  async listPoolIdsForGateway(gatewayId: string) {
+    return [...(this.poolMemberships.get(gatewayId) ?? [])];
   }
 
   async listGatewayNamesForAlert(input: { orgId: string; gatewayIds: string[] }) {

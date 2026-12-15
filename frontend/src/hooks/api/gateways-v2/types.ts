@@ -150,6 +150,11 @@ export type TGatewayConnectedPamAccountTemplate = {
   type: string;
 };
 
+export type TGatewayConnectedIacProject = {
+  id: string;
+  name: string;
+};
+
 export type TGatewayConnectedResources = {
   appConnections: TGatewayConnectedAppConnection[];
   dynamicSecrets: TGatewayConnectedDynamicSecret[];
@@ -157,11 +162,13 @@ export type TGatewayConnectedResources = {
   pkiDiscoveryConfigs: TGatewayConnectedPkiDiscoveryConfig[];
   pamAccounts?: TGatewayConnectedPamAccount[];
   pamAccountTemplates?: TGatewayConnectedPamAccountTemplate[];
+  iacProjects: TGatewayConnectedIacProject[];
 };
 
 export enum GatewayCapability {
   CertificateScan = "certificateScan",
   WindowsCertificateScan = "windowsCertificateScan",
   AdcsKerberos = "adcsKerberos",
-  KubernetesCertificateScan = "kubernetesCertificateScan"
+  KubernetesCertificateScan = "kubernetesCertificateScan",
+  IacRuns = "iacRuns"
 }

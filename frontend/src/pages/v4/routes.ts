@@ -178,6 +178,41 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
       ),
       route("/agent-vault/$projectId/settings", "v4/agent-vault/AgentVaultSettingsPage/route.tsx"),
       route("/kms/$projectId/", "v4/redirects/KmsIndexRedirect/route.tsx"),
+      route("/infra-management/$projectId/", "v4/redirects/InfraManagerIndexRedirect/route.tsx"),
+      route(
+        "/infra-management/$projectId/overview",
+        "v4/infra-manager/InfraOverviewPage/route.tsx"
+      ),
+      route("/infra-management/$projectId/runs/", "v4/infra-manager/InfraRunsPage/route.tsx"),
+      route(
+        "/infra-management/$projectId/runs/$runId",
+        "v4/infra-manager/InfraRunDetailPage/route.tsx"
+      ),
+      route("/infra-management/$projectId/state", "v4/infra-manager/InfraStatePage/route.tsx"),
+      route(
+        "/infra-management/$projectId/variables",
+        "v4/infra-manager/InfraVariablesPage/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/settings",
+        "v4/infra-manager/InfraSettingsPage/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/access-management",
+        "v4/project/AccessControlPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/members/$membershipId",
+        "v4/project/MemberDetailsByIDPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/groups/$groupId",
+        "v4/project/GroupDetailsByIDPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/roles/$roleSlug",
+        "v4/project/RoleDetailsBySlugPage/infra-management/route.tsx"
+      ),
       route("/secret-management/$projectId/", "v4/redirects/SecretManagerIndexRedirect/route.tsx"),
       route("/secret-management/$projectId/insights", "v4/secret-manager/InsightsPage/route.tsx"),
       route(

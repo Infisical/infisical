@@ -17,11 +17,19 @@ import (
 type Account struct {
 	Login  string            `json:"login"`
 	Stores map[string]*Store `json:"stores"`
+	// Repositories by full name, such as acme/infra.
+	Repos map[string]*Repo `json:"repos,omitempty"`
 
 	// The user's profile and emails, read by GitHub login.
 	ID     int64   `json:"id,omitempty"`
 	Name   string  `json:"name,omitempty"`
 	Emails []Email `json:"emails,omitempty"`
+
+	// Installed is whether the IaC GitHub App is installed on the account. The installation's id is
+	// InstallationID of the account's credential.
+	Installed bool `json:"installed,omitempty"`
+	// Repositories by full name that the installation covers and the user who connects it cannot access.
+	HiddenFromUser map[string]bool `json:"hiddenFromUser,omitempty"`
 
 	mu     sync.Mutex
 	mux    *http.ServeMux
@@ -72,4 +80,35 @@ type Email struct {
 	Primary    bool    `json:"primary"`
 	Verified   bool    `json:"verified"`
 	Visibility *string `json:"visibility"`
+}
+
+// Repo is what Infisical reads from and writes to a repository beyond its secrets.
+type Repo struct {
+	// Branch name to the commit at its head.
+	Branches map[string]Commit `json:"branches,omitempty"`
+	// The files every commit's archive holds, by path.
+	Files map[string]string `json:"files,omitempty"`
+	// Pull request number to the commit at its head.
+	PullRequests map[string]Commit `json:"pullRequests,omitempty"`
+	Statuses     []CommitStatus    `json:"statuses,omitempty"`
+	Comments     []Comment         `json:"comments,omitempty"`
+}
+
+type Commit struct {
+	SHA     string `json:"sha"`
+	Message string `json:"message,omitempty"`
+}
+
+type CommitStatus struct {
+	SHA         string `json:"sha"`
+	State       string `json:"state"`
+	Description string `json:"description"`
+	Context     string `json:"context"`
+	TargetURL   string `json:"targetUrl,omitempty"`
+}
+
+// Comment is a comment on an issue or pull request.
+type Comment struct {
+	Number int    `json:"number"`
+	Body   string `json:"body"`
 }
