@@ -437,7 +437,11 @@ export const alertServiceFactory = ({
     const channelCreates: TPreparedChannelCreate[] = [];
     if (dto.channels !== undefined) {
       const recipientScope = getRecipientScope(provider, alert.projectId);
-      const incomingIds = new Set(dto.channels.filter((channel) => channel.id).map((channel) => channel.id as string));
+      const incomingIdList = dto.channels.filter((channel) => channel.id).map((channel) => channel.id as string);
+      const incomingIds = new Set(incomingIdList);
+      if (incomingIds.size !== incomingIdList.length) {
+        throw new BadRequestError({ message: "Each channel can appear only once in an update" });
+      }
       for (const id of incomingIds) {
         if (!existingById.has(id)) {
           throw new BadRequestError({ message: `Channel '${id}' does not belong to this alert` });

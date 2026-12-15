@@ -30,7 +30,7 @@ export type TAlertChannelTestServiceFactoryDep = {
   alertRecipientResolver: Pick<TAlertRecipientResolver, "resolveMany">;
   alertChannelService: Pick<
     TAlertChannelServiceFactory,
-    "validateRecipients" | "assertRecipientTypesAllowed" | "assertActorMayUseConfig"
+    "validateRecipients" | "assertRecipientTypesAllowed" | "assertActorMayUseConfig" | "assertActorMayGroupRecipients"
   >;
   alertProviderRegistry: TAlertProviderRegistry;
   kmsDataKeyService: TKmsDataKeyService;
@@ -269,6 +269,12 @@ export const alertChannelTestServiceFactory = ({
 
     const config = await $resolveConfig(dto, projectId);
     assertChannelConfigsAllowed(provider, [{ channelType: dto.channelType, config }]);
+    await alertChannelService.assertActorMayGroupRecipients({
+      actor: dto.actor,
+      channelType: dto.channelType,
+      config,
+      recipients: dto.recipients ?? []
+    });
     const resourceName = await getAlertResourceName(provider, dto.actor.org.id, dto.resourceId);
     // An empty string is the editor's cleared field, so only an omitted description falls back to the saved one.
     const description = dto.description ?? savedDescription;

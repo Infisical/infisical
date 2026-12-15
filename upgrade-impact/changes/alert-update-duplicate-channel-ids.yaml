@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Alert updates refuse a channel listed twice
+description: "PATCH /api/v1/alerts/{alertId} now returns 400 when the same channel ID appears more than once in `channels`."
+action: List each existing channel once per request, with all of its changes in that entry.

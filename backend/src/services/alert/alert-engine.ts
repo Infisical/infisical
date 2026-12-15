@@ -34,8 +34,10 @@ const ALERT_DELIVERY_CONCURRENCY = 10;
 const MAX_AUDITED_ADDRESSES = 100;
 const MAX_AUDITED_ERROR_LENGTH = 500;
 
-const summarizeAuditedError = (error: string) =>
-  error.length > MAX_AUDITED_ERROR_LENGTH ? `${error.slice(0, MAX_AUDITED_ERROR_LENGTH)}...` : error;
+const summarizeAuditedError = (error: string) => {
+  const redacted = error.replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+/g, "[address]");
+  return redacted.length > MAX_AUDITED_ERROR_LENGTH ? `${redacted.slice(0, MAX_AUDITED_ERROR_LENGTH)}...` : redacted;
+};
 
 const joinDistinctErrors = (failures: TChannelResult[]) => [...new Set(failures.map((f) => f.error))].join("; ");
 
@@ -63,12 +65,13 @@ type TChannelDispatchResult = {
   skipped?: boolean;
   failedRecipients?: string[];
   refusedRecipients?: string[];
+  plainAddresses?: string[];
   deliveryError?: string;
 };
 
 export type TAlertEngineDep = {
   alertChannelDAL: Pick<TAlertChannelDALFactory, "findByAlertId">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "findByChannelIds" | "primaryNode">;
+  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "findChannelConfigsWithRecipients" | "primaryNode">;
   alertHistoryDAL: Pick<
     TAlertHistoryDALFactory,
     "createWithTargets" | "findRecentlyAlertedTargets" | "findDeliveredChannelIdsForEvent"
@@ -133,6 +136,11 @@ export const alertEngineFactory = ({
             status: anyDelivered ? "partial" : "failed",
             channels: failedChannels.map((result) => {
               const error = result.error ?? result.deliveryError;
+              const plainAddresses = new Set(result.plainAddresses ?? []);
+              const listed = (addresses: string[]) =>
+                addresses
+                  .filter((address) => plainAddresses.has(address.toLowerCase()))
+                  .slice(0, MAX_AUDITED_ADDRESSES);
               return {
                 channelId: result.channelId,
                 channelName: result.channelName,
@@ -140,13 +148,13 @@ export const alertEngineFactory = ({
                 ...(error ? { error: summarizeAuditedError(error) } : {}),
                 ...(result.failedRecipients?.length
                   ? {
-                      failedRecipients: result.failedRecipients.slice(0, MAX_AUDITED_ADDRESSES),
+                      failedRecipients: listed(result.failedRecipients),
                       failedRecipientCount: result.failedRecipients.length
                     }
                   : {}),
                 ...(result.refusedRecipients?.length
                   ? {
-                      refusedRecipients: result.refusedRecipients.slice(0, MAX_AUDITED_ADDRESSES),
+                      refusedRecipients: listed(result.refusedRecipients),
                       refusedRecipientCount: result.refusedRecipients.length
                     }
                   : {})
@@ -189,13 +197,19 @@ export const alertEngineFactory = ({
       .filter((work) => ALERT_CHANNEL_REGISTRY[work.channel.channelType as AlertChannelType]?.directed)
       .map((work) => work.channel.id);
     let recipientsByChannel = new Map<string, TAlertRecipient[]>();
+    const directedConfigs = new Map<string, Buffer>();
     if (directedChannelIds.length) {
       const primaryDb = alertChannelRecipientDAL.primaryNode();
-      const recipientRows = await alertChannelRecipientDAL.findByChannelIds(directedChannelIds, primaryDb);
+      const recipientRows = await alertChannelRecipientDAL.findChannelConfigsWithRecipients(
+        directedChannelIds,
+        primaryDb
+      );
       const rowsByChannel = new Map<string, { principalType: string; principalId: string }[]>();
       recipientRows.forEach((row) => {
+        directedConfigs.set(row.channelId, row.encryptedConfig);
+        if (!row.principalType || !row.principalId) return;
         const list = rowsByChannel.get(row.channelId) ?? [];
-        list.push(row);
+        list.push({ principalType: row.principalType, principalId: row.principalId });
         rowsByChannel.set(row.channelId, list);
       });
       recipientsByChannel = await alertRecipientResolver.resolveMany(
@@ -221,7 +235,10 @@ export const alertEngineFactory = ({
 
         let config: Record<string, unknown>;
         try {
-          config = decryptChannelConfig<Record<string, unknown>>(channel.encryptedConfig, decryptor);
+          config = decryptChannelConfig<Record<string, unknown>>(
+            directedConfigs.get(channel.id) ?? channel.encryptedConfig,
+            decryptor
+          );
         } catch (err) {
           logger.error(err, `Failed to decrypt alert channel config [channelId=${channel.id}]`);
           return { ...base, success: false, error: "Failed to decrypt channel config" };
@@ -261,7 +278,8 @@ export const alertEngineFactory = ({
             );
             const undelivered = {
               ...(failedRecipients.length ? { failedRecipients } : {}),
-              ...(refusedRecipients.length ? { refusedRecipients } : {})
+              ...(refusedRecipients.length ? { refusedRecipients } : {}),
+              plainAddresses: recipients.filter((recipient) => !recipient.userId).map((r) => r.email.toLowerCase())
             };
             const failures = results.filter((result) => !result.success);
             if (failures.length === results.length) {

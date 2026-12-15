@@ -601,6 +601,17 @@ describe("alert service", () => {
     ).rejects.toThrow(refusal);
   });
 
+  test("refuses an update that lists the same channel twice", async () => {
+    const { service } = buildService();
+    const created = await service.createAlert(validCreate);
+    const existingWebhook = created.channels.find((c) => c.channelType === AlertChannelType.WEBHOOK)!;
+    const entry = { id: existingWebhook.id, name: existingWebhook.name, channelType: AlertChannelType.WEBHOOK };
+
+    await expect(service.updateAlert({ alertId: "alert-1", channels: [entry, entry], ...actor })).rejects.toThrow(
+      "Each channel can appear only once in an update"
+    );
+  });
+
   test("update gates every new channel, even when the alert already has one of that type", async () => {
     const { service, gatedChannelTypeCalls } = buildService();
     const created = await service.createAlert(validCreate);

@@ -125,8 +125,9 @@ const buildEngine = (opts: {
   channels: Array<{ id: string; channelType: string; encryptedConfig: Buffer; enabled: boolean; createdAt?: Date }>;
   recentlyAlerted?: Array<{ channelId: string; targetId: string }>;
   deliveredForEvent?: string[];
-  recipients?: Array<{ userId: string; email: string; firstName?: string | null }>;
+  recipients?: Array<{ userId?: string; email: string; firstName?: string | null }>;
   failEmail?: boolean;
+  failEmailMessage?: string;
   failEmailFor?: string;
   rejectEmailFor?: string;
   failHistoryWrite?: boolean;
@@ -137,6 +138,7 @@ const buildEngine = (opts: {
   recordsFailedDeliveries?: boolean;
   failAuditWrite?: boolean;
   failResourceNames?: boolean;
+  savedConfigs?: Record<string, Buffer>;
 }) => {
   const registry = alertProviderRegistryFactory();
   let findScheduledTargetsCalls = 0;
@@ -196,15 +198,15 @@ const buildEngine = (opts: {
     alertChannelRecipientDAL: {
       primaryNode: () => primaryDb,
       // One recipient row per directed channel in the run, so each resolves its own list.
-      findByChannelIds: async (channelIds: string[], tx?: unknown) => {
+      findChannelConfigsWithRecipients: async (channelIds: string[], tx?: unknown) => {
         readHandles.recipients = tx;
         return channelIds.map((channelId) => ({
-          id: `r-${channelId}`,
           channelId,
+          encryptedConfig:
+            opts.savedConfigs?.[channelId] ??
+            (opts.channels.find((c) => c.id === channelId)?.encryptedConfig as Buffer),
           principalType: AlertPrincipalType.USER,
-          principalId: "u1",
-          createdAt: new Date(),
-          updatedAt: new Date()
+          principalId: "u1"
         }));
       }
     },
@@ -256,7 +258,7 @@ const buildEngine = (opts: {
           await new Promise((resolve) => {
             setTimeout(resolve, 2);
           });
-          if (opts.failEmail) throw new Error("smtp down");
+          if (opts.failEmail) throw new Error(opts.failEmailMessage ?? "smtp down");
           if (opts.failEmailFor && opt.recipients.includes(opts.failEmailFor)) throw new Error("mailbox unavailable");
           const rejected = opt.recipients.filter((recipient) => recipient === opts.rejectEmailFor);
           if (rejected.length === opt.recipients.length) throw new Error("all recipients were rejected");
@@ -742,10 +744,7 @@ describe("alert engine", () => {
         },
         { id: "c-separate", channelType: "email", encryptedConfig: encConfig({}), enabled: true }
       ],
-      recipients: [
-        { userId: "u1", email: "good@example.com" },
-        { userId: "u2", email: "refused@example.com" }
-      ],
+      recipients: [{ userId: "u1", email: "good@example.com" }, { email: "refused@example.com" }],
       rejectEmailFor: "refused@example.com",
       recordsFailedDeliveries: true
     });
@@ -827,7 +826,7 @@ describe("alert engine", () => {
   });
 
   test("keeps at most 100 addresses per list in the audit event, with the full count", async () => {
-    const recipients = Array.from({ length: 120 }, (_, i) => ({ userId: `u${i}`, email: `user${i}@example.com` }));
+    const recipients = Array.from({ length: 120 }, (_, i) => ({ email: `user${i}@example.com` }));
     const { engine, auditWrites } = buildEngine({
       targets: [{ id: "t1" }],
       channels: [
@@ -852,7 +851,7 @@ describe("alert engine", () => {
     expect(channel.failedRecipientCount).toBe(120);
   });
 
-  test("records a run where every email failed as failed, with the error", async () => {
+  test("lists only plain email addresses in the audit event and counts members too", async () => {
     const { engine, auditWrites } = buildEngine({
       targets: [{ id: "t1" }],
       channels: [
@@ -863,10 +862,7 @@ describe("alert engine", () => {
           enabled: true
         }
       ],
-      recipients: [
-        { userId: "u1", email: "a@example.com" },
-        { userId: "u2", email: "b@example.com" }
-      ],
+      recipients: [{ userId: "u1", email: "a@example.com" }, { email: "b@example.com" }],
       failEmail: true,
       recordsFailedDeliveries: true
     });
@@ -880,7 +876,8 @@ describe("alert engine", () => {
         {
           channelId: "c-email",
           error: "smtp down",
-          failedRecipients: ["a@example.com", "b@example.com"]
+          failedRecipients: ["b@example.com"],
+          failedRecipientCount: 2
         }
       ]
     });
@@ -924,6 +921,22 @@ describe("alert engine", () => {
 
     expect(auditWrites).toHaveLength(1);
     expect(auditWrites[0].event.metadata).toMatchObject({ resourceId: "app-1", resourceName: null });
+  });
+
+  test("redacts addresses in the send error it records", async () => {
+    const { engine, auditWrites } = buildEngine({
+      targets: [{ id: "t1" }],
+      channels: [{ id: "c-email", channelType: "email", encryptedConfig: encConfig({}), enabled: true }],
+      recipients: [{ userId: "u1", email: "member@example.com" }],
+      failEmail: true,
+      failEmailMessage: "550 5.1.1 <member@example.com>: Recipient address rejected",
+      recordsFailedDeliveries: true
+    });
+
+    await engine.runAlert(makeAlert());
+
+    const { error } = (auditWrites[0].event.metadata as { channels: { error: string }[] }).channels[0];
+    expect(error).toBe("550 5.1.1 <[address]>: Recipient address rejected");
   });
 
   test("records each distinct send error once in the audit event", async () => {
@@ -1180,6 +1193,30 @@ describe("alert engine, event path", () => {
 
   // An empty channel read on the event path marks the event delivered for good, so it can't come from
   // a replica that hasn't seen the channel commit yet.
+  test("sends with the channel setting saved alongside the recipients it reads", async () => {
+    const recipients = [
+      { userId: "u1", email: "a@example.com" },
+      { userId: "u2", email: "b@example.com" }
+    ];
+    const { engine, sentMail } = buildEngine({
+      targets: [{ id: "t1" }],
+      channels: [
+        {
+          id: "c-email",
+          channelType: "email",
+          encryptedConfig: encConfig({ sendOneEmailToAllRecipients: true }),
+          enabled: true
+        }
+      ],
+      savedConfigs: { "c-email": encConfig({}) },
+      recipients
+    });
+
+    await engine.runAlert(makeAlert());
+
+    expect(sentMail.map((mail) => mail.recipients)).toEqual([["a@example.com"], ["b@example.com"]]);
+  });
+
   test("reads channels from the primary on both the event and the scheduled path", async () => {
     const { engine, channelLookups } = buildEngine({
       targets: [{ id: "t1" }],

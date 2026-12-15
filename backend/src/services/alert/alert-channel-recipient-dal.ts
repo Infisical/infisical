@@ -42,6 +42,33 @@ export const alertChannelRecipientDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findChannelConfigsWithRecipients = async (
+    channelIds: string[],
+    tx?: Knex
+  ): Promise<
+    { channelId: string; encryptedConfig: Buffer; principalType: string | null; principalId: string | null }[]
+  > => {
+    try {
+      if (!channelIds.length) return [];
+      return await (tx || db.replicaNode())(TableName.AlertChannel)
+        .leftJoin(
+          TableName.AlertChannelRecipient,
+          `${TableName.AlertChannelRecipient}.channelId`,
+          `${TableName.AlertChannel}.id`
+        )
+        .whereIn(`${TableName.AlertChannel}.id`, channelIds)
+        .where(`${TableName.AlertChannel}.enabled`, true)
+        .select(
+          db.ref("id").withSchema(TableName.AlertChannel).as("channelId"),
+          db.ref("encryptedConfig").withSchema(TableName.AlertChannel),
+          db.ref("principalType").withSchema(TableName.AlertChannelRecipient),
+          db.ref("principalId").withSchema(TableName.AlertChannelRecipient)
+        );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindChannelConfigsWithRecipients" });
+    }
+  };
+
   const deleteByChannelId = async (channelId: string, tx?: Knex): Promise<number> => {
     try {
       return await (tx || db)(TableName.AlertChannelRecipient)
@@ -234,6 +261,7 @@ export const alertChannelRecipientDALFactory = (db: TDbClient) => {
     ...alertChannelRecipientOrm,
     primaryNode: () => db.primaryNode(),
     findByChannelIds,
+    findChannelConfigsWithRecipients,
     findOutOfScopeUserRecipients,
     deleteByChannelId,
     deleteByPrincipals,

@@ -114,6 +114,7 @@ const buildDeps = (overrides?: {
   channelOwners?: Record<string, unknown>[];
   recipients?: { email: string }[];
   keyStore?: ReturnType<typeof buildKeyStore>;
+  assertActorMayGroupRecipients?: () => Promise<void>;
 }) => {
   const keyStore = overrides?.keyStore ?? buildKeyStore();
   const resolverHandles: unknown[] = [];
@@ -140,7 +141,8 @@ const buildDeps = (overrides?: {
       alertChannelService: {
         validateRecipients: async () => {},
         assertRecipientTypesAllowed: () => {},
-        assertActorMayUseConfig: async () => {}
+        assertActorMayUseConfig: async () => {},
+        assertActorMayGroupRecipients: overrides?.assertActorMayGroupRecipients ?? (async () => {})
       },
       alertProviderRegistry: overrides?.registry ?? buildProvider(),
       kmsDataKeyService: {
@@ -752,6 +754,36 @@ describe("alertChannelTestService", () => {
         recipients: [{ principalType: "user" as never, principalId: "user-1" }]
       });
       expect(resolverHandles).toEqual([PRIMARY_DB]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("sends nothing when the caller may not group these recipients", async () => {
+    const sent: unknown[] = [];
+    const restore = stubSend("email", async (ctx) => {
+      sent.push(ctx);
+      return { success: true };
+    });
+    const { deps } = buildDeps({
+      recipients: [{ email: "a@example.com" }],
+      registry: buildProvider({ allowsOneEmailToAllRecipients: true }),
+      assertActorMayGroupRecipients: async () => {
+        throw new Error("needs permission to read organization members and groups");
+      }
+    });
+
+    try {
+      await expect(
+        alertChannelTestServiceFactory(deps).testChannel({
+          ...actor,
+          resourceType: RESOURCE_TYPE,
+          channelType: "email" as never,
+          config: { sendOneEmailToAllRecipients: true },
+          recipients: [{ principalType: "group" as never, principalId: "group-1" }]
+        })
+      ).rejects.toThrow("needs permission");
+      expect(sent).toHaveLength(0);
     } finally {
       restore();
     }

@@ -5,7 +5,12 @@ import { z } from "zod";
 
 import { TAlertChannels } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  OrgPermissionActions,
+  OrgPermissionGroupActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
@@ -221,6 +226,37 @@ export const alertChannelServiceFactory = ({
     }
   };
 
+  const isGroupedEmail = (channelType: string, config: Record<string, unknown>) =>
+    channelType === AlertChannelType.EMAIL && config.sendOneEmailToAllRecipients === true;
+
+  const assertActorMayGroupRecipients = async ({
+    actor,
+    channelType,
+    config,
+    recipients
+  }: {
+    actor: TActorContext;
+    channelType: string;
+    config: Record<string, unknown>;
+    recipients: Array<{ principalType: string }>;
+  }) => {
+    if (!isGroupedEmail(channelType, config)) return;
+    const principals = recipients.filter((r) => r.principalType !== AlertPrincipalType.EMAIL);
+    if (principals.length === 0) return;
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    const hasGroups = principals.some((r) => r.principalType === AlertPrincipalType.GROUP);
+    if (
+      permission.cannot({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Member }) ||
+      (hasGroups &&
+        permission.cannot({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups }))
+    ) {
+      throw new ForbiddenRequestError({
+        message:
+          "Sending one email to all recipients needs permission to read organization members and groups. Ask an organization admin, or turn the setting off."
+      });
+    }
+  };
+
   const $assertConfigInScope = async (
     definition: TAlertChannelDefinition,
     orgId: string,
@@ -275,6 +311,7 @@ export const alertChannelServiceFactory = ({
     await assertActorMayUseConfig({ actor: input.actor, channelType: input.channelType, config });
     const workflowIntegrationId = await $assertConfigInScope(definition, input.orgId, config);
     await validateRecipients(input.orgId, input.recipientScope, recipients, tx);
+    await assertActorMayGroupRecipients({ actor: input.actor, channelType: input.channelType, config, recipients });
 
     return {
       row: {
@@ -347,6 +384,28 @@ export const alertChannelServiceFactory = ({
     if (recipients !== undefined) {
       $assertRecipientRules(definition, channel.channelType, recipients);
       await validateRecipients(channel.orgId, input.recipientScope, recipients, tx);
+    }
+
+    const groupingTurnedOn =
+      isGroupedEmail(channel.channelType, finalConfig) && !isGroupedEmail(channel.channelType, existingConfig);
+    if (isGroupedEmail(channel.channelType, finalConfig) && (groupingTurnedOn || recipients !== undefined)) {
+      const stored = await alertChannelRecipientDAL.findByChannelIds(
+        [channel.id],
+        tx ?? alertChannelRecipientDAL.primaryNode()
+      );
+      const recipientKey = (r: { principalType: string; principalId: string }) =>
+        `${r.principalType}:${r.principalType === AlertPrincipalType.EMAIL ? r.principalId.toLowerCase() : r.principalId}`;
+      const storedKeys = new Set(stored.map(recipientKey));
+      const finalRecipients = recipients ?? stored;
+      const recipientAdded = finalRecipients.some((r) => !storedKeys.has(recipientKey(r)));
+      if (groupingTurnedOn || recipientAdded) {
+        await assertActorMayGroupRecipients({
+          actor: input.actor,
+          channelType: channel.channelType,
+          config: finalConfig,
+          recipients: finalRecipients
+        });
+      }
     }
 
     return {
@@ -447,6 +506,7 @@ export const alertChannelServiceFactory = ({
   return {
     prepareChannelCreate,
     assertActorMayUseConfig,
+    assertActorMayGroupRecipients,
     applyChannelCreate,
     prepareChannelUpdate,
     applyChannelUpdate,

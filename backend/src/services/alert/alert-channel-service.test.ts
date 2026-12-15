@@ -1,5 +1,6 @@
 import { Knex } from "knex";
 
+import { OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
 import { alertChannelServiceFactory, TAlertChannelServiceFactoryDep } from "./alert-channel-service";
@@ -43,12 +44,15 @@ const buildService = (opts?: {
   projectUserIds?: string[];
   slackIntegrations?: Array<{ id: string; orgId: string }>;
   canReadSettings?: boolean;
+  deniedOrgSubjects?: string[];
+  seedRecipients?: Array<{ channelId: string; principalType: string; principalId: string }>;
 }) => {
   const slackLookups: string[] = [];
   const scopeCheckTxs: unknown[] = [];
   const store = new Map<string, TRow>();
   (opts?.seed ?? []).forEach((r) => store.set(r.id, r));
   const recipients = new Map<string, Array<{ channelId: string; principalType: string; principalId: string }>>();
+  (opts?.seedRecipients ?? []).forEach((r) => recipients.set(r.channelId, [...(recipients.get(r.channelId) ?? []), r]));
   let counter = 0;
 
   const service = alertChannelServiceFactory({
@@ -82,6 +86,7 @@ const buildService = (opts?: {
         return data;
       },
       findByChannelIds: async (ids: string[]) => ids.flatMap((id) => recipients.get(id) ?? []),
+      primaryNode: () => ({}),
       deleteByChannelId: async (channelId: string) => {
         recipients.delete(channelId);
         return 0;
@@ -118,7 +123,10 @@ const buildService = (opts?: {
       }
     },
     orgPermissionService: {
-      getOrgPermission: async () => ({ cannot: () => opts?.canReadSettings === false })
+      getOrgPermission: async () => ({
+        cannot: (check: { subject: string }) =>
+          opts?.deniedOrgSubjects ? opts.deniedOrgSubjects.includes(check.subject) : opts?.canReadSettings === false
+      })
     }
   } as unknown as TAlertChannelServiceFactoryDep);
 
@@ -662,6 +670,103 @@ describe("alert channel service", () => {
       { principalType: "user", principalId: "user-1" },
       { principalType: "project-members", principalId: "proj-1" }
     ]);
+  });
+
+  describe("one email to all recipients", () => {
+    const GROUPED = { sendOneEmailToAllRecipients: true };
+    const GROUP = { principalType: AlertPrincipalType.GROUP, principalId: "group-1" };
+    const USER = { principalType: AlertPrincipalType.USER, principalId: "user-1" };
+    const ADDRESS = { principalType: AlertPrincipalType.EMAIL, principalId: "ops@verified-example.com" };
+    const createEmail = (service: TService, config: Record<string, unknown>, recipients: unknown[]) =>
+      createChannel(
+        service,
+        {
+          name: "Email",
+          channelType: AlertChannelType.EMAIL,
+          config,
+          orgId: "org-1",
+          recipients: recipients as never,
+          ...CHANNEL_INPUT
+        },
+        encryptor as never,
+        tx
+      );
+    const seededEmail = (config: Record<string, unknown>, deniedOrgSubjects: string[]) =>
+      buildService({
+        deniedOrgSubjects,
+        seed: [seedRow({ id: "ch-1", channelType: AlertChannelType.EMAIL, encryptedConfig: encConfig(config) })],
+        seedRecipients: [{ channelId: "ch-1", ...USER }]
+      });
+
+    test("refuses a grouped channel with a group when the caller can't read organization groups", async () => {
+      const { service } = buildService({ deniedOrgSubjects: [OrgPermissionSubjects.Groups] });
+      await expect(createEmail(service, GROUPED, [USER, GROUP])).rejects.toThrow(
+        "needs permission to read organization members and groups"
+      );
+    });
+
+    test("allows the same recipients when each gets a separate email, or a grouped channel of plain addresses", async () => {
+      const { service } = buildService({
+        deniedOrgSubjects: [OrgPermissionSubjects.Groups, OrgPermissionSubjects.Member]
+      });
+      await expect(createEmail(service, {}, [USER, GROUP])).resolves.toBeDefined();
+      await expect(createEmail(service, GROUPED, [ADDRESS])).resolves.toBeDefined();
+    });
+
+    test("refuses adding a group to a channel that is already grouped", async () => {
+      const { service, store } = seededEmail(GROUPED, [OrgPermissionSubjects.Groups]);
+      await expect(
+        updateChannel(
+          service,
+          { recipientScope: RECIPIENT_SCOPE, channelId: "ch-1", recipients: [USER, GROUP] },
+          store.get("ch-1") as never,
+          cipher,
+          tx
+        )
+      ).rejects.toThrow("needs permission to read organization members and groups");
+    });
+
+    test("refuses adding a plain address to a grouped channel that lists a group", async () => {
+      const { service, store } = buildService({
+        deniedOrgSubjects: [OrgPermissionSubjects.Groups],
+        seed: [seedRow({ id: "ch-1", channelType: AlertChannelType.EMAIL, encryptedConfig: encConfig(GROUPED) })],
+        seedRecipients: [{ channelId: "ch-1", ...GROUP }]
+      });
+      await expect(
+        updateChannel(
+          service,
+          { recipientScope: RECIPIENT_SCOPE, channelId: "ch-1", recipients: [GROUP, ADDRESS] },
+          store.get("ch-1") as never,
+          cipher,
+          tx
+        )
+      ).rejects.toThrow("needs permission to read organization members and groups");
+    });
+
+    test("saves a grouped channel whose recipients did not change", async () => {
+      const { service, store } = seededEmail(GROUPED, [OrgPermissionSubjects.Groups, OrgPermissionSubjects.Member]);
+      await updateChannel(
+        service,
+        { recipientScope: RECIPIENT_SCOPE, channelId: "ch-1", name: "Renamed", recipients: [USER] },
+        store.get("ch-1") as never,
+        cipher,
+        tx
+      );
+      expect(store.get("ch-1")!.name).toBe("Renamed");
+    });
+
+    test("refuses turning grouping on over existing member recipients", async () => {
+      const { service, store } = seededEmail({}, [OrgPermissionSubjects.Member]);
+      await expect(
+        updateChannel(
+          service,
+          { recipientScope: RECIPIENT_SCOPE, channelId: "ch-1", config: GROUPED },
+          store.get("ch-1") as never,
+          cipher,
+          tx
+        )
+      ).rejects.toThrow("needs permission to read organization members and groups");
+    });
   });
 
   describe("Slack app channels", () => {
