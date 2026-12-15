@@ -4,7 +4,8 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacStateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IacProjectSettings } from "../../models/iac-project-settings";
-import { IacStateDocument, TIacStateOutput, TIacStateResource } from "../../models/iac-state-document";
+import { IacStateDocument } from "../../models/iac-state-document";
+import { IacStateSummary, TIacStateOutput, TIacStateResource } from "../../models/iac-state-summary";
 import { IacStateVersion } from "../../models/iac-state-version";
 import {
   iacProjectLock,
@@ -12,8 +13,10 @@ import {
   TIacClock,
   TIacStateVersionStore,
   TIacStores,
+  TIacVariableStore,
   TIacProjectSettingsStore
 } from "../dependencies";
+import { collectSensitiveVariableValues } from "../helpers/sensitive-values";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
 type TProjectInput = { actor: TActorContext; projectId: string };
@@ -43,6 +46,7 @@ export class IacStateService implements TIacStateService {
   constructor(
     private readonly projectSettingsStore: TIacProjectSettingsStore,
     private readonly stateVersionStore: TIacStateVersionStore,
+    private readonly variableStore: TIacVariableStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly permissionService: TIacPermissionService,
     private readonly cipher: TIacCipher,
@@ -78,9 +82,11 @@ export class IacStateService implements TIacStateService {
   async importState({ actor, projectId, state }: TProjectInput & { state: Buffer }) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacStateActions.Import, subject: ProjectPermissionSub.IacState });
-    const document = IacStateDocument.parse(state);
-    document.assertImportable();
-    const encryptedState = await this.cipher.encrypt(projectId, state);
+    const document = IacStateDocument.readForStorage(state, { importing: true });
+    const [encryptedState, encryptedSummary] = await Promise.all([
+      this.cipher.encrypt(projectId, state),
+      this.cipher.encrypt(projectId, document.summary.serialize())
+    ]);
 
     return this.transactionRunner.run(async ({ stores }) => {
       await stores.locks.acquire(iacProjectLock(projectId));
@@ -108,7 +114,7 @@ export class IacStateService implements TIacStateService {
         now: this.clock.now()
       });
       projectSettings.recordImportedState({ userId, stateVersionId: version.id });
-      await stores.stateVersionStore.insert(version, encryptedState);
+      await stores.stateVersionStore.insert(version, { state: encryptedState, summary: encryptedSummary });
       await stores.projectSettingsStore.save(projectSettings);
       return { version, replacedStateVersionId: currentId, replacedVersion: current?.version ?? null };
     });
@@ -129,8 +135,15 @@ export class IacStateService implements TIacStateService {
   }
 
   private async summarize(projectId: string, stateVersionId: string): Promise<TIacStateSummary> {
-    const { version, state } = await this.load(projectId, stateVersionId);
-    const document = IacStateDocument.parse(state);
-    return { version, resources: document.listResources(), outputs: document.listOutputs() };
+    const version = await this.stateVersionStore.findById(projectId, stateVersionId);
+    const encryptedSummary = version && (await this.stateVersionStore.findEncryptedSummary(version.id));
+    if (!version || !encryptedSummary) {
+      throw new EntityNotFoundError({ message: `State version '${stateVersionId}' not found` });
+    }
+    const [summary, sensitiveValues] = await Promise.all([
+      this.cipher.decrypt(projectId, encryptedSummary).then((raw) => IacStateSummary.parse(raw)),
+      collectSensitiveVariableValues(this.variableStore, this.cipher, projectId)
+    ]);
+    return { version, resources: summary.resources, outputs: summary.listOutputs(sensitiveValues) };
   }
 }

@@ -122,7 +122,7 @@ export async function up(knex: Knex): Promise<void> {
       t.integer("resourcesToChange");
       t.integer("resourcesToDestroy");
       t.binary("encryptedPlanFile");
-      t.binary("encryptedPlanJson");
+      t.binary("encryptedPlanReview");
       t.text("errorMessage");
       t.timestamp("startedAt", { useTz: true });
       t.timestamp("finishedAt", { useTz: true });
@@ -146,6 +146,7 @@ export async function up(knex: Knex): Promise<void> {
       t.foreign("createdByUserId").references("id").inTable(TableName.Users).onDelete("SET NULL");
       t.index("createdByUserId");
       t.binary("encryptedState").notNullable();
+      t.binary("encryptedSummary").notNullable();
       t.string("checksum", 64).notNullable();
       t.string("lineage", 64).notNullable().defaultTo("");
       t.integer("resourceCount").notNullable().defaultTo(0);

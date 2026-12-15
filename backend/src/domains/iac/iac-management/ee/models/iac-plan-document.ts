@@ -1,6 +1,17 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
+import { assertEngineDocumentDensity } from "./helpers/json-density";
+import { maskSecretsInValue } from "./helpers/secret-masking";
+import {
+  IAC_PLAN_REVIEW_MAX_OUTPUT_CHANGES,
+  IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES,
+  IAC_PLAN_REVIEW_VALUE_BUDGET_CHARS,
+  IacPlanReview,
+  TIacReviewableOutputChange,
+  TIacReviewableResourceChange
+} from "./iac-plan-review";
 import { TIacPlanChanges } from "./iac-run";
+import { IAC_STATE_MAX_RESOURCES } from "./iac-state-document";
 
 export const IAC_PLAN_MAX_BYTES = 64 * 1024 * 1024;
 
@@ -16,6 +27,8 @@ type TRawChange = {
 type TRawPlan = {
   resource_changes?: {
     address?: string;
+    mode?: string;
+    deposed?: string;
     previous_address?: string;
     type?: string;
     provider_name?: string;
@@ -43,6 +56,7 @@ export class IacPlanDocument {
   private constructor(private readonly plan: TRawPlan) {}
 
   static parse(raw: Buffer): IacPlanDocument {
+    assertEngineDocumentDensity(raw, "plan");
     let plan: unknown;
     try {
       plan = JSON.parse(raw.toString("utf8"));
@@ -53,6 +67,23 @@ export class IacPlanDocument {
       throw new RuleViolationError({ message: "The plan is not a plan document" });
     }
     return new IacPlanDocument(plan as TRawPlan);
+  }
+
+  // Refused before the apply rather than when it writes state, when the infrastructure would already exist. Count and
+  // for_each must be known when planning, so the count is exact: every managed instance the plan keeps, which leaves
+  // out data sources, deposed objects (always destroyed) and what it deletes or forgets.
+  assertWithinStateLimit(): void {
+    let resourceCount = 0;
+    for (const resource of this.plan.resource_changes ?? []) {
+      const actions = resource.change?.actions ?? [];
+      const removed = actions.length === 1 && (actions[0] === "delete" || actions[0] === "forget");
+      if (resource.mode === "managed" && !resource.deposed && !removed) resourceCount += 1;
+    }
+    if (resourceCount > IAC_STATE_MAX_RESOURCES) {
+      throw new RuleViolationError({
+        message: `This plan would leave ${resourceCount.toLocaleString("en-US")} resources in the project's state, more than the ${IAC_STATE_MAX_RESOURCES.toLocaleString("en-US")} a project can hold. Split the configuration across smaller projects.`
+      });
+    }
   }
 
   // A replacement is ["delete","create"] or ["create","delete"]: one resource destroyed and one added.
@@ -84,44 +115,66 @@ export class IacPlanDocument {
     );
   }
 
-  // What a reviewer is shown: each resource's change with sensitive values replaced, and nothing else of the plan.
-  get reviewableChanges() {
-    return (this.plan.resource_changes ?? []).map((resource) => {
+  // What a reviewer is shown, with values the engine marked sensitive replaced and, since the engine marks a value only
+  // when the configuration declared its variable sensitive, `secrets` (the project's sensitive variable values) masked
+  // wherever they appear, the way the run log is masked on the gateway. Nothing else of the plan is kept. Changes are
+  // listed up to the review's limits, and once their values pass IAC_PLAN_REVIEW_VALUE_BUDGET_CHARS the rest are listed
+  // without values, so the stored review stays small whatever the plan holds.
+  review(secrets: string[]): IacPlanReview {
+    const mask = (value: unknown) => maskSecretsInValue(value, secrets, IAC_REDACTED_VALUE);
+    let budget = IAC_PLAN_REVIEW_VALUE_BUDGET_CHARS;
+    // Null once the budget is spent, without redacting or masking values that will not be kept.
+    const reviewValues = (change: TRawChange) => {
+      if (budget <= 0) return null;
+      const values = {
+        before: mask(redact(change.before ?? null, change.before_sensitive)),
+        after: mask(redact(change.after ?? null, change.after_sensitive))
+      };
+      budget -= JSON.stringify(values).length;
+      return budget >= 0 ? values : null;
+    };
+
+    const resourceChanges: TIacReviewableResourceChange[] = [];
+    for (const resource of (this.plan.resource_changes ?? []).slice(0, IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES)) {
       const change = resource.change ?? {};
-      return {
+      const values = reviewValues(change);
+      resourceChanges.push({
         address: resource.address ?? "",
         previous_address: resource.previous_address,
         type: resource.type ?? "",
         provider_name: resource.provider_name,
         // Only that it is an import: the import's id can be a credential-bearing address.
         importing: Boolean(change.importing),
+        ...(values ? {} : { values_omitted: true as const }),
         change: {
           actions: change.actions ?? [],
-          before: redact(change.before ?? null, change.before_sensitive),
-          after: redact(change.after ?? null, change.after_sensitive),
-          after_unknown: change.after_unknown,
-          before_sensitive: change.before_sensitive,
-          after_sensitive: change.after_sensitive
+          before: values?.before ?? null,
+          after: values?.after ?? null,
+          after_unknown: values ? change.after_unknown : null,
+          before_sensitive: values ? change.before_sensitive : null,
+          after_sensitive: values ? change.after_sensitive : null
         }
-      };
-    });
-  }
+      });
+    }
 
-  // Outputs an apply would write, with sensitive values replaced. Unchanged outputs are left out.
-  get reviewableOutputChanges() {
-    return Object.entries(this.plan.output_changes ?? {}).flatMap(([name, change]) => {
+    // Unchanged outputs are left out.
+    const outputChanges: TIacReviewableOutputChange[] = [];
+    for (const [name, change] of Object.entries(this.plan.output_changes ?? {})) {
+      if (outputChanges.length >= IAC_PLAN_REVIEW_MAX_OUTPUT_CHANGES) break;
       const actions = change?.actions ?? [];
-      if (!actions.some((action) => action !== "no-op")) return [];
-      return [
-        {
+      if (actions.some((action) => action !== "no-op")) {
+        const values = reviewValues(change ?? {});
+        outputChanges.push({
           name,
           actions,
-          before: redact(change.before ?? null, change.before_sensitive),
-          after: redact(change.after ?? null, change.after_sensitive),
+          before: values?.before ?? null,
+          after: values?.after ?? null,
           after_unknown: change.after_unknown === true,
           sensitive: change.before_sensitive === true || change.after_sensitive === true
-        }
-      ];
-    });
+        });
+      }
+    }
+
+    return IacPlanReview.create({ changes: this.changes, needsApply: this.needsApply, resourceChanges, outputChanges });
   }
 }

@@ -34,7 +34,7 @@ export const IacRunsSchema = z.object({
   resourcesToChange: z.number().nullable().optional(),
   resourcesToDestroy: z.number().nullable().optional(),
   encryptedPlanFile: zodBuffer.nullable().optional(),
-  encryptedPlanJson: zodBuffer.nullable().optional(),
+  encryptedPlanReview: zodBuffer.nullable().optional(),
   errorMessage: z.string().nullable().optional(),
   startedAt: z.date().nullable().optional(),
   finishedAt: z.date().nullable().optional(),

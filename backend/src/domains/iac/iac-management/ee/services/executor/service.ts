@@ -3,6 +3,7 @@ import { AuthenticationRefusedError, RuleViolationError, StateConflictError } fr
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { IAC_PLAN_MAX_BYTES, IacPlanDocument } from "../../models/iac-plan-document";
+import { IacPlanReview } from "../../models/iac-plan-review";
 import { IacEngine, TIacEngineLock } from "../../models/iac-project-settings";
 import { IacPlanOutcome, IacRun, IacRunKind } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
@@ -21,6 +22,7 @@ import {
   TIacProjectSettingsStore
 } from "../dependencies";
 import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
+import { collectSensitiveVariableValues } from "../helpers/sensitive-values";
 
 const CLAIM_CANDIDATES = 10;
 const EXPIRED_LEASES_PER_SWEEP = 100;
@@ -219,16 +221,25 @@ export class IacExecutorService implements TIacExecutorService {
         message: `The plan is larger than the ${IAC_PLAN_MAX_BYTES / (1024 * 1024)} MB limit`
       });
     }
-    IacPlanDocument.parse(planJson);
-    const [encryptedPlanFile, encryptedPlanJson] = await Promise.all([
+    // Decrypting runs before the transaction. The plan is parsed, checked and reduced to its review with no await in
+    // between, so the parsed plan is garbage before the next await and only the small review is held from here on.
+    const sensitiveValues = await collectSensitiveVariableValues(this.variableStore, this.cipher, job.projectId, FRESH);
+    const plan = IacPlanDocument.parse(planJson);
+    plan.assertWithinStateLimit();
+    const review = plan.review(sensitiveValues).serialize();
+    const [encryptedPlanFile, encryptedPlanReview] = await Promise.all([
       this.cipher.encrypt(job.projectId, planFile),
-      this.cipher.encrypt(job.projectId, planJson)
+      this.cipher.encrypt(job.projectId, review)
     ]);
     const { jobId, secret } = IacExecutorService.parse(token);
     await this.transactionRunner.run(async ({ stores }) => {
       await lockProjectSettings(stores, job.projectId);
       await this.authenticateWith(stores.runJobStore, jobId, secret);
-      await stores.runStore.savePlan(job.runId, { encryptedPlanFile, encryptedPlanJson });
+      // A run is planned once; a second upload would only replace what a reviewer may already be reading.
+      if (await stores.runStore.hasPlan(job.runId)) {
+        throw new StateConflictError({ message: "This run's plan was already uploaded" });
+      }
+      await stores.runStore.savePlan(job.runId, { encryptedPlanFile, encryptedPlanReview });
     });
   }
 
@@ -246,7 +257,9 @@ export class IacExecutorService implements TIacExecutorService {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
     const plan = peek.type === IacRunJobType.Plan ? await this.runStore.findPlan(peek.runId, FRESH) : null;
-    const planJson = plan ? await this.cipher.decrypt(peek.projectId, plan.encryptedPlanJson) : null;
+    const planReview = plan
+      ? IacPlanReview.parse(await this.cipher.decrypt(peek.projectId, plan.encryptedPlanReview))
+      : null;
 
     return this.transactionRunner.run(async ({ stores }) => {
       const projectSettings = await lockProjectSettings(stores, peek.projectId);
@@ -281,15 +294,14 @@ export class IacExecutorService implements TIacExecutorService {
         return run;
       }
 
-      if (!planJson) {
+      if (!planReview) {
         run.fail("The plan finished without uploading its result", now);
         await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
         return run;
       }
-      const planDocument = IacPlanDocument.parse(planJson);
       const outcome = run.finishPlan({
-        changes: planDocument.changes,
-        needsApply: planDocument.needsApply,
+        changes: planReview.changes,
+        needsApply: planReview.needsApply,
         baseStateVersionId: projectSettings.currentStateVersionId,
         now
       });
@@ -326,8 +338,11 @@ export class IacExecutorService implements TIacExecutorService {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
     IacExecutorService.assertMayWriteState(peek);
-    const document = IacStateDocument.parse(state);
-    const encryptedState = await this.cipher.encrypt(peek.projectId, state);
+    const document = IacStateDocument.readForStorage(state, { importing: false });
+    const [encryptedState, encryptedSummary] = await Promise.all([
+      this.cipher.encrypt(peek.projectId, state),
+      this.cipher.encrypt(peek.projectId, document.summary.serialize())
+    ]);
 
     await this.transactionRunner.run(async ({ stores }) => {
       const projectSettings = await lockProjectSettings(stores, peek.projectId);
@@ -354,7 +369,7 @@ export class IacExecutorService implements TIacExecutorService {
         now: this.clock.now()
       });
       projectSettings.recordStateFromRun({ runId: job.runId, stateVersionId: version.id, engineLockId });
-      await stores.stateVersionStore.insert(version, encryptedState);
+      await stores.stateVersionStore.insert(version, { state: encryptedState, summary: encryptedSummary });
       await stores.projectSettingsStore.save(projectSettings);
     });
   }

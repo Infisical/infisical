@@ -28,7 +28,7 @@ export type TIacVariableStore = {
   delete(variable: IacVariable): Promise<void>;
 };
 
-export type TIacRunPlan = { encryptedPlanFile: Buffer; encryptedPlanJson: Buffer };
+export type TIacRunPlan = { encryptedPlanFile: Buffer; encryptedPlanReview: Buffer };
 
 export type TIacRunStore = {
   findById(projectId: string, id: string, options?: TReadOptions): Promise<IacRun | null>;
@@ -44,6 +44,7 @@ export type TIacRunStore = {
   save(run: IacRun): Promise<void>;
   savePlan(runId: string, plan: TIacRunPlan): Promise<void>;
   findPlan(runId: string, options?: TReadOptions): Promise<TIacRunPlan | null>;
+  hasPlan(runId: string): Promise<boolean>;
 };
 
 export type TIacExecutorScope = { gatewayId: string; gatewayPoolIds: string[] };
@@ -78,7 +79,9 @@ export type TIacStateVersionStore = {
     options?: TReadOptions
   ): Promise<{ versions: IacStateVersion[]; totalCount: number }>;
   findEncryptedState(id: string, options?: TReadOptions): Promise<Buffer | null>;
-  insert(version: IacStateVersion, encryptedState: Buffer): Promise<void>;
+  // Null for a version written before summaries were stored.
+  findEncryptedSummary(id: string, options?: TReadOptions): Promise<Buffer | null>;
+  insert(version: IacStateVersion, encrypted: { state: Buffer; summary: Buffer }): Promise<void>;
 };
 
 // One event starts at most this many runs, so no more projects than this can track one repository.

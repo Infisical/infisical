@@ -96,11 +96,23 @@ export class IacStateVersionStore implements TIacStateVersionStore {
     }
   }
 
-  async insert(version: IacStateVersion, encryptedState: Buffer): Promise<void> {
+  async findEncryptedSummary(id: string, options?: TReadOptions): Promise<Buffer | null> {
+    try {
+      const row = await this.connection
+        .reader(options)(TableName.IacStateVersion)
+        .where({ id })
+        .first("encryptedSummary");
+      return row?.encryptedSummary ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacStateVersion: findEncryptedSummary" });
+    }
+  }
+
+  async insert(version: IacStateVersion, encrypted: { state: Buffer; summary: Buffer }): Promise<void> {
     try {
       await this.connection
         .writer()(TableName.IacStateVersion)
-        .insert({ ...version.toJSON(), encryptedState });
+        .insert({ ...version.toJSON(), encryptedState: encrypted.state, encryptedSummary: encrypted.summary });
     } catch (error) {
       throw new DatabaseError({ error, name: "IacStateVersion: insert" });
     }

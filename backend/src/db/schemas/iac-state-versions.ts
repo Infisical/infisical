@@ -16,6 +16,7 @@ export const IacStateVersionsSchema = z.object({
   runId: z.string().uuid().nullable().optional(),
   createdByUserId: z.string().uuid().nullable().optional(),
   encryptedState: zodBuffer,
+  encryptedSummary: zodBuffer,
   checksum: z.string(),
   lineage: z.string().default(""),
   resourceCount: z.number().default(0),

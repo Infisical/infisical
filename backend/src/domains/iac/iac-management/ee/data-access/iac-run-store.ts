@@ -204,11 +204,24 @@ export class IacRunStore implements TIacRunStore {
       const row = await this.connection
         .reader(options)(TableName.IacRun)
         .where({ id: runId })
-        .first("encryptedPlanFile", "encryptedPlanJson");
-      if (!row?.encryptedPlanFile || !row.encryptedPlanJson) return null;
-      return { encryptedPlanFile: row.encryptedPlanFile, encryptedPlanJson: row.encryptedPlanJson };
+        .first("encryptedPlanFile", "encryptedPlanReview");
+      if (!row?.encryptedPlanFile || !row.encryptedPlanReview) return null;
+      return { encryptedPlanFile: row.encryptedPlanFile, encryptedPlanReview: row.encryptedPlanReview };
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: findPlan" });
+    }
+  }
+
+  async hasPlan(runId: string): Promise<boolean> {
+    try {
+      const row = await this.connection
+        .writer()(TableName.IacRun)
+        .where({ id: runId })
+        .whereNotNull("encryptedPlanFile")
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRun: hasPlan" });
     }
   }
 }

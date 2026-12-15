@@ -118,6 +118,7 @@ export class IacManagementEeModule {
     this.iacStateService = new IacStateService(
       projectSettingsStore,
       stateVersionStore,
+      variableStore,
       transactionRunner,
       this.iacPermissionService,
       cipher,

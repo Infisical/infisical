@@ -9,7 +9,7 @@ import {
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacRunActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
-import { IacPlanDocument } from "../../models/iac-plan-document";
+import { IacPlanReview, TIacReviewableOutputChange, TIacReviewableResourceChange } from "../../models/iac-plan-review";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
 import { IacVcsProvider } from "../../models/iac-vcs-connection";
@@ -56,8 +56,8 @@ export type TIacRunService = {
   retryRun(input: TRunInput): Promise<IacRun>;
   getLogs(input: TRunInput & { cursor: string | null }): Promise<TIacRunLogs>;
   getPlanChanges(input: TRunInput): Promise<{
-    resourceChanges: IacPlanDocument["reviewableChanges"];
-    outputChanges: IacPlanDocument["reviewableOutputChanges"];
+    resourceChanges: TIacReviewableResourceChange[];
+    outputChanges: TIacReviewableOutputChange[];
   } | null>;
   // Without a permission check, for the caller that reports a run's outcome to the repository.
   findRunForReport(input: { projectId: string; runId: string }): Promise<IacRun | null>;
@@ -298,9 +298,8 @@ export class IacRunService implements TIacRunService {
     await this.getRun({ actor, projectId, runId });
     const plan = await this.runStore.findPlan(runId);
     if (!plan) return null;
-    const planJson = await this.cipher.decrypt(projectId, plan.encryptedPlanJson);
-    const document = IacPlanDocument.parse(planJson);
-    return { resourceChanges: document.reviewableChanges, outputChanges: document.reviewableOutputChanges };
+    const review = IacPlanReview.parse(await this.cipher.decrypt(projectId, plan.encryptedPlanReview));
+    return { resourceChanges: review.resourceChanges, outputChanges: review.outputChanges };
   }
 
   findRunForReport({ projectId, runId }: { projectId: string; runId: string }): Promise<IacRun | null> {
