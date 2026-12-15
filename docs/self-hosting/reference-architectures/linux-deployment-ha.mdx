@@ -329,11 +329,13 @@ On each Infisical node:
     </Tip>
   </Step>
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb`. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the three Sentinel settings with `REDIS_URL` for your Redis service.
+    On the first Infisical node, create the configuration file `/etc/infisical/infisical.rb`. The following command generates the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values, writes them to the file, and makes the file readable only by root:
 
-    ```ruby infisical.rb
-    infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
-    infisical_core['AUTH_SECRET'] = '<your-auth-secret>'
+    ```bash
+    sudo mkdir -p /etc/infisical
+    sudo tee /etc/infisical/infisical.rb > /dev/null <<EOF
+    infisical_core['ENCRYPTION_KEY'] = '$(openssl rand -base64 32)'
+    infisical_core['AUTH_SECRET'] = '$(openssl rand -base64 32)'
 
     infisical_core['DB_CONNECTION_URI'] = 'postgres://<user>:<password>@10.0.0.2:5000/infisical'
     infisical_core['REDIS_SENTINEL_HOSTS'] = '10.0.0.12:26379,10.0.0.13:26379,10.0.0.14:26379'
@@ -342,7 +344,20 @@ On each Infisical node:
     infisical_core['REDIS_SENTINEL_PASSWORD'] = 'your_sentinel_password'
 
     infisical_core['PORT'] = 8080
+    EOF
+    sudo chmod 600 /etc/infisical/infisical.rb
     ```
+
+    Then open `infisical.rb` and replace the placeholders with your PostgreSQL and Redis credentials. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the three Sentinel settings with `REDIS_URL` for your Redis service.
+
+    <Warning>
+      `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `infisical.rb` somewhere safe and outside the cluster: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+
+      Run the command only on the first node, and only once. It replaces any existing `infisical.rb`, and after the first start you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+    </Warning>
+  </Step>
+  <Step>
+    Copy `/etc/infisical/infisical.rb` from the first node to the same path on every other Infisical node over a secure channel, such as `scp`, and run `sudo chmod 600 /etc/infisical/infisical.rb` on each node. Every node needs the same `ENCRYPTION_KEY` and `AUTH_SECRET`.
   </Step>
   <Step>
     Start Infisical, and check its status:
