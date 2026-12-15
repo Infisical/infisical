@@ -28,7 +28,11 @@ export const AnalyticsEvent = {
   FeedbackSurveySent: "survey sent",
   V4SwitchedOn: "V4 Switched On",
   V4SwitchedOff: "V4 Switched Off",
-  V4DailySession: "V4 Daily Session"
+  V4DailySession: "V4 Daily Session",
+  V4ShoutViewed: "V4 Shout Viewed",
+  V4ShoutDismissed: "V4 Shout Dismissed",
+  V4WelcomeViewed: "V4 Welcome Viewed",
+  V4WelcomeDismissed: "V4 Welcome Dismissed"
 } as const;
 
 export type OverviewCountBucket = "0" | "1" | "2-5" | "6-20" | "21-100" | "101+";
@@ -254,6 +258,14 @@ export type SecretApprovalReviewSubmittedProperties = {
   mergeRequested: boolean;
 };
 
+export type V4ExposureReason = "rollout" | "flag" | "rollout-and-flag";
+
+export type V4ShoutProperties = {
+  rolloutBucket: number;
+  rolloutPercentage: number;
+  exposure: V4ExposureReason;
+};
+
 export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.SecretsActivationModalViewed]: SecretsActivationProperties;
   [AnalyticsEvent.SecretsActivationModalMembersInvited]: SecretsActivationProperties & {
@@ -287,16 +299,28 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.V4SwitchedOn]: V4SwitchedProperties;
   [AnalyticsEvent.V4SwitchedOff]: V4SwitchedProperties;
   [AnalyticsEvent.V4DailySession]: Record<string, never>;
+  [AnalyticsEvent.V4ShoutViewed]: V4ShoutProperties;
+  [AnalyticsEvent.V4ShoutDismissed]: V4ShoutProperties;
+  [AnalyticsEvent.V4WelcomeViewed]: Record<string, never>;
+  [AnalyticsEvent.V4WelcomeDismissed]: Record<string, never>;
 };
 
 export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;
 
 export type UiVersion = "v4";
 
-export type V4SwitchSource = "settings-card" | "account-menu" | "legacy-notice" | "other";
+export type V4SwitchSource =
+  | "settings-card"
+  | "account-menu"
+  | "top-bar"
+  | "shout"
+  | "legacy-notice"
+  | "other";
 
 export type V4SwitchedProperties = {
   source: V4SwitchSource;
+  // True when the person had not chosen a UI and the default-to-v4 cohort was showing them v4.
+  defaulted: boolean;
 };
 
 export type ThemePreferenceChangedProperties = {

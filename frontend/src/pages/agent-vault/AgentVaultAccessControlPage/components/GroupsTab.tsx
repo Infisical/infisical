@@ -219,7 +219,7 @@ export const GroupsTab = () => {
           if (!isOpen) setGroupToRemove(null);
         }}
         title={`Remove "${groupToRemove?.name ?? ""}"`}
-        description="Everyone in the group loses access to this project, along with every access bundle granted to the group."
+        description="Everyone in the group loses access to this project, along with every access bundle, service, and skill granted to the group."
         confirmKey={groupToRemove?.name ?? ""}
         confirmLabel="Remove"
         isPending={revokeMembers.isPending}

@@ -27,8 +27,13 @@ import type { TCustomExtensionRule } from "@app/hooks/api/certificatePolicies/ty
 import type { TProfileCustomExtension } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithmToNameMap,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
+  getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityGroup,
-  getCaSignatureIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSignatureIncompatibilityReason,
+  isAlgorithmUnavailableInFips,
+  isKeyUsageAllowedForKey,
   isPqcAlgorithm
 } from "@app/hooks/api/certificates/constants";
 import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
@@ -83,17 +88,27 @@ export const PolicyNotices = ({ notices }: { notices: PolicyNotice[] }) =>
     </Stack>
   ) : null;
 
-const RemoveButton = ({ locked, onRemove }: { locked?: boolean; onRemove: () => void }) => (
+const RemoveButton = ({
+  locked,
+  disabledReason,
+  onRemove
+}: {
+  locked?: boolean;
+  disabledReason?: string;
+  onRemove: () => void;
+}) => (
   <Button
     variant="ghost"
     icon="trash"
     iconOnly
-    disabledReason={locked ? "The certificate policy requires this entry" : undefined}
+    disabledReason={locked ? "The certificate policy requires this entry" : disabledReason}
     onClick={onRemove}
   >
     Remove entry
   </Button>
 );
+
+const COMMON_NAME_SAN_REASON = "Same as common name, added by the profile";
 
 type SectionGuidance = { rows: PolicyRowGuidance[]; notices: PolicyNotice[] };
 
@@ -195,7 +210,8 @@ export const SubjectAltNamesField = ({
   rowErrors,
   guidance,
   revealPolicy,
-  allowsWildcards = true
+  allowsWildcards = true,
+  onDismissCommonNameSan
 }: {
   rows: SanRow[];
   onChange: (rows: SanRow[]) => void;
@@ -205,6 +221,7 @@ export const SubjectAltNamesField = ({
   guidance?: SectionGuidance;
   revealPolicy?: boolean;
   allowsWildcards?: boolean;
+  onDismissCommonNameSan?: (types: CertSubjectAlternativeNameType[]) => void;
 }) => {
   const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(useOrgId());
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
@@ -222,15 +239,21 @@ export const SubjectAltNamesField = ({
           size="sm"
           icon="plus"
           onClick={() => {
-            if (isAtLimit) {
+            const droppable = rows.filter(
+              (row, index) => row.isFromCommonName && !guidance?.rows[index]?.isLocked
+            );
+            if (isAtLimit && rows.length - droppable.length >= (maxSans ?? 0)) {
               openUpgradeGate({
                 intent: CertificateIssuanceLimitsUpgradeIntent,
                 paywallKey: "cert-manager.certificate-san-limit"
               });
               return;
             }
+            const dropped = new Set(droppable);
+            const kept = isAtLimit ? rows.filter((row) => !dropped.has(row)) : rows;
+            if (isAtLimit) onDismissCommonNameSan?.(droppable.map((row) => row.type));
             onChange([
-              ...rows,
+              ...kept,
               {
                 key: ruleKey(),
                 type: allowedTypes[0] ?? CertSubjectAlternativeNameType.DNS_NAME,
@@ -261,7 +284,9 @@ export const SubjectAltNamesField = ({
                     label="SAN type"
                     width="xs"
                     disabledReason={
-                      policy?.isLocked ? "The certificate policy sets this name" : undefined
+                      (policy?.isLocked && "The certificate policy sets this name") ||
+                      (row.isFromCommonName && COMMON_NAME_SAN_REASON) ||
+                      undefined
                     }
                     options={[...new Set([row.type, ...allowedTypes])].map((type) =>
                       ruleTypeOption(type, SAN_SHORT_LABELS, SAN_LABELS)
@@ -282,6 +307,7 @@ export const SubjectAltNamesField = ({
                         value={row.value}
                         invalid={Boolean(rowError)}
                         autoComplete="off"
+                        disabledReason={row.isFromCommonName ? COMMON_NAME_SAN_REASON : undefined}
                         onChange={(event) => {
                           const next = event.target.value;
                           if (noWildcards && next.includes("*") && !row.value.includes("*")) {
@@ -300,7 +326,16 @@ export const SubjectAltNamesField = ({
               </InlineGrow>
               <RemoveButton
                 locked={policy?.isLocked}
-                onRemove={() => onChange(rows.filter((item) => item.key !== row.key))}
+                disabledReason={
+                  row.isFromCommonName && rows.filter((item) => item.value.trim()).length === 1
+                    ? "Add another subject alternative name before removing this one"
+                    : undefined
+                }
+                onRemove={() =>
+                  row.isFromCommonName
+                    ? onDismissCommonNameSan?.([row.type])
+                    : onChange(rows.filter((item) => item.key !== row.key))
+                }
               />
             </Inline>
           );
@@ -370,7 +405,9 @@ const AlgorithmSelect = ({
   error,
   placeholder,
   disabledReason,
-  caKeyAlgorithm,
+  getIncompatibilityReason,
+  incompatibilityGroup,
+  fipsEnabled,
   hasPqc
 }: {
   label: string;
@@ -380,7 +417,9 @@ const AlgorithmSelect = ({
   error?: string;
   placeholder: string;
   disabledReason?: string;
-  caKeyAlgorithm?: string | null;
+  getIncompatibilityReason: (algorithm: string) => string | undefined;
+  incompatibilityGroup?: string;
+  fipsEnabled?: boolean;
   hasPqc: boolean;
 }) => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
@@ -394,14 +433,20 @@ const AlgorithmSelect = ({
         options={availableFirst(
           options.map((option) => {
             const gated = isPqcAlgorithm(option.value) && !hasPqc;
+            const fipsReason = isAlgorithmUnavailableInFips(option.value, fipsEnabled)
+              ? FIPS_UNAVAILABLE_ALGORITHM_REASON
+              : undefined;
             const reason = gated
-              ? undefined
-              : getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm);
+              ? fipsReason
+              : (fipsReason ?? getIncompatibilityReason(option.value));
+            let group: string | undefined;
+            if (fipsReason) group = "Not available in FIPS mode";
+            else if (reason) group = incompatibilityGroup ?? "Incompatible";
             return {
               value: option.value,
               label: option.label,
               disabledReason: reason,
-              group: reason ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : undefined,
+              group,
               meta: gated ? "Enterprise" : undefined
             };
           })
@@ -434,7 +479,9 @@ export const AlgorithmSelectors = ({
   hideSignatureAlgorithm,
   keyDisabledReason,
   keyPlaceholder = "Select key algorithm",
-  caKeyAlgorithm
+  caKeyAlgorithm,
+  isExternalCa,
+  requiredKeyUsages
 }: {
   signatureOptions: AlgorithmOption[];
   keyOptions: AlgorithmOption[];
@@ -447,9 +494,13 @@ export const AlgorithmSelectors = ({
   keyDisabledReason?: string;
   keyPlaceholder?: string;
   caKeyAlgorithm?: string | null;
+  isExternalCa?: boolean;
+  requiredKeyUsages?: string[];
 }) => {
   const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(useOrgId());
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
   const hasPqc = Boolean(subscription?.pkiPqc);
+  const fipsEnabled = serverConfig?.fipsEnabled;
   return (
     <Grid columns={2} gap={16}>
       {!hideSignatureAlgorithm && (
@@ -460,7 +511,13 @@ export const AlgorithmSelectors = ({
           onChange={(value) => onChange({ signatureAlgorithm: value })}
           error={signatureError}
           placeholder="Select signature algorithm"
-          caKeyAlgorithm={caKeyAlgorithm}
+          getIncompatibilityReason={(algorithm) =>
+            getSignatureIncompatibilityReason(algorithm, caKeyAlgorithm, keyAlgorithm)
+          }
+          incompatibilityGroup={
+            caKeyAlgorithm ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : "Incompatible"
+          }
+          fipsEnabled={fipsEnabled}
           hasPqc={hasPqc}
         />
       )}
@@ -475,6 +532,12 @@ export const AlgorithmSelectors = ({
         error={keyError}
         placeholder={keyPlaceholder}
         disabledReason={keyDisabledReason}
+        getIncompatibilityReason={(algorithm) =>
+          getRequiredKeyUsageIncompatibilityReason(algorithm, requiredKeyUsages) ??
+          getCaKeyIncompatibilityReason(algorithm, caKeyAlgorithm, isExternalCa)
+        }
+        incompatibilityGroup="Incompatible"
+        fipsEnabled={fipsEnabled}
         hasPqc={hasPqc}
       />
     </Grid>
@@ -486,34 +549,50 @@ export const UsageChecks = ({
   options,
   required,
   value,
+  keyAlgorithm,
   onChange
 }: {
   legend: string;
   options: { value: string; label: string }[];
   required: string[];
   value: Record<string, boolean | undefined>;
+  keyAlgorithm?: string | null;
   onChange: (value: Record<string, boolean | undefined>) => void;
 }) => {
   if (options.length === 0) return null;
   const requiredSet = new Set(required);
+  const blockedUsages = options
+    .map(({ value: usage }) => usage)
+    .filter((usage) => !isKeyUsageAllowedForKey(keyAlgorithm, usage, required));
+  const blockedSet = new Set(blockedUsages);
   return (
     <FieldSet legend={legend}>
-      <Grid columns={2} gap={12}>
-        {options.map((option) => {
-          const isRequired = requiredSet.has(option.value);
-          return (
-            <Checkbox
-              key={option.value}
-              label={isRequired ? `${option.label} (required)` : option.label}
-              checked={isRequired || Boolean(value[option.value])}
-              disabled={isRequired}
-              onCheckedChange={(checked) =>
-                onChange({ ...value, [option.value]: checked === true })
-              }
-            />
-          );
-        })}
-      </Grid>
+      <Stack gap={12}>
+        <Grid columns={2} gap={12}>
+          {options.map((option) => {
+            const isRequired = requiredSet.has(option.value);
+            const isBlocked = blockedSet.has(option.value);
+            return (
+              <Checkbox
+                key={option.value}
+                label={isRequired ? `${option.label} (required)` : option.label}
+                checked={isRequired || (!isBlocked && Boolean(value[option.value]))}
+                disabled={isRequired || isBlocked}
+                onCheckedChange={(checked) => {
+                  if (isRequired || isBlocked) return;
+                  onChange({ ...value, [option.value]: checked === true });
+                }}
+              />
+            );
+          })}
+        </Grid>
+        {blockedUsages.length > 0 && (
+          <SmallText muted>
+            Post-quantum and composite keys can only sign, so encryption and key agreement usages
+            aren&apos;t available.
+          </SmallText>
+        )}
+      </Stack>
     </FieldSet>
   );
 };

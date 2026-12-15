@@ -7,12 +7,12 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { AcmeErrorType } from "@app/ee/services/pki-acme/pki-acme-errors";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
@@ -70,15 +70,18 @@ import {
   duplicateCaNameError,
   externalCaNotSavedError
 } from "../certificate-authority-errors";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { route53DeleteRecord, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
-import { runWithAcmeCancellation } from "./acme-cancellation";
+import { getAcmeCancellationSignal, runWithAcmeCancellation } from "./acme-cancellation";
 import { AcmeDnsProvider } from "./acme-certificate-authority-enums";
 import {
   ACME_ERROR_URN_PREFIX,
   AcmeProblemError,
+  AcmeOrderFinalizedError,
+  AcmeTransientError,
+  isAcmeRateLimitProblemType,
+  parseRetryAfterMs,
   runWithAcmeOrderTimeout,
   throwIfAcmeOrderAborted
 } from "./acme-certificate-authority-errors";
@@ -190,8 +193,8 @@ type TAcmeCertificateAuthorityFnsDeps = {
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -207,8 +210,8 @@ type TOrderCertificateDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -494,14 +497,14 @@ export const executeAcmeOrder = async (
     kmsDataKeyService,
     kmsKeyService,
     certificateProfileDAL,
-    gatewayV2Service,
-    gatewayPoolService,
+    gatewayConnectionService,
+    gatewayRoutingService,
     keyStore,
     oidcIssuerService,
     instanceConfigService
   } = deps;
 
-  const powerDnsDeps: TPowerDnsProviderDeps = { gatewayV2Service, gatewayPoolService, keyStore };
+  const powerDnsDeps: TPowerDnsProviderDeps = { gatewayConnectionService, gatewayRoutingService, keyStore };
 
   const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
   if (!ca.externalCa || ca.externalCa.type !== CaType.ACME) {
@@ -567,6 +570,53 @@ export const executeAcmeOrder = async (
   await reportProgress("Submitting order to the certificate authority");
 
   const ssrfInterceptorId = registerSsrfSafeAcmeInterceptor();
+  const orderSignal = getAcmeCancellationSignal();
+  let finalizeUrl: string | undefined;
+  let finalizeSent = false;
+  const transientOrFinalizedError = (message: string, retryAfterMs?: number, isRateLimit = false) =>
+    finalizeSent
+      ? new AcmeOrderFinalizedError(
+          `An error occurred after the order was finalized (${message}), so the certificate may already be issued by the ACME certificate authority. Check the CA before requesting it again.`
+        )
+      : new AcmeTransientError(message, retryAfterMs, isRateLimit);
+  const finalizeRequestInterceptorId = orderSignal
+    ? acme.axios.interceptors.request.use((config) => {
+        if (getAcmeCancellationSignal() !== orderSignal) return config;
+        if (finalizeUrl && config.url === finalizeUrl) finalizeSent = true;
+        if (!finalizeUrl) {
+          // eslint-disable-next-line no-param-reassign
+          (config as typeof config & { retryAttempt?: number }).retryAttempt = Number.MAX_SAFE_INTEGER;
+        }
+        return config;
+      })
+    : undefined;
+  const transientInterceptorId = orderSignal
+    ? acme.axios.interceptors.response.use(
+        (response) => {
+          if (getAcmeCancellationSignal() !== orderSignal) return response;
+          const order = response.data as { finalize?: unknown } | undefined;
+          if (typeof order?.finalize === "string") finalizeUrl = order.finalize;
+          if (response.status !== 429 && response.status < 500) return response;
+          const problem = response.data as { type?: unknown; detail?: unknown } | undefined;
+          throw transientOrFinalizedError(
+            toAcmeProblemText(problem?.detail) || `HTTP ${response.status}`,
+            parseRetryAfterMs(response.headers?.["retry-after"]),
+            isAcmeRateLimitProblemType(toAcmeProblemText(problem?.type))
+          );
+        },
+        (error: unknown) => {
+          if (
+            error instanceof TypeError &&
+            getAcmeCancellationSignal() === orderSignal &&
+            !orderSignal.aborted &&
+            !abortSignal?.aborted
+          ) {
+            throw transientOrFinalizedError("The certificate authority could not be reached");
+          }
+          throw error;
+        }
+      )
+    : undefined;
 
   const order = acmeClient.auto({
     csr,
@@ -678,7 +728,7 @@ export const executeAcmeOrder = async (
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            { gatewayV2Service, gatewayPoolService, abortSignal }
+            { gatewayConnectionService, gatewayRoutingService, abortSignal }
           );
           break;
         }
@@ -783,7 +833,7 @@ export const executeAcmeOrder = async (
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            { gatewayV2Service, gatewayPoolService }
+            { gatewayConnectionService, gatewayRoutingService }
           );
           break;
         }
@@ -794,7 +844,11 @@ export const executeAcmeOrder = async (
     }
   });
 
-  const pem = await order.finally(() => acme.axios.interceptors.request.eject(ssrfInterceptorId));
+  const pem = await order.finally(() => {
+    acme.axios.interceptors.request.eject(ssrfInterceptorId);
+    if (finalizeRequestInterceptorId !== undefined) acme.axios.interceptors.request.eject(finalizeRequestInterceptorId);
+    if (transientInterceptorId !== undefined) acme.axios.interceptors.response.eject(transientInterceptorId);
+  });
 
   if (isCancelled && (await isCancelled())) {
     throw new CertificateRequestCancelledError();
@@ -904,8 +958,8 @@ export const AcmeCertificateAuthorityFns = ({
   pkiSyncDAL,
   pkiSyncQueue,
   certificateProfileDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   keyStore,
   oidcIssuerService,
   instanceConfigService
@@ -1181,8 +1235,8 @@ export const AcmeCertificateAuthorityFns = ({
         certificateSecretDAL,
         kmsDataKeyService,
         kmsKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         oidcIssuerService,
         instanceConfigService
@@ -1256,8 +1310,8 @@ export const AcmeCertificateAuthorityFns = ({
         kmsDataKeyService,
         kmsKeyService,
         certificateProfileDAL,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         oidcIssuerService,
         instanceConfigService

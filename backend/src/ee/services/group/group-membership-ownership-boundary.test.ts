@@ -9,6 +9,7 @@ import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import { groupServiceFactory } from "./group-service";
 
+// User adds and removes are checked in User Accounts' UserGroupMembershipService and tested there.
 // A group belongs to exactly one org. Linking it into a sub-org lends the sub-org the
 // right to use the group, never the right to change who is in it, so every membership
 // mutator has to compare groups.orgId against the actor's org. membershipGroupDAL
@@ -40,6 +41,9 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
   };
   const userDAL = { findOne: vi.fn().mockResolvedValue({ id: "user-id", username: USERNAME }) };
   const membershipDAL = { findOne: vi.fn().mockResolvedValue({ id: "identity-membership-id" }) };
+  const addMembers = vi.fn().mockResolvedValue([]);
+  const removeMembers = vi.fn().mockResolvedValue([]);
+  const groupMemberService = { within: vi.fn(() => ({ addMembers, removeMembers })) };
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, { groups: true });
 
   const service = groupServiceFactory({
@@ -50,10 +54,6 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
         .mockResolvedValue([{ permission: Permission.fromRules({ rules: admin.rules as never }) }])
     } as never,
     licenseService,
-    orgDAL: {
-      findById: vi.fn().mockResolvedValue({ id: ORG_ID, shouldUseNewPrivilegeSystem: false }),
-      findMembership: vi.fn().mockResolvedValue([])
-    } as never,
     groupDAL: {
       transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
     } as never,
@@ -70,14 +70,16 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
     userDAL: userDAL as never,
     userGroupMembershipDAL: userGroupMembershipDAL as never,
     identityGroupMembershipDAL: identityGroupMembershipDAL as never,
-    identityDAL: { find: vi.fn().mockResolvedValue([]) } as never,
+    identityDAL: {
+      find: vi.fn().mockResolvedValue([]),
+      transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
+    } as never,
     membershipDAL: membershipDAL as never,
     identityAccessTokenService: { bumpIdentityRevocationVersion: vi.fn() } as never,
-    projectDAL: { find: vi.fn().mockResolvedValue([]) } as never,
     projectKeyDAL: { find: vi.fn().mockResolvedValue([]), delete: vi.fn() } as never,
-    projectBotDAL: { findOne: vi.fn().mockResolvedValue(undefined) } as never,
     additionalPrivilegeDAL: { delete: vi.fn() } as never,
-    alertChannelRecipientDAL: { delete: vi.fn() } as never
+    alertChannelRecipientDAL: { delete: vi.fn() } as never,
+    groupMemberService: groupMemberService as never
   } as never);
 
   const actor = {
@@ -88,15 +90,15 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
   };
 
   return {
-    addUser: () => service.addUserToGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never),
-    removeUser: () => service.removeUserFromGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never),
     addIdentity: () => service.addMachineIdentityToGroup({ id: GROUP_ID, identityId: IDENTITY_ID, ...actor } as never),
     removeIdentity: () =>
       service.removeMachineIdentityFromGroup({ id: GROUP_ID, identityId: IDENTITY_ID, ...actor } as never),
     userDAL,
     membershipDAL,
     userGroupMembershipDAL,
-    identityGroupMembershipDAL
+    identityGroupMembershipDAL,
+    addMembers,
+    removeMembers
   };
 };
 
@@ -110,8 +112,6 @@ const expectNotBlockedByOwnership = async (fn: () => Promise<unknown>) => {
 
 describe("group membership ownership boundary", () => {
   describe.each([
-    ["addUserToGroup", (s: ReturnType<typeof createService>) => s.addUser],
-    ["removeUserFromGroup", (s: ReturnType<typeof createService>) => s.removeUser],
     ["addMachineIdentityToGroup", (s: ReturnType<typeof createService>) => s.addIdentity],
     ["removeMachineIdentityFromGroup", (s: ReturnType<typeof createService>) => s.removeIdentity]
   ])("%s", (_name, pick) => {
@@ -143,6 +143,8 @@ describe("group membership ownership boundary", () => {
       expect(svc.userGroupMembershipDAL.delete).not.toHaveBeenCalled();
       expect(svc.identityGroupMembershipDAL.insertMany).not.toHaveBeenCalled();
       expect(svc.identityGroupMembershipDAL.delete).not.toHaveBeenCalled();
+      expect(svc.addMembers).not.toHaveBeenCalled();
+      expect(svc.removeMembers).not.toHaveBeenCalled();
     });
 
     test("refuses before it resolves the subject, so ownership is checked first", async () => {
@@ -190,12 +192,6 @@ describe("group membership ownership boundary", () => {
       }
     };
 
-    await expect(service.addUserToGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never)).rejects.toThrow(
-      NotFoundError
-    );
-    await expect(service.removeUserFromGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never)).rejects.toThrow(
-      NotFoundError
-    );
     await expect(
       service.addMachineIdentityToGroup({ id: GROUP_ID, identityId: IDENTITY_ID, ...actor } as never)
     ).rejects.toThrow(NotFoundError);

@@ -10,10 +10,10 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory, TKeyStoreLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
@@ -430,10 +430,8 @@ export const agentVaultOauthServiceFactory = ({
     registration: requestedRegistration,
     personal
   }: TCreateAuthorizationDTO) => {
-    const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-      actor: ctx,
-      projectId
-    });
+    const { permission, accessBundleIds, grantedServiceIds } =
+      await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
     // A member's own sign-in needs only the reach to use the service; connecting the service itself is an admin's job.
     permission.assert({
       action: personal
@@ -474,10 +472,12 @@ export const agentVaultOauthServiceFactory = ({
     let memberSetup: string | undefined;
     if (serviceId) {
       const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
-      // A member reaches a service through any bundle it is in. One they can't reach reads like one that doesn't exist.
+      // A member reaches a service through a grant on it or any bundle it is in. One they can't reach reads like one that
+      // doesn't exist.
       const reachable =
         service &&
         (!accessBundleIds ||
+          grantedServiceIds?.includes(service.id) ||
           ((await agentVaultServiceDAL.findBundlesForServices([service.id], accessBundleIds)).get(service.id) ?? [])
             .length > 0);
       if (!service || !reachable) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });

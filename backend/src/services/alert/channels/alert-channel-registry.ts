@@ -2,6 +2,7 @@ import {
   AlertChannelType,
   EmailChannelConfigSchema,
   IncidentIoChannelConfigSchema,
+  MicrosoftTeamsChannelConfigSchema,
   PagerDutyChannelConfigSchema,
   SlackAppChannelConfigSchema,
   SlackChannelConfigSchema,
@@ -15,6 +16,7 @@ import {
   INCIDENT_IO_MAX_ALERTS_PER_RUN,
   sendIncidentIoNotification
 } from "./alert-channel-incident-io-fns";
+import { sendMicrosoftTeamsNotification } from "./alert-channel-microsoft-teams-fns";
 import { PAGERDUTY_MAX_INCIDENTS_PER_RUN, sendPagerDutyNotification } from "./alert-channel-pagerduty-fns";
 import {
   assertSlackAppConfigInScope,
@@ -65,6 +67,13 @@ export const ALERT_CHANNEL_REGISTRY: Record<AlertChannelType, TAlertChannelDefin
     configSchema: PagerDutyChannelConfigSchema,
     maxTargetsPerRun: PAGERDUTY_MAX_INCIDENTS_PER_RUN,
     send: sendPagerDutyNotification
+  },
+  [AlertChannelType.MICROSOFT_TEAMS]: {
+    type: AlertChannelType.MICROSOFT_TEAMS,
+    directed: false,
+    secretFields: ["webhookUrl"],
+    configSchema: MicrosoftTeamsChannelConfigSchema,
+    send: sendMicrosoftTeamsNotification
   },
   [AlertChannelType.INCIDENT_IO]: {
     type: AlertChannelType.INCIDENT_IO,

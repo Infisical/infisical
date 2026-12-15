@@ -168,6 +168,72 @@ func TestAccountRecovery(t *testing.T) {
 		kept, _ := login(t, tn, alice.Email, newPassword)
 		require.Equal(t, http.StatusOK, kept.StatusCode())
 	})
+
+	t.Run("should refuse a second request for the same mailbox within the cooldown and mail only once", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		alice := tn.NewUser(t)
+		require.Equal(t, http.StatusOK, sendRecovery(t, tn, alice.Email).StatusCode())
+		tn.Mail(t).Expect(t, alice.Email, smtp.Subject(recoverySubject))
+
+		// Action
+		res := sendRecovery(t, tn, alice.Email)
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, "Please wait before requesting another email", apierr.Message(res.Body))
+		tn.Mail(t).ExpectNoEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool {
+			return e.Recipient == strings.ToLower(alice.Email) && strings.Contains(e.Message.Subject, recoverySubject)
+		})
+		kept, _ := login(t, tn, alice.Email, harness.UserPassword)
+		require.Equal(t, http.StatusOK, kept.StatusCode())
+	})
+
+	t.Run("should let the recovery token enable email sign-in for an account that signs in another way", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		p := fixture.NewOAuthPerson(tn, true)
+		signup := fixture.OAuthLogin(t, tn, fixture.OAuthGoogle, p)
+		before := accountOf(t, tn, signup).JSON200.User
+		require.NotContains(t, *before.AuthMethods, "email")
+		token := recoveryToken(t, tn, p.Email)
+
+		// Action
+		res, err := tn.Anonymous(t).EnableEmailAuthForUserWithResponse(t.Context(), &api.EnableEmailAuthForUserParams{
+			Authorization: "Bearer " + token,
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "enabling email auth: %s", apierr.Body(res.Body))
+		require.Equal(t, "Email authentication enabled successfully", res.JSON200.Message)
+		after := accountOf(t, tn, signup).JSON200.User
+		require.Contains(t, *after.AuthMethods, "email")
+		require.Contains(t, *after.AuthMethods, string(fixture.OAuthGoogle))
+	})
+
+	t.Run("should refuse a password reset without a recovery token and keep the password", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		alice := tn.NewUser(t)
+
+		// Action
+		res, err := tn.Anonymous(t).ResetPasswordWithResponse(t.Context(), api.ResetPasswordJSONRequestBody{NewPassword: newPassword})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusUnauthorized, res.StatusCode())
+		kept, _ := login(t, tn, alice.Email, harness.UserPassword)
+		require.Equal(t, http.StatusOK, kept.StatusCode())
+		unchanged, _ := login(t, tn, alice.Email, newPassword)
+		require.Equal(t, http.StatusBadRequest, unchanged.StatusCode())
+	})
 }
 
 func TestAccountRecovery_WrongCode(t *testing.T) {

@@ -72,7 +72,8 @@ export const orgSettingsLive: OrgSettingsAdapter = {
       gcTime: 0
     }),
 
-  useSubOrganizations: (params) => useQuery(subOrganizationsQuery.list(params)),
+  useSubOrganizations: (params, options) =>
+    useQuery({ ...subOrganizationsQuery.list(params), enabled: options?.enabled }),
   useCreateSubOrganization,
   useUpdateSubOrganization,
   useDeleteSubOrganization,

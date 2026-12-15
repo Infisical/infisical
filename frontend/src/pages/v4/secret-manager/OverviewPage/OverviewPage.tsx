@@ -554,12 +554,22 @@ export const OverviewPage = () => {
           .filter(
             (entry) =>
               !entry.isReserved &&
-              Boolean(entry.importEnv.projectId) &&
-              entry.importEnv.projectId !== projectId
+              (Boolean(entry.isReplication) ||
+                (Boolean(entry.importEnv.projectId) && entry.importEnv.projectId !== projectId))
           )
           .map((entry) => entry.environment ?? "")
       )
     ]
+  });
+  const runningReplications = (overview.data?.imports ?? [])
+    .filter((entry) => entry.isReplicationRunning)
+    .map((entry) => ({ id: entry.id, environment: entry.environment ?? "" }));
+  const runningReplicationsRef = useRef(runningReplications);
+  useEffect(() => {
+    runningReplicationsRef.current
+      .filter((entry) => !runningReplications.some((running) => running.id === entry.id))
+      .forEach((entry) => foreignImports[entry.environment]?.refetch?.());
+    runningReplicationsRef.current = runningReplications;
   });
   const resourcesRef = useRef<Resource[]>([]);
   const resources = replaceEqualDeep(
@@ -1365,26 +1375,12 @@ export const OverviewPage = () => {
     selectionDisabled: pendingHere.length > 0,
     ...rowEvents
   };
-  const importedFrom = (environment: string, key: string) =>
-    resources
-      .filter(
-        (resource): resource is Of<"import"> =>
-          resource.kind === "import" &&
-          !resource.revoked &&
-          resource.project === project &&
-          resource.path === path &&
-          resource.environment === environment
-      )
-      .find((entry) =>
-        resources.some(
-          (resource) =>
-            resource.kind === "secret" &&
-            resource.name === key &&
-            scopeMatches(resource, entry.source)
-        )
-      )?.source.environment;
+  // A replication import's secrets live in its reserved folder and only arrive there once the change request that
+  // copies them is approved, so they come from the imported secrets endpoint rather than the source folder.
+  const readsSourceScope = (entry: Of<"import">) =>
+    entry.source.project === projectId && !entry.replicated;
   const sourceSecrets = (entry: Of<"import">) => {
-    if (entry.source.project === projectId)
+    if (readsSourceScope(entry))
       return resources.filter(
         (resource): resource is Secret =>
           resource.kind === "secret" && scopeMatches(resource, entry.source)
@@ -1394,6 +1390,7 @@ export const OverviewPage = () => {
       imported.find((candidate) => candidate.importId === entry.id) ??
       imported.find(
         (candidate) =>
+          !entry.replicated &&
           !candidate.importId &&
           candidate.environment === entry.source.environment &&
           candidate.secretPath === entry.source.path
@@ -1406,7 +1403,7 @@ export const OverviewPage = () => {
             (resource.kind === "secret" && scopeMatches(resource, destination)) ||
             (resource.kind === "import" &&
               resource.id !== entry.id &&
-              resource.source.project === projectId &&
+              readsSourceScope(resource) &&
               scopeMatches(resource, destination))
         )
         .flatMap((resource) =>
@@ -1444,10 +1441,29 @@ export const OverviewPage = () => {
   };
 
   const sourceState = (entry: Of<"import">): ScopeState => {
-    if (entry.source.project !== projectId)
-      return foreignImports[entry.environment]?.status ?? "loading";
+    if (!readsSourceScope(entry)) return foreignImports[entry.environment]?.status ?? "loading";
     return breadth.state(entry.source);
   };
+  const importedFrom = (environment: string, key: string) =>
+    resources
+      .filter(
+        (resource): resource is Of<"import"> =>
+          resource.kind === "import" &&
+          !resource.revoked &&
+          resource.project === project &&
+          resource.path === path &&
+          resource.environment === environment
+      )
+      .find((entry) =>
+        entry.replicated
+          ? sourceSecrets(entry).some((secret) => secret.name === key)
+          : resources.some(
+              (resource) =>
+                resource.kind === "secret" &&
+                resource.name === key &&
+                scopeMatches(resource, entry.source)
+            )
+      )?.source.environment;
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,

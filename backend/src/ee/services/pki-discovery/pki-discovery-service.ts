@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGatewayActions,
@@ -14,22 +15,18 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { validateTargetConfig } from "./pki-discovery-fns";
 import { hostConnectionWithoutGatewayMessage } from "./pki-discovery-host-fns";
 import { LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
+import { KUBERNETES_SCAN, widensKubernetesNamespaces } from "./pki-discovery-kubernetes-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   formatTargetConfigIssue,
@@ -44,6 +41,7 @@ import {
   TGetLatestScanDTO,
   TGetPkiDiscoveryDTO,
   TGetScanHistoryDTO,
+  TKubernetesTargetConfig,
   TLinuxServerTargetConfig,
   TListPkiDiscoveriesDTO,
   TNetworkTargetConfig,
@@ -60,18 +58,19 @@ const CONNECTION_VALIDATION_CONCURRENCY = 5;
 
 const HOST_DISCOVERY_TYPES = {
   [PkiDiscoveryType.LinuxServer]: LINUX_SERVER_SCAN,
-  [PkiDiscoveryType.WindowsServer]: WINDOWS_SERVER_SCAN
+  [PkiDiscoveryType.WindowsServer]: WINDOWS_SERVER_SCAN,
+  [PkiDiscoveryType.Kubernetes]: KUBERNETES_SCAN
 } as const;
 
 type THostDiscoveryType = keyof typeof HOST_DISCOVERY_TYPES;
+
+type THostTargetConfig = TLinuxServerTargetConfig | TWindowsServerTargetConfig | TKubernetesTargetConfig;
 
 const isHostDiscoveryType = (discoveryType: string): discoveryType is THostDiscoveryType =>
   Object.hasOwn(HOST_DISCOVERY_TYPES, discoveryType);
 
 const hostConnectionIds = (discoveryType: string, targetConfig: unknown) =>
-  isHostDiscoveryType(discoveryType)
-    ? (targetConfig as TLinuxServerTargetConfig | TWindowsServerTargetConfig).connectionIds
-    : [];
+  isHostDiscoveryType(discoveryType) ? (targetConfig as THostTargetConfig).connectionIds : [];
 
 type TPkiDiscoveryServiceFactoryDep = {
   pkiDiscoveryConfigDAL: Pick<
@@ -92,10 +91,11 @@ type TPkiDiscoveryServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
-  gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveAttachableGatewayFromPool">;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+  >;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "find">;
   queuePkiDiscoveryScan: (discoveryId: string) => Promise<void>;
@@ -109,10 +109,8 @@ export const pkiDiscoveryServiceFactory = ({
   projectPermissionService,
   orgPermissionService,
   licenseService,
-  gatewayV2DAL,
-  gatewayPoolDAL,
-  gatewayPoolService,
-  orgDAL,
+  gatewayReadService,
+  gatewayAttachService,
   appConnectionService,
   appConnectionDAL,
   queuePkiDiscoveryScan
@@ -140,12 +138,9 @@ export const pkiDiscoveryServiceFactory = ({
     projectId: string,
     actor: TActorContext,
     existingConnectionIds?: string[]
-  ): Promise<TLinuxServerTargetConfig | TWindowsServerTargetConfig> => {
+  ): Promise<THostTargetConfig> => {
     const hostType = HOST_DISCOVERY_TYPES[discoveryType];
-    const config = $parseTargetConfig<TLinuxServerTargetConfig | TWindowsServerTargetConfig>(
-      hostType.schema,
-      targetConfig
-    );
+    const config = $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig);
     const alreadyValidated = new Set(existingConnectionIds);
     const newConnectionIds = config.connectionIds.filter((connectionId) => !alreadyValidated.has(connectionId));
     const limit = pLimit(CONNECTION_VALIDATION_CONCURRENCY);
@@ -205,6 +200,7 @@ export const pkiDiscoveryServiceFactory = ({
         return $validateNetworkTarget(targetConfig, hasGateway);
       case PkiDiscoveryType.LinuxServer:
       case PkiDiscoveryType.WindowsServer:
+      case PkiDiscoveryType.Kubernetes:
         return $validateHostTarget(discoveryType, targetConfig, projectId, actor, existingConnectionIds);
       default:
         throw new BadRequestError({ message: `Unsupported discovery type: ${discoveryType as string}` });
@@ -267,7 +263,7 @@ export const pkiDiscoveryServiceFactory = ({
     });
 
     if (gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: actor.org.id });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
       if (!gateway) {
         throw new BadRequestError({ message: "Gateway not found or does not belong to this organization" });
       }
@@ -279,9 +275,9 @@ export const pkiDiscoveryServiceFactory = ({
         subject: OrgPermissionSubjects.Gateway
       });
 
-      await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.org.id, gatewayId });
+      await gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actor.org.id, gatewayId });
     } else if (gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -357,9 +353,20 @@ export const pkiDiscoveryServiceFactory = ({
 
     $assertJobGatewayAllowed(discoveryType, Boolean(gatewayId || gatewayPoolId));
 
-    const existingConnectionIds = isHostDiscoveryType(discoveryType)
-      ? hostConnectionIds(discoveryType, discovery.targetConfig)
-      : undefined;
+    // A connection the job already uses skips the Connect check, unless the edit lets the scan read more of the
+    // cluster through it: then everyone the job's connections reach is checked again.
+    const existingConnectionIds =
+      isHostDiscoveryType(discoveryType) &&
+      !(
+        discoveryType === PkiDiscoveryType.Kubernetes &&
+        targetConfig &&
+        widensKubernetesNamespaces(
+          (discovery.targetConfig as TKubernetesTargetConfig).namespaces ?? [],
+          (targetConfig as TKubernetesTargetConfig).namespaces ?? []
+        )
+      )
+        ? hostConnectionIds(discoveryType, discovery.targetConfig)
+        : undefined;
 
     const validatedTargetConfig = targetConfig
       ? await $validateTarget({
@@ -377,7 +384,7 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     if (gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: actor.org.id });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
       if (!gateway) {
         throw new BadRequestError({ message: "Gateway not found or does not belong to this organization" });
       }
@@ -389,14 +396,13 @@ export const pkiDiscoveryServiceFactory = ({
         subject: OrgPermissionSubjects.Gateway
       });
 
-      await assertIndividualGatewayAllowed({
-        orgDAL,
+      await gatewayAttachService.assertIndividualGatewayAllowed({
         orgId: actor.org.id,
         gatewayId,
         previousGatewayId: discovery.gatewayId
       });
     } else if (gatewayPoolId && gatewayPoolId !== discovery.gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -488,12 +494,12 @@ export const pkiDiscoveryServiceFactory = ({
     let gatewayName: string | null = null;
     let gatewayPoolName: string | null = null;
     if (discovery.gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: discovery.gatewayId });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId: discovery.gatewayId });
       if (gateway) {
         gatewayName = gateway.name;
       }
     } else if (discovery.gatewayPoolId) {
-      const pool = await gatewayPoolDAL.findById(discovery.gatewayPoolId);
+      const pool = await gatewayReadService.findPoolById({ poolId: discovery.gatewayPoolId });
       if (pool) {
         gatewayPoolName = pool.name;
       }

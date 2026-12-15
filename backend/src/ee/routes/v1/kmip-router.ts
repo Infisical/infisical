@@ -3,7 +3,7 @@ import { z } from "zod";
 import { KmipClientsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
-import { kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
+import { kmipKeyAlgorithmField, kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
 import { MIN_SERVER_CERT_TTL } from "@app/ee/services/kmip/kmip-service";
 import { KmipClientOrderBy } from "@app/ee/services/kmip/kmip-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -282,7 +282,7 @@ export const registerKmipRouter = async (server: FastifyZodProvider) => {
       }),
       body: z
         .object({
-          keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).optional(),
+          keyAlgorithm: kmipKeyAlgorithmField.optional(),
           ttl: z.string().refine((val) => {
             try {
               return ms(val) >= ms(MIN_SERVER_CERT_TTL);
@@ -343,7 +343,7 @@ export const registerKmipRouter = async (server: FastifyZodProvider) => {
       body: z.object({
         hostnamesOrIps: kmipServerHostnamesOrIpsField,
         commonName: z.string().trim().min(1).optional(),
-        keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).optional().default(CertKeyAlgorithm.RSA_2048),
+        keyAlgorithm: kmipKeyAlgorithmField.optional().default(CertKeyAlgorithm.RSA_2048),
         ttl: z.string().refine((val) => ms(val) > 0, "TTL must be a positive number")
       }),
       response: {

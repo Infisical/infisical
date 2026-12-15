@@ -256,7 +256,7 @@ export const secretSyncAlertProviderFactory = ({
     targetId: (target) => target.syncId,
     assertPermission,
     assertResourceInScope,
-    recipientPolicy: { allowProjectAdmins: true },
+    recipientPolicy: { allowProjectAdmins: true, allowEmailAddresses: true },
     resolveProjectId: async ({ orgId, resourceId }) => {
       if (!resourceId) {
         throw new BadRequestError({ message: "Secret sync alerts must be managed within a project" });

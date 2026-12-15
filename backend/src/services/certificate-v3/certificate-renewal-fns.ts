@@ -2,6 +2,7 @@ import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { TCertificates } from "@app/db/schemas";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { derivePublicKeyFromSecret, getPqcCrypto, isPqcCryptoKey } from "@app/lib/crypto/pqc";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
@@ -13,7 +14,7 @@ import { TCertificateAuthorityWithAssociatedCa } from "@app/services/certificate
 import { CaCapability, CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import {
   createDistinguishedName,
-  keyAlgorithmToAlgCfg
+  importKeyPairFromPrivateKeyPem
 } from "@app/services/certificate-authority/certificate-authority-fns";
 import { caSupportsCapability } from "@app/services/certificate-authority/certificate-authority-maps";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
@@ -664,28 +665,7 @@ export const importKeyPairFromPem = async ({
       return { privateKey, publicKey };
     }
 
-    const privateKeyObject = crypto.nativeCrypto.createPrivateKey({
-      key: privateKeyPem,
-      format: "pem",
-      type: "pkcs8"
-    });
-    const publicKeyObject = crypto.nativeCrypto.createPublicKey(privateKeyObject);
-
-    const privateKey = await cryptoEngine.subtle.importKey(
-      "pkcs8",
-      privateKeyObject.export({ format: "der", type: "pkcs8" }),
-      algorithm,
-      true,
-      ["sign"]
-    );
-    const publicKey = await cryptoEngine.subtle.importKey(
-      "spki",
-      publicKeyObject.export({ format: "der", type: "spki" }),
-      algorithm,
-      true,
-      ["verify"]
-    );
-    return { privateKey, publicKey };
+    return await importKeyPairFromPrivateKeyPem(privateKeyPem, algorithm);
   } catch (err) {
     logger.error(err, `Failed to import a stored ${keyAlgorithm} private key for renewal`);
     throw new BadRequestError({

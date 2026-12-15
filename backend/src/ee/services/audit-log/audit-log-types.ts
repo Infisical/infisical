@@ -34,26 +34,34 @@ import type {
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TActorInput } from "@app/lib/types";
 
+import type { TAuditLogMatchCount } from "./audit-log-count-fns";
 import type { AuditLogEventClass } from "./audit-log-event-classes";
 
+export type TAuditLogReadFilter = {
+  userAgentType?: UserAgentType;
+  eventType?: EventType[];
+  eventClass?: AuditLogEventClass[];
+  endDate: string;
+  startDate: string;
+  projectId?: string;
+  environment?: string;
+  auditLogActorId?: string;
+  actorType?: ActorType;
+  secretPath?: string;
+  secretKey?: string;
+  eventMetadata?: Record<string, string>;
+  certificate?: string;
+};
+
 export type TListProjectAuditLogDTO = {
-  filter: {
-    userAgentType?: UserAgentType;
-    eventType?: EventType[];
-    eventClass?: AuditLogEventClass[];
+  filter: TAuditLogReadFilter & {
     offset?: number;
     limit: number;
-    endDate: string;
-    startDate: string;
-    projectId?: string;
-    environment?: string;
-    auditLogActorId?: string;
-    actorType?: ActorType;
-    secretPath?: string;
-    secretKey?: string;
-    eventMetadata?: Record<string, string>;
-    certificate?: string;
   };
+} & TActorInput;
+
+export type TCountProjectAuditLogDTO = {
+  filter: TAuditLogReadFilter;
 } & TActorInput;
 
 export type TCreateAuditLogDTO = {
@@ -120,6 +128,7 @@ export type TAuditLogServiceFactory = {
   createAuditLog: (data: TCreateAuditLogDTO) => Promise<void>;
   createCollapsedAuditLog: (data: TCreateCollapsedAuditLogDTO) => Promise<void>;
   recordPermissionDenied: (data: TRecordPermissionDeniedDTO) => Promise<void>;
+  countAuditLogs: (arg: TCountProjectAuditLogDTO) => Promise<TAuditLogMatchCount>;
   listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<
     {
       event: {
@@ -196,7 +205,12 @@ export const filterableSecretEvents: EventType[] = [
   EventType.UPDATE_SECRETS,
   EventType.CREATE_SECRET,
   EventType.UPDATE_SECRET,
-  EventType.DELETE_SECRET
+  EventType.DELETE_SECRET,
+  EventType.DASHBOARD_LIST_SECRETS,
+  EventType.DASHBOARD_GET_SECRET_VALUE
 ];
+
+// The longest 3 calendar months (92 days) plus a summer time hour, since clients count months in their own time zone
+export const MAX_AUDIT_LOG_RANGE_MS = 93 * 24 * 60 * 60 * 1000;
 
 export type Event = TAuditLogEvent;

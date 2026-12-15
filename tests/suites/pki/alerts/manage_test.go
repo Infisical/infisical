@@ -96,6 +96,30 @@ func TestCertificateAlert_Manage(t *testing.T) {
 		require.Equal(t, true, config["hasWebhookUrl"])
 	})
 
+	t.Run("should read back a Microsoft Teams channel without its webhook URL", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		app := pki.NewApplication(t, pki.CertManager(t, tn))
+		teams := fixture.NewWebhookSink(t, tn, webhook.Service)
+		alertID := fixture.NewAlert(t, tn.Admin, map[string]any{
+			"name": "issued", "resourceType": certManagerResource, "eventType": certManagerIssuance,
+			"condition": map[string]any{"applicationIds": []string{app.ID.String()}},
+			"channels":  []map[string]any{{"name": "teams", "channelType": "microsoft-teams", "config": map[string]any{"webhookUrl": teams.URL}}},
+		})
+
+		// Action
+		res := requireAlert(t, tn.Admin, alertID)
+
+		// Assert
+		require.NotContains(t, string(res.Body), teams.URL)
+		require.Len(t, res.JSON200.Alert.Channels, 1)
+		config := res.JSON200.Alert.Channels[0].Config
+		require.NotContains(t, config, "webhookUrl")
+		require.Equal(t, true, config["hasWebhookUrl"])
+	})
+
 	t.Run("should remove a deleted alert from reads and lists", func(t *testing.T) {
 		t.Parallel()
 

@@ -175,7 +175,7 @@ No IoC container. Every service is a factory function with explicit dependencies
 
 ### Alerting
 
-All user-facing "notify me when X happens" features share one module: `backend/src/services/alert/`. It owns the alert CRUD, the channel stack (email, Slack, webhook, PagerDuty, incident.io), recipients, dedup, history, and dispatch. To alert on a new resource, register an `IResourceAlertProvider` on the shared registry — do not stand up a per-domain alert service, channel table, or notification cron. See `backend/AGENTS.md` for the provider contract and invariants.
+All user-facing "notify me when X happens" features share one module: `backend/src/services/alert/`. It owns the alert CRUD, the channel stack (email, Slack, Microsoft Teams, webhook, PagerDuty, incident.io), recipients, dedup, history, and dispatch. To alert on a new resource, register an `IResourceAlertProvider` on the shared registry — do not stand up a per-domain alert service, channel table, or notification cron. See `backend/AGENTS.md` for the provider contract and invariants.
 
 **If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Use `alertService.deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting invariants in `backend/AGENTS.md`.
 
@@ -365,6 +365,9 @@ as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/
 Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
+A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
+`aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
+static, since it is cached, and put the request's own details in the prompt through `toUntrustedJson`.
 
 ### Object Storage
 

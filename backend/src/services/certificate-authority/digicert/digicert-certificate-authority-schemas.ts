@@ -2,13 +2,13 @@ import { z } from "zod";
 
 import { CertificateAuthorities } from "@app/lib/api-docs/constants";
 
-import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { CaType } from "../certificate-authority-enums";
 import {
   BaseCertificateAuthoritySchema,
   GenericCreateCertificateAuthorityFieldsSchema,
   GenericUpdateCertificateAuthorityFieldsSchema
 } from "../certificate-authority-schemas";
+import { ExternalCaDnsZoneSchema, ExternalCaStoredDnsZoneSchema } from "../dns-providers/external-ca-dns-zones-schemas";
 
 export enum DigiCertCaPurpose {
   Ssl = "ssl",
@@ -17,19 +17,14 @@ export enum DigiCertCaPurpose {
 
 const DIGICERT_MAX_DNS_ZONES = 20;
 
-const DigiCertDnsZoneSchema = z.object({
-  provider: z.nativeEnum(AcmeDnsProvider).describe(CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZoneProvider),
-  appConnectionId: z
-    .string()
-    .uuid()
-    .trim()
-    .describe(CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZoneAppConnectionId),
-  hostedZoneId: z
-    .string()
-    .trim()
-    .min(1)
-    .max(1024)
-    .describe(CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZoneHostedZoneId)
+const DigiCertDnsZoneSchema = ExternalCaDnsZoneSchema.extend({
+  appConnectionId: ExternalCaDnsZoneSchema.shape.appConnectionId.describe(
+    CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZoneAppConnectionId
+  )
+});
+
+const DigiCertStoredDnsZoneSchema = ExternalCaStoredDnsZoneSchema.extend({
+  appConnectionId: DigiCertDnsZoneSchema.shape.appConnectionId
 });
 
 export const DigiCertCertificateAuthorityConfigurationSchema = z.object({
@@ -69,10 +64,7 @@ export const DigiCertCertificateAuthorityConfigurationSchema = z.object({
 export const DigiCertCertificateAuthoritySchema = BaseCertificateAuthoritySchema.extend({
   type: z.literal(CaType.DIGICERT),
   configuration: DigiCertCertificateAuthorityConfigurationSchema.extend({
-    dnsZones: DigiCertDnsZoneSchema.extend({
-      zoneName: z.string().describe(CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZoneName)
-    })
-      .array()
+    dnsZones: DigiCertStoredDnsZoneSchema.array()
       .optional()
       .describe(CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZones)
   })
@@ -92,6 +84,13 @@ export const UpdateDigiCertCertificateAuthoritySchema = GenericUpdateCertificate
   configuration: DigiCertCertificateAuthorityConfigurationSchema.optional().describe(
     CertificateAuthorities.UPDATE_CONFIGURATION(CaType.DIGICERT)
   )
+});
+
+export const DigiCertDcvRecheckMetadataSchema = z.object({
+  digicertDcv: z.object({
+    domainIds: z.record(z.string(), z.number().int()),
+    waitStartedAt: z.string().datetime()
+  })
 });
 
 export const DigiCertCertificateRequestMetadataSchema = z.object({

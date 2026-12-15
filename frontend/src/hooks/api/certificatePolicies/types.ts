@@ -1,4 +1,5 @@
 import { CertExtensionCriticality, CertPolicyState } from "@app/helpers/certificateConstants";
+import type { COMPOSITE_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
 
 /**
  * A domain_component rule's values are comma-joined ordered sequences ("corp,example,com"), one per
@@ -56,6 +57,7 @@ export type TCertificatePolicyRule = {
       | "ML-DSA-44"
       | "ML-DSA-65"
       | "ML-DSA-87"
+      | (typeof COMPOSITE_KEY_ALGORITHMS)[number]
     >;
     keyAlgorithm?: Array<
       | "RSA-2048"
@@ -67,6 +69,7 @@ export type TCertificatePolicyRule = {
       | "ML-DSA-44"
       | "ML-DSA-65"
       | "ML-DSA-87"
+      | (typeof COMPOSITE_KEY_ALGORITHMS)[number]
     >;
   };
   validity?: {

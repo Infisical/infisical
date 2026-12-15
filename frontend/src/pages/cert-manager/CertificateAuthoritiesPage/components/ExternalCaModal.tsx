@@ -64,18 +64,21 @@ import {
 } from "@app/hooks/api/ca/types";
 import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
 import { UsePopUpState } from "@app/hooks/usePopUp";
+import { PkiDocsUrls } from "@app/pages/cert-manager/pki-docs-urls";
 
 import { AcmeFields, TAcmeDnsZone } from "./ExternalCaFields/AcmeFields";
 import { AdcsFields } from "./ExternalCaFields/AdcsFields";
 import { AwsAcmPublicCaFields } from "./ExternalCaFields/AwsAcmPublicCaFields";
 import { AwsPcaFields } from "./ExternalCaFields/AwsPcaFields";
 import { AzureAdCsFields } from "./ExternalCaFields/AzureAdCsFields";
-import { DigiCertDnsZonesSection } from "./ExternalCaFields/DigiCertDnsZonesSection";
+import { ZEROSSL_MAX_DNS_ZONES } from "./ExternalCaFields/constants";
 import { DigiCertFields } from "./ExternalCaFields/DigiCertFields";
+import { ExternalCaDnsZonesSection } from "./ExternalCaFields/ExternalCaDnsZonesSection";
 import { ExternalCaHeader } from "./ExternalCaFields/ExternalCaHeader";
 import { GoDaddyFields } from "./ExternalCaFields/GoDaddyFields";
 import { FormData, schema } from "./ExternalCaFields/schema";
 import { VenafiTppFields } from "./ExternalCaFields/VenafiTppFields";
+import { ZeroSslFields } from "./ExternalCaFields/ZeroSslFields";
 
 const UNCHANGED_CREDENTIAL_SENTINEL = "__INFISICAL_UNCHANGED__";
 
@@ -119,7 +122,8 @@ type ExternalCaConfigurationPayload =
     }
   | { appConnectionId: string; dnsAppConnectionId: string; hostedZoneId: string; region: string }
   | { appConnectionId: string; policyDN: string }
-  | { appConnectionId: string; productType: GoDaddyProductType };
+  | { appConnectionId: string; productType: GoDaddyProductType }
+  | { appConnectionId: string; dnsZones?: TDnsZoneLink[] };
 
 type Props = {
   popUp: UsePopUpState<["ca"]>;
@@ -192,6 +196,13 @@ const EXTERNAL_CA_OPTIONS: ExternalCaOption[] = [
     category: "Certificates",
     description: "Issue certificates from GoDaddy.",
     image: "GoDaddy.png"
+  },
+  {
+    type: CaType.ZEROSSL,
+    name: "ZeroSSL",
+    category: "Certificates",
+    description: "Issue certificates from ZeroSSL.",
+    image: "ZeroSSL.png"
   }
 ];
 
@@ -389,6 +400,16 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
             productType: GoDaddyProductType.DV_SSL
           }
         };
+      case CaType.ZEROSSL:
+        return {
+          type: CaType.ZEROSSL,
+          name: "",
+          status: CaStatus.ACTIVE,
+          configuration: {
+            zerosslConnection: { id: "", name: "" },
+            dnsZones: []
+          }
+        };
       case CaType.ACME:
       default:
         return {
@@ -514,6 +535,11 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
       enabled: caType === CaType.GODADDY
     });
 
+  const { data: availableZeroSslConnections, isPending: isZeroSslPending } =
+    useListAvailableAppConnections(AppConnection.ZeroSSL, currentProject.id, {
+      enabled: caType === CaType.ZEROSSL
+    });
+
   const availableConnections: TAvailableAppConnection[] = useMemo(() => {
     if (caType === CaType.AZURE_AD_CS) {
       return availableAzureConnections || [];
@@ -532,6 +558,9 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     }
     if (caType === CaType.GODADDY) {
       return availableGoDaddyConnections || [];
+    }
+    if (caType === CaType.ZEROSSL) {
+      return availableZeroSslConnections || [];
     }
     return [
       ...(availableRoute53Connections || []),
@@ -558,7 +587,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     availableAwsConnections,
     availableDigiCertConnections,
     availableVenafiTppConnections,
-    availableGoDaddyConnections
+    availableGoDaddyConnections,
+    availableZeroSslConnections
   ]);
 
   const dnsAppConnections: TAvailableAppConnection[] = useMemo(() => {
@@ -609,7 +639,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     (isAwsPending && (caType === CaType.AWS_PCA || caType === CaType.AWS_ACM_PUBLIC_CA)) ||
     (isDigiCertPending && caType === CaType.DIGICERT) ||
     (isVenafiTppPending && caType === CaType.VENAFI_TPP) ||
-    (isGoDaddyPending && caType === CaType.GODADDY);
+    (isGoDaddyPending && caType === CaType.GODADDY) ||
+    (isZeroSslPending && caType === CaType.ZEROSSL);
 
   const dnsAppConnection =
     caType === CaType.ACME && configuration && "dnsAppConnection" in configuration
@@ -841,6 +872,27 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
             productType: ca.configuration.productType
           }
         });
+      } else if (ca.type === CaType.ZEROSSL && availableConnections?.length) {
+        const selectedConnection = availableConnections?.find(
+          (connection) => connection.id === ca.configuration.appConnectionId
+        );
+
+        prefill({
+          type: ca.type,
+          name: ca.name,
+          status: ca.status,
+          configuration: {
+            zerosslConnection: {
+              id: ca.configuration.appConnectionId,
+              name: selectedConnection?.name || ""
+            },
+            dnsZones: (ca.configuration.dnsZones ?? []).map((zone) => ({
+              provider: zone.provider,
+              appConnection: { id: zone.appConnectionId, name: "" },
+              hostedZoneId: zone.hostedZoneId
+            }))
+          }
+        });
       }
     }
   }, [ca, availableConnections, reset, isCaLoading, isPending, caType]);
@@ -976,6 +1028,19 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
       configPayload = {
         appConnectionId: formConfiguration.godaddyConnection.id,
         productType: formConfiguration.productType
+      };
+    } else if (type === CaType.ZEROSSL && "zerosslConnection" in formConfiguration) {
+      const submittedDnsZones = (formConfiguration.dnsZones ?? []).map((zone) => ({
+        provider: zone.provider,
+        appConnectionId: zone.appConnection.id,
+        hostedZoneId: zone.hostedZoneId
+      }));
+      const savedDnsZones = ca?.type === CaType.ZEROSSL ? ca.configuration.dnsZones : undefined;
+      configPayload = {
+        appConnectionId: formConfiguration.zerosslConnection.id,
+        ...(!(savedDnsZones && areSameDnsZones(savedDnsZones, submittedDnsZones))
+          ? { dnsZones: submittedDnsZones }
+          : {})
       };
     } else {
       throw new Error("Invalid certificate authority configuration");
@@ -1238,7 +1303,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
                 {caType === CaType.DIGICERT &&
                   digicertPurpose === DigiCertCaPurpose.Ssl &&
                   Boolean(digicertProductNameId) && (
-                    <DigiCertDnsZonesSection control={control} setValue={setValue} />
+                    <ExternalCaDnsZonesSection control={control} setValue={setValue} />
                   )}
                 {caType === CaType.AWS_ACM_PUBLIC_CA && (
                   <AwsAcmPublicCaFields
@@ -1260,6 +1325,26 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
                     availableConnections={availableConnections}
                     isPending={isPending}
                   />
+                )}
+                {caType === CaType.ZEROSSL && (
+                  <>
+                    <ZeroSslFields
+                      control={control}
+                      availableConnections={availableConnections}
+                      isPending={isPending}
+                    />
+                    <ExternalCaDnsZonesSection
+                      control={control}
+                      setValue={setValue}
+                      docsHref={PkiDocsUrls.ca.zerossl}
+                      maxZones={ZEROSSL_MAX_DNS_ZONES}
+                      description="Link DNS zones to automate CNAME domain validation for ZeroSSL orders. The temporary records are removed when the order finishes. If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL."
+                      connectionTooltipAction="create temporary DNS CNAME validation records"
+                      zoneTooltip="The DNS zone where temporary DNS CNAME validation records are written."
+                      route53Tooltip="The ID of the public Route 53 hosted zone where temporary DNS CNAME validation records are written."
+                      rfc2136Tooltip="The name of the zone on your DNS server where temporary DNS CNAME validation records are written."
+                    />
+                  </>
                 )}
               </fieldset>
               <SheetFooter className="justify-end border-t">
