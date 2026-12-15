@@ -4,11 +4,11 @@ import { isAxiosError } from "axios";
 
 import {
   UltraDNSEnvironment,
-  getUltraDNSAccessToken,
-  getUltraDNSErrorMessage,
-  getUltraDNSUrl,
+  UltraDnsClient,
+  ultraDnsErrorMessage,
+  ultraDnsUrl,
   ULTRADNS_REQUEST_TIMEOUT_MS,
-  ultraDNSSingleAttemptRequest,
+  ultraDnsSingleAttemptRequest,
   TUltraDNSConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -34,7 +34,7 @@ const toFullyQualifiedName = (name: string) => (name.endsWith(".") ? name : `${n
 const unquote = (value: string) => (value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value);
 
 const getTxtRrSetUrl = (environment: UltraDNSEnvironment, zoneName: string, recordName: string) =>
-  getUltraDNSUrl(
+  ultraDnsUrl(
     environment,
     `/v1/zones/${encodeURIComponent(toFullyQualifiedName(zoneName))}/rrsets/TXT/${encodeURIComponent(
       toFullyQualifiedName(recordName)
@@ -43,7 +43,7 @@ const getTxtRrSetUrl = (environment: UltraDNSEnvironment, zoneName: string, reco
 
 const getTxtRecordValues = async (url: string, accessToken: string) => {
   try {
-    const { data } = await ultraDNSSingleAttemptRequest.get<{ rrSets?: { rdata?: string[] }[] }>(url, {
+    const { data } = await ultraDnsSingleAttemptRequest.get<{ rrSets?: { rdata?: string[] }[] }>(url, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json"
@@ -65,14 +65,14 @@ const writeTxtRecordValues = async (url: string, accessToken: string, values: st
   };
 
   if (!values.length) {
-    const { status } = await ultraDNSSingleAttemptRequest.delete(url, { headers });
+    const { status } = await ultraDnsSingleAttemptRequest.delete(url, { headers });
     return status;
   }
 
   const body = { ttl: TXT_RECORD_TTL, rdata: values };
   const { status } = await (isNewRrSet
-    ? ultraDNSSingleAttemptRequest.post(url, body, { headers })
-    : ultraDNSSingleAttemptRequest.put(url, body, { headers }));
+    ? ultraDnsSingleAttemptRequest.post(url, body, { headers })
+    : ultraDnsSingleAttemptRequest.put(url, body, { headers }));
   return status;
 };
 
@@ -86,7 +86,6 @@ const applyToTxtRecordSet = async (
   url: string,
   nextValuesFor: (currentValues: string[]) => string[] | null
 ) => {
-  const { username, password, environment } = connection.credentials;
   let accessToken: string | undefined;
   let lastError: Error | undefined;
   let shouldWaitBeforeRetry = false;
@@ -96,7 +95,7 @@ const applyToTxtRecordSet = async (
     if (shouldWaitBeforeRetry) await delay(RETRY_DELAY_MS * 2 ** (attempt - 2));
 
     try {
-      accessToken ??= await getUltraDNSAccessToken(environment, username, password, ultraDNSSingleAttemptRequest);
+      accessToken ??= await new UltraDnsClient(connection).getAccessToken(ultraDnsSingleAttemptRequest);
       const currentValues = await getTxtRecordValues(url, accessToken);
       const nextValues = nextValuesFor(currentValues);
 
@@ -153,7 +152,7 @@ export const ultraDNSInsertTxtRecord = async (
         if (!isConfirmed) {
           throw new Error(
             `UltraDNS did not confirm the TXT record after ${MAX_ATTEMPTS} attempts${
-              lastError ? `: ${getUltraDNSErrorMessage(lastError)}` : ""
+              lastError ? `: ${ultraDnsErrorMessage(lastError)}` : ""
             }`
           );
         }
@@ -161,7 +160,7 @@ export const ultraDNSInsertTxtRecord = async (
     );
   } catch (error) {
     throw new Error(
-      `Failed to create UltraDNS TXT record '${name}' in zone '${zoneId}': ${getUltraDNSErrorMessage(error)}`,
+      `Failed to create UltraDNS TXT record '${name}' in zone '${zoneId}': ${ultraDnsErrorMessage(error)}`,
       { cause: error }
     );
   }
@@ -202,7 +201,7 @@ export const ultraDNSDeleteTxtRecord = async (
     );
   } catch (error) {
     throw new Error(
-      `Failed to delete UltraDNS TXT record '${name}' in zone '${zoneId}': ${getUltraDNSErrorMessage(error)}`,
+      `Failed to delete UltraDNS TXT record '${name}' in zone '${zoneId}': ${ultraDnsErrorMessage(error)}`,
       { cause: error }
     );
   }

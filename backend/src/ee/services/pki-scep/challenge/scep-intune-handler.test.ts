@@ -1,19 +1,27 @@
+/* eslint-disable max-classes-per-file */
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import { intuneDelegatedHandler } from "./scep-intune-handler";
 import { TScepValidationHandlerDeps } from "./scep-validation-handler-types";
 
-const sendSuccessNotification = vi.fn<(args: { notification: Record<string, unknown> }) => Promise<void>>();
+const sendSuccessNotification = vi.fn<(notification: Record<string, unknown>) => Promise<void>>();
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   MicrosoftEntraTokenResource: { Graph: "graph", Intune: "intune" },
-  getMicrosoftEntraToken: vi.fn().mockResolvedValue({ accessToken: "token", expiresAt: Date.now() + 3_600_000 }),
-  discoverScepValidationServiceUri: vi.fn().mockResolvedValue("https://fef.example.manage.microsoft.com/Scep"),
-  intuneSendSuccessNotification: (args: { notification: Record<string, unknown> }) => sendSuccessNotification(args),
-  intuneSendFailureNotification: vi.fn(),
-  intuneValidateScepRequest: vi.fn()
+  MicrosoftIntuneClient: class {
+    getEntraToken = vi.fn().mockResolvedValue({ accessToken: "token", expiresAt: Date.now() + 3_600_000 });
+
+    discoverScepValidationServiceUri = vi.fn().mockResolvedValue("https://fef.example.manage.microsoft.com/Scep");
+  },
+  IntuneServiceClient: class {
+    sendSuccessNotification = vi.fn((notification: Record<string, unknown>) => sendSuccessNotification(notification));
+
+    sendFailureNotification = vi.fn();
+
+    validateScepRequest = vi.fn();
+  }
 }));
 vi.mock("@peculiar/x509", () => ({
   X509Certificate: vi.fn().mockImplementation(() => ({
@@ -57,8 +65,6 @@ describe("intuneDelegatedHandler.reportIssued", () => {
       validationConnectionId: "conn-1"
     });
 
-    expect(sendSuccessNotification.mock.calls[0][0].notification).toEqual(
-      expect.objectContaining({ caConfiguration: "org-1" })
-    );
+    expect(sendSuccessNotification.mock.calls[0][0]).toEqual(expect.objectContaining({ caConfiguration: "org-1" }));
   });
 });

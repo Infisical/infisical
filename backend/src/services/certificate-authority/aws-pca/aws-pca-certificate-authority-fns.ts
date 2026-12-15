@@ -21,7 +21,7 @@ import {
   TConnectionAccessService,
   AppConnectionProvider,
   AWSRegion,
-  getAwsConnectionConfig,
+  AwsClient,
   TAwsConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -225,11 +225,10 @@ const buildPcaClient = async (
   instanceConfigService: TInstanceConfigService,
   maxAttempts?: number
 ) => {
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...connection, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ACMPCAClient({
     sha256: CustomAWSHasher,

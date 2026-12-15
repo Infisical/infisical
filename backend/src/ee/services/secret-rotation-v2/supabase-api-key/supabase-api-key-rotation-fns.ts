@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 
-import { getSupabaseAuthHeaders, getSupabaseInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
+import { SupabaseClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -49,9 +49,11 @@ export const supabaseApiKeyRotationFactory: TRotationFactory<
     orgId: connection.orgId
   };
 
+  const supabaseClient = new SupabaseClient(connectionConfig);
+
   const $createApiKey = async () => {
-    const baseUrl = await getSupabaseInstanceUrl(connectionConfig);
-    const headers = getSupabaseAuthHeaders(connectionConfig);
+    const baseUrl = await supabaseClient.getInstanceUrl();
+    const headers = supabaseClient.authHeaders();
 
     try {
       const { data } = await safeRequest.post<TSupabaseApiKeyCreateResponse>(
@@ -86,8 +88,8 @@ export const supabaseApiKeyRotationFactory: TRotationFactory<
   };
 
   const $deleteApiKey = async (keyId: string) => {
-    const baseUrl = await getSupabaseInstanceUrl(connectionConfig);
-    const headers = getSupabaseAuthHeaders(connectionConfig);
+    const baseUrl = await supabaseClient.getInstanceUrl();
+    const headers = supabaseClient.authHeaders();
 
     try {
       await safeRequest.delete(
@@ -149,7 +151,7 @@ export const supabaseApiKeyRotationFactory: TRotationFactory<
     TSupabaseApiKeyRotationGeneratedCredentials
   > = async ({ apiKey }) => {
     const projectUrl = connection.credentials.instanceUrl
-      ? await getSupabaseInstanceUrl(connectionConfig)
+      ? await supabaseClient.getInstanceUrl()
       : `https://${projectRef}.supabase.co`;
 
     await blockLocalAndPrivateIpAddresses(projectUrl);

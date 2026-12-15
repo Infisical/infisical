@@ -1,14 +1,10 @@
+import { AzureKeyVaultClient } from "@app/domains/platform/app-connections/ce/module";
+
 import { TSecretSyncPayload } from "../secret-sync-payload";
 import { azureAppConfigurationSyncFactory } from "./azure-app-configuration-sync-fns";
 import { TAzureAppConfigurationSyncWithCredentials } from "./azure-app-configuration-sync-types";
 
-const { getAzureKeyVaultConnectionAccessToken } = vi.hoisted(() => ({
-  getAzureKeyVaultConnectionAccessToken: vi.fn()
-}));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getAzureKeyVaultConnectionAccessToken
-}));
+const getAccessToken = vi.spyOn(AzureKeyVaultClient.prototype, "getAccessToken");
 
 const fns = azureAppConfigurationSyncFactory({} as Parameters<typeof azureAppConfigurationSyncFactory>[0]);
 
@@ -31,6 +27,6 @@ describe("azureAppConfigurationSyncFactory", () => {
       message: "Invalid Azure App Configuration URL. Use the store endpoint, https://<store-name>.azconfig.io.",
       shouldRetry: false
     });
-    expect(getAzureKeyVaultConnectionAccessToken).not.toHaveBeenCalled();
+    expect(getAccessToken).not.toHaveBeenCalled();
   });
 });

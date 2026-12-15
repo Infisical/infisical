@@ -3,7 +3,7 @@ import { STSServiceException } from "@aws-sdk/client-sts";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  getAwsConnectionConfig,
+  AwsClient,
   TAwsConnectionConfig
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -104,16 +104,14 @@ export const objectStorageServiceFactory = ({
       throw fail(ObjectStorageErrorReason.ConnectionInvalid, { connectionName: raw.name, connectionApp: raw.app });
     }
 
-    let credentials: Awaited<ReturnType<typeof getAwsConnectionConfig>>["credentials"];
+    let credentials: Awaited<ReturnType<AwsClient["getConfig"]>>["credentials"];
     try {
       const connection = await connectionAccessService.reveal(raw.id);
       if (!connection) throw fail(ObjectStorageErrorReason.ConnectionInvalid, { isConnectionMissing: true });
-      ({ credentials } = await getAwsConnectionConfig(
+      ({ credentials } = await new AwsClient(
         { ...connection, projectType: config.projectType } as unknown as TAwsConnectionConfig,
-        instanceConfigService,
-        region,
-        { stsRequestHandler: AWS_REQUEST_TIMEOUTS }
-      ));
+        instanceConfigService
+      ).getConfig(region, { stsRequestHandler: AWS_REQUEST_TIMEOUTS }));
     } catch (err) {
       if (err instanceof ObjectStorageError) throw err;
       logger.warn({ err }, `objectStorage: could not use the AWS connection [appConnectionId=${raw.id}]`);

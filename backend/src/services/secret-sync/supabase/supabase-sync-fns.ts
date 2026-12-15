@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
-import { TSupabaseSecret, SupabasePublicAPI } from "@app/domains/platform/app-connections/ce/module";
+import { TSupabaseSecret, SupabaseClient } from "@app/domains/platform/app-connections/ce/module";
 import { chunkArray } from "@app/lib/fn";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
@@ -26,7 +26,7 @@ export const SupabaseSyncFns = {
     } = secretSync;
     const config = secretSync.destinationConfig;
 
-    const variables = await SupabasePublicAPI.getVariables(secretSync.connection, config.projectId);
+    const variables = await new SupabaseClient(secretSync.connection).getVariables(config.projectId);
 
     const supabaseSecrets = new Map(variables!.map((variable) => [variable.name, variable]));
 
@@ -39,7 +39,7 @@ export const SupabaseSyncFns = {
 
     for await (const batch of chunkArray(toCreate, 100)) {
       try {
-        await SupabasePublicAPI.createVariables(secretSync.connection, config.projectId, ...batch);
+        await new SupabaseClient(secretSync.connection).createVariables(config.projectId, ...batch);
       } catch (error) {
         throw new SecretSyncError({
           error,
@@ -63,7 +63,7 @@ export const SupabaseSyncFns = {
 
     for await (const batch of chunkArray(toDelete, 100)) {
       try {
-        await SupabasePublicAPI.deleteVariables(secretSync.connection, config.projectId, ...batch);
+        await new SupabaseClient(secretSync.connection).deleteVariables(config.projectId, ...batch);
       } catch (error) {
         throw new SecretSyncError({
           error,
@@ -77,7 +77,7 @@ export const SupabaseSyncFns = {
     const secretMap = payload.flatten();
     const config = secretSync.destinationConfig;
 
-    const variables = await SupabasePublicAPI.getVariables(secretSync.connection, config.projectId);
+    const variables = await new SupabaseClient(secretSync.connection).getVariables(config.projectId);
 
     const supabaseSecrets = new Map(variables!.map((variable) => [variable.name, variable]));
 
@@ -91,7 +91,7 @@ export const SupabaseSyncFns = {
 
     for await (const batch of chunkArray(toDelete, 100)) {
       try {
-        await SupabasePublicAPI.deleteVariables(secretSync.connection, config.projectId, ...batch);
+        await new SupabaseClient(secretSync.connection).deleteVariables(config.projectId, ...batch);
       } catch (error) {
         throw new SecretSyncError({
           error,

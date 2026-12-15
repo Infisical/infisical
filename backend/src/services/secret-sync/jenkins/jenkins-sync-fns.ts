@@ -4,9 +4,8 @@ import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import {
-  getJenkinsErrorMessage,
-  jenkinsRequest,
-  paginateJenkins,
+  JenkinsClient,
+  jenkinsErrorMessage,
   TJenkinsConnection,
   TGatewayRequestDeps
 } from "@app/domains/platform/app-connections/ce/module";
@@ -23,7 +22,7 @@ import { TSecretMap } from "../secret-sync-types";
 import { JenkinsSyncScope } from "./jenkins-sync-enums";
 import { TJenkinsCredential, TJenkinsSyncWithCredentials } from "./jenkins-sync-types";
 
-// The listing only exposes the type's display name, which jenkinsRequest pins to English
+// The listing only exposes the type's display name, which JenkinsClient.request pins to English
 const JENKINS_SECRET_TEXT_TYPE_NAME = "Secret text";
 const JENKINS_CREDENTIAL_DESCRIPTION = "Managed by Infisical";
 // The rule Jenkins' own credential form enforces; the REST endpoints accept anything, including
@@ -67,7 +66,7 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
 
   // Jenkins answers errors with an HTML page, so the readable message is passed instead of the raw error
   return new SecretSyncError({
-    message: `${message}: ${getJenkinsErrorMessage(error, "unknown error")}`,
+    message: `${message}: ${jenkinsErrorMessage(error, "unknown error")}`,
     secretKey,
     shouldRetry: !(status && [401, 403, 404].includes(status))
   });
@@ -96,11 +95,11 @@ const listJenkinsCredentials = async (
   deps: TGatewayRequestDeps
 ): Promise<TJenkinsCredential[]> => {
   try {
-    const credentials = await paginateJenkins<TJenkinsCredential>(
-      connection,
-      { path: `${storePath}/api/json`, field: "credentials", tree: "credentials[id,typeName]" },
-      deps
-    );
+    const credentials = await new JenkinsClient(connection, deps).paginate<TJenkinsCredential>({
+      path: `${storePath}/api/json`,
+      field: "credentials",
+      tree: "credentials[id,typeName]"
+    });
 
     // Infisical only writes IDs that pass this check, and an ID goes into the request path, where one
     // such as `..` would retarget an update or delete at the store's domain instead of a credential
@@ -117,17 +116,11 @@ const writeJenkinsCredential = async (
   deps: TGatewayRequestDeps
 ) => {
   try {
-    await jenkinsRequest(
-      connection,
-      {
-        method: "POST",
-        path: exists
-          ? `${storePath}/credential/${encodeURIComponent(key)}/config.xml`
-          : `${storePath}/createCredentials`,
-        data: buildJenkinsSecretTextCredentialXml(key, value)
-      },
-      deps
-    );
+    await new JenkinsClient(connection, deps).request({
+      method: "POST",
+      path: exists ? `${storePath}/credential/${encodeURIComponent(key)}/config.xml` : `${storePath}/createCredentials`,
+      data: buildJenkinsSecretTextCredentialXml(key, value)
+    });
   } catch (error) {
     throw toSyncError(error, `Failed to ${exists ? "update" : "create"} Jenkins credential '${key}'`, key);
   }
@@ -140,11 +133,10 @@ const deleteJenkinsCredential = async (
   deps: TGatewayRequestDeps
 ) => {
   try {
-    await jenkinsRequest(
-      connection,
-      { method: "DELETE", path: `${storePath}/credential/${encodeURIComponent(key)}/config.xml` },
-      deps
-    );
+    await new JenkinsClient(connection, deps).request({
+      method: "DELETE",
+      path: `${storePath}/credential/${encodeURIComponent(key)}/config.xml`
+    });
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 404) return;
 

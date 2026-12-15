@@ -18,7 +18,7 @@ import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 
 import { ProjectType } from "@app/db/schemas";
-import { AWSRegion, getAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -38,12 +38,25 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getAwsConnectionConfig: vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: string) => ({
+// AwsClient.getConfig, called with the client's connection and instance config service ahead of its own arguments
+const getAwsConfig = vi.hoisted(() =>
+  vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: unknown) => ({
     credentials: { accessKeyId: "test", secretAccessKey: "test" },
     region
   }))
+);
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  AwsClient: class {
+    constructor(
+      private readonly connection: unknown,
+      private readonly instanceConfigService: unknown
+    ) {}
+
+    getConfig(region?: unknown) {
+      return getAwsConfig(this.connection, this.instanceConfigService, region);
+    }
+  }
 }));
 
 const KEY_ARN = "arn:aws:kms:us-east-1:111122223333:key/0b7fd7dd-bac6-4ef2-8790-7413567cad8c";
@@ -253,7 +266,7 @@ describe("AWS KMS CA key source", () => {
 
     expect(createCalls[0]).toMatchObject({ KeySpec: "RSA_2048", KeyUsage: "SIGN_VERIFY" });
     expect(reference).toEqual({ appConnectionId: "conn", externalKeyId: KEY_ARN, publicKeySpki });
-    expect(getAwsConnectionConfig).toHaveBeenCalledWith(
+    expect(getAwsConfig).toHaveBeenCalledWith(
       expect.objectContaining({ projectType: ProjectType.CertificateManager }),
       expect.anything(),
       AWSRegion.US_EAST_1

@@ -8,8 +8,8 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  createAdcsHttpClient,
-  getAzureADCSConnectionCredentials
+  AzureAdcsClient,
+  revealAzureAdcsCredentials
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
@@ -301,13 +301,13 @@ const submitCertificateRequest = async (
   certificateRequest: AzureCertificateRequest
 ): Promise<AzureCertificateResponse> => {
   try {
-    const adcsClient = createAdcsHttpClient(
-      credentials.username,
-      credentials.password,
-      caServiceUrl,
-      credentials.sslRejectUnauthorized ?? true,
-      credentials.sslCertificate
-    );
+    const adcsClient = new AzureAdcsClient({
+      username: credentials.username,
+      password: credentials.password,
+      adcsUrl: caServiceUrl,
+      sslRejectUnauthorized: credentials.sslRejectUnauthorized ?? true,
+      sslCertificate: credentials.sslCertificate
+    });
 
     // Clean CSR by removing headers and newlines for ADCS submission
     const cleanCsr = certificateRequest.csr
@@ -587,13 +587,13 @@ const retrieveCertificate = async (
   certificateId: string
 ): Promise<string> => {
   try {
-    const adcsClient = createAdcsHttpClient(
-      credentials.username,
-      credentials.password,
-      caServiceUrl,
-      credentials.sslRejectUnauthorized ?? true,
-      credentials.sslCertificate
-    );
+    const adcsClient = new AzureAdcsClient({
+      username: credentials.username,
+      password: credentials.password,
+      adcsUrl: caServiceUrl,
+      sslRejectUnauthorized: credentials.sslRejectUnauthorized ?? true,
+      sslCertificate: credentials.sslCertificate
+    });
 
     const response = await adcsClient.get(`/certsrv/certnew.cer?ReqID=${certificateId}&Enc=b64`, {
       Accept: "application/pkix-cert,application/x-x509-ca-cert,application/octet-stream,*/*"
@@ -882,8 +882,10 @@ export const AzureAdCsCertificateAuthorityFns = ({
     });
 
     // Get credentials from the Azure ADCS connection
-    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(azureCa.configuration.azureAdcsConnectionId, connectionAccessService);
+    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } = await revealAzureAdcsCredentials(
+      azureCa.configuration.azureAdcsConnectionId,
+      connectionAccessService
+    );
 
     const credentials: {
       username: string;
@@ -1182,8 +1184,10 @@ export const AzureAdCsCertificateAuthorityFns = ({
       kmsId: certificateManagerKmsId
     });
 
-    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(azureCa.configuration.azureAdcsConnectionId, connectionAccessService);
+    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } = await revealAzureAdcsCredentials(
+      azureCa.configuration.azureAdcsConnectionId,
+      connectionAccessService
+    );
 
     const credentials: {
       username: string;
@@ -1509,8 +1513,10 @@ export const AzureAdCsCertificateAuthorityFns = ({
     }
 
     // Get credentials from the Azure ADCS connection
-    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(azureAdcsConnectionId, connectionAccessService);
+    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } = await revealAzureAdcsCredentials(
+      azureAdcsConnectionId,
+      connectionAccessService
+    );
 
     const credentials: {
       username: string;
@@ -1524,13 +1530,13 @@ export const AzureAdCsCertificateAuthorityFns = ({
       sslCertificate
     };
 
-    const client = createAdcsHttpClient(
-      credentials.username,
-      credentials.password,
+    const client = new AzureAdcsClient({
+      username: credentials.username,
+      password: credentials.password,
       adcsUrl,
-      credentials.sslRejectUnauthorized ?? true,
-      credentials.sslCertificate
-    );
+      sslRejectUnauthorized: credentials.sslRejectUnauthorized ?? true,
+      sslCertificate: credentials.sslCertificate
+    });
 
     try {
       // Get available templates from ADCS web interface and filter to only usable ones

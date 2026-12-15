@@ -8,7 +8,7 @@ import {
   TConnectionAccessService,
   AppConnectionProvider,
   buildGoDaddySsoKeyHeader,
-  getGoDaddyApiBaseUrl,
+  goDaddyApiBaseUrl,
   TGoDaddyConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -183,7 +183,7 @@ export const getGoDaddyClientCredentials = async (
 
   return {
     authHeader: buildGoDaddySsoKeyHeader(credentials.apiKey, credentials.apiSecret),
-    baseUrl: getGoDaddyApiBaseUrl()
+    baseUrl: goDaddyApiBaseUrl()
   };
 };
 

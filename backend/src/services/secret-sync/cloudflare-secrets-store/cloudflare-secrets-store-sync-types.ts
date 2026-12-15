@@ -17,12 +17,3 @@ export type TCloudflareSecretsStoreSyncInput = z.infer<typeof CreateCloudflareSe
 export type TCloudflareSecretsStoreSyncWithCredentials = TCloudflareSecretsStoreSync & {
   connection: TCloudflareConnection;
 };
-
-export type TCloudflareSecretsStoreSecret = {
-  id: string;
-  name: string;
-};
-
-export type TCloudflareSecretsStoreQuotaResponse = {
-  result: { secrets: { quota: number; usage: number } };
-};

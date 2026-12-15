@@ -15,7 +15,13 @@ const { getVariables, createVariable, updateVariableValue } = vi.hoisted(() => (
 }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  NetlifyPublicAPI: { getVariables, createVariable, updateVariableValue }
+  NetlifyClient: class {
+    getVariables = getVariables;
+
+    createVariable = createVariable;
+
+    updateVariableValue = updateVariableValue;
+  }
 }));
 
 const sync = {

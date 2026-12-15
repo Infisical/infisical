@@ -5,9 +5,8 @@ import {
   TConnectionAccessService,
   TLdapConnection,
   assertLdapProviderIsSupported,
-  resolveDirectorySecurityGroupNames,
-  searchDirectoryGroups,
-  TLdapDirectoryGatewayServices,
+  LdapClient,
+  TLdapClientDeps,
   withActiveDirectoryErrors
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -126,32 +125,31 @@ export const resolveMicrosoftAutoenrollmentAllowedGroups = async (
     allowedGroupSids: string[];
     storedGroups: TMicrosoftAutoenrollmentAllowedGroup[];
   },
-  gatewayServices: TLdapDirectoryGatewayServices
+  gatewayServices: TLdapClientDeps
 ): Promise<TMicrosoftAutoenrollmentAllowedGroup[]> => {
   if (!allowedGroupSids.length) {
     if (isConnectionChanged) {
-      await searchDirectoryGroups({ config: connection, search: undefined }, gatewayServices).catch(
-        withActiveDirectoryErrors(connection)
-      );
+      await new LdapClient(connection, gatewayServices)
+        .searchGroups(undefined)
+        .catch(withActiveDirectoryErrors(connection));
     }
     return [];
   }
 
   const hasNewGroups = allowedGroupSids.some((sid) => !storedGroups.some((group) => group.sid === sid));
-  const resolvedNames = await resolveDirectorySecurityGroupNames(
-    { config: connection, sids: allowedGroupSids },
-    gatewayServices
-  ).catch(
-    isConnectionChanged || hasNewGroups
-      ? withActiveDirectoryErrors(connection)
-      : (err: unknown) => {
-          logger.warn(
-            { err },
-            `Unable to resolve Microsoft Autoenrollment group names from Active Directory [connectionId=${connection.id}]`
-          );
-          return null;
-        }
-  );
+  const resolvedNames = await new LdapClient(connection, gatewayServices)
+    .resolveSecurityGroupNames(allowedGroupSids)
+    .catch(
+      isConnectionChanged || hasNewGroups
+        ? withActiveDirectoryErrors(connection)
+        : (err: unknown) => {
+            logger.warn(
+              { err },
+              `Unable to resolve Microsoft Autoenrollment group names from Active Directory [connectionId=${connection.id}]`
+            );
+            return null;
+          }
+    );
   if (resolvedNames) {
     const unresolvedGroups = allowedGroupSids
       .filter((sid) => !resolvedNames[sid])

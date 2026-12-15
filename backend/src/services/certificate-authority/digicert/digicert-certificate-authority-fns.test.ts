@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { AppConnectionProvider, DigiCertClient } from "@app/domains/platform/app-connections/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
@@ -50,16 +50,13 @@ vi.mock("../dns-providers/dns-txt-records", () => ({
     }
   )
 }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  listDigiCertProducts: async () => {
-    if (digiCertProductList.isUnavailable) throw new Error("DigiCert is unavailable");
-    return [
-      { nameId: "ssl_basic", name: "Basic OV", type: "ssl_certificate" },
-      { nameId: "ds_org", name: "Document Signing for Organization", type: "document_signing" }
-    ];
-  }
-}));
+vi.spyOn(DigiCertClient.prototype, "listProducts").mockImplementation(async () => {
+  if (digiCertProductList.isUnavailable) throw new Error("DigiCert is unavailable");
+  return [
+    { nameId: "ssl_basic", name: "Basic OV", type: "ssl_certificate" },
+    { nameId: "ds_org", name: "Document Signing for Organization", type: "document_signing" }
+  ];
+});
 vi.mock("./digicert-certificate-authority-shared", () => ({
   castDbEntryToDigiCertCertificateAuthority: (row?: { cast?: unknown }) =>
     row?.cast ?? {

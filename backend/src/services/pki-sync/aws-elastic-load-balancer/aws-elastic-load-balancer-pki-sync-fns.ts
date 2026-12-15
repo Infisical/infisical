@@ -16,7 +16,7 @@ import {
   AWSRegion,
   AwsConnectionMethod,
   buildAwsConnectionConfig,
-  getAwsConnectionConfig,
+  AwsClient,
   AwsConnectionAccessTokenCredentialsSchema,
   AwsConnectionAssumeRoleCredentialsSchema,
   TAwsConnectionConfig
@@ -109,11 +109,10 @@ const getAwsElbClient = async (
       });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...awsConnectionConfig, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ElasticLoadBalancingV2Client(awsConfig);
 };
@@ -153,11 +152,10 @@ const getAwsAcmClient = async (
       });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...awsConnectionConfig, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ACMClient(awsConfig);
 };

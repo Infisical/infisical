@@ -2,12 +2,9 @@ import * as x509 from "@peculiar/x509";
 
 import {
   AppConnectionProvider,
-  discoverScepValidationServiceUri,
-  getMicrosoftEntraToken,
-  intuneSendFailureNotification,
-  intuneSendSuccessNotification,
-  intuneValidateScepRequest,
+  IntuneServiceClient,
   MicrosoftEntraTokenResource,
+  MicrosoftIntuneClient,
   TMicrosoftIntuneConnectionCredentials
 } from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
@@ -85,9 +82,10 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
       }
       const credentials = revealed.credentials as TMicrosoftIntuneConnectionCredentials;
 
-      const graphToken = await getMicrosoftEntraToken(credentials, MicrosoftEntraTokenResource.Graph);
-      const serviceUri = await discoverScepValidationServiceUri(graphToken.accessToken);
-      const intuneToken = await getMicrosoftEntraToken(credentials, MicrosoftEntraTokenResource.Intune);
+      const intune = new MicrosoftIntuneClient({ credentials });
+      const graphToken = await intune.getEntraToken(MicrosoftEntraTokenResource.Graph);
+      const serviceUri = await intune.discoverScepValidationServiceUri(graphToken.accessToken);
+      const intuneToken = await intune.getEntraToken(MicrosoftEntraTokenResource.Intune);
 
       const access: TIntuneAccess = {
         serviceUri,
@@ -131,9 +129,7 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
     requiresIssuanceNotification: true,
     validateRequest: async (ctx) => {
       const { serviceUri, intuneToken } = await resolveIntune(ctx.validationConnectionId);
-      const result = await intuneValidateScepRequest({
-        intuneAccessToken: intuneToken,
-        serviceUri,
+      const result = await new IntuneServiceClient(serviceUri, intuneToken).validateScepRequest({
         transactionId: ctx.transactionId,
         certificateRequest: ctx.csrDer.toString("base64")
       });
@@ -145,33 +141,25 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
       const { serviceUri, intuneToken, orgId } = await resolveIntune(ctx.validationConnectionId);
       const cert = new x509.X509Certificate(asNonSharedBuffer(ctx.certificateDer));
 
-      await intuneSendSuccessNotification({
-        intuneAccessToken: intuneToken,
-        serviceUri,
-        notification: {
-          transactionId: ctx.transactionId,
-          certificateRequest: ctx.csrDer.toString("base64"),
-          certificateThumbprint: await toThumbprint(cert),
-          certificateSerialNumber: cert.serialNumber,
-          certificateExpirationDateUtc: cert.notAfter.toISOString(),
-          issuingCertificateAuthority: cert.issuer,
-          caConfiguration: orgId
-        }
+      await new IntuneServiceClient(serviceUri, intuneToken).sendSuccessNotification({
+        transactionId: ctx.transactionId,
+        certificateRequest: ctx.csrDer.toString("base64"),
+        certificateThumbprint: await toThumbprint(cert),
+        certificateSerialNumber: cert.serialNumber,
+        certificateExpirationDateUtc: cert.notAfter.toISOString(),
+        issuingCertificateAuthority: cert.issuer,
+        caConfiguration: orgId
       });
     },
 
     reportFailure: async (ctx) => {
       const { serviceUri, intuneToken } = await resolveIntune(ctx.validationConnectionId);
 
-      await intuneSendFailureNotification({
-        intuneAccessToken: intuneToken,
-        serviceUri,
-        notification: {
-          transactionId: ctx.transactionId,
-          certificateRequest: ctx.csrDer.toString("base64"),
-          hResult: INTUNE_FAILURE_HRESULT,
-          errorDescription: ctx.error || "Certificate issuance failed"
-        }
+      await new IntuneServiceClient(serviceUri, intuneToken).sendFailureNotification({
+        transactionId: ctx.transactionId,
+        certificateRequest: ctx.csrDer.toString("base64"),
+        hResult: INTUNE_FAILURE_HRESULT,
+        errorDescription: ctx.error || "Certificate issuance failed"
       });
     }
   };

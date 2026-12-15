@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 
-import { getCircleCIApiUrl } from "@app/domains/platform/app-connections/ce/module";
+import { CircleCIClient } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
@@ -136,7 +136,7 @@ export const CircleCISyncFns = {
     const { projectId, projectName, orgName } = destinationConfig;
     const { apiToken } = connection.credentials;
 
-    const apiUrl = await getCircleCIApiUrl(connection);
+    const apiUrl = await new CircleCIClient(connection).resolveApiUrl();
 
     const projectSlug = await getProjectSlug(projectId, projectName, orgName || "", apiToken, apiUrl);
 
@@ -197,7 +197,7 @@ export const CircleCISyncFns = {
     const { projectId, projectName, orgName } = destinationConfig;
     const { apiToken } = connection.credentials;
 
-    const apiUrl = await getCircleCIApiUrl(connection);
+    const apiUrl = await new CircleCIClient(connection).resolveApiUrl();
 
     // Get the full project slug
     const projectSlug = await getProjectSlug(projectId, projectName, orgName || "", apiToken, apiUrl);

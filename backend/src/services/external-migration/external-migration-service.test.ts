@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { HcVaultClient } from "@app/domains/platform/app-connections/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { SecretProtectionType } from "../secret/secret-types";
@@ -11,20 +12,15 @@ vi.mock("@app/lib/logger", () => ({
 }));
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>();
-  return {
-    ...actual,
-    getHCVaultSecretsForPaths: vi.fn((_namespace: string, _mountPath: string, vaultSecretPaths: string[]) =>
-      Promise.resolve(
-        vaultSecretPaths.map((vaultSecretPath) => ({
-          vaultSecretPath,
-          secrets: { [`KEY_${vaultSecretPath.split("/").filter(Boolean).pop()}`]: "value" }
-        }))
-      )
+vi.spyOn(HcVaultClient.prototype, "getSecretsForPaths").mockImplementation(
+  (_namespace: string, _mountPath: string, vaultSecretPaths: string[]) =>
+    Promise.resolve(
+      vaultSecretPaths.map((vaultSecretPath) => ({
+        vaultSecretPath,
+        secrets: { [`KEY_${vaultSecretPath.split("/").filter(Boolean).pop()}`]: "value" }
+      }))
     )
-  };
-});
+);
 
 const PROJECT_ID = "project-1";
 const ENVIRONMENT = "prod";

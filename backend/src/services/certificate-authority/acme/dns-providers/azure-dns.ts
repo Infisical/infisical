@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 
 import {
-  getAzureDnsConnectionAccessToken,
+  AzureDnsClient,
   validateAzureDnsZoneResourceId,
   TAzureDnsConnection
 } from "@app/domains/platform/app-connections/ce/module";
@@ -32,7 +32,7 @@ const appendTxtRecord = async (
   const recordUrl = `https://management.azure.com${hostedZoneId}/TXT/${encodeURIComponent(recordName)}?api-version=2018-05-01`;
 
   try {
-    const accessToken = await getAzureDnsConnectionAccessToken(connection, oidcIssuerService);
+    const accessToken = await new AzureDnsClient(connection, oidcIssuerService).getAccessToken();
     const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
 
     let existing: TAzureTxtRecordSet | undefined;
@@ -86,7 +86,7 @@ const removeTxtRecord = async (
   const recordUrl = `https://management.azure.com${hostedZoneId}/TXT/${encodeURIComponent(recordName)}?api-version=2018-05-01`;
 
   try {
-    const accessToken = await getAzureDnsConnectionAccessToken(connection, oidcIssuerService);
+    const accessToken = await new AzureDnsClient(connection, oidcIssuerService).getAccessToken();
     const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
 
     let existing: TAzureTxtRecordSet;

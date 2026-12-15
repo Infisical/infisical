@@ -9,7 +9,7 @@ import {
   TConnectionAccessService,
   AppConnectionProvider,
   DIGICERT_CS_PRODUCT_NAME_IDS,
-  listDigiCertProducts,
+  DigiCertClient,
   TDigiCertConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -181,9 +181,9 @@ const assertDnsZonesAllowedForPurpose = (
 };
 
 const assertTlsProductForDnsZones = async (digicertConnection: TDigiCertConnection, productNameId: string) => {
-  let products: Awaited<ReturnType<typeof listDigiCertProducts>>;
+  let products: Awaited<ReturnType<DigiCertClient["listProducts"]>>;
   try {
-    products = await listDigiCertProducts(digicertConnection);
+    products = await new DigiCertClient(digicertConnection).listProducts();
   } catch (error) {
     logger.warn(
       `DigiCert product list unavailable, saving DNS zones without checking the product type [productNameId=${productNameId}]: ${(error as Error)?.message}`

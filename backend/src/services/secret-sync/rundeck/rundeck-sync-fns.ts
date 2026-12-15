@@ -2,7 +2,7 @@
 /* eslint-disable no-continue */
 import { AxiosError } from "axios";
 
-import { getRundeckInstanceUrl, RUNDECK_API_VERSION } from "@app/domains/platform/app-connections/ce/module";
+import { RUNDECK_API_VERSION, RundeckClient } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
@@ -40,7 +40,7 @@ const getRundeckStoragePath = (project: string, path: string) => {
 const getRundeckClientDetails = (secretSync: TRundeckSyncWithCredentials) => {
   const { connection, destinationConfig } = secretSync;
 
-  const instanceUrl = getRundeckInstanceUrl(connection);
+  const instanceUrl = new RundeckClient(connection).resolveInstanceUrl();
   const storagePath = getRundeckStoragePath(destinationConfig.project, destinationConfig.path);
 
   return {

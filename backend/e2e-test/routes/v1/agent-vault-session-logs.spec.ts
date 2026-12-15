@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { fakeAwsConnection } from "e2e-test/fakes/aws-connection-fns";
+import { fakeAwsConnection } from "e2e-test/fakes/aws-client";
 import { FAKE_DEFAULT_STORAGE, fakeDefaultStorage } from "e2e-test/fakes/object-storage-default-fns";
 import { fakeS3Bucket } from "e2e-test/fakes/s3";
 import { agentVaultRequester, createAgentVaultProject, deleteAgentVaultProject } from "e2e-test/testUtils/agent-vault";

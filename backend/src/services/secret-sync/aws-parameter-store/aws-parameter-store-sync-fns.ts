@@ -22,7 +22,7 @@ import {
 } from "@aws-sdk/client-ssm";
 import handlebars from "handlebars";
 
-import { getAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
+import { AwsClient } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { isAwsError } from "@app/lib/aws/error";
 import { logger } from "@app/lib/logger";
@@ -47,7 +47,7 @@ const getSSM = async (
 ) => {
   const { destinationConfig, connection } = secretSync;
 
-  const config = await getAwsConnectionConfig(connection, instanceConfigService, destinationConfig.region);
+  const config = await new AwsClient(connection, instanceConfigService).getConfig(destinationConfig.region);
 
   return new SSMClient({
     region: destinationConfig.region,

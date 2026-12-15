@@ -18,13 +18,13 @@ vi.mock("@app/lib/config/request", async (importOriginal) => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getAzureClientSecretsConnectionAccessToken: vi.fn(async () => "access-token")
-}));
+// eslint-disable-next-line import/first
+import { AzureClientSecretsClient } from "@app/domains/platform/app-connections/ce/module";
 
 // eslint-disable-next-line import/first
 import { azureClientSecretRotationFactory } from "./azure-client-secret-rotation-fns";
+
+vi.spyOn(AzureClientSecretsClient.prototype, "getAccessToken").mockResolvedValue("access-token");
 
 const OBJECT_ID = "app-object-id";
 const OLD_KEY_ID = "old-key-id";

@@ -5,13 +5,11 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  discoverPkiConnectorServiceUri,
-  getMicrosoftEntraToken,
   INTUNE_MAX_REVOCATION_REQUESTS,
   IntuneRevocationErrorCode,
-  intuneDownloadRevocationRequests,
-  intuneUploadRevocationResults,
+  IntuneServiceClient,
   MicrosoftEntraTokenResource,
+  MicrosoftIntuneClient,
   TIntuneRevocationRequest,
   TIntuneRevocationResult,
   TMicrosoftIntuneConnectionCredentials
@@ -114,12 +112,10 @@ export const scepIntuneRevocationSyncQueueFactory = ({
     let lastError: unknown;
     for (const { id, credentials } of connections) {
       try {
-        const graphToken = await getMicrosoftEntraToken(credentials, MicrosoftEntraTokenResource.Graph);
-        const serviceUri = await discoverPkiConnectorServiceUri(graphToken.accessToken);
-        const { accessToken: intuneAccessToken } = await getMicrosoftEntraToken(
-          credentials,
-          MicrosoftEntraTokenResource.Intune
-        );
+        const intune = new MicrosoftIntuneClient({ credentials });
+        const graphToken = await intune.getEntraToken(MicrosoftEntraTokenResource.Graph);
+        const serviceUri = await intune.discoverPkiConnectorServiceUri(graphToken.accessToken);
+        const { accessToken: intuneAccessToken } = await intune.getEntraToken(MicrosoftEntraTokenResource.Intune);
         return { serviceUri, intuneAccessToken };
       } catch (err) {
         lastError = err;
@@ -291,14 +287,11 @@ export const scepIntuneRevocationSyncQueueFactory = ({
 
   const syncOrgTenant = async ({ tenantId, orgId, connections, answersUnmatchedRequests }: TOrgTenant) => {
     const { serviceUri, intuneAccessToken } = await getTenantAccess(connections);
+    const intuneService = new IntuneServiceClient(serviceUri, intuneAccessToken);
     const readIssuer = createIssuerReader();
 
     for (let batch = 0; batch < MAX_BATCHES_PER_ORG_TENANT; batch += 1) {
-      const revocationRequests = await intuneDownloadRevocationRequests({
-        intuneAccessToken,
-        serviceUri,
-        caConfiguration: orgId
-      });
+      const revocationRequests = await intuneService.downloadRevocationRequests(orgId);
       if (revocationRequests.length === 0) return;
 
       const serialNumbers = [...new Set(revocationRequests.map((request) => request.serialNumber.toLowerCase()))];
@@ -327,7 +320,7 @@ export const scepIntuneRevocationSyncQueueFactory = ({
       await certificateService.rebuildCrlsAfterPlatformRevocations(crlCaIds);
 
       if (results.length > 0) {
-        await intuneUploadRevocationResults({ intuneAccessToken, serviceUri, results });
+        await intuneService.uploadRevocationResults(results);
       }
 
       logger.info(

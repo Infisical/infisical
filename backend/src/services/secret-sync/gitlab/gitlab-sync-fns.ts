@@ -5,8 +5,8 @@ import {
   TConnectionAccessService,
   GitLabConnectionMethod,
   TGitLabConnection,
-  getGitLabClient,
-  refreshGitLabToken
+  createGitLabSdkClient,
+  GitLabClient
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -53,16 +53,10 @@ const getValidAccessToken = async (
     connection.credentials.refreshToken &&
     new Date(connection.credentials.expiresAt) < new Date()
   ) {
-    const accessToken = await refreshGitLabToken(
-      connection.credentials.refreshToken,
-      connection.id,
-      connection.orgId,
-      connection.projectId,
+    const accessToken = await new GitLabClient(connection, {
       connectionAccessService,
-      kmsDataKeyService,
-      instanceConfigService,
-      connection.credentials.instanceUrl
-    );
+      instanceConfigService
+    }).refreshAccessToken(connection.credentials.refreshToken);
     return accessToken;
   }
   return connection.credentials.accessToken;
@@ -82,7 +76,7 @@ const getGitLabVariables = async ({
   targetEnvironment?: string;
 }): Promise<TGitLabVariable[]> => {
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth
@@ -129,7 +123,7 @@ const createGitLabVariable = async ({
   variable: TGitLabVariableCreate;
 }): Promise<void> => {
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth
@@ -199,7 +193,7 @@ const updateGitLabVariable = async ({
   targetEnvironment?: string;
 }): Promise<void> => {
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth
@@ -263,7 +257,7 @@ const deleteGitLabVariable = async ({
     return;
   }
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth

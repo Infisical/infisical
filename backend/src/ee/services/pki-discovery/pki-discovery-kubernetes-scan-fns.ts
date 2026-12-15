@@ -5,7 +5,7 @@ import { z } from "zod";
 import { TPkiDiscoveryConfigs } from "@app/db/schemas";
 import {
   AppConnectionProvider,
-  getKubernetesClusterTarget,
+  kubernetesClusterTarget,
   KUBERNETES_DEFAULT_API_PORT,
   KUBERNETES_IN_CLUSTER_API_HOST,
   KubernetesConnectionMethod,
@@ -157,7 +157,7 @@ export const resolveKubernetesCluster = async (
   }
 
   const credentials = resolved.credentials as TKubernetesServiceAccountTokenCredentials;
-  const target = getKubernetesClusterTarget(credentials.url);
+  const target = kubernetesClusterTarget(credentials.url);
   const [targetHost] = await verifyHostInputValidity({ host: target.host, isGateway: true, isDynamicSecret: false });
   return {
     ...base,

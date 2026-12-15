@@ -1,6 +1,9 @@
+/* eslint-disable max-classes-per-file */
 import { AxiosError, AxiosResponse } from "axios";
 
 import {
+  CloudflareClient,
+  DnsMadeEasyClient,
   TAppConnection,
   TAwsConnectionConfig,
   TAzureDnsConnection
@@ -18,7 +21,6 @@ const {
   requestGet,
   requestPut,
   requestDelete,
-  cloudflareExistingRecords,
   cloudflareInsert,
   dnsMadeEasyExistingRecords,
   dnsMadeEasyInsert
@@ -27,7 +29,6 @@ const {
   requestGet: vi.fn(),
   requestPut: vi.fn(),
   requestDelete: vi.fn(),
-  cloudflareExistingRecords: vi.fn(),
   cloudflareInsert: vi.fn(),
   dnsMadeEasyExistingRecords: vi.fn(),
   dnsMadeEasyInsert: vi.fn()
@@ -44,13 +45,13 @@ vi.mock("@aws-sdk/client-route-53", () => {
 });
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getAwsConnectionConfig: vi.fn(async () => ({ credentials: {}, region: "us-east-1" })),
-  paginateCloudflare: cloudflareExistingRecords,
-  listCloudflareZones: vi.fn(),
-  getCloudflareErrorMessage: (error: Error) => error.message,
-  listDNSMadeEasyRecords: dnsMadeEasyExistingRecords,
-  listDNSMadeEasyZones: vi.fn(),
-  getAzureDnsConnectionAccessToken: vi.fn(async () => "token"),
+  AwsClient: class {
+    getConfig = vi.fn(async () => ({ credentials: {}, region: "us-east-1" }));
+  },
+  cloudflareErrorMessage: (error: Error) => error.message,
+  AzureDnsClient: class {
+    getAccessToken = vi.fn(async () => "token");
+  },
   validateAzureDnsZoneResourceId: vi.fn()
 }));
 vi.mock("@app/lib/crypto/cryptography", () => ({ crypto: { isFipsModeEnabled: () => false } }));
@@ -61,6 +62,9 @@ vi.mock("@app/lib/config/request", () => ({
 }));
 
 vi.mock("../acme/dns-providers/cloudflare", () => ({ cloudflareInsertTxtRecord: cloudflareInsert }));
+
+const cloudflareExistingRecords = vi.spyOn(CloudflareClient.prototype, "listDnsRecords");
+vi.spyOn(DnsMadeEasyClient.prototype, "listRecords").mockImplementation(dnsMadeEasyExistingRecords);
 
 vi.mock("../acme/dns-providers/dns-made-easy", () => ({ dnsMadeEasyInsertTxtRecord: dnsMadeEasyInsert }));
 

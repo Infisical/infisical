@@ -1,8 +1,6 @@
 import {
-  getLinearIssue,
-  getLinearIssueHistory,
+  LinearClient,
   LinearGraphqlError,
-  listLinearStatuses,
   TLinearHistoryEntry,
   TLinearIssue,
   TLinearUser
@@ -14,12 +12,10 @@ import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-
 import { LINEAR_AUTO_APPROVAL_PROVIDER, parseLinearIssue, TLinearIssueFacts } from "./linear-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getLinearIssue: vi.fn(),
-  getLinearIssueHistory: vi.fn(),
-  listLinearStatuses: vi.fn()
-}));
+
+const getIssue = vi.spyOn(LinearClient.prototype, "getIssue");
+const getIssueHistory = vi.spyOn(LinearClient.prototype, "getIssueHistory");
+const listStatuses = vi.spyOn(LinearClient.prototype, "listStatuses");
 
 const conn = { credentials: { apiKey: "lin_api_x", workspaceUrlKey: "acme" } } as Parameters<
   typeof parseLinearIssue
@@ -163,9 +159,9 @@ describe("resolving a Linear issue", () => {
     ) as Promise<TLinearIssueFacts>;
 
   beforeEach(() => {
-    vi.mocked(getLinearIssue).mockReset().mockResolvedValue(issue());
-    vi.mocked(getLinearIssueHistory).mockReset();
-    vi.mocked(listLinearStatuses).mockReset();
+    getIssue.mockReset().mockResolvedValue(issue());
+    getIssueHistory.mockReset();
+    listStatuses.mockReset();
   });
 
   test("keeps the facts the checks read", async () => {
@@ -181,12 +177,12 @@ describe("resolving a Linear issue", () => {
       assignee: null,
       statusSetter: null
     });
-    expect(getLinearIssueHistory).not.toHaveBeenCalled();
-    expect(listLinearStatuses).not.toHaveBeenCalled();
+    expect(getIssueHistory).not.toHaveBeenCalled();
+    expect(listStatuses).not.toHaveBeenCalled();
   });
 
   test("reads the names of the statuses the rules pick", async () => {
-    vi.mocked(listLinearStatuses).mockResolvedValue([
+    listStatuses.mockResolvedValue([
       { id: "state-approved", name: "Approved", team: { key: "ENG" } },
       { id: "state-done", name: "Done", team: null }
     ]);
@@ -201,9 +197,10 @@ describe("resolving a Linear issue", () => {
       "state-approved": "Approved (ENG)",
       "state-done": "Done"
     });
-    expect(listLinearStatuses).toHaveBeenCalledWith(conn, { ids: ["state-approved", "state-done"] }, undefined);
+    expect(listStatuses).toHaveBeenCalledWith({ ids: ["state-approved", "state-done"] }, undefined);
+    expect(listStatuses.mock.contexts[0]).toMatchObject({ connection: conn });
 
-    vi.mocked(listLinearStatuses).mockRejectedValue(new Error("boom"));
+    listStatuses.mockRejectedValue(new Error("boom"));
     const fallback = (await subject.resolve(
       conn as never,
       "ENG-123",
@@ -216,7 +213,7 @@ describe("resolving a Linear issue", () => {
 
   test("matches the assignee only by a visible email address", async () => {
     const assigneeOf = async (assignee: TLinearUser | null) => {
-      vi.mocked(getLinearIssue).mockResolvedValue(issue(assignee));
+      getIssue.mockResolvedValue(issue(assignee));
       return (await resolveIssue([LinearIssueConstraint.AssignedToRequester])).assignee;
     };
 
@@ -229,26 +226,26 @@ describe("resolving a Linear issue", () => {
   });
 
   test("explains issues that can't be read", async () => {
-    vi.mocked(getLinearIssue).mockRejectedValue(new LinearGraphqlError({ message: "Entity not found: Issue" }));
+    getIssue.mockRejectedValue(new LinearGraphqlError({ message: "Entity not found: Issue" }));
     await expect(resolveIssue([])).rejects.toThrow(
       "Linear issue ENG-123 doesn't exist, or the Linear connection can't see it"
     );
 
-    vi.mocked(getLinearIssue).mockRejectedValue(
+    getIssue.mockRejectedValue(
       new LinearGraphqlError({ message: "Could not find referenced Issue.", extensions: { code: "INPUT_ERROR" } })
     );
     await expect(resolveIssue([])).rejects.toThrow(
       "Linear issue ENG-123 doesn't exist, or the Linear connection can't see it"
     );
 
-    vi.mocked(getLinearIssue).mockRejectedValue(
+    getIssue.mockRejectedValue(
       new LinearGraphqlError({ message: "Authentication required", extensions: { code: "AUTHENTICATION_ERROR" } })
     );
     await expect(resolveIssue([])).rejects.toThrow(
       "Couldn't read Linear issue ENG-123: Linear rejected the connection's API key"
     );
 
-    vi.mocked(getLinearIssue).mockRejectedValue(
+    getIssue.mockRejectedValue(
       new LinearGraphqlError({ message: "stack trace", extensions: { code: "INTERNAL_SERVER_ERROR" } })
     );
     await expect(resolveIssue([])).rejects.toThrow(
@@ -257,15 +254,15 @@ describe("resolving a Linear issue", () => {
   });
 
   test("rejects issues in the trash or archived", async () => {
-    vi.mocked(getLinearIssue).mockResolvedValue({ ...issue(), trashed: true });
+    getIssue.mockResolvedValue({ ...issue(), trashed: true });
     await expect(resolveIssue([])).rejects.toThrow("Linear issue ENG-123 is in the trash");
 
-    vi.mocked(getLinearIssue).mockResolvedValue({ ...issue(), archivedAt: "2026-11-01T00:00:00Z" });
+    getIssue.mockResolvedValue({ ...issue(), archivedAt: "2026-11-01T00:00:00Z" });
     await expect(resolveIssue([])).rejects.toThrow("Linear issue ENG-123 is archived");
   });
 
   test("identifies an issue by Linear's id, which survives a move to another team", async () => {
-    vi.mocked(getLinearIssue).mockResolvedValue({ ...issue(), identifier: "OPS-9" });
+    getIssue.mockResolvedValue({ ...issue(), identifier: "OPS-9" });
     expect(subject.getStableId?.(await resolveIssue([]))).toBe("uuid-1");
   });
 
@@ -288,14 +285,15 @@ describe("resolving a Linear issue", () => {
       toAssigneeId: "u-dev"
     });
     const setterOf = async (entries: TLinearHistoryEntry[], complete = true, creator: TLinearUser | null = null) => {
-      vi.mocked(getLinearIssue).mockResolvedValue({ ...issue(), creator });
-      vi.mocked(getLinearIssueHistory).mockResolvedValue({ entries, complete });
+      getIssue.mockResolvedValue({ ...issue(), creator });
+      getIssueHistory.mockResolvedValue({ entries, complete });
       return (await resolveIssue([LinearIssueConstraint.StatusSetBy])).statusSetter;
     };
 
     test("reads the person behind the latest status change", async () => {
       expect(await setterOf([moved(lead, 3), moved(dev, 1)])).toEqual({ email: "lead@acme.com", reason: null });
-      expect(getLinearIssueHistory).toHaveBeenCalledWith(conn, "uuid-1", undefined);
+      expect(getIssueHistory).toHaveBeenCalledWith("uuid-1", undefined);
+      expect(getIssueHistory.mock.contexts[0]).toMatchObject({ connection: conn });
     });
 
     test("ignores entries that don't change the status", async () => {
@@ -402,9 +400,7 @@ describe("resolving a Linear issue", () => {
     });
 
     test("fails closed when the history can't be read", async () => {
-      vi.mocked(getLinearIssueHistory).mockRejectedValue(
-        new LinearGraphqlError({ message: "x", extensions: { code: "RATELIMITED" } })
-      );
+      getIssueHistory.mockRejectedValue(new LinearGraphqlError({ message: "x", extensions: { code: "RATELIMITED" } }));
       expect((await resolveIssue([LinearIssueConstraint.StatusSetBy])).statusSetter?.reason).toBe(
         "Couldn't read the history of ENG-123: Linear is rate limiting the connection's API key"
       );

@@ -5,7 +5,7 @@ import { PamResourcePermissionActions, TPamPermissionService } from "@app/domain
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  getSentinelOneAgentBySerial,
+  SentinelOneClient,
   TSentinelOneConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
@@ -299,7 +299,7 @@ export const pamDevicePostureServiceFactory = ({
           }
           if (config.provider === PamDevicePostureProvider.SentinelOne) {
             const connection = raw as TSentinelOneConnection;
-            const agent = await getSentinelOneAgentBySerial(connection, serialNumber);
+            const agent = await new SentinelOneClient(connection).getAgentBySerial(serialNumber);
             facts[config.connectionId] = { facts: toSentinelOneDeviceFacts({ serial: serialNumber, agent }) };
           }
         } catch (error) {

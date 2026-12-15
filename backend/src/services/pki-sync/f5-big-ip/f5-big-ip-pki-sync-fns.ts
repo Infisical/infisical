@@ -4,7 +4,7 @@ import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
 import {
-  executeF5BigIpOperationWithGateway,
+  F5BigIpClient,
   F5_BIG_IP_DEFAULT_PORT,
   F5_BIG_IP_LOGIN_PROVIDER,
   TF5BigIpConnection
@@ -768,9 +768,7 @@ export const f5BigIpPkiSyncFactory = ({
 
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    return executeF5BigIpOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    return new F5BigIpClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         let uploaded = 0;
         let removed = 0;
@@ -1165,9 +1163,7 @@ export const f5BigIpPkiSyncFactory = ({
 
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    await executeF5BigIpOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    await new F5BigIpClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         const session = await createF5BigIpSession(credentials, makeRequest);
 

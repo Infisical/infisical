@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
-import { AppConnectionProvider, LdapProvider } from "@app/domains/platform/app-connections/ce/module";
+import { AppConnectionProvider, LdapClient, LdapProvider } from "@app/domains/platform/app-connections/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -31,15 +31,13 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
-const { searchDirectoryGroups, resolveDirectorySecurityGroupNames } = vi.hoisted(() => ({
-  searchDirectoryGroups: vi.fn(),
-  resolveDirectorySecurityGroupNames: vi.fn()
-}));
+const searchGroups = vi.spyOn(LdapClient.prototype, "searchGroups").mockReturnValue(undefined as never);
+const resolveSecurityGroupNames = vi
+  .spyOn(LdapClient.prototype, "resolveSecurityGroupNames")
+  .mockReturnValue(undefined as never);
 
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  searchDirectoryGroups,
-  resolveDirectorySecurityGroupNames,
   decryptAppConnection: vi.fn().mockResolvedValue({})
 }));
 
@@ -126,8 +124,8 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    searchDirectoryGroups.mockResolvedValue({ groups: [], isTruncated: false });
-    resolveDirectorySecurityGroupNames.mockImplementation(async ({ sids }: { sids: string[] }) =>
+    searchGroups.mockResolvedValue({ groups: [], isTruncated: false });
+    resolveSecurityGroupNames.mockImplementation(async (sids: string[]) =>
       Object.fromEntries(sids.map((sid) => [sid, "Servers"]))
     );
     deps.pkiApplicationDAL.findById.mockResolvedValue({ id: APPLICATION_ID, projectId: "project-id", name: "fleet" });
@@ -318,7 +316,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
     });
 
     test("refuses an LDAP connection that cannot search Active Directory", async () => {
-      searchDirectoryGroups.mockRejectedValue(new Error("ECONNRESET"));
+      searchGroups.mockRejectedValue(new Error("ECONNRESET"));
 
       await expect(set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]) })).rejects.toThrow(
         /Could not search Active Directory/
@@ -328,12 +326,12 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
     test("names the allowed groups from a new LDAP connection, which is also its reachability check", async () => {
       const groupSid = "S-1-5-21-1111111111-2222222222-3333333333-1300";
-      resolveDirectorySecurityGroupNames.mockResolvedValue({ [groupSid]: "Operators" });
+      resolveSecurityGroupNames.mockResolvedValue({ [groupSid]: "Operators" });
 
       await set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]), allowedGroupSids: [groupSid] });
 
-      expect(resolveDirectorySecurityGroupNames).toHaveBeenCalledTimes(1);
-      expect(searchDirectoryGroups).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).toHaveBeenCalledTimes(1);
+      expect(searchGroups).not.toHaveBeenCalled();
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.create).toHaveBeenCalledWith(
         expect.objectContaining({ allowedGroups: JSON.stringify([{ sid: groupSid, name: "Operators" }]) }),
         "tx"
@@ -341,7 +339,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
     });
 
     test("refuses a new LDAP connection that cannot name the allowed groups", async () => {
-      resolveDirectorySecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
+      resolveSecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
 
       await expect(
         set({
@@ -684,8 +682,8 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         { connectionId: CONNECTION_ID, projectId: "project-id" },
         actor.actor
       );
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
-      expect(searchDirectoryGroups).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
+      expect(searchGroups).not.toHaveBeenCalled();
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.update).not.toHaveBeenCalled();
     });
 
@@ -696,7 +694,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       const result = await set({ allowedGroupSids: [] });
 
       expect(deps.connectionAccessService.connectForProject).not.toHaveBeenCalled();
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
       expect(result.microsoftAutoenrollment.allowedGroups).toEqual([]);
     });
 
@@ -815,12 +813,12 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       await set({ allowedGroupSids: [OPERATORS_SID, SERVERS_SID] });
 
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.update).not.toHaveBeenCalled();
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
     });
 
     test("stores the group names when the groups change and serves them without asking Active Directory", async () => {
       withExistingConfig();
-      resolveDirectorySecurityGroupNames.mockResolvedValue({ [OPERATORS_SID]: "Operators" });
+      resolveSecurityGroupNames.mockResolvedValue({ [OPERATORS_SID]: "Operators" });
 
       const result = await set({ allowedGroupSids: [OPERATORS_SID] });
 
@@ -829,7 +827,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         expect.objectContaining({ allowedGroups: JSON.stringify([{ sid: OPERATORS_SID, name: "Operators" }]) }),
         "tx"
       );
-      expect(resolveDirectorySecurityGroupNames).toHaveBeenCalledTimes(1);
+      expect(resolveSecurityGroupNames).toHaveBeenCalledTimes(1);
       expect(result.microsoftAutoenrollment.allowedGroups).toEqual([{ sid: OPERATORS_SID, name: "Operators" }]);
     });
 
@@ -848,7 +846,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
       await set({ renewBeforeDays: 10 });
 
-      expect(resolveDirectorySecurityGroupNames).not.toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).not.toHaveBeenCalled();
     });
 
     describe("when the LDAP connection changes", () => {
@@ -865,7 +863,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       });
 
       test("refuses the stored groups the new directory does not have, naming them, instead of keeping their old names", async () => {
-        resolveDirectorySecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: null });
+        resolveSecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: null });
 
         await expect(set({ connectionId: NEW_CONNECTION_ID })).rejects.toThrow(
           `The LDAP connection 'branch-ad' does not find 'Servers' (${SERVERS_SID}) as security groups in its directory.`
@@ -874,7 +872,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       });
 
       test("names only the groups the new directory does not have", async () => {
-        resolveDirectorySecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Servers", [OPERATORS_SID]: null });
+        resolveSecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Servers", [OPERATORS_SID]: null });
 
         const error = await set({
           connectionId: NEW_CONNECTION_ID,
@@ -887,7 +885,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       });
 
       test("saves the groups with the names the new directory gives them", async () => {
-        resolveDirectorySecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Branch Servers" });
+        resolveSecurityGroupNames.mockResolvedValue({ [SERVERS_SID]: "Branch Servers" });
 
         await set({ connectionId: NEW_CONNECTION_ID });
 
@@ -908,11 +906,11 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         ...existingConfig,
         allowedGroups: [...existingConfig.allowedGroups, { sid: `${TEST_GROUP_SID_PREFIX}1300`, name: "Operators" }]
       });
-      resolveDirectorySecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
+      resolveSecurityGroupNames.mockRejectedValue(new Error("ECONNRESET"));
 
       await set({ allowedGroupSids: [SERVERS_SID], renewBeforeDays: 10 });
 
-      expect(resolveDirectorySecurityGroupNames).toHaveBeenCalled();
+      expect(resolveSecurityGroupNames).toHaveBeenCalled();
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.update).toHaveBeenCalledWith(
         expect.objectContaining({ id: existingConfig.id }),
         expect.objectContaining({ allowedGroups: JSON.stringify([{ sid: SERVERS_SID, name: "Servers" }]) }),
@@ -922,7 +920,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
 
     test("refuses a new group it can't check while Active Directory can't be searched, naming the cause", async () => {
       withExistingConfig();
-      resolveDirectorySecurityGroupNames.mockRejectedValue(new BadRequestError({ message: "Invalid Credentials" }));
+      resolveSecurityGroupNames.mockRejectedValue(new BadRequestError({ message: "Invalid Credentials" }));
 
       await expect(set({ allowedGroupSids: [SERVERS_SID, OPERATORS_SID] })).rejects.toThrow(
         "Check that the directory is reachable and the connection's credentials are valid. Details: Invalid Credentials"

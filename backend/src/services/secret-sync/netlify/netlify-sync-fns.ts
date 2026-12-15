@@ -1,7 +1,7 @@
 /* eslint-disable no-continue */
 import { HttpStatusCode, isAxiosError } from "axios";
 
-import { NetlifyPublicAPI } from "@app/domains/platform/app-connections/ce/module";
+import { NetlifyClient, TNetlifyConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
 import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
@@ -18,9 +18,12 @@ const throwNetlifySyncError = (error: unknown, secretKey?: string): never => {
   });
 };
 
-const getNetlifyVariables = async (...args: Parameters<typeof NetlifyPublicAPI.getVariables>) => {
+const getNetlifyVariables = async (
+  connection: TNetlifyConnectionConfig,
+  ...args: Parameters<NetlifyClient["getVariables"]>
+) => {
   try {
-    return await NetlifyPublicAPI.getVariables(...args);
+    return await new NetlifyClient(connection).getVariables(...args);
   } catch (error) {
     throwNetlifySyncError(error);
   }
@@ -89,7 +92,7 @@ export const NetlifySyncFns = {
 
     for await (const key of variablesToCreate) {
       try {
-        await NetlifyPublicAPI.createVariable(secretSync.connection, params, {
+        await new NetlifyClient(secretSync.connection).createVariable(params, {
           key,
           is_secret: false,
           values: [{ context: config.context, value: secretMap[key].value }]
@@ -101,7 +104,7 @@ export const NetlifySyncFns = {
 
     for await (const key of variablesToUpdate) {
       try {
-        await NetlifyPublicAPI.updateVariableValue(secretSync.connection, params, {
+        await new NetlifyClient(secretSync.connection).updateVariableValue(params, {
           key,
           context: config.context,
           value: secretMap[key].value
@@ -118,7 +121,7 @@ export const NetlifySyncFns = {
         const variableToDelete = variable.values.filter((v) => v.context === config.context);
 
         if (variableToDelete.length > 0 && variableToDelete[0].id) {
-          await NetlifyPublicAPI.deleteVariableValue(secretSync.connection, params, {
+          await new NetlifyClient(secretSync.connection).deleteVariableValue(params, {
             key,
             id: variableToDelete[0].id
           });
@@ -126,7 +129,7 @@ export const NetlifySyncFns = {
 
         // Delete variable if it doesn't have any values left.
         if (remainingValues.length === 0) {
-          await NetlifyPublicAPI.deleteVariable(secretSync.connection, params, { key });
+          await new NetlifyClient(secretSync.connection).deleteVariable(params, { key });
         }
       } catch (error) {
         throwNetlifySyncError(error, key);
@@ -160,7 +163,7 @@ export const NetlifySyncFns = {
           const variableToDelete = variable.values.filter((v) => v.context === config.context);
 
           if (variableToDelete.length > 0 && variableToDelete[0].id) {
-            await NetlifyPublicAPI.deleteVariableValue(secretSync.connection, params, {
+            await new NetlifyClient(secretSync.connection).deleteVariableValue(params, {
               key: secret,
               id: variableToDelete[0].id
             });
@@ -168,7 +171,7 @@ export const NetlifySyncFns = {
 
           // Delete variable if it doesn't have any values left.
           if (remainingValues.length === 0) {
-            await NetlifyPublicAPI.deleteVariable(secretSync.connection, params, { key: secret });
+            await new NetlifyClient(secretSync.connection).deleteVariable(params, { key: secret });
           }
         }
       } catch (error) {

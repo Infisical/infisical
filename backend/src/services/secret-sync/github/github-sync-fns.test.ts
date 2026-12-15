@@ -12,11 +12,9 @@ const { requestMock, paginatedMock, appTokenMock } = vi.hoisted(() => ({
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   GitHubConnectionMethod: { OAuth: "oauth", App: "github-app", Pat: "pat" },
-  getGitHubAppAuthToken: (...args: unknown[]) => (appTokenMock as any)(...args),
-  getGitHubGatewayConnectionDetails: vi.fn(),
-  getGitHubInstanceApiUrl: async (connection: any) =>
+  resolveGitHubGatewayConnectionDetails: vi.fn(),
+  resolveGitHubInstanceApiUrl: async (connection: any) =>
     connection.credentials.instanceType === "server" ? `${connection.credentials.host}/api/v3` : "api.github.com",
-  makePaginatedGitHubRequest: (...args: unknown[]) => (paginatedMock as any)(...args),
   requestWithGitHubGateway: (...args: unknown[]) => (requestMock as any)(...args)
 }));
 // The real module loads every sync provider; a prefix match is all these tests rely on.
@@ -27,12 +25,20 @@ vi.mock("@app/services/secret-sync/secret-sync-fns", () => ({
 vi.mock("@app/services/secret-sync/secret-sync-maps", () => ({ SECRET_SYNC_NAME_MAP: { github: "GitHub" } }));
 
 /* eslint-disable import/first */
+import { GitHubClient } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 
 import { GitHubSyncScope, GitHubSyncSecretType, GitHubSyncVisibility } from "./github-sync-enums";
 import { getGitHubSecretsBasePath, gitHubPreSaveTransformDestinationConfig, GithubSyncFns } from "./github-sync-fns";
 /* eslint-enable import/first */
+
+vi.spyOn(GitHubClient.prototype, "getAppAuthToken").mockImplementation((...args: unknown[]) =>
+  (appTokenMock as any)(...args)
+);
+vi.spyOn(GitHubClient.prototype, "paginate").mockImplementation((...args: unknown[]) =>
+  (paginatedMock as any)(...args)
+);
 
 const repoConfig = (secretType?: GitHubSyncSecretType) =>
   ({ scope: GitHubSyncScope.Repository, owner: "acme", repo: "app", secretType }) as any;
@@ -164,7 +170,7 @@ describe("GithubSyncFns.syncSecrets", () => {
     await runSync(makeSync(repoConfig(GitHubSyncSecretType.Dependabot)), makePayload(["DB_URL", "API_KEY"]));
 
     expect(paginatedMock).toHaveBeenCalledTimes(1);
-    expect(paginatedMock.mock.calls[0][3]).toBe("/repos/acme/app/dependabot/secrets");
+    expect(paginatedMock.mock.calls[0][0]).toBe("/repos/acme/app/dependabot/secrets");
 
     const publicKeyCalls = callsWith("GET");
     expect(publicKeyCalls).toHaveLength(1);
@@ -525,7 +531,7 @@ describe("GithubSyncFns.removeSecrets", () => {
       gitHubAppDeps
     );
 
-    expect(paginatedMock.mock.calls[0][3]).toBe("/orgs/acme/dependabot/secrets");
+    expect(paginatedMock.mock.calls[0][0]).toBe("/orgs/acme/dependabot/secrets");
     expect(callsWith("DELETE").map((c) => c.url)).toEqual([
       "https://api.github.com/orgs/acme/dependabot/secrets/A",
       "https://api.github.com/orgs/acme/dependabot/secrets/B"

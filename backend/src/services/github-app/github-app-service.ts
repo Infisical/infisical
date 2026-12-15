@@ -4,11 +4,11 @@ import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import {
   assertPlatformGitHubHostAllowed,
-  buildGitHubAppJwtHeaders,
-  getGitHubGatewayConnectionDetails,
-  getGitHubInstanceApiUrl,
+  gitHubAppJwtHeaders,
   requestWithGitHubGateway,
   resolveGitHubAppCredentials,
+  resolveGitHubGatewayConnectionDetails,
+  resolveGitHubInstanceApiUrl,
   sanitizeGitHubAxiosError,
   signGitHubAppJwt
 } from "@app/domains/platform/app-connections/ce/module";
@@ -237,12 +237,12 @@ export const gitHubAppServiceFactory = ({
     // credential operation on the app.
     assertPlatformGitHubHostAllowed(host ?? undefined);
 
-    const apiBaseUrl = await getGitHubInstanceApiUrl({
+    const apiBaseUrl = await resolveGitHubInstanceApiUrl({
       credentials: { host: host ?? undefined, instanceType: instanceType ?? "cloud" }
     });
 
     const appJwt = signGitHubAppJwt(appId, privateKey);
-    const headers = buildGitHubAppJwtHeaders(appJwt);
+    const headers = gitHubAppJwtHeaders(appJwt);
 
     const installationIds: number[] = [];
     let page = 1;
@@ -556,7 +556,7 @@ export const gitHubAppServiceFactory = ({
       try {
         let manifestResponse: TGitHubAppManifestResponse;
         try {
-          const apiBaseUrl = await getGitHubInstanceApiUrl({
+          const apiBaseUrl = await resolveGitHubInstanceApiUrl({
             credentials: { host: githubHost || undefined, instanceType }
           });
 
@@ -580,7 +580,7 @@ export const gitHubAppServiceFactory = ({
                 { gatewayId: effectiveGatewayId },
                 gatewayConnectionService,
                 requestConfig,
-                await getGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
+                await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
               )
             : await safeRequest.request<TGitHubAppManifestResponse>(requestConfig);
           manifestResponse = data;

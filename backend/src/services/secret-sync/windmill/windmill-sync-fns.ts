@@ -1,4 +1,4 @@
-import { getWindmillInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
+import { WindmillClient } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -137,7 +137,7 @@ export const WindmillSyncFns = {
     // url needs to be lowercase
     const workspace = secretSync.destinationConfig.workspace.toLowerCase();
 
-    const instanceUrl = await getWindmillInstanceUrl(connection);
+    const instanceUrl = await new WindmillClient(connection).resolveInstanceUrl();
 
     const { accessToken } = connection.credentials;
 
@@ -202,7 +202,7 @@ export const WindmillSyncFns = {
     // url needs to be lowercase
     const workspace = secretSync.destinationConfig.workspace.toLowerCase();
 
-    const instanceUrl = await getWindmillInstanceUrl(connection);
+    const instanceUrl = await new WindmillClient(connection).resolveInstanceUrl();
 
     const { accessToken } = connection.credentials;
 
@@ -235,7 +235,7 @@ export const WindmillSyncFns = {
     // url needs to be lowercase
     const workspace = secretSync.destinationConfig.workspace.toLowerCase();
 
-    const instanceUrl = await getWindmillInstanceUrl(connection);
+    const instanceUrl = await new WindmillClient(connection).resolveInstanceUrl();
 
     const { accessToken } = connection.credentials;
 

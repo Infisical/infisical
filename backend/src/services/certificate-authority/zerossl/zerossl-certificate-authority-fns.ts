@@ -8,7 +8,7 @@ import {
   TConnectionAccessService,
   AppConnectionProvider,
   buildZeroSslAuthHeader,
-  getZeroSslApiBaseUrl,
+  zeroSslApiBaseUrl,
   TZeroSslConnection,
   ZEROSSL_ERROR_CODES,
   ZeroSslApiError
@@ -221,7 +221,7 @@ const getZeroSslClientCredentials = async (
 
   return {
     authHeader: buildZeroSslAuthHeader(credentials.apiKey),
-    baseUrl: getZeroSslApiBaseUrl()
+    baseUrl: zeroSslApiBaseUrl()
   };
 };
 

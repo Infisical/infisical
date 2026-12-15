@@ -1,7 +1,5 @@
-import { getCloudflareAuthHeaders, paginateCloudflare } from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-await-in-loop */
-import { safeRequest } from "@app/lib/validator";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
+import { CloudflareClient, TCloudflareSecretsStoreSecret } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -11,33 +9,20 @@ import {
   CLOUDFLARE_SECRETS_STORE_SECRET_NAME_PATTERN,
   CLOUDFLARE_SECRETS_STORE_SECRET_NAME_RULE
 } from "./cloudflare-secrets-store-sync-schemas";
-import {
-  TCloudflareSecretsStoreQuotaResponse,
-  TCloudflareSecretsStoreSecret,
-  TCloudflareSecretsStoreSyncWithCredentials
-} from "./cloudflare-secrets-store-sync-types";
+import { TCloudflareSecretsStoreSyncWithCredentials } from "./cloudflare-secrets-store-sync-types";
 
-const getSecretsStoreUrl = (accountId: string) =>
-  `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/accounts/${accountId}/secrets_store`;
-
-const getStoreSecretsUrl = ({ connection, destinationConfig }: TCloudflareSecretsStoreSyncWithCredentials) =>
-  `${getSecretsStoreUrl(connection.credentials.accountId)}/stores/${destinationConfig.storeId}/secrets`;
-
-const listStoreSecrets = (secretSync: TCloudflareSecretsStoreSyncWithCredentials) =>
-  paginateCloudflare<TCloudflareSecretsStoreSecret>(getStoreSecretsUrl(secretSync), {
-    apiToken: secretSync.connection.credentials.apiToken
-  });
+const listStoreSecrets = ({ connection, destinationConfig }: TCloudflareSecretsStoreSyncWithCredentials) =>
+  new CloudflareClient(connection).listSecretsStoreSecrets(destinationConfig.storeId);
 
 const deleteStoreSecrets = async (
-  secretSync: TCloudflareSecretsStoreSyncWithCredentials,
+  { connection, destinationConfig }: TCloudflareSecretsStoreSyncWithCredentials,
   secrets: TCloudflareSecretsStoreSecret[]
 ) => {
-  const headers = getCloudflareAuthHeaders(secretSync.connection.credentials.apiToken);
-  const secretsUrl = getStoreSecretsUrl(secretSync);
+  const client = new CloudflareClient(connection);
 
   for (const secret of secrets) {
     try {
-      await safeRequest.delete(`${secretsUrl}/${secret.id}`, { headers });
+      await client.deleteSecretsStoreSecret(destinationConfig.storeId, secret.id);
     } catch (error) {
       throw new SecretSyncError({ error, secretKey: secret.name });
     }
@@ -48,10 +33,8 @@ export const CloudflareSecretsStoreSyncFns = {
   async syncSecrets(secretSync: TCloudflareSecretsStoreSyncWithCredentials, payload: TSecretSyncPayload) {
     const secretMap = payload.flatten();
     const {
-      connection: {
-        credentials: { apiToken, accountId }
-      },
-      destinationConfig: { scopes },
+      connection,
+      destinationConfig: { storeId, scopes },
       environment,
       syncOptions: { disableSecretDeletion, keySchema }
     } = secretSync;
@@ -69,8 +52,7 @@ export const CloudflareSecretsStoreSyncFns = {
       });
     }
 
-    const headers = getCloudflareAuthHeaders(apiToken);
-    const secretsUrl = getStoreSecretsUrl(secretSync);
+    const client = new CloudflareClient(connection);
 
     const existingSecrets = await listStoreSecrets(secretSync);
     const existingByName = new Map(existingSecrets.map((secret) => [secret.name, secret]));
@@ -86,10 +68,7 @@ export const CloudflareSecretsStoreSyncFns = {
     // The quota is account-wide, so a sync that would exceed it is refused before any write rather than
     // failing on the first create past the limit with the store half updated.
     if (newSecretCount) {
-      const { data } = await safeRequest.get<TCloudflareSecretsStoreQuotaResponse>(
-        `${getSecretsStoreUrl(accountId)}/quota`,
-        { headers }
-      );
+      const data = await client.getSecretsStoreQuota();
       const { quota, usage } = data.result.secrets;
 
       if (usage + newSecretCount > quota) {
@@ -108,9 +87,9 @@ export const CloudflareSecretsStoreSyncFns = {
       try {
         if (existing) {
           // Cloudflare never returns a secret's value, so there is no way to skip an unchanged write.
-          await safeRequest.patch(`${secretsUrl}/${existing.id}`, { value, scopes }, { headers });
+          await client.updateSecretsStoreSecret(storeId, existing.id, { value, scopes });
         } else {
-          await safeRequest.post(secretsUrl, [{ name: key, value, scopes }], { headers });
+          await client.createSecretsStoreSecrets(storeId, [{ name: key, value, scopes }]);
         }
       } catch (error) {
         throw new SecretSyncError({ error, secretKey: key });

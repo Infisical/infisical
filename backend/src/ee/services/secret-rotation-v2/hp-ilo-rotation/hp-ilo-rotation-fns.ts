@@ -3,8 +3,7 @@ import { Client, ClientChannel } from "ssh2";
 
 import {
   AppConnectionProvider,
-  executeSshWithPotentialGateway,
-  getSshConnectionClient,
+  SshClient,
   SshConnectionMethod,
   TSshConnectionConfig
 } from "@app/domains/platform/app-connections/ce/module";
@@ -131,7 +130,7 @@ const createIloConnection = (
   targetPort: number,
   targetAddresses?: string[]
 ): Promise<Client> => {
-  return getSshConnectionClient(config, targetHost, targetPort, { targetAddresses });
+  return new SshClient(config).connect(targetHost, targetPort, { targetAddresses });
 };
 
 const rotateIloPasswordAsTarget = async (
@@ -154,9 +153,7 @@ const rotateIloPasswordAsTarget = async (
     }
   };
 
-  await executeSshWithPotentialGateway(
-    targetConfig,
-    gatewayConnectionService,
+  await new SshClient(targetConfig, { gatewayConnectionService }).executeWithPotentialGateway(
     async (targetHost, targetPort, addresses) => {
       const conn = await createIloConnection(targetConfig, targetHost, targetPort, addresses);
       try {
@@ -175,15 +172,17 @@ const rotateIloPasswordAsAdmin = async (
   targetUsername: string,
   newPassword: string
 ): Promise<void> => {
-  await executeSshWithPotentialGateway(config, gatewayConnectionService, async (targetHost, targetPort, addresses) => {
-    const conn = await createIloConnection(config, targetHost, targetPort, addresses);
-    try {
-      const command = `set /map1/accounts1/${targetUsername} password=${newPassword}`;
-      await executeIloShell(conn, command);
-    } finally {
-      conn.end();
+  await new SshClient(config, { gatewayConnectionService }).executeWithPotentialGateway(
+    async (targetHost, targetPort, addresses) => {
+      const conn = await createIloConnection(config, targetHost, targetPort, addresses);
+      try {
+        const command = `set /map1/accounts1/${targetUsername} password=${newPassword}`;
+        await executeIloShell(conn, command);
+      } finally {
+        conn.end();
+      }
     }
-  });
+  );
 };
 
 const verifyIloPassword = async (
@@ -206,9 +205,7 @@ const verifyIloPassword = async (
   };
 
   try {
-    await executeSshWithPotentialGateway(
-      verifyConfig,
-      gatewayConnectionService,
+    await new SshClient(verifyConfig, { gatewayConnectionService }).executeWithPotentialGateway(
       async (targetHost, targetPort, addresses) => {
         const conn = await createIloConnection(verifyConfig, targetHost, targetPort, addresses);
         conn.end();

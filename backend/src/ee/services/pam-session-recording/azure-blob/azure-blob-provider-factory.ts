@@ -12,7 +12,7 @@ import {
   AppConnectionProvider,
   TAppConnection,
   AzureBlobStorageConnectionMethod,
-  getAzureBlobStorageServiceClient,
+  AzureBlobStorageClient,
   AZURE_KEY_AUTH_DISABLED_CODE,
   AZURE_RETRY_OPTIONS,
   azureCallOptions,
@@ -55,10 +55,10 @@ export const resolveAzureBlobRecordingAccess = (
     throw new BadRequestError({ message: "Azure Blob Storage recordings need an Azure Blob Storage connection" });
   }
 
-  const { accountName, serviceClient, sharedKeyCredential, cacheKey } = getAzureBlobStorageServiceClient(
-    appConnection.method as AzureBlobStorageConnectionMethod,
-    appConnection.credentials
-  );
+  const { accountName, serviceClient, sharedKeyCredential, cacheKey } = new AzureBlobStorageClient({
+    method: appConnection.method as AzureBlobStorageConnectionMethod,
+    credentials: appConnection.credentials
+  }).getServiceClient();
 
   const getUserDelegationKey = () => {
     const cached = delegationKeyCache.get(cacheKey);

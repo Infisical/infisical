@@ -1,7 +1,4 @@
-import {
-  executeClickHouseStatement,
-  executeWithClickHouseClient
-} from "@app/domains/platform/app-connections/ce/module";
+import { ClickHouseClient, executeClickHouseStatement } from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-await-in-loop */
 import {
   TRotationFactory,
@@ -69,7 +66,7 @@ export const clickhouseCredentialsRotationFactory: TRotationFactory<
 
   const $setPasswords = async (credentialsSet: TClickHouseCredentialsRotationGeneratedCredentials) => {
     try {
-      await executeWithClickHouseClient(connection, gatewayDeps, async (client) => {
+      await new ClickHouseClient(connection, gatewayDeps).execute(async (client) => {
         for (const { username, password } of credentialsSet) {
           await executeClickHouseStatement(
             client,
@@ -84,11 +81,10 @@ export const clickhouseCredentialsRotationFactory: TRotationFactory<
 
   const $validateCredentials = async (credentials: TClickHouseCredentialsRotationGeneratedCredentials[number]) => {
     try {
-      await executeWithClickHouseClient(
+      await new ClickHouseClient(
         { ...connection, credentials: { ...connection.credentials, ...credentials } },
-        gatewayDeps,
-        (client) => executeClickHouseStatement(client, "SELECT 1")
-      );
+        gatewayDeps
+      ).execute((client) => executeClickHouseStatement(client, "SELECT 1"));
     } catch (error) {
       throw new Error(redactPasswords(error, [credentials]));
     }

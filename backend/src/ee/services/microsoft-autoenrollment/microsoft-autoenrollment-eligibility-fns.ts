@@ -1,10 +1,5 @@
 import { TCertificateRequests } from "@app/db/schemas";
-import {
-  TConnectionAccessService,
-  findDirectoryComputerBySid,
-  readDirectoryComputerGroupSids,
-  TLdapDirectoryGatewayServices
-} from "@app/domains/platform/app-connections/ce/module";
+import { LdapClient, TConnectionAccessService, TLdapClientDeps } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -29,7 +24,7 @@ type TMicrosoftAutoenrollmentEligibilityDeps = {
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find">;
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode">;
   connectionAccessService: Pick<TConnectionAccessService, "reveal">;
-} & TLdapDirectoryGatewayServices;
+} & TLdapClientDeps;
 
 const refuse = (reason: string): never => {
   throw new BadRequestError({ message: `${reason} The certificate was not issued.` });
@@ -96,9 +91,9 @@ export const checkMicrosoftAutoenrollmentRequestBeforeSigning = async (
   const gatewayServices = { gatewayConnectionService, gatewayRoutingService };
   const lookup = await loadLdapConnectionConfig(config.appConnectionId, { connectionAccessService })
     .then(async (ldapConfig) => ({
-      computer: await findDirectoryComputerBySid({ config: ldapConfig, sid: computerSid }, gatewayServices),
+      computer: await new LdapClient(ldapConfig, gatewayServices).findComputerBySid(computerSid),
       groupSids: config.allowedGroups.length
-        ? await readDirectoryComputerGroupSids({ config: ldapConfig, sid: computerSid }, gatewayServices)
+        ? await new LdapClient(ldapConfig, gatewayServices).readComputerGroupSids(computerSid)
         : []
     }))
     .catch((err: unknown) => {

@@ -1,25 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requestGetMock, getConnectionTokenMock } = vi.hoisted(() => ({
-  requestGetMock: vi.fn<(url: string, config: { headers: { Authorization: string } }) => Promise<unknown>>(),
-  getConnectionTokenMock: vi.fn<() => Promise<string>>()
+const { requestGetMock } = vi.hoisted(() => ({
+  requestGetMock: vi.fn<(url: string, config: { headers: { Authorization: string } }) => Promise<unknown>>()
 }));
 
 vi.mock("@app/lib/config/request", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { get: requestGetMock }
 }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getAzureDevopsConnection: getConnectionTokenMock
-}));
-
 /* eslint-disable import/first */
-import { AzureDevOpsConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
+import { AzureDevOpsClient, AzureDevOpsConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
 
 import { azureDevOpsSyncFactory } from "./azure-devops-sync-fns";
 import { TAzureDevOpsSyncWithCredentials } from "./azure-devops-sync-types";
 /* eslint-enable import/first */
+
+const getConnectionTokenMock = vi.spyOn(AzureDevOpsClient.prototype, "getAccessToken");
 
 const makeSync = (method: AzureDevOpsConnectionMethod) =>
   ({

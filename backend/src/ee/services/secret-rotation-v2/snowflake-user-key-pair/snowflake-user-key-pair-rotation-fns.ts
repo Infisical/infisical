@@ -5,7 +5,7 @@ import {
   executeSnowflakeSql,
   quoteSnowflakeIdent,
   sanitizeSnowflakeError,
-  withSnowflakeClient
+  SnowflakeClient
 } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
@@ -86,7 +86,7 @@ export const snowflakeUserKeyPairRotationFactory: TRotationFactory<
 
   const runSnowflake = async <T>(fn: (client: snowflake.Connection) => Promise<T>, errorPrefix: string): Promise<T> => {
     try {
-      return await withSnowflakeClient(connection.credentials, fn);
+      return await new SnowflakeClient(connection).execute(fn);
     } catch (error) {
       throw sanitizeSnowflakeError(error, connection.credentials, errorPrefix);
     }

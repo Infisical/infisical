@@ -73,3 +73,64 @@ export type TCloudflareR2BucketsApiResponse = {
   } | null;
   result_info?: { cursor?: string };
 };
+
+/** The `{ success, errors }` envelope every Cloudflare API response carries. */
+export type TCloudflareApiResponse = {
+  result?: unknown;
+  success?: boolean;
+  errors?: Array<{ code: number; message: string }>;
+  messages?: string[];
+};
+
+export type TCloudflareCreateTokenResponse = {
+  result: {
+    id: string;
+    name: string;
+    value: string;
+    status: string;
+  } | null;
+};
+
+export type TCloudflareVerifyTokenResponse = {
+  success: boolean;
+  result: {
+    id: string;
+    status: string;
+  } | null;
+};
+
+export type TCloudflareSecretsStoreSecret = {
+  id: string;
+  name: string;
+};
+
+export type TCloudflareSecretsStoreQuotaResponse = {
+  result: { secrets: { quota: number; usage: number } };
+};
+
+export type TCloudflareCustomCertificate = {
+  id: string;
+  hosts: string[];
+  issuer: string;
+  signature: string;
+  status: string;
+  bundle_method: string;
+  zone_id: string;
+  uploaded_on: string;
+  modified_on: string;
+  expires_on: string;
+  priority: number;
+};
+
+export type TCloudflareCustomCertificatesPage = {
+  result: TCloudflareCustomCertificate[];
+  result_info: { page: number; per_page: number; total_pages: number; total_count: number };
+};
+
+export type TCloudflareWorkersScriptBinding = { type: string; name: string; text?: string; json?: string };
+
+export type TCloudflareWorkersVersion = { id: string; bindings?: { type: string; name: string }[] };
+
+export type TCloudflareWorkersDeployment = { id: string; env?: Record<string, { type: string }> };
+
+export type TCloudflarePagesEnvVar = { type: string; value: string };

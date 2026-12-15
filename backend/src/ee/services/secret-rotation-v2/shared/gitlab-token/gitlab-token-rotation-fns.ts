@@ -3,8 +3,8 @@ import { AxiosError, HttpStatusCode } from "axios";
 import {
   GitLabAccessTokenType,
   GitLabConnectionMethod,
-  getGitLabErrorMessage,
-  getGitLabTokenRequestAuth,
+  gitLabErrorMessage,
+  gitLabTokenRequestAuth,
   gitLabRequest,
   resolveGitLabInstanceUrl,
   TGitLabConnection,
@@ -43,15 +43,15 @@ export const assertGitLabConnectionCanCreateTokens = (connection: TGitLabConnect
 const isGitLabPermissionError = (error: unknown) =>
   error instanceof AxiosError &&
   (error.response?.status === HttpStatusCode.Forbidden ||
-    (error.response?.status === HttpStatusCode.BadRequest && /permission/i.test(getGitLabErrorMessage(error))));
+    (error.response?.status === HttpStatusCode.BadRequest && /permission/i.test(gitLabErrorMessage(error))));
 
 const isGitLabTokenAlreadyRevokedError = (error: unknown) =>
   error instanceof AxiosError &&
   error.response?.status === HttpStatusCode.BadRequest &&
-  /token already revoked/i.test(getGitLabErrorMessage(error));
+  /token already revoked/i.test(gitLabErrorMessage(error));
 
 const formatGitLabTokenError = (action: string, error: unknown, permissionHint: string) =>
-  `${action}. GitLab responded: "${getGitLabErrorMessage(error)}".${isGitLabPermissionError(error) ? ` ${permissionHint}` : ""}`;
+  `${action}. GitLab responded: "${gitLabErrorMessage(error)}".${isGitLabPermissionError(error) ? ` ${permissionHint}` : ""}`;
 
 // A connection repointed to another host must not be able to act on, or receive, tokens another instance issued.
 const assertTokenIssuedOnConnectionInstance = ({
@@ -233,7 +233,7 @@ export const revokeGitLabToken = async ({
   // A 404 can also mean GitLab lacks the revoke route (service account tokens before GitLab 17.11), so the token
   // revokes itself. GitLab answers 401 when it no longer accepts the token, which is the state revocation wants.
   try {
-    await gitLabRequest(getGitLabTokenRequestAuth(issuedOnInstanceUrl, token), {
+    await gitLabRequest(gitLabTokenRequestAuth(issuedOnInstanceUrl, token), {
       method: "DELETE",
       path: "/personal_access_tokens/self"
     });
@@ -241,7 +241,7 @@ export const revokeGitLabToken = async ({
     if (error instanceof AxiosError && error.response?.status === HttpStatusCode.Unauthorized) return;
 
     throw new BadRequestError({
-      message: `${failedToRevoke}. GitLab has no endpoint to revoke it with the connection, and revoking it with the token itself failed. GitLab responded: "${getGitLabErrorMessage(error)}".`
+      message: `${failedToRevoke}. GitLab has no endpoint to revoke it with the connection, and revoking it with the token itself failed. GitLab responded: "${gitLabErrorMessage(error)}".`
     });
   }
 };
@@ -257,7 +257,7 @@ export const verifyGitLabToken = async ({ instanceUrl, token }: { instanceUrl?: 
 
   try {
     const { data } = await gitLabRequest<{ active?: boolean; revoked?: boolean }>(
-      getGitLabTokenRequestAuth(instanceUrl, token),
+      gitLabTokenRequestAuth(instanceUrl, token),
       { method: "GET", path: "/personal_access_tokens/self" }
     );
 
@@ -267,6 +267,6 @@ export const verifyGitLabToken = async ({ instanceUrl, token }: { instanceUrl?: 
   } catch (error: unknown) {
     if (isBadRequestError(error)) throw error;
 
-    throw new BadRequestError({ message: `Failed to verify the GitLab token: ${getGitLabErrorMessage(error)}` });
+    throw new BadRequestError({ message: `Failed to verify the GitLab token: ${gitLabErrorMessage(error)}` });
   }
 };

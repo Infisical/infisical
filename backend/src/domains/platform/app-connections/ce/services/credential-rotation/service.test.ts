@@ -28,8 +28,8 @@ const provider = {
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isRotationDevelopmentMode: false }) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-vi.mock("../../clients/credential-rotation/ldap/ldap-credential-rotation-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../clients/credential-rotation/ldap/ldap-credential-rotation-fns")>()),
+vi.mock("../../clients/credential-rotation/ldap/provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../clients/credential-rotation/ldap/provider")>()),
   ldapCredentialRotationProviderFactory: () => provider
 }));
 

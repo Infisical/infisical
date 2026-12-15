@@ -1,8 +1,7 @@
 import {
   TConnectionAccessService,
   TGatewayRequestDeps,
-  databricksRequest,
-  getDatabricksConnectionAccessToken
+  DatabricksClient
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -32,21 +31,17 @@ const listDatabricksSecrets = async (
   { connection, scope, accessToken }: TDatabricksListSecretKeys,
   deps: TGatewayRequestDeps
 ) => {
-  const data = await databricksRequest<TDatabricksListSecretKeysResponse>(
-    connection,
-    {
-      method: "GET",
-      path: "/api/2.0/secrets/list",
-      params: {
-        scope
-      },
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Accept-Encoding": "application/json"
-      }
+  const data = await new DatabricksClient(connection, deps).request<TDatabricksListSecretKeysResponse>({
+    method: "GET",
+    path: "/api/2.0/secrets/list",
+    params: {
+      scope
     },
-    deps
-  );
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Accept-Encoding": "application/json"
+    }
+  });
 
   // not present in response if no secrets exist in scope
   return data.secrets ?? [];
@@ -55,47 +50,38 @@ const putDatabricksSecret = async (
   { connection, scope, key, value, accessToken }: TDatabricksPutSecret,
   deps: TGatewayRequestDeps
 ) =>
-  databricksRequest(
-    connection,
-    {
-      method: "POST",
-      path: "/api/2.0/secrets/put",
-      data: {
-        scope,
-        key,
-        string_value: value
-      },
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Accept-Encoding": "application/json"
-      }
+  new DatabricksClient(connection, deps).request({
+    method: "POST",
+    path: "/api/2.0/secrets/put",
+    data: {
+      scope,
+      key,
+      string_value: value
     },
-    deps
-  );
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Accept-Encoding": "application/json"
+    }
+  });
 
 const deleteDatabricksSecrets = async (
   { connection, scope, key, accessToken }: TDatabricksDeleteSecret,
   deps: TGatewayRequestDeps
 ) =>
-  databricksRequest(
-    connection,
-    {
-      method: "POST",
-      path: "/api/2.0/secrets/delete",
-      data: {
-        scope,
-        key
-      },
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Accept-Encoding": "application/json"
-      }
+  new DatabricksClient(connection, deps).request({
+    method: "POST",
+    path: "/api/2.0/secrets/delete",
+    data: {
+      scope,
+      key
     },
-    deps
-  );
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Accept-Encoding": "application/json"
+    }
+  });
 
 export const databricksSyncFactory = ({
-  kmsDataKeyService,
   connectionAccessService,
   gatewayConnectionService,
   gatewayRoutingService
@@ -126,12 +112,7 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(
-      connection,
-      connectionAccessService,
-      kmsDataKeyService,
-      deps
-    );
+    const accessToken = await new DatabricksClient(connection, deps).getAccessToken(connectionAccessService);
 
     for await (const entry of Object.entries(secretMap)) {
       const [key, { value }] = entry;
@@ -192,12 +173,7 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(
-      connection,
-      connectionAccessService,
-      kmsDataKeyService,
-      deps
-    );
+    const accessToken = await new DatabricksClient(connection, deps).getAccessToken(connectionAccessService);
 
     const databricksSecretKeys = await listDatabricksSecrets(
       {

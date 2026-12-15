@@ -25,7 +25,7 @@ import {
   AWSRegion,
   AwsConnectionMethod,
   buildAwsConnectionConfig,
-  getAwsConnectionConfig,
+  AwsClient,
   AwsConnectionAccessTokenCredentialsSchema,
   AwsConnectionAssumeRoleCredentialsSchema,
   TAwsConnectionConfig
@@ -212,11 +212,10 @@ const getAwsAcmClient = async (
       });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...awsConnectionConfig, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ACMClient(awsConfig);
 };

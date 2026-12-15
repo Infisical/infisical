@@ -4,7 +4,7 @@ import { ProjectType } from "@app/db/schemas";
 import {
   TConnectionAccessService,
   AWSRegion,
-  getAwsConnectionConfig,
+  AwsClient,
   TAwsConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -29,11 +29,10 @@ export const createAcmClient = async ({
   }
 
   const decryptedConnection = appConnection as TAwsConnection;
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...decryptedConnection, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ACMClient({
     sha256: CustomAWSHasher,

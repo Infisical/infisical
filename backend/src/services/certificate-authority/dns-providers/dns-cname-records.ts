@@ -3,35 +3,33 @@ import { isAxiosError } from "axios";
 import {
   TAppConnection,
   TAwsConnection,
-  getAzureDnsConnectionAccessToken,
+  AzureDnsClient,
   validateAzureDnsZoneResourceId,
   TAzureDnsConnection,
-  getCloudflareErrorMessage,
-  paginateCloudflare,
+  CloudflareClient,
+  cloudflareErrorMessage,
   TCloudflareConnection,
-  getDNSMadeEasyUrl,
-  listDNSMadeEasyRecords,
-  makeDNSMadeEasyAuthHeaders,
+  DnsMadeEasyClient,
+  dnsMadeEasyAuthHeaders,
+  dnsMadeEasyUrl,
   TDNSMadeEasyConnection,
   TGcpConnection,
-  getPowerDnsZoneRrset,
-  patchPowerDnsZoneRrsets,
+  PowerDnsClient,
   POWERDNS_REQUEST_TIMEOUT_MS,
   TPowerDnsConnection,
   TPowerDnsConnectionConfig,
-  executeWithRfc2136Client,
-  getRfc2136ErrorMessage,
+  Rfc2136Client,
+  rfc2136ErrorMessage,
   TRfc2136Connection,
-  getUltraDNSAccessToken,
-  getUltraDNSErrorMessage,
-  getUltraDNSUrl,
+  UltraDnsClient,
+  ultraDnsErrorMessage,
+  ultraDnsUrl,
   ULTRADNS_REQUEST_TIMEOUT_MS,
-  ultraDNSSingleAttemptRequest,
+  ultraDnsSingleAttemptRequest,
   TUltraDNSConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { normalizeDnsName } from "@app/lib/dns-update";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { withDnsRecordLock } from "../acme/dns-providers/dns-record-lock";
@@ -137,19 +135,13 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
   },
   [AcmeDnsProvider.Cloudflare]: {
     upsertCnameRecord: async (connection, { zoneId, fqdn, target }, { abortSignal }) => {
-      const { apiToken } = (connection as TCloudflareConnection).credentials;
+      const client = new CloudflareClient(connection as TCloudflareConnection);
       const normalizedFqdn = normalizeDnsName(fqdn);
       const normalizedTarget = normalizeDnsName(target);
-      const baseUrl = `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/dns_records`;
-      const headers = {
-        Authorization: `Bearer ${apiToken}`,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      };
       try {
-        const existingRecords = await paginateCloudflare<{ id: string; content: string }>(baseUrl, {
-          apiToken,
-          params: { type: "CNAME", name: normalizedFqdn }
+        const existingRecords = await client.listDnsRecords<{ id: string; content: string }>(zoneId, {
+          type: "CNAME",
+          name: normalizedFqdn
         });
         if (existingRecords.some((rec) => isSameHost(rec.content, normalizedTarget))) return;
 
@@ -161,36 +153,31 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           proxied: false
         };
         if (existingRecords.length > 0) {
-          await request.put(`${baseUrl}/${encodeURIComponent(existingRecords[0].id)}`, payload, {
-            headers,
+          await client.updateDnsRecord(zoneId, existingRecords[0].id, payload, {
             signal: abortSignal,
             timeout: REQUEST_TIMEOUT_MS
           });
           return;
         }
-        await request.post(baseUrl, payload, { headers, signal: abortSignal, timeout: REQUEST_TIMEOUT_MS });
+        await client.createDnsRecord(zoneId, payload, { signal: abortSignal, timeout: REQUEST_TIMEOUT_MS });
       } catch (error) {
-        throw new Error(getCloudflareErrorMessage(error));
+        throw new Error(cloudflareErrorMessage(error));
       }
     },
     deleteCnameRecord: async (connection, { zoneId, fqdn, target }) => {
-      const { apiToken } = (connection as TCloudflareConnection).credentials;
+      const client = new CloudflareClient(connection as TCloudflareConnection);
       const normalizedFqdn = normalizeDnsName(fqdn);
       const normalizedTarget = normalizeDnsName(target);
-      const baseUrl = `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/dns_records`;
       try {
-        const existingRecords = await paginateCloudflare<{ id: string; content: string }>(baseUrl, {
-          apiToken,
-          params: { type: "CNAME", name: normalizedFqdn }
+        const existingRecords = await client.listDnsRecords<{ id: string; content: string }>(zoneId, {
+          type: "CNAME",
+          name: normalizedFqdn
         });
         const match = existingRecords.find((rec) => isSameHost(rec.content, normalizedTarget));
         if (!match) return;
-        await request.delete(`${baseUrl}/${encodeURIComponent(match.id)}`, {
-          headers: { Authorization: `Bearer ${apiToken}`, Accept: "application/json" },
-          timeout: REQUEST_TIMEOUT_MS
-        });
+        await client.deleteDnsRecord(zoneId, match.id, { timeout: REQUEST_TIMEOUT_MS });
       } catch (error) {
-        throw new Error(getCloudflareErrorMessage(error));
+        throw new Error(cloudflareErrorMessage(error));
       }
     }
   },
@@ -201,7 +188,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
       const name = toRelativeName(record);
       const targetFqdn = toFqdn(record.target);
       try {
-        const existingRecords = await listDNSMadeEasyRecords(dmeConnection, {
+        const existingRecords = await new DnsMadeEasyClient(dmeConnection).listRecords({
           zoneId: record.zoneId,
           type: "CNAME",
           name
@@ -211,9 +198,9 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
         for (const existing of existingRecords) {
           // eslint-disable-next-line no-await-in-loop
           await request.delete(
-            getDNSMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(record.zoneId)}/records/${existing.id}`),
+            dnsMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(record.zoneId)}/records/${existing.id}`),
             {
-              headers: { ...makeDNSMadeEasyAuthHeaders(apiKey, secretKey), Accept: "application/json" },
+              headers: { ...dnsMadeEasyAuthHeaders(apiKey, secretKey), Accept: "application/json" },
               signal: abortSignal,
               timeout: REQUEST_TIMEOUT_MS
             }
@@ -221,7 +208,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
         }
 
         await request.post(
-          getDNSMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(record.zoneId)}/records`),
+          dnsMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(record.zoneId)}/records`),
           {
             type: "CNAME",
             name,
@@ -230,7 +217,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           },
           {
             headers: {
-              ...makeDNSMadeEasyAuthHeaders(apiKey, secretKey),
+              ...dnsMadeEasyAuthHeaders(apiKey, secretKey),
               "Content-Type": "application/json",
               Accept: "application/json"
             },
@@ -246,7 +233,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
       const dmeConnection = connection as TDNSMadeEasyConnection;
       const { apiKey, secretKey } = dmeConnection.credentials;
       const name = toRelativeName(record);
-      const existingRecords = await listDNSMadeEasyRecords(dmeConnection, {
+      const existingRecords = await new DnsMadeEasyClient(dmeConnection).listRecords({
         zoneId: record.zoneId,
         type: "CNAME",
         name
@@ -254,9 +241,9 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
       const match = existingRecords.find((rec) => isSameHost(rec.value, record.target));
       if (!match) return;
       await request.delete(
-        getDNSMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(record.zoneId)}/records/${match.id}`),
+        dnsMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(record.zoneId)}/records/${match.id}`),
         {
-          headers: { ...makeDNSMadeEasyAuthHeaders(apiKey, secretKey), Accept: "application/json" },
+          headers: { ...dnsMadeEasyAuthHeaders(apiKey, secretKey), Accept: "application/json" },
           timeout: REQUEST_TIMEOUT_MS
         }
       );
@@ -282,7 +269,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           },
           keyStore,
           async () => {
-            const accessToken = await getAzureDnsConnectionAccessToken(azureConnection, oidcIssuerService);
+            const accessToken = await new AzureDnsClient(azureConnection, oidcIssuerService).getAccessToken();
             const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
             let existing: TAzureCnameRecordSet | undefined;
             try {
@@ -341,7 +328,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
         },
         keyStore,
         async () => {
-          const accessToken = await getAzureDnsConnectionAccessToken(azureConnection, oidcIssuerService);
+          const accessToken = await new AzureDnsClient(azureConnection, oidcIssuerService).getAccessToken();
           const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
           let existing: TAzureCnameRecordSet;
           try {
@@ -367,11 +354,13 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
       { gatewayConnectionService, gatewayRoutingService, keyStore, abortSignal }
     ) => {
       const powerDnsConnection = connection as TPowerDnsConnection;
-      const config = powerDnsConnection as unknown as TPowerDnsConnectionConfig;
+      const client = new PowerDnsClient(powerDnsConnection as unknown as TPowerDnsConnectionConfig, {
+        gatewayConnectionService,
+        gatewayRoutingService
+      });
       const name = toFqdn(record.fqdn);
       const zoneId = toFqdn(record.zoneId);
       const targetFqdn = toFqdn(record.target);
-      const gatewayDeps = { gatewayConnectionService, gatewayRoutingService };
 
       await withDnsRecordLock(
         {
@@ -384,34 +373,32 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
         },
         keyStore,
         async () => {
-          const existing = await getPowerDnsZoneRrset(config, { zoneId, name, type: "CNAME" }, gatewayDeps);
+          const existing = await client.getZoneRrset({ zoneId, name, type: "CNAME" });
           if (existing?.records?.some((entry) => isSameHost(entry.content, targetFqdn))) return;
-          await patchPowerDnsZoneRrsets(
-            config,
-            {
-              zoneId,
-              rrsets: [
-                {
-                  name,
-                  type: "CNAME",
-                  ttl: CNAME_RECORD_TTL_SECONDS,
-                  changetype: "REPLACE",
-                  records: [{ content: targetFqdn, disabled: false }]
-                }
-              ]
-            },
-            gatewayDeps
-          );
+          await client.patchZoneRrsets({
+            zoneId,
+            rrsets: [
+              {
+                name,
+                type: "CNAME",
+                ttl: CNAME_RECORD_TTL_SECONDS,
+                changetype: "REPLACE",
+                records: [{ content: targetFqdn, disabled: false }]
+              }
+            ]
+          });
         }
       );
     },
     deleteCnameRecord: async (connection, record, { gatewayConnectionService, gatewayRoutingService, keyStore }) => {
       const powerDnsConnection = connection as TPowerDnsConnection;
-      const config = powerDnsConnection as unknown as TPowerDnsConnectionConfig;
+      const client = new PowerDnsClient(powerDnsConnection as unknown as TPowerDnsConnectionConfig, {
+        gatewayConnectionService,
+        gatewayRoutingService
+      });
       const name = toFqdn(record.fqdn);
       const zoneId = toFqdn(record.zoneId);
       const targetFqdn = toFqdn(record.target);
-      const gatewayDeps = { gatewayConnectionService, gatewayRoutingService };
 
       await withDnsRecordLock(
         {
@@ -423,13 +410,9 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
         },
         keyStore,
         async () => {
-          const existing = await getPowerDnsZoneRrset(config, { zoneId, name, type: "CNAME" }, gatewayDeps);
+          const existing = await client.getZoneRrset({ zoneId, name, type: "CNAME" });
           if (!existing?.records?.some((entry) => isSameHost(entry.content, targetFqdn))) return;
-          await patchPowerDnsZoneRrsets(
-            config,
-            { zoneId, rrsets: [{ name, type: "CNAME", changetype: "DELETE" }] },
-            gatewayDeps
-          );
+          await client.patchZoneRrsets({ zoneId, rrsets: [{ name, type: "CNAME", changetype: "DELETE" }] });
         }
       );
     }
@@ -480,9 +463,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
     upsertCnameRecord: async (connection, record, { gatewayConnectionService, gatewayRoutingService, abortSignal }) => {
       const rfcConnection = connection as TRfc2136Connection;
       try {
-        await executeWithRfc2136Client(
-          rfcConnection,
-          { gatewayConnectionService, gatewayRoutingService },
+        await new Rfc2136Client(rfcConnection, { gatewayConnectionService, gatewayRoutingService }).execute(
           async (client) => {
             await client.updateCnameRecord({
               zone: normalizeDnsName(record.zoneName),
@@ -495,15 +476,13 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           abortSignal
         );
       } catch (error) {
-        throw new Error(getRfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret));
+        throw new Error(rfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret));
       }
     },
     deleteCnameRecord: async (connection, record, { gatewayConnectionService, gatewayRoutingService }) => {
       const rfcConnection = connection as TRfc2136Connection;
       try {
-        await executeWithRfc2136Client(
-          rfcConnection,
-          { gatewayConnectionService, gatewayRoutingService },
+        await new Rfc2136Client(rfcConnection, { gatewayConnectionService, gatewayRoutingService }).execute(
           async (client) => {
             await client.updateCnameRecord({
               zone: normalizeDnsName(record.zoneName),
@@ -515,18 +494,18 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           }
         );
       } catch (error) {
-        throw new Error(getRfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret));
+        throw new Error(rfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret));
       }
     }
   },
   [AcmeDnsProvider.UltraDNS]: {
     upsertCnameRecord: async (connection, record, { keyStore, abortSignal }) => {
       const ultraConnection = connection as TUltraDNSConnection;
-      const { username, password, environment } = ultraConnection.credentials;
+      const { environment } = ultraConnection.credentials;
       const zoneId = toFqdn(record.zoneName);
       const name = toFqdn(record.fqdn);
       const targetFqdn = toFqdn(record.target);
-      const url = getUltraDNSUrl(
+      const url = ultraDnsUrl(
         environment,
         `/v1/zones/${encodeURIComponent(zoneId)}/rrsets/CNAME/${encodeURIComponent(name)}`
       );
@@ -543,12 +522,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           },
           keyStore,
           async () => {
-            const accessToken = await getUltraDNSAccessToken(
-              environment,
-              username,
-              password,
-              ultraDNSSingleAttemptRequest
-            );
+            const accessToken = await new UltraDnsClient(ultraConnection).getAccessToken(ultraDnsSingleAttemptRequest);
             const headers = {
               Authorization: `Bearer ${accessToken}`,
               "Content-Type": "application/json",
@@ -556,7 +530,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
             };
             let existing: string[] = [];
             try {
-              const { data } = await ultraDNSSingleAttemptRequest.get<{ rrSets?: { rdata?: string[] }[] }>(url, {
+              const { data } = await ultraDnsSingleAttemptRequest.get<{ rrSets?: { rdata?: string[] }[] }>(url, {
                 headers
               });
               existing = data.rrSets?.[0]?.rdata ?? [];
@@ -566,23 +540,23 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
             if (existing.some((entry) => isSameHost(entry, targetFqdn))) return;
             const body = { ttl: CNAME_RECORD_TTL_SECONDS, rdata: [targetFqdn] };
             if (existing.length > 0) {
-              await ultraDNSSingleAttemptRequest.put(url, body, { headers });
+              await ultraDnsSingleAttemptRequest.put(url, body, { headers });
             } else {
-              await ultraDNSSingleAttemptRequest.post(url, body, { headers });
+              await ultraDnsSingleAttemptRequest.post(url, body, { headers });
             }
           }
         );
       } catch (error) {
-        throw new Error(`Failed to upsert UltraDNS CNAME record '${name}': ${getUltraDNSErrorMessage(error)}`);
+        throw new Error(`Failed to upsert UltraDNS CNAME record '${name}': ${ultraDnsErrorMessage(error)}`);
       }
     },
     deleteCnameRecord: async (connection, record, { keyStore }) => {
       const ultraConnection = connection as TUltraDNSConnection;
-      const { username, password, environment } = ultraConnection.credentials;
+      const { environment } = ultraConnection.credentials;
       const zoneId = toFqdn(record.zoneName);
       const name = toFqdn(record.fqdn);
       const targetFqdn = toFqdn(record.target);
-      const url = getUltraDNSUrl(
+      const url = ultraDnsUrl(
         environment,
         `/v1/zones/${encodeURIComponent(zoneId)}/rrsets/CNAME/${encodeURIComponent(name)}`
       );
@@ -598,16 +572,11 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           },
           keyStore,
           async () => {
-            const accessToken = await getUltraDNSAccessToken(
-              environment,
-              username,
-              password,
-              ultraDNSSingleAttemptRequest
-            );
+            const accessToken = await new UltraDnsClient(ultraConnection).getAccessToken(ultraDnsSingleAttemptRequest);
             const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
             let existing: string[] = [];
             try {
-              const { data } = await ultraDNSSingleAttemptRequest.get<{ rrSets?: { rdata?: string[] }[] }>(url, {
+              const { data } = await ultraDnsSingleAttemptRequest.get<{ rrSets?: { rdata?: string[] }[] }>(url, {
                 headers
               });
               existing = data.rrSets?.[0]?.rdata ?? [];
@@ -616,11 +585,11 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
               throw error;
             }
             if (!existing.some((entry) => isSameHost(entry, targetFqdn))) return;
-            await ultraDNSSingleAttemptRequest.delete(url, { headers });
+            await ultraDnsSingleAttemptRequest.delete(url, { headers });
           }
         );
       } catch (error) {
-        throw new Error(`Failed to delete UltraDNS CNAME record '${name}': ${getUltraDNSErrorMessage(error)}`);
+        throw new Error(`Failed to delete UltraDNS CNAME record '${name}': ${ultraDnsErrorMessage(error)}`);
       }
     }
   }

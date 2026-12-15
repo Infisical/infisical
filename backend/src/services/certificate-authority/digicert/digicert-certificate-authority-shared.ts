@@ -3,7 +3,7 @@ import * as x509 from "@peculiar/x509";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  getDigiCertApiBaseUrl,
+  digiCertApiBaseUrl,
   TDigiCertConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
@@ -85,7 +85,7 @@ export const getDigiCertClientCredentials = async (
 
   return {
     apiKey: credentials.apiKey,
-    baseUrl: getDigiCertApiBaseUrl(credentials)
+    baseUrl: digiCertApiBaseUrl(credentials)
   };
 };
 

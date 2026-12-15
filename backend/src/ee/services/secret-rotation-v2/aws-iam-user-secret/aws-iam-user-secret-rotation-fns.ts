@@ -7,7 +7,7 @@ import {
 } from "@aws-sdk/client-iam";
 import { GetCallerIdentityCommand, STSClient, STSServiceException } from "@aws-sdk/client-sts";
 
-import { getAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
+import { AwsClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TAwsIamUserSecretRotationGeneratedCredentials,
   TAwsIamUserSecretRotationWithConnection
@@ -45,9 +45,7 @@ export const awsIamUserSecretRotationFactory: TRotationFactory<
   } = secretRotation;
 
   const $rotateClientSecret = async () => {
-    const { credentials, region: resolvedRegion } = await getAwsConnectionConfig(
-      connection,
-      instanceConfigService,
+    const { credentials, region: resolvedRegion } = await new AwsClient(connection, instanceConfigService).getConfig(
       region
     );
     const iam = new IAMClient({ credentials, region: resolvedRegion });
@@ -92,9 +90,7 @@ export const awsIamUserSecretRotationFactory: TRotationFactory<
     generatedCredentials,
     callback
   ) => {
-    const { credentials, region: resolvedRegion } = await getAwsConnectionConfig(
-      connection,
-      instanceConfigService,
+    const { credentials, region: resolvedRegion } = await new AwsClient(connection, instanceConfigService).getConfig(
       region
     );
     const iam = new IAMClient({ credentials, region: resolvedRegion });
@@ -142,7 +138,7 @@ export const awsIamUserSecretRotationFactory: TRotationFactory<
   const checkActiveCredentials: TRotationFactoryCheckActiveCredentials<
     TAwsIamUserSecretRotationGeneratedCredentials
   > = async ({ accessKeyId, secretAccessKey }) => {
-    const { region: resolvedRegion } = await getAwsConnectionConfig(connection, instanceConfigService, region);
+    const { region: resolvedRegion } = await new AwsClient(connection, instanceConfigService).getConfig(region);
 
     const sts = new STSClient({
       credentials: {

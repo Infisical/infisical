@@ -1,4 +1,4 @@
-import { getTriggerDevInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
+import { TriggerDevClient } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -23,7 +23,7 @@ const getEnvVarsBaseUrl = async (secretSync: TTriggerDevSyncWithCredentials) => 
     destinationConfig: { projectRef, environment }
   } = secretSync;
 
-  const instanceUrl = await getTriggerDevInstanceUrl(connection);
+  const instanceUrl = await new TriggerDevClient(connection).getInstanceUrl();
 
   return `${instanceUrl}/api/v1/projects/${encodeURIComponent(projectRef)}/envvars/${encodeURIComponent(environment)}`;
 };

@@ -1,7 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
-import { TConnectionAccessService, findDirectoryComputerBySid } from "@app/domains/platform/app-connections/ce/module";
+import { LdapClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -442,9 +442,8 @@ export const microsoftAutoenrollmentServiceFactory = ({
 
     const lookup = await loadLdapConnectionConfig(context.config.appConnectionId, { connectionAccessService })
       .then(async (config) => ({
-        computer: await findDirectoryComputerBySid(
-          { config, sid: identity.accountSid },
-          { gatewayConnectionService, gatewayRoutingService }
+        computer: await new LdapClient(config, { gatewayConnectionService, gatewayRoutingService }).findComputerBySid(
+          identity.accountSid
         )
       }))
       .catch((err: unknown) => {

@@ -2,7 +2,7 @@ import {
   TConnectionAccessService,
   HerokuConnectionMethod,
   THerokuConnection,
-  refreshHerokuToken
+  HerokuClient
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -36,15 +36,11 @@ const getValidAuthToken = async (
     connection.credentials.refreshToken &&
     connection.credentials.expiresAt < new Date()
   ) {
-    const authToken = await refreshHerokuToken(
-      connection.credentials.refreshToken,
-      connection.id,
-      connection.orgId,
-      connection.projectId,
+    const authToken = await new HerokuClient(connection, {
       connectionAccessService,
       kmsDataKeyService,
       instanceConfigService
-    );
+    }).refreshAuthToken(connection.credentials.refreshToken);
     return authToken;
   }
   return connection.credentials.authToken;

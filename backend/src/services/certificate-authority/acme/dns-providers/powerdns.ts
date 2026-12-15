@@ -1,6 +1,5 @@
 import {
-  getPowerDnsZoneRrset,
-  patchPowerDnsZoneRrsets,
+  PowerDnsClient,
   POWERDNS_REQUEST_TIMEOUT_MS,
   TGatewayRequestDeps,
   TPowerDnsConnection,
@@ -30,7 +29,7 @@ export const powerDnsInsertTxtRecord = async (
   deps: TPowerDnsProviderDeps
 ) => {
   const { keyStore, ...gatewayDeps } = deps;
-  const config = toConnectionConfig(connection);
+  const client = new PowerDnsClient(toConnectionConfig(connection), gatewayDeps);
   const name = toFqdn(domain);
   const zoneId = toFqdn(hostedZoneId);
 
@@ -40,27 +39,23 @@ export const powerDnsInsertTxtRecord = async (
     { providerName: "PowerDNS", connectionId: connection.id, zoneId, name, lockTtlMs: RRSET_LOCK_TTL_MS },
     keyStore,
     async () => {
-      const existing = await getPowerDnsZoneRrset(config, { zoneId, name, type: "TXT" }, gatewayDeps);
+      const existing = await client.getZoneRrset({ zoneId, name, type: "TXT" });
       const existingRecords = existing?.records ?? [];
 
       if (existingRecords.some((record) => record.content === value)) return;
 
-      await patchPowerDnsZoneRrsets(
-        config,
-        {
-          zoneId,
-          rrsets: [
-            {
-              name,
-              type: "TXT",
-              ttl: ACME_CHALLENGE_TTL_SECONDS,
-              changetype: "REPLACE",
-              records: [...existingRecords, { content: value, disabled: false }]
-            }
-          ]
-        },
-        gatewayDeps
-      );
+      await client.patchZoneRrsets({
+        zoneId,
+        rrsets: [
+          {
+            name,
+            type: "TXT",
+            ttl: ACME_CHALLENGE_TTL_SECONDS,
+            changetype: "REPLACE",
+            records: [...existingRecords, { content: value, disabled: false }]
+          }
+        ]
+      });
     }
   );
 };
@@ -73,7 +68,7 @@ export const powerDnsDeleteTxtRecord = async (
   deps: TPowerDnsProviderDeps
 ) => {
   const { keyStore, ...gatewayDeps } = deps;
-  const config = toConnectionConfig(connection);
+  const client = new PowerDnsClient(toConnectionConfig(connection), gatewayDeps);
   const name = toFqdn(domain);
   const zoneId = toFqdn(hostedZoneId);
 
@@ -83,7 +78,7 @@ export const powerDnsDeleteTxtRecord = async (
     { providerName: "PowerDNS", connectionId: connection.id, zoneId, name, lockTtlMs: RRSET_LOCK_TTL_MS },
     keyStore,
     async () => {
-      const existing = await getPowerDnsZoneRrset(config, { zoneId, name, type: "TXT" }, gatewayDeps);
+      const existing = await client.getZoneRrset({ zoneId, name, type: "TXT" });
       const existingRecords = existing?.records ?? [];
       const remainingRecords = existingRecords.filter((record) => record.content !== value);
 
@@ -92,24 +87,20 @@ export const powerDnsDeleteTxtRecord = async (
         return;
       }
 
-      await patchPowerDnsZoneRrsets(
-        config,
-        {
-          zoneId,
-          rrsets: remainingRecords.length
-            ? [
-                {
-                  name,
-                  type: "TXT",
-                  ttl: existing?.ttl ?? ACME_CHALLENGE_TTL_SECONDS,
-                  changetype: "REPLACE",
-                  records: remainingRecords
-                }
-              ]
-            : [{ name, type: "TXT", changetype: "DELETE" }]
-        },
-        gatewayDeps
-      );
+      await client.patchZoneRrsets({
+        zoneId,
+        rrsets: remainingRecords.length
+          ? [
+              {
+                name,
+                type: "TXT",
+                ttl: existing?.ttl ?? ACME_CHALLENGE_TTL_SECONDS,
+                changetype: "REPLACE",
+                records: remainingRecords
+              }
+            ]
+          : [{ name, type: "TXT", changetype: "DELETE" }]
+      });
     }
   );
 };

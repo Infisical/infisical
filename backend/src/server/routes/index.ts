@@ -4976,7 +4976,7 @@ export const registerRoutes = async (
     dynamicSecret: dynamicSecretService,
     dynamicSecretLease: dynamicSecretLeaseService,
     auditLog: auditLogService,
-    appConnectionProviders: domains.appConnections.providerConnectionServices,
+    appConnectionProviders: domains.appConnections.providerLookups,
     auditLogAiFilter: auditLogAiFilterService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     auditLogStream: auditLogStreamService,

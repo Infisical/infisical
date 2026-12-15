@@ -3,9 +3,8 @@ import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
-  createAnthropicMessage,
-  getAnthropicErrorMessage,
-  listAnthropicModels,
+  AnthropicClient,
+  anthropicErrorMessage,
   TAnthropicConnection,
   TConnectionAccessService,
   AppConnectionProvider
@@ -91,10 +90,10 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
 
     let models: { id: string }[];
     try {
-      models = await listAnthropicModels(connection);
+      models = await new AnthropicClient(connection).listModels();
     } catch (error) {
       throw new BadRequestError({
-        message: `Couldn't check the model with Anthropic: ${getAnthropicErrorMessage(error)}`
+        message: `Couldn't check the model with Anthropic: ${anthropicErrorMessage(error)}`
       });
     }
     if (!models.some((candidate) => candidate.id === model)) {
@@ -150,18 +149,21 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
     try {
       return await runAiJudge({
         sendMessage: (body) =>
-          createAnthropicMessage(connection, body, { signal: controller.signal, timeoutMs: AI_MESSAGE_TIMEOUT_MS }),
+          new AnthropicClient(connection).createMessage(body, {
+            signal: controller.signal,
+            timeoutMs: AI_MESSAGE_TIMEOUT_MS
+          }),
         describeError: (error) => {
           if (controller.signal.aborted) return `The AI didn't decide within ${Math.round(timeoutMs / 1000)} seconds`;
           logger.warn(
             {
-              message: getAnthropicErrorMessage(error),
+              message: anthropicErrorMessage(error),
               code: isAxiosError(error) ? error.code : undefined,
               status: isAxiosError(error) ? error.response?.status : undefined
             },
             `AI judge model call failed [orgId=${orgId}] [connectionId=${connection.id}]`
           );
-          return getAnthropicErrorMessage(error);
+          return anthropicErrorMessage(error);
         },
         model,
         instructions,
@@ -208,7 +210,7 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
     try {
       const { data, error } = await runAiStructuredOutput({
         sendMessage: (body) =>
-          createAnthropicMessage(connection, body, {
+          new AnthropicClient(connection).createMessage(body, {
             signal: controller.signal,
             timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS
           }),
@@ -218,13 +220,13 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
           }
           logger.warn(
             {
-              message: getAnthropicErrorMessage(err),
+              message: anthropicErrorMessage(err),
               code: isAxiosError(err) ? err.code : undefined,
               status: isAxiosError(err) ? err.response?.status : undefined
             },
             `AI structured output call failed [orgId=${orgId}] [connectionId=${connection.id}]`
           );
-          return `The AI model request failed: ${getAnthropicErrorMessage(err)}`;
+          return `The AI model request failed: ${anthropicErrorMessage(err)}`;
         },
         model,
         system,

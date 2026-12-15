@@ -1,6 +1,6 @@
 import {
   TConnectionAccessService,
-  getAzureADCSConnectionCredentials,
+  revealAzureAdcsCredentials,
   TVenafiConnection
 } from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-continue, no-await-in-loop */
@@ -239,7 +239,7 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const credentials = await getAzureADCSConnectionCredentials(signingConfig.appConnectionId, connectionAccessService);
+    const credentials = await revealAzureAdcsCredentials(signingConfig.appConnectionId, connectionAccessService);
 
     const { certificate, certificateChain } = await submitCsrToAdcs({
       credentials: {

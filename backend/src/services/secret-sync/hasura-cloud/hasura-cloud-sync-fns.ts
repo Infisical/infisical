@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-import {
-  hasuraCloudGraphqlRequest,
-  listHasuraCloudProjects,
-  THasuraCloudConnection
-} from "@app/domains/platform/app-connections/ce/module";
+import { HasuraCloudClient, THasuraCloudConnection } from "@app/domains/platform/app-connections/ce/module";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -51,7 +47,7 @@ const ZUpdateTenantEnv = z.object({
 });
 
 const getTenantEnv = async (accessToken: string, tenantId: string) => {
-  const responseBody = await hasuraCloudGraphqlRequest(accessToken, {
+  const responseBody = await new HasuraCloudClient({ credentials: { accessToken } }).graphqlRequest({
     query: "query getTenantEnv($tenantId: uuid!) { getTenantEnv(tenantId: $tenantId) { hash envVars } }",
     variables: { tenantId }
   });
@@ -72,7 +68,7 @@ const updateTenantEnv = async (
   currentHash: string,
   envs: { key: string; value: string }[]
 ) => {
-  const responseBody = await hasuraCloudGraphqlRequest(accessToken, {
+  const responseBody = await new HasuraCloudClient({ credentials: { accessToken } }).graphqlRequest({
     query:
       "mutation updateTenantEnv($currentHash: String!, $envs: [UpdateEnvObject!]!, $tenantId: uuid!) { updateTenantEnv(currentHash: $currentHash, envs: $envs, tenantId: $tenantId) { hash envVars } }",
     variables: { currentHash, envs, tenantId }
@@ -84,7 +80,7 @@ const updateTenantEnv = async (
 };
 
 const deleteTenantEnv = async (accessToken: string, tenantId: string, currentHash: string, keys: string[]) => {
-  const responseBody = await hasuraCloudGraphqlRequest(accessToken, {
+  const responseBody = await new HasuraCloudClient({ credentials: { accessToken } }).graphqlRequest({
     query:
       "mutation deleteTenantEnv($id: uuid!, $currentHash: String!, $env: [String!]!) { deleteTenantEnv(tenantId: $id, currentHash: $currentHash, deleteEnvs: $env) { hash envVars } }",
     variables: { id: tenantId, currentHash, env: keys }
@@ -96,7 +92,7 @@ const deleteTenantEnv = async (accessToken: string, tenantId: string, currentHas
 // Each Hasura Cloud project maps 1:1 to a tenant, so we resolve the tenant from the configured
 // project rather than storing/selecting it separately. All env operations are keyed by tenant.
 const resolveTenantId = async (connection: THasuraCloudConnection, projectId: string) => {
-  const projects = await listHasuraCloudProjects(connection);
+  const projects = await new HasuraCloudClient(connection).listProjects();
   const tenantId = projects.find((project) => project.id === projectId)?.tenantId;
 
   if (!tenantId) {

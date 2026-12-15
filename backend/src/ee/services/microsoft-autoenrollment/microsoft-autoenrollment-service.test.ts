@@ -2,7 +2,7 @@ import * as x509 from "@peculiar/x509";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { findDirectoryComputerBySid } from "@app/domains/platform/app-connections/ce/module";
+import { LdapClient } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { isSignerCertIssuedByCa } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
@@ -49,10 +49,7 @@ vi.mock("@app/services/certificate-authority/certificate-authority-fns", async (
   getCaCertChain: vi.fn()
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  findDirectoryComputerBySid: vi.fn()
-}));
+const findComputerBySid = vi.spyOn(LdapClient.prototype, "findComputerBySid").mockReturnValue(undefined as never);
 
 vi.mock("@app/ee/services/pki-scep/pki-scep-fns", () => ({ isSignerCertIssuedByCa: vi.fn() }));
 
@@ -296,7 +293,7 @@ describe("microsoftAutoenrollmentService", () => {
       usedReplayKeys.add(key);
       return "OK";
     });
-    vi.mocked(findDirectoryComputerBySid).mockResolvedValue({
+    findComputerBySid.mockResolvedValue({
       dnsHostName: "LAPTOP01.corp.example.com",
       isDisabled: false,
       samAccountName: "LAPTOP01$"
@@ -888,7 +885,7 @@ describe("microsoftAutoenrollmentService", () => {
       const response = await service.requestSecurityToken(request(issueBody(plainCsr)));
 
       expect(response.statusCode).toBe(500);
-      expect(findDirectoryComputerBySid).not.toHaveBeenCalled();
+      expect(findComputerBySid).not.toHaveBeenCalled();
       expect(refusalReasons()).toEqual([MicrosoftAutoenrollmentFailureReason.NotInAllowedGroup]);
     });
 
@@ -912,11 +909,9 @@ describe("microsoftAutoenrollmentService", () => {
       ]
     ])("refuses when %s", async (_name, computer, reason) => {
       if (computer === "reject") {
-        vi.mocked(findDirectoryComputerBySid).mockRejectedValue(new Error("connect ECONNREFUSED"));
+        findComputerBySid.mockRejectedValue(new Error("connect ECONNREFUSED"));
       } else {
-        vi.mocked(findDirectoryComputerBySid).mockResolvedValue(
-          computer as Awaited<ReturnType<typeof findDirectoryComputerBySid>>
-        );
+        findComputerBySid.mockResolvedValue(computer as Awaited<ReturnType<LdapClient["findComputerBySid"]>>);
       }
 
       const response = await service.requestSecurityToken(request(issueBody(plainCsr)));
@@ -928,7 +923,7 @@ describe("microsoftAutoenrollmentService", () => {
     });
 
     test("points the computer at the LDAP connection settings without echoing the directory's own error text", async () => {
-      vi.mocked(findDirectoryComputerBySid).mockRejectedValue(
+      findComputerBySid.mockRejectedValue(
         new BadRequestError({ message: "Unable to read from the directory: 80090308: LdapErr: DSID-0C09042A" })
       );
 
@@ -995,7 +990,7 @@ describe("microsoftAutoenrollmentService", () => {
 
       expect(response.statusCode).toBe(500);
       expect(response.body).toContain("only answers certificate requests and certificate status queries");
-      expect(findDirectoryComputerBySid).not.toHaveBeenCalled();
+      expect(findComputerBySid).not.toHaveBeenCalled();
       expect(deps.certificateV3Service.signCertificateFromProfile).not.toHaveBeenCalled();
       expect(deps.certificateRequestDAL.findById).not.toHaveBeenCalled();
     });

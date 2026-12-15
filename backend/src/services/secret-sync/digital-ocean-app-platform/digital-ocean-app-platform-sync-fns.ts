@@ -5,7 +5,7 @@
 import {
   TDigitalOceanApp,
   TDigitalOceanVariable,
-  DigitalOceanAppPlatformPublicAPI
+  DigitalOceanClient
 } from "@app/domains/platform/app-connections/ce/module";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
@@ -48,7 +48,7 @@ export const DigitalOceanAppPlatformSyncFns = {
 
     const config = secretSync.destinationConfig;
 
-    const app = await DigitalOceanAppPlatformPublicAPI.getApp(secretSync.connection, config.appId);
+    const app = await new DigitalOceanClient(secretSync.connection).getApp(config.appId);
     assertNoDeploymentInProgress(app);
 
     const existing = app.spec.envs ?? [];
@@ -74,7 +74,7 @@ export const DigitalOceanAppPlatformSyncFns = {
 
     try {
       const vars = Object.values(variables);
-      await DigitalOceanAppPlatformPublicAPI.putVariables(secretSync.connection, config.appId, ...vars);
+      await new DigitalOceanClient(secretSync.connection).putVariables(config.appId, ...vars);
     } catch (error) {
       throw new SecretSyncError({
         error
@@ -87,12 +87,12 @@ export const DigitalOceanAppPlatformSyncFns = {
     const config = secretSync.destinationConfig;
 
     try {
-      const app = await DigitalOceanAppPlatformPublicAPI.getApp(secretSync.connection, config.appId);
+      const app = await new DigitalOceanClient(secretSync.connection).getApp(config.appId);
       assertNoDeploymentInProgress(app);
 
       const vars = (app.spec.envs ?? []).filter((v) => v.key in secretMap);
 
-      await DigitalOceanAppPlatformPublicAPI.deleteVariables(secretSync.connection, config.appId, ...vars);
+      await new DigitalOceanClient(secretSync.connection).deleteVariables(config.appId, ...vars);
     } catch (error) {
       if (error instanceof SecretSyncError) throw error;
 

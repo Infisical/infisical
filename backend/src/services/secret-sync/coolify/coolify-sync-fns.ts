@@ -3,12 +3,9 @@ import { isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import {
-  coolifyRequest,
-  CoolifyResourceType,
-  getCoolifyErrorMessage,
-  resolveCoolifyGateway,
-  TCoolifyConnection,
-  TGatewayRequestDeps
+  CoolifyClient,
+  coolifyErrorMessage,
+  CoolifyResourceType
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { GatewayTransportError } from "@app/lib/errors";
@@ -23,7 +20,7 @@ import { COOLIFY_ENV_VAR_NAME_RULE, isManagedByCoolify, isValidCoolifyEnvVarName
 import { CoolifySyncScope } from "./coolify-sync-enums";
 import { TCoolifyEnvVar, TCoolifyEnvVarUpsert, TCoolifySyncWithCredentials } from "./coolify-sync-types";
 
-type TCoolifyEnvVarsApi = { connection: TCoolifyConnection; envsPath: string; deps: TGatewayRequestDeps };
+type TCoolifyEnvVarsApi = { client: CoolifyClient; envsPath: string };
 
 type TGatewayV2Service = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 type TGatewayPoolService = Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
@@ -62,7 +59,7 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // Retrying a request Coolify refused only delays the failure, and repeated 401s and 403s get the token
   // blocked by Coolify's failed request limit
   return new SecretSyncError({
-    message: `${message}: ${getCoolifyErrorMessage(error, "unknown error")}`,
+    message: `${message}: ${coolifyErrorMessage(error, "unknown error")}`,
     secretKey,
     shouldRetry: !(status && [400, 401, 403, 404, 422].includes(status))
   });
@@ -75,9 +72,8 @@ const getCoolifyEnvVarsApi = async (
 ): Promise<TCoolifyEnvVarsApi> => {
   try {
     return {
-      connection: await resolveCoolifyGateway(connection, gatewayRoutingService),
-      envsPath: `/${COOLIFY_RESOURCE_PATH[resourceType]}/${encodeURIComponent(resourceId)}/envs`,
-      deps: { gatewayConnectionService }
+      client: await new CoolifyClient(connection, { gatewayConnectionService }).resolveGateway(gatewayRoutingService),
+      envsPath: `/${COOLIFY_RESOURCE_PATH[resourceType]}/${encodeURIComponent(resourceId)}/envs`
     };
   } catch (error) {
     throw toSyncError(error, "Failed to resolve the Coolify connection's gateway");
@@ -85,9 +81,9 @@ const getCoolifyEnvVarsApi = async (
 };
 
 // Not paginated; Coolify returns every variable of the resource in one response
-const listCoolifyEnvVars = async ({ connection, envsPath, deps }: TCoolifyEnvVarsApi) => {
+const listCoolifyEnvVars = async ({ client, envsPath }: TCoolifyEnvVarsApi) => {
   try {
-    return await coolifyRequest<TCoolifyEnvVar[]>(connection, { method: "GET", path: envsPath }, deps);
+    return await client.request<TCoolifyEnvVar[]>({ method: "GET", path: envsPath });
   } catch (error) {
     throw toSyncError(error, "Failed to list Coolify environment variables");
   }
@@ -95,26 +91,19 @@ const listCoolifyEnvVars = async ({ connection, envsPath, deps }: TCoolifyEnvVar
 
 // Coolify upserts a batch by key one variable at a time, so batches are kept small enough to finish within the
 // request timeout, and a failure part way through leaves the earlier variables written
-const upsertCoolifyEnvVars = async (
-  { connection, envsPath, deps }: TCoolifyEnvVarsApi,
-  envVars: TCoolifyEnvVarUpsert[]
-) => {
+const upsertCoolifyEnvVars = async ({ client, envsPath }: TCoolifyEnvVarsApi, envVars: TCoolifyEnvVarUpsert[]) => {
   try {
     for (const batch of chunkArray(envVars, COOLIFY_UPSERT_BATCH_SIZE)) {
-      await coolifyRequest(connection, { method: "PATCH", path: `${envsPath}/bulk`, data: { data: batch } }, deps);
+      await client.request({ method: "PATCH", path: `${envsPath}/bulk`, data: { data: batch } });
     }
   } catch (error) {
     throw toSyncError(error, "Failed to update Coolify environment variables");
   }
 };
 
-const deleteCoolifyEnvVar = async ({ connection, envsPath, deps }: TCoolifyEnvVarsApi, envVar: TCoolifyEnvVar) => {
+const deleteCoolifyEnvVar = async ({ client, envsPath }: TCoolifyEnvVarsApi, envVar: TCoolifyEnvVar) => {
   try {
-    await coolifyRequest(
-      connection,
-      { method: "DELETE", path: `${envsPath}/${encodeURIComponent(envVar.uuid)}` },
-      deps
-    );
+    await client.request({ method: "DELETE", path: `${envsPath}/${encodeURIComponent(envVar.uuid)}` });
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 404) return;
 

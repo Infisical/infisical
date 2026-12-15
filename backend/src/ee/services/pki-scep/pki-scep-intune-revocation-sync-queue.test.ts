@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file */
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -48,12 +49,44 @@ vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal
   INTUNE_MAX_REVOCATION_REQUESTS: 500,
   IntuneRevocationErrorCode: { None: "0", NonRetryableServiceException: "4000" },
   MicrosoftEntraTokenResource: { Graph: "graph", Intune: "intune" },
-  getMicrosoftEntraToken: (...args: unknown[]) => getMicrosoftEntraToken(...args),
-  discoverPkiConnectorServiceUri: vi
-    .fn()
-    .mockResolvedValue("https://fef.example.manage.microsoft.com/PkiConnectorFEService"),
-  intuneDownloadRevocationRequests: (...args: unknown[]) => downloadRevocationRequests(...args),
-  intuneUploadRevocationResults: (args: TUploadedResults) => uploadRevocationResults(args)
+  MicrosoftIntuneClient: class {
+    credentials: unknown;
+
+    constructor({ credentials }: { credentials: unknown }) {
+      this.credentials = credentials;
+    }
+
+    getEntraToken(scope: unknown) {
+      return getMicrosoftEntraToken(this.credentials, scope);
+    }
+
+    discoverPkiConnectorServiceUri = vi
+      .fn()
+      .mockResolvedValue("https://fef.example.manage.microsoft.com/PkiConnectorFEService");
+  },
+  IntuneServiceClient: class {
+    serviceUri: string;
+
+    intuneAccessToken: string;
+
+    constructor(serviceUri: string, intuneAccessToken: string) {
+      this.serviceUri = serviceUri;
+      this.intuneAccessToken = intuneAccessToken;
+    }
+
+    downloadRevocationRequests(caConfiguration: string) {
+      return downloadRevocationRequests({
+        intuneAccessToken: this.intuneAccessToken,
+        serviceUri: this.serviceUri,
+        caConfiguration
+      });
+    }
+
+    // eslint-disable-next-line class-methods-use-this
+    uploadRevocationResults(results: TUploadedResults["results"]) {
+      return uploadRevocationResults({ results });
+    }
+  }
 }));
 
 const ISSUER = "CN=Test";

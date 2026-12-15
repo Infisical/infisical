@@ -15,7 +15,7 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { ProjectPermissionAppConnectionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
-import { ADCS_KERBEROS_GATEWAY_POOL_FILTER } from "../../clients/adcs/adcs-connection-fns";
+import { ADCS_KERBEROS_GATEWAY_POOL_FILTER } from "../../clients/adcs/client";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { ADCSConnectionMethod } from "../../models/providers/adcs/adcs-connection-enums";
 import { KubernetesConnectionMethod } from "../../models/providers/kubernetes/kubernetes-connection-enums";

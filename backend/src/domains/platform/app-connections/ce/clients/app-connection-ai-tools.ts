@@ -7,8 +7,8 @@ import { TAiTool, TAiToolDeps, TAppConnectionAiTool } from "@app/services/ai/ai-
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../models/app-connection-maps";
 import { TAppConnection } from "../models/app-connection-types";
-import { JIRA_AI_TOOLS } from "./jira/jira-ai-tools";
-import { LINEAR_AI_TOOLS } from "./linear/linear-ai-tools";
+import { JIRA_AI_TOOLS } from "./jira/ai-tools";
+import { LINEAR_AI_TOOLS } from "./linear/ai-tools";
 
 // Apps listed here can be added as context to any AI feature
 export const APP_CONNECTION_AI_TOOLS: Partial<

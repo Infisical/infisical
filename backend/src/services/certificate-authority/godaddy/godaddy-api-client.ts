@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 
-import { extractGoDaddyErrorMessage } from "@app/domains/platform/app-connections/ce/module";
+import { goDaddyErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import {
@@ -28,7 +28,7 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
   const wrap = <T>(fn: () => Promise<T>, action: string, { placesOrder = false }: { placesOrder?: boolean } = {}) =>
     fn().catch((error: unknown) => {
       if (error instanceof AxiosError) {
-        const message = `GoDaddy ${action} failed: ${extractGoDaddyErrorMessage(error)}`;
+        const message = `GoDaddy ${action} failed: ${goDaddyErrorMessage(error)}`;
         if (placesOrder && (isCaRequestNeverSent(error) || error.response?.status === 429)) {
           throw new RetryableCaError(message);
         }

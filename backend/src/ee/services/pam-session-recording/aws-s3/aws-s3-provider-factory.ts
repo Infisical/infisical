@@ -16,9 +16,9 @@ import {
   AppConnectionProvider,
   AWSRegion,
   TAppConnection,
-  getAwsConnectionConfig,
+  AwsClient,
   TAwsConnectionConfig,
-  getS3CompatibleConnectionConfig
+  S3CompatibleClient
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { createS3Client } from "@app/lib/aws/s3";
@@ -45,7 +45,7 @@ export const resolveS3RecordingAccess = async (
   instanceConfigService: TInstanceConfigService
 ): Promise<Pick<TPamRecordingResolvedConfig, "region" | "endpoint" | "getHttpsAgent" | "awsCredentials">> => {
   if (appConnection.app === AppConnectionProvider.S3Compatible) {
-    const s3Config = await getS3CompatibleConnectionConfig(appConnection, instanceConfigService);
+    const s3Config = await new S3CompatibleClient(appConnection, instanceConfigService).getConfig();
     return {
       region: s3Config.region,
       endpoint: s3Config.endpoint,
@@ -64,11 +64,10 @@ export const resolveS3RecordingAccess = async (
     throw new BadRequestError({ message: "Select the AWS region of the recording bucket" });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     appConnection as unknown as TAwsConnectionConfig,
-    instanceConfigService,
-    region as AWSRegion
-  );
+    instanceConfigService
+  ).getConfig(region as AWSRegion);
   return { region, awsCredentials: awsConfig.credentials };
 };
 

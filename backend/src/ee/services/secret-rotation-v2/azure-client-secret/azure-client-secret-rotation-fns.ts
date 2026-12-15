@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
-import { getAzureClientSecretsConnectionAccessToken } from "@app/domains/platform/app-connections/ce/module";
+import { AzureClientSecretsClient, AzureGraphClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   AzureAddPasswordResponse,
   TAzureClientSecretRotationGeneratedCredentials,
@@ -18,8 +18,6 @@ import {
 import { request } from "@app/lib/config/request";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-
-const GRAPH_API_BASE = "https://graph.microsoft.com/v1.0";
 
 type AzureErrorResponse = { error: { message: string } };
 
@@ -64,7 +62,7 @@ export const azureClientSecretRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  kmsDataKeyService,
+  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   _keyStore,
@@ -86,21 +84,18 @@ export const azureClientSecretRotationFactory: TRotationFactory<
       });
     }
 
-    return getAzureClientSecretsConnectionAccessToken(
-      connection.id,
+    return new AzureClientSecretsClient(connection, {
       connectionAccessService,
-      kmsDataKeyService,
       instanceConfigService,
       oidcIssuerService
-    );
+    }).getAccessToken();
   };
 
   /**
    * Creates a new client secret for the Azure app.
    */
   const $rotateClientSecret = async () => {
-    const accessToken = await getAccessToken();
-    const endpoint = `${GRAPH_API_BASE}/applications/${objectId}/addPassword`;
+    const graph = new AzureGraphClient(await getAccessToken());
 
     const now = new Date();
     const formattedDate = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(
@@ -112,21 +107,10 @@ export const azureClientSecretRotationFactory: TRotationFactory<
     endDateTime.setDate(now.getDate() + rotationInterval * 2 + EXPIRY_PADDING_IN_DAYS); // give 72 hour buffer
 
     try {
-      const { data } = await request.post<AzureAddPasswordResponse>(
-        endpoint,
-        {
-          passwordCredential: {
-            displayName: `Infisical Rotated Secret (${formattedDate})`,
-            endDateTime: endDateTime.toISOString()
-          }
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json"
-          }
-        }
-      );
+      const { data } = await graph.addPassword<AzureAddPasswordResponse>(objectId, {
+        displayName: `Infisical Rotated Secret (${formattedDate})`,
+        endDateTime: endDateTime.toISOString()
+      });
 
       if (!data?.secretText || !data?.keyId) {
         throw new Error("Invalid response from Azure: missing secretText or keyId.");
@@ -156,16 +140,10 @@ export const azureClientSecretRotationFactory: TRotationFactory<
    * Checks if a credential with the given keyId exists.
    */
   const credentialExists = async (keyId: string): Promise<boolean> => {
-    const accessToken = await getAccessToken();
-    const endpoint = `${GRAPH_API_BASE}/applications/${objectId}/passwordCredentials`;
+    const graph = new AzureGraphClient(await getAccessToken());
 
     try {
-      const { data } = await request.get<{ value: Array<{ keyId: string }> }>(endpoint, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json"
-        }
-      });
+      const { data } = await graph.listPasswordCredentials(objectId);
 
       return data.value?.some((credential) => credential.keyId === keyId) || false;
     } catch (error: unknown) {
@@ -184,24 +162,10 @@ export const azureClientSecretRotationFactory: TRotationFactory<
   };
 
   const $removeClientSecret = async (keyId: string) => {
-    const accessToken = await getAccessToken();
-    const endpoint = `${GRAPH_API_BASE}/applications/${objectId}/removePassword`;
+    const graph = new AzureGraphClient(await getAccessToken());
 
     try {
-      await withAzureConcurrentRequestRetry(
-        () =>
-          request.post(
-            endpoint,
-            { keyId },
-            {
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-                "Content-Type": "application/json"
-              }
-            }
-          ),
-        "remove credential"
-      );
+      await withAzureConcurrentRequestRetry(() => graph.removePassword(objectId, keyId), "remove credential");
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
         const message = getAzureErrorMessage(error);

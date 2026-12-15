@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
-import { VenafiRegion, getVenafiBaseUrl, getVenafiHeaders } from "@app/domains/platform/app-connections/ce/module";
+import { VenafiRegion, venafiBaseUrl, venafiHeaders } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
@@ -57,7 +57,7 @@ export const submitCsrToVenafi = async ({
   csr,
   destinationConfig
 }: TSubmitCsrToVenafiParams): Promise<string> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
   try {
     const { data } = await request.post<TVenafiCertificateRequestResponse>(
       `${baseUrl}/outagedetection/v1/certificaterequests`,
@@ -70,7 +70,7 @@ export const submitCsrToVenafi = async ({
         })
       },
       {
-        headers: getVenafiHeaders(apiKey)
+        headers: venafiHeaders(apiKey)
       }
     );
 
@@ -97,13 +97,13 @@ export const checkVenafiRequestStatus = async ({
   region,
   requestId
 }: TVenafiApiParams & { requestId: string }): Promise<TVenafiCertificateRequestItem> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
 
   try {
     const { data } = await request.get<TVenafiCertificateRequestItem>(
       `${baseUrl}/outagedetection/v1/certificaterequests/${requestId}`,
       {
-        headers: getVenafiHeaders(apiKey)
+        headers: venafiHeaders(apiKey)
       }
     );
 
@@ -125,7 +125,7 @@ export const downloadVenafiCertificate = async ({
   region,
   certificateId
 }: TVenafiApiParams & { certificateId: string }): Promise<string> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
 
   try {
     const { data } = await request.get<string>(`${baseUrl}/outagedetection/v1/certificates/${certificateId}/contents`, {
@@ -197,7 +197,7 @@ export const renewVenafiCertificate = async ({
   csr: string;
   destinationConfig: TVenafiDestinationConfig;
 }): Promise<string> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
 
   try {
     const { data } = await request.post<TVenafiCertificateRequestResponse>(
@@ -212,7 +212,7 @@ export const renewVenafiCertificate = async ({
         })
       },
       {
-        headers: getVenafiHeaders(apiKey)
+        headers: venafiHeaders(apiKey)
       }
     );
 

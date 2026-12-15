@@ -4,9 +4,8 @@ import RE2 from "re2";
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
+  AdcsClient,
   AdcsNoAnswerError,
-  executeAdcsGatewayOperation,
-  resolveAdcsCaName,
   TConnectionAccessService,
   AppConnectionProvider
 } from "@app/domains/platform/app-connections/ce/module";
@@ -222,10 +221,14 @@ export const ADCSCertificateAuthorityFns = ({
 
     // The CA name is optional on input: when omitted, it is discovered from the CA host over the
     // gateway (before the transaction, since discovery is a network call).
-    const resolvedCaName = await resolveAdcsCaName(
+    const resolvedCaName = await AdcsClient.resolveCaName(
       caName,
-      () => getAdcsConnectionCredentials(appConnectionId, connectionAccessService),
-      { gatewayConnectionService, gatewayRoutingService, gatewayReadService },
+      async () =>
+        new AdcsClient(await getAdcsConnectionCredentials(appConnectionId, connectionAccessService), {
+          gatewayConnectionService,
+          gatewayRoutingService,
+          gatewayReadService
+        }),
       { ensureReachable: true }
     );
 
@@ -322,10 +325,14 @@ export const ADCSCertificateAuthorityFns = ({
       if (!configChanged && existingCaName) {
         resolvedUpdateCaName = existingCaName;
       } else {
-        resolvedUpdateCaName = await resolveAdcsCaName(
+        resolvedUpdateCaName = await AdcsClient.resolveCaName(
           configuration.caName,
-          () => getAdcsConnectionCredentials(configuration.appConnectionId, connectionAccessService),
-          { gatewayConnectionService, gatewayRoutingService, gatewayReadService },
+          async () =>
+            new AdcsClient(await getAdcsConnectionCredentials(configuration.appConnectionId, connectionAccessService), {
+              gatewayConnectionService,
+              gatewayRoutingService,
+              gatewayReadService
+            }),
           { ensureReachable: true }
         );
       }
@@ -532,23 +539,25 @@ export const ADCSCertificateAuthorityFns = ({
       csrDerBase64 = generated.csrDerBase64;
     }
 
-    const enrollResult = await executeAdcsGatewayOperation<AdcsEnrollResult>(
-      {
-        ...adcsConnection,
+    const enrollResult = await new AdcsClient(adcsConnection, {
+      gatewayConnectionService,
+      gatewayRoutingService,
+      gatewayReadService
+    })
+      .execute<AdcsEnrollResult>({
         endpoint: "/v1/enroll",
         caName: adcsCa.configuration.caName,
         params: { template: templateInput, csr: csrDerBase64 }
-      },
-      { gatewayConnectionService, gatewayRoutingService, gatewayReadService }
-    ).catch((error: unknown) => {
-      if (error instanceof GatewayTransportError) throw new RetryableCaError(error.message);
-      if (error instanceof AdcsNoAnswerError) {
-        throw new CaOrderOutcomeUnknownError(
-          `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate for '${commonName}' may have been issued by CA '${adcsCa.configuration.caName}': check there before requesting it again.`
-        );
-      }
-      throw error;
-    });
+      })
+      .catch((error: unknown) => {
+        if (error instanceof GatewayTransportError) throw new RetryableCaError(error.message);
+        if (error instanceof AdcsNoAnswerError) {
+          throw new CaOrderOutcomeUnknownError(
+            `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate for '${commonName}' may have been issued by CA '${adcsCa.configuration.caName}': check there before requesting it again.`
+          );
+        }
+        throw error;
+      });
 
     if (enrollResult.disposition !== ADCS_DISPOSITION_ISSUED || !enrollResult.certificatePem) {
       throw new BadRequestError({
@@ -690,14 +699,14 @@ export const ADCSCertificateAuthorityFns = ({
       connectionAccessService
     );
 
-    const { templates } = await executeAdcsGatewayOperation<AdcsTemplatesResult>(
-      {
-        ...adcsConnection,
-        endpoint: "/v1/templates",
-        caName: adcsCa.configuration.caName
-      },
-      { gatewayConnectionService, gatewayRoutingService, gatewayReadService }
-    );
+    const { templates } = await new AdcsClient(adcsConnection, {
+      gatewayConnectionService,
+      gatewayRoutingService,
+      gatewayReadService
+    }).execute<AdcsTemplatesResult>({
+      endpoint: "/v1/templates",
+      caName: adcsCa.configuration.caName
+    });
 
     // The enrollment path sends `CertificateTemplate:<name>`, so the stored value must be the template name.
     return templates.map((template) => ({
@@ -739,15 +748,15 @@ export const ADCSCertificateAuthorityFns = ({
     // so it targets /v1/revoke and requires the connection account to hold Manage CA (Certificate Manager)
     // rights rather than just Enroll. AD CS identifies the certificate by its serial number as plain hex
     // with no leading "0x" — the form it is already stored in — so it is forwarded unchanged.
-    await executeAdcsGatewayOperation<AdcsRevokeResult>(
-      {
-        ...adcsConnection,
-        endpoint: "/v1/revoke",
-        caName: adcsCa.configuration.caName,
-        params: { serialNumber, reason: ADCS_CRL_REASON_CODES[reason] }
-      },
-      { gatewayConnectionService, gatewayRoutingService, gatewayReadService }
-    );
+    await new AdcsClient(adcsConnection, {
+      gatewayConnectionService,
+      gatewayRoutingService,
+      gatewayReadService
+    }).execute<AdcsRevokeResult>({
+      endpoint: "/v1/revoke",
+      caName: adcsCa.configuration.caName,
+      params: { serialNumber, reason: ADCS_CRL_REASON_CODES[reason] }
+    });
 
     logger.info(
       `Microsoft ADCS certificate revocation submitted [caId=${caId}] [certificateId=${cert.id}] [serialNumber=${serialNumber}] [reason=${reason}]`

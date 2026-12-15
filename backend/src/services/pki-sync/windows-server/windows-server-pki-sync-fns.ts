@@ -3,11 +3,13 @@ import RE2 from "re2";
 
 import {
   AppConnectionProvider,
+  LdapClient,
   LdapTargetConfigurationError,
-  resolveLdapBackedHostCredentials,
-  executeWinRMGatewayOperation,
+  toLdapConnectionConfig,
   TWinRMConnection,
-  TWinRMCredentials
+  TWinRMCredentials,
+  TWinRMGatewayDeps,
+  WinRMClient
 } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
@@ -117,19 +119,17 @@ const buildLdapBackedWinRMTarget = async (
   const { host, port, sslEnabled, sslRejectUnauthorized, sslCertificate } =
     pkiSync.destinationConfig as TWindowsServerPkiSyncConfig;
 
-  const credentials = await resolveLdapBackedHostCredentials(
-    { connection, host },
-    {
-      gatewayConnectionService: gatewayServices.gatewayConnectionService,
-      gatewayRoutingService: gatewayServices.gatewayRoutingService,
-      keyStore: gatewayServices.keyStore
-    }
-  ).catch((err: unknown) => {
-    if (err instanceof LdapTargetConfigurationError) {
-      throw new PkiSyncError({ shouldRetry: false, message: err.message });
-    }
-    throw err;
-  });
+  const credentials = await new LdapClient(toLdapConnectionConfig(connection), {
+    gatewayConnectionService: gatewayServices.gatewayConnectionService,
+    gatewayRoutingService: gatewayServices.gatewayRoutingService
+  })
+    .resolveHostCredentials({ host, connectionName: connection.name }, gatewayServices.keyStore)
+    .catch((err: unknown) => {
+      if (err instanceof LdapTargetConfigurationError) {
+        throw new PkiSyncError({ shouldRetry: false, message: err.message });
+      }
+      throw err;
+    });
 
   return {
     credentials: {
@@ -188,7 +188,7 @@ export const reconcileWindowsServerRemovals = async (args: {
   target: TWinRMSyncTarget;
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "removeCertificates">;
   certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1];
+  gatewayDeps: TWinRMGatewayDeps;
 }): Promise<{ removed: number; failedRemovals: Array<{ name: string; error: string }> }> => {
   const { pkiSync, certificateMap, deliveredPaths, target, certificateSyncDAL, certificateDAL, gatewayDeps } = args;
   const failedRemovals: Array<{ name: string; error: string }> = [];
@@ -228,10 +228,10 @@ export const reconcileWindowsServerRemovals = async (args: {
 
   try {
     if (orphanPaths.length > 0) {
-      await executeWinRMGatewayOperation(
-        { ...target, endpoint: WinRmRpcEndpoint.RemoveFiles, params: { paths: orphanPaths } },
-        gatewayDeps
-      );
+      await new WinRMClient(target, gatewayDeps).execute({
+        endpoint: WinRmRpcEndpoint.RemoveFiles,
+        params: { paths: orphanPaths }
+      });
     }
     await certificateSyncDAL.removeCertificates(
       pkiSync.id,
@@ -252,19 +252,15 @@ const executeWindowsServerHostCommand = async (
   kind: HostCommandKind,
   plan: { command: string; context: THostCommandContext },
   target: TWinRMSyncTarget,
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1]
+  gatewayDeps: TWinRMGatewayDeps
 ): Promise<THostCommandExecutionResult> => {
-  const result = await executeWinRMGatewayOperation<WinRmRunCommandResult>(
-    {
-      ...target,
-      endpoint: WinRmRpcEndpoint.RunCommand,
-      params: {
-        command: renderHostCommandContext(plan.command, plan.context, toPowerShellLiteral),
-        timeoutMs: HOST_COMMAND_TIMEOUT_MS[kind]
-      }
-    },
-    gatewayDeps
-  );
+  const result = await new WinRMClient(target, gatewayDeps).execute<WinRmRunCommandResult>({
+    endpoint: WinRmRpcEndpoint.RunCommand,
+    params: {
+      command: renderHostCommandContext(plan.command, plan.context, toPowerShellLiteral),
+      timeoutMs: HOST_COMMAND_TIMEOUT_MS[kind]
+    }
+  });
   return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode };
 };
 
@@ -277,7 +273,7 @@ const runWindowsServerHealthCheckCommand = async ({
   pkiSync: THealthCheckTarget;
   certificateMap: TCertificateMap;
   resolveTarget: () => Promise<TWinRMSyncTarget>;
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1];
+  gatewayDeps: TWinRMGatewayDeps;
 }): Promise<THealthCheckCommandResult | undefined> => {
   const options = (pkiSync.syncOptions ?? {}) as TWindowsServerSyncOptions;
   const config = pkiSync.destinationConfig as TWindowsServerPkiSyncConfig;
@@ -314,7 +310,7 @@ const runWindowsServerPostSyncCommand = ({
   syncId: string;
   plan: TPostSyncCommandPlan;
   target: TWinRMSyncTarget;
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1];
+  gatewayDeps: TWinRMGatewayDeps;
 }) =>
   runPostSyncCommand({
     syncId,
@@ -423,14 +419,10 @@ export const windowsServerPkiSyncFactory = ({
           throw new PkiSyncError({ message: buildFileCollisionMessage(collidingPath) });
         }
 
-        await executeWinRMGatewayOperation(
-          {
-            ...target,
-            endpoint: WinRmRpcEndpoint.DeliverFiles,
-            params: { files, accessRules: options.fileAccessRules ?? [] }
-          },
-          gatewayDeps
-        );
+        await new WinRMClient(target, gatewayDeps).execute({
+          endpoint: WinRmRpcEndpoint.DeliverFiles,
+          params: { files, accessRules: options.fileAccessRules ?? [] }
+        });
 
         paths.forEach((deliveredPath) => deliveredPaths.add(deliveredPath));
         deliveredCertificates.push({ paths, commonName: certData.commonName ?? undefined });
@@ -535,10 +527,10 @@ export const windowsServerPkiSyncFactory = ({
 
     if (pathsToRemove.size > 0) {
       const target = await buildWinRMTarget(pkiSync, gatewayDeps);
-      await executeWinRMGatewayOperation(
-        { ...target, endpoint: WinRmRpcEndpoint.RemoveFiles, params: { paths: Array.from(pathsToRemove) } },
-        gatewayDeps
-      );
+      await new WinRMClient(target, gatewayDeps).execute({
+        endpoint: WinRmRpcEndpoint.RemoveFiles,
+        params: { paths: Array.from(pathsToRemove) }
+      });
     }
 
     // Untrack the removed certificates so they are no longer reported as synced and not re-delivered.
@@ -561,7 +553,7 @@ export const windowsServerPkiSyncFactory = ({
 
     try {
       await withReachabilityDeadline(() =>
-        executeWinRMGatewayOperation({ ...target, endpoint: WinRmRpcEndpoint.Test }, gatewayDeps)
+        new WinRMClient(target, gatewayDeps).execute({ endpoint: WinRmRpcEndpoint.Test })
       );
     } catch (err) {
       const gatewayLabel = await resolveGatewayLabel(gatewayReadService, target.gatewayId);

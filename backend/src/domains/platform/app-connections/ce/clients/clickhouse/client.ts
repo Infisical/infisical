@@ -1,0 +1,171 @@
+import { isIPv6 } from "node:net";
+import { Readable } from "node:stream";
+import { gunzipSync } from "node:zlib";
+
+import { ClickHouseClient as ClickHouseDriverClient, createClient } from "@clickhouse/client";
+
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { buildUncachedSsrfSafeAgent } from "@app/lib/validator";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
+
+import { AppConnectionProvider } from "../../models/app-connection-enums";
+import { ClickHouseConnectionMethod } from "../../models/providers/clickhouse/clickhouse-connection-enums";
+import { TClickHouseConnection } from "../../models/providers/clickhouse/clickhouse-connection-types";
+
+const REQUEST_TIMEOUT_MS = 10_000;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+
+export const clickHouseConnectionOption = () => {
+  return {
+    name: "ClickHouse" as const,
+    app: AppConnectionProvider.ClickHouse as const,
+    methods: Object.values(ClickHouseConnectionMethod) as [ClickHouseConnectionMethod.UsernameAndPassword],
+    supportsPlatformManagement: false as const
+  };
+};
+
+const readResponse = async (stream: Readable) => {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  // throwing out of the loop destroys the stream, so an oversized response stops downloading
+  for await (const chunk of stream as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_RESPONSE_BYTES) throw new Error("ClickHouse returned a response larger than 1 MB");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+};
+
+// The client decompresses and buffers a whole error response before throwing, so a small gzip
+// body could expand to hundreds of megabytes. Read the raw response with a size cap instead.
+export const executeClickHouseStatement = async (client: ClickHouseDriverClient, query: string) => {
+  const response = await client.exec({ query, decompress_response_stream: false, ignore_error_response: true });
+  const body = await readResponse(response.stream);
+  const status = response.http_status_code ?? 0;
+  if (status >= 200 && status < 300) return;
+
+  let errorText: string;
+  try {
+    errorText = (
+      response.response_headers["content-encoding"] === "gzip"
+        ? gunzipSync(body, { maxOutputLength: MAX_RESPONSE_BYTES })
+        : body
+    ).toString();
+  } catch {
+    throw new Error("ClickHouse returned an error response Infisical couldn't read");
+  }
+  // not the client's parseError: its regex backtracks for seconds on a crafted error body
+  throw new Error(errorText);
+};
+
+const buildUrl = (sslEnabled: boolean, host: string, port: number) =>
+  `${sslEnabled ? "https" : "http"}://${isIPv6(host) ? `[${host}]` : host}:${port}`;
+
+const runWithClient = async <T>(
+  credentials: TClickHouseConnection["credentials"],
+  operation: (client: ClickHouseDriverClient) => Promise<T>,
+  proxyPort?: number
+) => {
+  const targetUrl = buildUrl(credentials.sslEnabled, credentials.host, credentials.port);
+  const isProxied = proxyPort !== undefined;
+  const url = isProxied ? buildUrl(credentials.sslEnabled, "localhost", proxyPort) : targetUrl;
+
+  const client = createClient({
+    url,
+    username: credentials.username,
+    password: credentials.password,
+    database: credentials.database,
+    request_timeout: REQUEST_TIMEOUT_MS,
+    // through the gateway's local proxy, requests and TLS still name the real server, and there is
+    // nothing to validate or pin. Direct connections pin DNS to the IPs that pass validation.
+    ...(isProxied && { http_headers: { Host: new URL(targetUrl).host } }),
+    http_agent: await buildUncachedSsrfSafeAgent(url, {
+      ca: credentials.sslCertificate,
+      rejectUnauthorized: credentials.sslRejectUnauthorized,
+      ...(isProxied && { allowPrivateIps: true, servername: credentials.host })
+    })
+  });
+
+  try {
+    return await operation(client);
+  } finally {
+    await client.close();
+  }
+};
+
+export type TClickHouseClientDeps = {
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+};
+
+/** Opens a ClickHouse client on one connection's server, directly or through its gateway. */
+export class ClickHouseClient {
+  constructor(
+    private readonly connection: Pick<TClickHouseConnection, "credentials" | "gatewayId" | "gatewayPoolId">,
+    private readonly deps: TClickHouseClientDeps
+  ) {}
+
+  async execute<T>(operation: (client: ClickHouseDriverClient) => Promise<T>): Promise<T> {
+    const { gatewayConnectionService, gatewayRoutingService } = this.deps;
+    const { credentials, gatewayId: directGatewayId, gatewayPoolId } = this.connection;
+
+    if (gatewayPoolId && !gatewayRoutingService) {
+      throw new RuleViolationError({
+        message: "This ClickHouse connection uses a Gateway pool, which is not supported on this operation"
+      });
+    }
+
+    const gatewayId =
+      gatewayPoolId && gatewayRoutingService
+        ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+        : directGatewayId;
+
+    if (gatewayId) {
+      const [targetHost] = await verifyHostInputValidity({
+        host: credentials.host,
+        isGateway: true,
+        isDynamicSecret: false
+      });
+      const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+        gatewayId,
+        targetHost,
+        targetPort: credentials.port
+      });
+
+      // Falling through to the direct path here would silently bypass the gateway the connection is
+      // pinned to and dial the target host from the platform instead.
+      if (!platformConnectionDetails) {
+        throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
+      }
+
+      return gatewayConnectionService.withProxy((proxyPort) => runWithClient(credentials, operation, proxyPort), {
+        protocol: GatewayProxyProtocol.Tcp,
+        ...platformConnectionDetails
+      });
+    }
+
+    return runWithClient(credentials, operation);
+  }
+
+  async validateCredentials() {
+    try {
+      await this.execute((client) => executeClickHouseStatement(client, "SELECT 1"));
+
+      return this.connection.credentials;
+    } catch (err) {
+      if (isBadRequestError(err)) {
+        throw err;
+      }
+      throw new RuleViolationError({
+        message: `Unable to validate connection: ${(err as Error)?.message || "verify credentials"}`
+      });
+    }
+  }
+}

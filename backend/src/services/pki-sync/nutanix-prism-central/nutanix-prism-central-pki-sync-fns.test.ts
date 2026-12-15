@@ -1,3 +1,5 @@
+import { NutanixPrismCentralClient } from "@app/domains/platform/app-connections/ce/module";
+
 import { inferPrivateKeyAlgorithm, nutanixPrismCentralPkiSyncFactory } from "./nutanix-prism-central-pki-sync-fns";
 
 const nutanixRequest = vi.hoisted(() => vi.fn());
@@ -6,14 +8,9 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importActual) => ({
-  ...(await importActual<object>()),
-  executeNutanixOperationWithGateway: (
-    _config: unknown,
-    _gatewayV2Service: unknown,
-    operation: (makeRequest: unknown) => unknown
-  ) => operation(nutanixRequest)
-}));
+vi.spyOn(NutanixPrismCentralClient.prototype, "execute").mockImplementation(
+  (operation: (makeRequest: never) => Promise<unknown>) => operation(nutanixRequest as never) as never
+);
 
 // Self-signed test fixtures (CN=test.example.com), one per key type.
 const RSA_2048_CERT = `-----BEGIN CERTIFICATE-----

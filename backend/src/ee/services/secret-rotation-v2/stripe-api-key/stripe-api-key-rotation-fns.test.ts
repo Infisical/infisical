@@ -8,7 +8,7 @@ import { TSecretRotationV2Raw } from "@app/ee/services/secret-rotation-v2/secret
 const { getMock, postMock, authorizeMock } = vi.hoisted(() => ({
   getMock: vi.fn<(url: string, config?: unknown) => Promise<unknown>>(),
   postMock: vi.fn<(url: string, body?: unknown, config?: unknown) => Promise<unknown>>(),
-  authorizeMock: vi.fn<(connectionId: string) => Promise<void>>()
+  authorizeMock: vi.fn<(connectionId: string, deps: unknown) => Promise<void>>()
 }));
 
 vi.mock("@app/lib/config/request", async (importOriginal) => ({
@@ -17,7 +17,16 @@ vi.mock("@app/lib/config/request", async (importOriginal) => ({
 }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  assertStripeConnectionAuthorized: authorizeMock
+  StripeClient: class {
+    constructor(
+      private readonly connection: { id: string },
+      private readonly deps: unknown
+    ) {}
+
+    assertAuthorized() {
+      return authorizeMock(this.connection.id, this.deps);
+    }
+  }
 }));
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }

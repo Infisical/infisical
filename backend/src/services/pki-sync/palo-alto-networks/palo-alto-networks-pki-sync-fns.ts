@@ -9,11 +9,11 @@ import {
   getEntries,
   isPanorama,
   listPanoramaTemplates,
+  PaloAltoNetworksClient,
   PAN_OS_LOCALHOST_ENTRY,
   PanOsApiError,
-  TPanOsClient,
-  withPanOsClient,
-  TPaloAltoNetworksConnection
+  TPaloAltoNetworksConnection,
+  TPanOsSession
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
@@ -100,7 +100,7 @@ const getProfileXpath = (config: TPaloAltoNetworksPkiSyncConfig) => {
 const getImportTarget = ({ template }: TPaloAltoNetworksPkiSyncConfig): Record<string, string> =>
   template ? { "target-tpl": template } : {};
 
-const assertDeviceMatchesConfig = async (client: TPanOsClient, config: TPaloAltoNetworksPkiSyncConfig) => {
+const assertDeviceMatchesConfig = async (client: TPanOsSession, config: TPaloAltoNetworksPkiSyncConfig) => {
   const panorama = await isPanorama(client);
   if (panorama && !config.template) {
     throw new PkiSyncError({
@@ -132,11 +132,11 @@ const toFingerprintMap = (certificateNode: unknown) =>
     ])
   );
 
-const listCertificates = async (client: TPanOsClient, config: TPaloAltoNetworksPkiSyncConfig, vsys?: string) =>
+const listCertificates = async (client: TPanOsSession, config: TPaloAltoNetworksPkiSyncConfig, vsys?: string) =>
   toFingerprintMap((await client.getConfig(getCertificatesXpath(config, vsys))).certificate);
 
 const importCaChain = async (
-  client: TPanOsClient,
+  client: TPanOsSession,
   config: TPaloAltoNetworksPkiSyncConfig,
   certificateChain: string | undefined,
   existingCertificates: Map<string, string | undefined>,
@@ -164,7 +164,7 @@ const importCaChain = async (
 };
 
 const importKeyPair = async (
-  client: TPanOsClient,
+  client: TPanOsSession,
   config: TPaloAltoNetworksPkiSyncConfig,
   name: string,
   cert: string,
@@ -197,7 +197,7 @@ const importKeyPair = async (
   }
 };
 
-const getProfileCertificate = async (client: TPanOsClient, config: TPaloAltoNetworksPkiSyncConfig) => {
+const getProfileCertificate = async (client: TPanOsSession, config: TPaloAltoNetworksPkiSyncConfig) => {
   const profile = getEntries(await client.getConfig(getProfileXpath(config)))[0];
   if (!profile) {
     throw new PkiSyncError({
@@ -208,7 +208,7 @@ const getProfileCertificate = async (client: TPanOsClient, config: TPaloAltoNetw
   return typeof profile.certificate === "string" ? profile.certificate : undefined;
 };
 
-const waitForCommitJob = async (client: TPanOsClient, jobId: string | undefined, label: string) => {
+const waitForCommitJob = async (client: TPanOsSession, jobId: string | undefined, label: string) => {
   if (!jobId) return;
   const job = await client.waitForJob(jobId);
   const failedDevices = job.devices.filter((device) => device.result !== "OK");
@@ -224,7 +224,7 @@ const waitForCommitJob = async (client: TPanOsClient, jobId: string | undefined,
 };
 
 const startCommitWithDescription = async (
-  client: TPanOsClient,
+  client: TPanOsSession,
   action: string,
   description: string,
   buildCmd: (descriptionElement: string) => string
@@ -239,7 +239,7 @@ const startCommitWithDescription = async (
 };
 
 const commitAndPush = async (
-  client: TPanOsClient,
+  client: TPanOsSession,
   config: TPaloAltoNetworksPkiSyncConfig,
   { panorama, description }: { panorama: boolean; description: string }
 ) => {
@@ -389,7 +389,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
 }: TPaloAltoNetworksPkiSyncFactoryDeps) => {
   const withClient = async <T>(
     pkiSync: TPkiSyncWithCredentials,
-    operation: (client: TPanOsClient, panorama: boolean, config: TPaloAltoNetworksPkiSyncConfig) => Promise<T>
+    operation: (client: TPanOsSession, panorama: boolean, config: TPaloAltoNetworksPkiSyncConfig) => Promise<T>
   ) => {
     const connection = {
       ...pkiSync.connection,
@@ -399,7 +399,10 @@ export const paloAltoNetworksPkiSyncFactory = ({
     let pkiSyncError: PkiSyncError | undefined;
 
     try {
-      return await withPanOsClient(connection, { gatewayConnectionService, gatewayRoutingService }, async (client) => {
+      return await new PaloAltoNetworksClient(connection, {
+        gatewayConnectionService,
+        gatewayRoutingService
+      }).withSession(async (client) => {
         try {
           return await operation(client, await assertDeviceMatchesConfig(client, config), config);
         } catch (error) {
@@ -432,7 +435,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
   type TDeployPendingMarker = ReturnType<typeof createDeployPendingMarker>;
 
   const isIssuedByInfisical = async (
-    client: TPanOsClient,
+    client: TPanOsSession,
     config: TPaloAltoNetworksPkiSyncConfig,
     projectId: string,
     name: string
@@ -470,7 +473,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
     deployPending,
     description
   }: {
-    client: TPanOsClient;
+    client: TPanOsSession;
     config: TPaloAltoNetworksPkiSyncConfig;
     panorama: boolean;
     pkiSyncId: string;
@@ -498,7 +501,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
     knownCaFingerprints,
     deployPending
   }: {
-    client: TPanOsClient;
+    client: TPanOsSession;
     config: TPaloAltoNetworksPkiSyncConfig;
     pkiSync: TPkiSyncWithCredentials;
     plannedUploads: TPlannedUpload[];
@@ -572,7 +575,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
     activeNames,
     deployPending
   }: {
-    client: TPanOsClient;
+    client: TPanOsSession;
     config: TPaloAltoNetworksPkiSyncConfig;
     pkiSync: TPkiSyncWithCredentials;
     existingSyncRecords: TCertificateSyncs[];

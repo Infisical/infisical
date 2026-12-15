@@ -1,7 +1,4 @@
-import {
-  TConnectionAccessService,
-  getCamundaConnectionAccessToken
-} from "@app/domains/platform/app-connections/ce/module";
+import { CamundaClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
@@ -82,7 +79,7 @@ export const camundaSyncFactory = ({ connectionAccessService }: TCamundaSecretSy
       connection
     } = secretSync;
 
-    const accessToken = await getCamundaConnectionAccessToken(connection, connectionAccessService);
+    const accessToken = await new CamundaClient(connection, connectionAccessService).getAccessToken();
     const camundaSecrets = await getCamundaSecrets({ accessToken, clusterUUID });
 
     for await (const entry of Object.entries(secretMap)) {
@@ -147,7 +144,7 @@ export const camundaSyncFactory = ({ connectionAccessService }: TCamundaSecretSy
       connection
     } = secretSync;
 
-    const accessToken = await getCamundaConnectionAccessToken(connection, connectionAccessService);
+    const accessToken = await new CamundaClient(connection, connectionAccessService).getAccessToken();
     const camundaSecrets = await getCamundaSecrets({ accessToken, clusterUUID });
 
     for await (const secret of Object.keys(camundaSecrets)) {
@@ -167,7 +164,7 @@ export const camundaSyncFactory = ({ connectionAccessService }: TCamundaSecretSy
       connection
     } = secretSync;
 
-    const accessToken = await getCamundaConnectionAccessToken(connection, connectionAccessService);
+    const accessToken = await new CamundaClient(connection, connectionAccessService).getAccessToken();
     const camundaSecrets = await getCamundaSecrets({ accessToken, clusterUUID });
 
     return Object.fromEntries(Object.entries(camundaSecrets).map(([key, value]) => [key, { value }]));

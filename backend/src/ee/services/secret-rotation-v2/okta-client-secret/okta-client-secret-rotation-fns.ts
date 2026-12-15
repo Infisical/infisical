@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
-import { getOktaInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
+import { OktaClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -64,7 +64,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
    * Creates a new client secret for the Okta app.
    */
   const $rotateClientSecret = async () => {
-    const instanceUrl = await getOktaInstanceUrl(connection);
+    const instanceUrl = await new OktaClient(connection).resolveInstanceUrl();
 
     try {
       const { data } = await safeRequest.post<TOktaClientSecret>(
@@ -110,7 +110,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
    * List client secrets.
    */
   const $listClientSecrets = async () => {
-    const instanceUrl = await getOktaInstanceUrl(connection);
+    const instanceUrl = await new OktaClient(connection).resolveInstanceUrl();
 
     try {
       const { data } = await safeRequest.get<TOktaClientSecret[]>(
@@ -135,7 +135,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
    * Checks if a credential with the given secretId exists.
    */
   const credentialExists = async (secretId: string): Promise<boolean> => {
-    const instanceUrl = await getOktaInstanceUrl(connection);
+    const instanceUrl = await new OktaClient(connection).resolveInstanceUrl();
 
     try {
       const { data } = await safeRequest.get<TOktaClientSecret>(
@@ -166,7 +166,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
       return; // Credential doesn't exist, nothing to revoke
     }
 
-    const instanceUrl = await getOktaInstanceUrl(connection);
+    const instanceUrl = await new OktaClient(connection).resolveInstanceUrl();
 
     try {
       // First deactivate the secret
@@ -269,7 +269,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
   const checkActiveCredentials: TRotationFactoryCheckActiveCredentials<
     TOktaClientSecretRotationGeneratedCredentials
   > = async ({ clientId: activeClientId, clientSecret }) => {
-    const instanceUrl = await getOktaInstanceUrl(connection);
+    const instanceUrl = await new OktaClient(connection).resolveInstanceUrl();
     // replace the -admin on the instanceUrl
     const apiURL = instanceUrl.replace("-admin", "");
 

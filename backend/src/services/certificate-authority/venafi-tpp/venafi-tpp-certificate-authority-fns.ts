@@ -8,10 +8,8 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  authenticateVenafiTpp,
-  getVenafiTppHeaders,
-  requestWithVenafiTppGateway,
-  revokeVenafiTppToken
+  VenafiTppClient,
+  venafiTppHeaders
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -187,17 +185,16 @@ const getVenafiTppConnection = async (
 };
 
 const submitCertificateToTpp = async ({
-  appConnection,
+  client,
   baseUrl,
   accessToken,
   policyDN,
   csrPem,
   objectName,
   altNames,
-  workToDoTimeout = 30,
-  gatewayConnectionService
+  workToDoTimeout = 30
 }: {
-  appConnection: { gatewayId?: string | null };
+  client: VenafiTppClient;
   baseUrl: string;
   accessToken: string;
   policyDN: string;
@@ -205,7 +202,6 @@ const submitCertificateToTpp = async ({
   objectName: string;
   altNames?: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
   workToDoTimeout?: number;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 }): Promise<TVenafiTppRequestResponse> => {
   const requestBody: TVenafiTppCertificateRequest = {
     PolicyDN: policyDN,
@@ -229,18 +225,14 @@ const submitCertificateToTpp = async ({
     "Venafi TPP: Submitting certificate request"
   );
 
-  const { data, status } = await requestWithVenafiTppGateway<TVenafiTppRequestResponse>(
-    appConnection,
-    gatewayConnectionService,
-    {
-      method: "POST",
-      url: `${baseUrl}/vedsdk/certificates/request`,
-      data: requestBody,
-      headers: getVenafiTppHeaders(accessToken),
-      validateStatus: (s) => s === 200 || s === 202,
-      "axios-retry": { retries: 0 }
-    }
-  );
+  const { data, status } = await client.request<TVenafiTppRequestResponse>({
+    method: "POST",
+    url: `${baseUrl}/vedsdk/certificates/request`,
+    data: requestBody,
+    headers: venafiTppHeaders(accessToken),
+    validateStatus: (s) => s === 200 || s === 202,
+    "axios-retry": { retries: 0 }
+  });
 
   logger.info(
     {
@@ -256,40 +248,34 @@ const submitCertificateToTpp = async ({
 };
 
 const retrieveCertificateFromTpp = async ({
-  appConnection,
+  client,
   baseUrl,
   accessToken,
   certificateDN,
-  includeChain = true,
-  gatewayConnectionService
+  includeChain = true
 }: {
-  appConnection: { gatewayId?: string | null };
+  client: VenafiTppClient;
   baseUrl: string;
   accessToken: string;
   certificateDN: string;
   includeChain?: boolean;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 }): Promise<{ certificate: string; chain: string }> => {
   logger.info({ certificateDN, includeChain }, "Venafi TPP: Retrieving certificate");
 
-  const { data, status } = await requestWithVenafiTppGateway<TVenafiTppRetrieveResponse>(
-    appConnection,
-    gatewayConnectionService,
-    {
-      method: "POST",
-      url: `${baseUrl}/vedsdk/certificates/retrieve`,
-      data: {
-        CertificateDN: certificateDN,
-        Format: "Base64",
-        IncludeChain: includeChain,
-        IncludePrivateKey: false,
-        RootFirstOrder: false,
-        WorkToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS
-      },
-      headers: getVenafiTppHeaders(accessToken),
-      validateStatus: (s) => s === 200 || s === 202
-    }
-  );
+  const { data, status } = await client.request<TVenafiTppRetrieveResponse>({
+    method: "POST",
+    url: `${baseUrl}/vedsdk/certificates/retrieve`,
+    data: {
+      CertificateDN: certificateDN,
+      Format: "Base64",
+      IncludeChain: includeChain,
+      IncludePrivateKey: false,
+      RootFirstOrder: false,
+      WorkToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS
+    },
+    headers: venafiTppHeaders(accessToken),
+    validateStatus: (s) => s === 200 || s === 202
+  });
 
   if (status === 202) {
     logger.info({ certificateDN }, "Venafi TPP: Certificate not yet ready (202 Accepted)");
@@ -658,7 +644,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     );
 
     const baseUrl = normalizeTppUrl(credentials.tppUrl);
-    const appConnection = { gatewayId };
+    const client = new VenafiTppClient({ gatewayId, credentials }, gatewayConnectionService);
 
     let csrPem = csr ?? "";
     let skLeaf = resume?.privateKey;
@@ -741,27 +727,25 @@ export const VenafiTppCertificateAuthorityFns = ({
     let accessToken: string | undefined;
 
     try {
-      const authResponse = await authenticateVenafiTpp({ gatewayId, credentials }, gatewayConnectionService).catch(
-        (error: unknown) => {
-          const tlsCode = caTlsVerificationErrorCode(error);
-          if (tlsCode && resume?.certificateDN) {
-            throw new BadRequestError({
-              message: `Venafi TPP accepted the certificate request (DN: ${resume.certificateDN}), but Infisical couldn't verify its HTTPS certificate (${tlsCode}) to retrieve it. ${VENAFI_TPP_TLS_HINT}`
-            });
-          }
-          const tlsError = caTlsVerificationError("Venafi TPP", error, VENAFI_TPP_TLS_HINT);
-          if (tlsError) throw tlsError;
-          const status = error instanceof AxiosError ? error.response?.status : undefined;
-          if (!resume?.certificateDN || (status !== undefined && status < 500 && status !== 429)) {
-            if (isCaRequestNeverSent(error) || (error instanceof AxiosError && isRetryableRequestError(error))) {
-              throw new RetryableCaError(`Venafi TPP authentication failed: ${(error as Error).message}`);
-            }
-            throw error;
-          }
-          logger.warn({ caId, certificateDN: resume.certificateDN, status }, "Venafi TPP: Authentication unavailable");
-          throw venafiTppPendingError(resume.certificateDN, error);
+      const authResponse = await client.authenticate().catch((error: unknown) => {
+        const tlsCode = caTlsVerificationErrorCode(error);
+        if (tlsCode && resume?.certificateDN) {
+          throw new BadRequestError({
+            message: `Venafi TPP accepted the certificate request (DN: ${resume.certificateDN}), but Infisical couldn't verify its HTTPS certificate (${tlsCode}) to retrieve it. ${VENAFI_TPP_TLS_HINT}`
+          });
         }
-      );
+        const tlsError = caTlsVerificationError("Venafi TPP", error, VENAFI_TPP_TLS_HINT);
+        if (tlsError) throw tlsError;
+        const status = error instanceof AxiosError ? error.response?.status : undefined;
+        if (!resume?.certificateDN || (status !== undefined && status < 500 && status !== 429)) {
+          if (isCaRequestNeverSent(error) || (error instanceof AxiosError && isRetryableRequestError(error))) {
+            throw new RetryableCaError(`Venafi TPP authentication failed: ${(error as Error).message}`);
+          }
+          throw error;
+        }
+        logger.warn({ caId, certificateDN: resume.certificateDN, status }, "Venafi TPP: Authentication unavailable");
+        throw venafiTppPendingError(resume.certificateDN, error);
+      });
       accessToken = authResponse.access_token;
 
       let certificateResult: { certificate: string; chain: string } | undefined;
@@ -771,15 +755,14 @@ export const VenafiTppCertificateAuthorityFns = ({
         if (skLeaf && !resume && onSubmitted) await onSubmitted({ privateKey: skLeaf });
 
         const requestResponse = await submitCertificateToTpp({
-          appConnection,
+          client,
           baseUrl,
           accessToken,
           policyDN: venafiCa.configuration.policyDN,
           csrPem,
           objectName: commonName,
           altNames,
-          workToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS,
-          gatewayConnectionService
+          workToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS
         }).catch((error: unknown) => {
           if (isCaRequestNeverSent(error)) {
             throw new RetryableCaError(
@@ -829,12 +812,11 @@ export const VenafiTppCertificateAuthorityFns = ({
       if (!certificateResult) {
         const pendingCertificateDN = certificateDN;
         certificateResult = await retrieveCertificateFromTpp({
-          appConnection,
+          client,
           baseUrl,
           accessToken,
           certificateDN: pendingCertificateDN,
-          includeChain: true,
-          gatewayConnectionService
+          includeChain: true
         }).catch((error: unknown) => {
           logger.warn(
             { caId, certificateDN: pendingCertificateDN, error: (error as Error)?.message },
@@ -1023,7 +1005,7 @@ export const VenafiTppCertificateAuthorityFns = ({
       });
     } finally {
       if (accessToken) {
-        await revokeVenafiTppToken({ gatewayId, credentials }, accessToken, gatewayConnectionService);
+        await client.revokeToken(accessToken);
       }
     }
   };

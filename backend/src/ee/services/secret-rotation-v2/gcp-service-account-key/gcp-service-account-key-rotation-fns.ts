@@ -1,7 +1,7 @@
 import { AxiosError } from "axios";
 import { JWT } from "google-auth-library";
 
-import { getGcpConnectionAuthToken } from "@app/domains/platform/app-connections/ce/module";
+import { GcpClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -67,12 +67,12 @@ export const gcpServiceAccountKeyRotationFactory: TRotationFactory<
       });
     }
 
-    return getGcpConnectionAuthToken(secretRotation.connection, {
+    return new GcpClient(secretRotation.connection, {
       connectionAccessService,
       kmsDataKeyService,
       oidcIssuerService,
       instanceConfigService
-    });
+    }).getAccessToken();
   };
 
   const {

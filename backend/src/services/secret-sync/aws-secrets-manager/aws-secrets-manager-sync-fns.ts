@@ -22,7 +22,7 @@ import {
   type UpdateSecretCommandInput
 } from "@aws-sdk/client-secrets-manager";
 
-import { getAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
+import { AwsClient } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { isAwsError } from "@app/lib/aws/error";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
@@ -49,7 +49,7 @@ const getSecretsManagerClient = async (
 ) => {
   const { destinationConfig, connection } = secretSync;
 
-  const config = await getAwsConnectionConfig(connection, instanceConfigService, destinationConfig.region);
+  const config = await new AwsClient(connection, instanceConfigService).getConfig(destinationConfig.region);
 
   const secretsManagerClient = new SecretsManagerClient({
     region: config.region,

@@ -2,7 +2,7 @@
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGcpConnectionAuthDeps } from "@app/domains/platform/app-connections/ce/module";
+import { TGcpClientDeps } from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
@@ -59,7 +59,7 @@ type TGcpCertificateManagerPkiSyncFactoryDeps = {
     | "updateSyncStatus"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
-  gcpAuthDeps: TGcpConnectionAuthDeps;
+  gcpAuthDeps: TGcpClientDeps;
 };
 
 type TPlannedCertificate = { skipReason: string } | { target: TUploadTarget };

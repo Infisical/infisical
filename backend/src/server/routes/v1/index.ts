@@ -457,7 +457,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       const appConnectionServices = {
         appConnectionsService: domains.appConnections.appConnectionsService,
         connectionAccessService: domains.appConnections.connectionAccessService,
-        providers: domains.appConnections.providerConnectionServices,
+        providers: domains.appConnections.providerLookups,
         providerRegistry: domains.appConnections.providerRegistry,
         auditLogRecorderService: domains.auditLog.auditLogRecorderService,
         telemetry: domainTelemetryRecorder(() => server.services.telemetry)

@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { MongoClient } from "mongodb";
 
-import { createMongoClient } from "@app/domains/platform/app-connections/ce/module";
+import { MongoDBClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -47,7 +47,7 @@ export const mongodbCredentialsRotationFactory: TRotationFactory<
   const $getClient = async () => {
     let client: MongoClient | null = null;
     try {
-      client = await createMongoClient(connection.credentials, { validateConnection: true });
+      client = await new MongoDBClient(connection).connect({ validateConnection: true });
       return client;
     } catch (err) {
       if (client) await client.close();
@@ -58,7 +58,7 @@ export const mongodbCredentialsRotationFactory: TRotationFactory<
   const $validateCredentials = async (credentials: TMongoDBCredentialsRotationGeneratedCredentials[number]) => {
     let client: MongoClient | null = null;
     try {
-      client = await createMongoClient(connection.credentials, {
+      client = await new MongoDBClient(connection).connect({
         authCredentials: {
           username: credentials.username,
           password: credentials.password

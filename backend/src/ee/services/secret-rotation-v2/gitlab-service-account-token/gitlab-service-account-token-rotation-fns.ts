@@ -1,4 +1,4 @@
-import { getGitLabCurrentUserId, getGitLabErrorMessage } from "@app/domains/platform/app-connections/ce/module";
+import { getGitLabCurrentUserId, gitLabErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { TRotationFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { gitLabTokenRotationFactory } from "@app/ee/services/secret-rotation-v2/shared/gitlab-token/gitlab-token-rotation-factory";
 import { BadRequestError } from "@app/lib/errors";
@@ -48,7 +48,7 @@ export const gitLabServiceAccountTokenRotationFactory: TRotationFactory<
         connectionUserId = await getGitLabCurrentUserId(auth);
       } catch (error: unknown) {
         throw new BadRequestError({
-          message: `Failed to look up the GitLab user of the connection: ${getGitLabErrorMessage(error)}`
+          message: `Failed to look up the GitLab user of the connection: ${gitLabErrorMessage(error)}`
         });
       }
 

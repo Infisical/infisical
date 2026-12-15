@@ -1,7 +1,4 @@
-import {
-  TConnectionAccessService,
-  getAzureEntraIdConnectionAccessToken
-} from "@app/domains/platform/app-connections/ce/module";
+import { AzureEntraIdClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
@@ -26,7 +23,7 @@ export const AzureEntraIdScimSyncFns = {
   syncSecrets: async (
     secretSync: TAzureEntraIdScimSyncWithCredentials,
     payload: TSecretSyncPayload,
-    { connectionAccessService, kmsDataKeyService, oidcIssuerService }: TAzureEntraIdScimSyncFactoryDeps
+    { connectionAccessService, oidcIssuerService }: TAzureEntraIdScimSyncFactoryDeps
   ): Promise<void> => {
     const secretMap = payload.flatten();
     const { servicePrincipalId } = secretSync.destinationConfig;
@@ -50,12 +47,10 @@ export const AzureEntraIdScimSyncFns = {
     }
     const [, secret] = secretEntry;
 
-    const accessToken = await getAzureEntraIdConnectionAccessToken(
-      secretSync.connection.id,
+    const accessToken = await new AzureEntraIdClient(secretSync.connection, {
       connectionAccessService,
-      kmsDataKeyService,
       oidcIssuerService
-    );
+    }).getAccessToken();
 
     await request.put(
       `https://graph.microsoft.com/v1.0/servicePrincipals/${servicePrincipalId}/synchronization/secrets`,
@@ -118,7 +113,7 @@ export const azureEntraIdScimPreSaveTransformSyncOptions: TPreSaveTransformSyncO
 // Fetches service principal display name from Azure Graph API and stores it in destinationConfig
 export const azureEntraIdScimPreSaveTransformDestinationConfig: TPreSaveTransformDestinationConfigFn = async (
   { destinationConfig, connectionId },
-  { connectionAccessService, kmsDataKeyService, oidcIssuerService }
+  { connectionAccessService, oidcIssuerService }
 ) => {
   if (!destinationConfig) return destinationConfig;
 
@@ -126,12 +121,10 @@ export const azureEntraIdScimPreSaveTransformDestinationConfig: TPreSaveTransfor
   if (!servicePrincipalId) return destinationConfig;
 
   try {
-    const accessToken = await getAzureEntraIdConnectionAccessToken(
-      connectionId,
-      connectionAccessService,
-      kmsDataKeyService,
-      oidcIssuerService
-    );
+    const accessToken = await new AzureEntraIdClient(
+      { id: connectionId },
+      { connectionAccessService, oidcIssuerService }
+    ).getAccessToken();
 
     const { data } = await request.get<{ displayName?: string }>(
       `https://graph.microsoft.com/v1.0/servicePrincipals/${servicePrincipalId as string}`,

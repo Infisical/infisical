@@ -1,11 +1,7 @@
 import { join } from "path";
 import RE2 from "re2";
 
-import {
-  getBitbucketUser,
-  listBitbucketRepositories,
-  TBitbucketConnection
-} from "@app/domains/platform/app-connections/ce/module";
+import { BitbucketClient, TBitbucketConnection } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningFindingSeverity } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   assertProviderRepositorySizeWithinLimit,
@@ -152,7 +148,7 @@ export const BitbucketSecretScanningFactory = () => {
       config: { workspaceSlug }
     } = dataSource;
 
-    const repos = await listBitbucketRepositories(connection, workspaceSlug);
+    const repos = await new BitbucketClient(connection).listRepositories(workspaceSlug);
 
     return repos.map(({ full_name, uuid }) => ({
       name: full_name,
@@ -177,7 +173,7 @@ export const BitbucketSecretScanningFactory = () => {
       throw new Error("Invalid Bitbucket repository name");
     }
 
-    const { username } = await getBitbucketUser({ email, apiToken });
+    const { username } = await new BitbucketClient(dataSource.connection).getUser();
 
     // Checked before the clone: measuring afterwards means the network, wall clock and ephemeral
     // disk have already been spent. Bitbucket reports `size` in bytes.

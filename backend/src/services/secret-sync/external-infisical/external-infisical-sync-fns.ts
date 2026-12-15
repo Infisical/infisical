@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
-import { getExternalInfisicalAccessToken } from "@app/domains/platform/app-connections/ce/module";
+import { ExternalInfisicalClient } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -44,7 +44,7 @@ type TRemoteContext = {
 
 const getRemoteContext = async (secretSync: TExternalInfisicalSyncWithCredentials): Promise<TRemoteContext> => {
   const { credentials } = secretSync.connection;
-  const accessToken = await getExternalInfisicalAccessToken(credentials);
+  const accessToken = await new ExternalInfisicalClient({ credentials }).getAccessToken();
   const baseUrl = credentials.instanceUrl.replace(/\/$/, "");
   return { accessToken, baseUrl };
 };

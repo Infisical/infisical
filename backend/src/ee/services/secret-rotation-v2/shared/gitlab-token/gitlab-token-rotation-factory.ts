@@ -1,6 +1,6 @@
 import {
   TConnectionAccessService,
-  getGitLabConnectionRequestAuth,
+  GitLabClient,
   TGitLabConnection,
   TGitLabRequestAuth
 } from "@app/domains/platform/app-connections/ce/module";
@@ -38,7 +38,6 @@ export const gitLabTokenRotationFactory = ({
   rotationInterval,
   secretsMapping,
   connectionAccessService,
-  kmsDataKeyService,
   instanceConfigService,
   tokensPath,
   resourceLabel,
@@ -69,12 +68,7 @@ export const gitLabTokenRotationFactory = ({
 }) => {
   const $getAuth = () => {
     assertGitLabConnectionCanCreateTokens(connection);
-    return getGitLabConnectionRequestAuth({
-      appConnection: connection,
-      connectionAccessService,
-      kmsDataKeyService,
-      instanceConfigService
-    });
+    return new GitLabClient(connection, { connectionAccessService, instanceConfigService }).getRequestAuth();
   };
 
   const $getTokenCreationAuth = async () => {

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
-import { RAILWAY_NON_REDEPLOYABLE_STATUSES, RailwayPublicAPI } from "@app/domains/platform/app-connections/ce/module";
+import { RAILWAY_NON_REDEPLOYABLE_STATUSES, RailwayClient } from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
@@ -17,7 +17,7 @@ export const RailwaySyncFns = {
       const { keySchema } = secretSync.syncOptions;
       const { environment } = secretSync;
 
-      const variables = await RailwayPublicAPI.getVariables(secretSync.connection, {
+      const variables = await new RailwayClient(secretSync.connection).getVariables({
         projectId: config.projectId,
         environmentId: config.environmentId,
         serviceId: config.serviceId || undefined
@@ -72,7 +72,7 @@ export const RailwaySyncFns = {
 
       const secretMapMap = Object.fromEntries(Object.entries(secretMap).map(([key, secret]) => [key, secret.value]));
 
-      const upserted = await RailwayPublicAPI.upsertCollection(secretSync.connection, {
+      const upserted = await new RailwayClient(secretSync.connection).upsertCollection({
         input: {
           projectId: config.projectId,
           environmentId: config.environmentId,
@@ -92,7 +92,7 @@ export const RailwaySyncFns = {
       // manages. Explicitly skip sealed variables (value === null) — they are unreadable and must
       // never be deleted — and Railway system variables (RAILWAY_ prefix).
       if (!disableSecretDeletion) {
-        const existingVariables = await RailwayPublicAPI.getVariables(secretSync.connection, {
+        const existingVariables = await new RailwayClient(secretSync.connection).getVariables({
           projectId: config.projectId,
           environmentId: config.environmentId,
           serviceId: config.serviceId || undefined
@@ -110,7 +110,7 @@ export const RailwaySyncFns = {
 
         for (const name of keysToDelete) {
           // eslint-disable-next-line no-await-in-loop
-          await RailwayPublicAPI.deleteVariable(secretSync.connection, {
+          await new RailwayClient(secretSync.connection).deleteVariable({
             input: {
               projectId: config.projectId,
               environmentId: config.environmentId,
@@ -123,7 +123,7 @@ export const RailwaySyncFns = {
 
       if (!config.serviceId) return;
 
-      const latestDeployment = await RailwayPublicAPI.getDeployments(secretSync.connection, {
+      const latestDeployment = await new RailwayClient(secretSync.connection).getDeployments({
         input: {
           serviceId: config.serviceId,
           environmentId: config.environmentId
@@ -146,7 +146,7 @@ export const RailwaySyncFns = {
         return;
       }
 
-      await RailwayPublicAPI.redeployDeployment(secretSync.connection, {
+      await new RailwayClient(secretSync.connection).redeployDeployment({
         input: {
           deploymentId: redeployableDeploymentId
         }
@@ -166,7 +166,7 @@ export const RailwaySyncFns = {
     const config = secretSync.destinationConfig;
 
     try {
-      const existingVariables = await RailwayPublicAPI.getVariables(secretSync.connection, {
+      const existingVariables = await new RailwayClient(secretSync.connection).getVariables({
         projectId: config.projectId,
         environmentId: config.environmentId,
         serviceId: config.serviceId || undefined
@@ -181,7 +181,7 @@ export const RailwaySyncFns = {
 
       for (const name of keysToDelete) {
         // eslint-disable-next-line no-await-in-loop
-        await RailwayPublicAPI.deleteVariable(secretSync.connection, {
+        await new RailwayClient(secretSync.connection).deleteVariable({
           input: {
             projectId: config.projectId,
             environmentId: config.environmentId,

@@ -1,10 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import https from "https";
 
-import {
-  TConnectionAccessService,
-  getAzureKeyVaultConnectionAccessToken
-} from "@app/domains/platform/app-connections/ce/module";
+import { AzureKeyVaultClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
@@ -32,7 +29,6 @@ interface AzureAppConfigKeyValue {
 }
 
 export const azureAppConfigurationSyncFactory = ({
-  kmsDataKeyService,
   connectionAccessService,
   oidcIssuerService,
   instanceConfigService
@@ -90,13 +86,10 @@ export const azureAppConfigurationSyncFactory = ({
     const secretMap = payload.flatten();
     $assertValidConfigurationUrl(secretSync.destinationConfig.configurationUrl);
 
-    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
-      secretSync.connectionId,
-      connectionAccessService,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
-    );
+    const { accessToken } = await new AzureKeyVaultClient(
+      { id: secretSync.connectionId },
+      { connectionAccessService, oidcIssuerService, instanceConfigService }
+    ).getAccessToken();
 
     const azureAppConfigValuesUrl = `/kv?api-version=2023-11-01${
       secretSync.destinationConfig.label ? `&label=${secretSync.destinationConfig.label}` : "&label=%00"
@@ -181,13 +174,10 @@ export const azureAppConfigurationSyncFactory = ({
     const secretMap = payload.flatten();
     $assertValidConfigurationUrl(secretSync.destinationConfig.configurationUrl);
 
-    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
-      secretSync.connectionId,
-      connectionAccessService,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
-    );
+    const { accessToken } = await new AzureKeyVaultClient(
+      { id: secretSync.connectionId },
+      { connectionAccessService, oidcIssuerService, instanceConfigService }
+    ).getAccessToken();
 
     const azureAppConfigValuesUrl = `/kv?api-version=2023-11-01${
       secretSync.destinationConfig.label ? `&label=${secretSync.destinationConfig.label}` : "&label=%00"
@@ -218,13 +208,10 @@ export const azureAppConfigurationSyncFactory = ({
   const getSecrets = async (secretSync: TAzureAppConfigurationSyncWithCredentials) => {
     $assertValidConfigurationUrl(secretSync.destinationConfig.configurationUrl);
 
-    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
-      secretSync.connectionId,
-      connectionAccessService,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
-    );
+    const { accessToken } = await new AzureKeyVaultClient(
+      { id: secretSync.connectionId },
+      { connectionAccessService, oidcIssuerService, instanceConfigService }
+    ).getAccessToken();
 
     const secretMap: TSecretMap = {};
 

@@ -1,8 +1,4 @@
-import {
-  executeSmbWithPotentialGateway,
-  SmbConnectionMethod,
-  TSmbConnectionConfig
-} from "@app/domains/platform/app-connections/ce/module";
+import { SmbClient, SmbConnectionMethod, TSmbConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -59,9 +55,7 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
       }
     };
 
-    await executeSmbWithPotentialGateway(
-      verifyConfig,
-      gatewayConnectionService,
+    await new SmbClient(verifyConfig, { gatewayConnectionService }).executeWithPotentialGateway(
       async (targetHost, targetPort, targetAddress) => {
         await verifyWindowsCredentials(
           targetHost,
@@ -120,9 +114,7 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
       connectConfig.credentials.domain = undefined;
     }
 
-    await executeSmbWithPotentialGateway(
-      connectConfig,
-      gatewayConnectionService,
+    await new SmbClient(connectConfig, { gatewayConnectionService }).executeWithPotentialGateway(
       async (targetHost, targetPort, targetAddress) => {
         const configWithProxiedHost: SmbRpcConfig = {
           ...smbConfig,

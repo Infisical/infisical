@@ -1,3 +1,5 @@
+import { F5BigIpClient } from "@app/domains/platform/app-connections/ce/module";
+
 import { F5BigIpProfileType } from "./f5-big-ip-pki-sync-constants";
 import { buildManagedCertNamePattern, f5BigIpPkiSyncFactory } from "./f5-big-ip-pki-sync-fns";
 
@@ -7,14 +9,9 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importActual) => ({
-  ...(await importActual<object>()),
-  executeF5BigIpOperationWithGateway: (
-    _config: unknown,
-    _gatewayV2Service: unknown,
-    operation: (makeRequest: unknown) => unknown
-  ) => operation(f5Request)
-}));
+vi.spyOn(F5BigIpClient.prototype, "execute").mockImplementation(
+  (operation: (makeRequest: never) => Promise<unknown>) => operation(f5Request as never) as never
+);
 
 const HEX = "550e8400e29b41d4a716446655440000";
 

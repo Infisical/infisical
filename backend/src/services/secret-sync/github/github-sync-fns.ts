@@ -3,12 +3,11 @@ import sodium from "libsodium-wrappers";
 import RE2 from "re2";
 
 import {
-  getGitHubAppAuthToken,
-  getGitHubGatewayConnectionDetails,
-  getGitHubInstanceApiUrl,
+  GitHubClient,
   GitHubConnectionMethod,
-  makePaginatedGitHubRequest,
   requestWithGitHubGateway,
+  resolveGitHubGatewayConnectionDetails,
+  resolveGitHubInstanceApiUrl,
   TGitHubAppCredentialResolverDeps,
   TGitHubConnection
 } from "@app/domains/platform/app-connections/ce/module";
@@ -222,13 +221,13 @@ const requestGitHubSecretsApi = async <T>(
 ) => {
   const { connection, destinationConfig } = secretSync;
 
-  const apiBaseUrl = await getGitHubInstanceApiUrl(connection);
+  const apiBaseUrl = await resolveGitHubInstanceApiUrl(connection);
   const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: connection.gatewayId,
     gatewayPoolId: connection.gatewayPoolId
   });
   const gatewayConnectionDetails = effectiveGatewayId
-    ? await getGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
+    ? await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
     : undefined;
 
   try {
@@ -262,12 +261,12 @@ const getEncryptedSecrets = async (
   const { destinationConfig, connection } = secretSync;
 
   try {
-    return await makePaginatedGitHubRequest<TGitHubSecret, { secrets: TGitHubSecret[] }>(
-      connection,
+    return await new GitHubClient(connection, {
       gatewayConnectionService,
       gatewayRoutingService,
+      ...gitHubAppDeps
+    }).paginate<TGitHubSecret, { secrets: TGitHubSecret[] }>(
       getGitHubSecretsBasePath(destinationConfig),
-      gitHubAppDeps,
       (data) => data.secrets
     );
   } catch (error) {
@@ -356,7 +355,11 @@ const resolveGitHubSyncConnection = async (
       token = connection.credentials.personalAccessToken;
       break;
     default:
-      token = await getGitHubAppAuthToken(connection, gatewayConnectionService, gatewayRoutingService, gitHubAppDeps);
+      token = await new GitHubClient(connection, {
+        gatewayConnectionService,
+        gatewayRoutingService,
+        ...gitHubAppDeps
+      }).getAppAuthToken();
   }
 
   return { resolvedSync: { ...secretSync, connection }, token };

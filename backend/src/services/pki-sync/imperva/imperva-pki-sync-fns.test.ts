@@ -1,3 +1,5 @@
+import { ImpervaClient } from "@app/domains/platform/app-connections/ce/module";
+
 import { ImpervaCertificateAuthType } from "./imperva-pki-sync-constants";
 import {
   buildImpervaCertificatePayload,
@@ -91,17 +93,9 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }));
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importActual) => {
-  const actual = await importActual<typeof import("@app/domains/platform/app-connections/ce/module")>();
-  return {
-    ...actual,
-    withImpervaOperation: (
-      _config: unknown,
-      _gatewayConnectionService: unknown,
-      operation: (makeRequest: unknown) => unknown
-    ) => operation(impervaRequest)
-  };
-});
+vi.spyOn(ImpervaClient.prototype, "execute").mockImplementation(
+  (operation: (makeRequest: never) => Promise<unknown>) => operation(impervaRequest as never) as never
+);
 
 describe("Imperva upload failures", () => {
   test("explains what Imperva rejects when it answers a bare 400", async () => {

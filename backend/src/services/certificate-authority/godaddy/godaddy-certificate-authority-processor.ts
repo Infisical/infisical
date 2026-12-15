@@ -3,7 +3,7 @@ import {
   TConnectionAccessService,
   AppConnectionProvider,
   buildGoDaddySsoKeyHeader,
-  getGoDaddyApiBaseUrl,
+  goDaddyApiBaseUrl,
   TGoDaddyConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -103,7 +103,7 @@ const getOrCreateClient = async (
 
   const client = createGoDaddyApiClient(
     buildGoDaddySsoKeyHeader(credentials.apiKey, credentials.apiSecret),
-    getGoDaddyApiBaseUrl()
+    goDaddyApiBaseUrl()
   );
   clientCache?.set(request.caId, client);
   return client;

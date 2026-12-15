@@ -3,9 +3,9 @@ import { Knex } from "knex";
 
 import {
   AppConnectionProvider,
-  executeSqlWithPotentialGateway,
-  getRoleUsernameForHost,
-  SQL_CONNECTION_ALTER_LOGIN_STATEMENT
+  roleUsernameForHost,
+  SQL_CONNECTION_ALTER_LOGIN_STATEMENT,
+  SqlClient
 } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
@@ -44,9 +44,9 @@ const validateRotationUsernames = (
   rotationUsername1: string,
   rotationUsername2: string
 ) => {
-  const connectionRoleUsername = getRoleUsernameForHost(connectionUsername, host);
-  const rotationRoleUsername1 = getRoleUsernameForHost(rotationUsername1, host);
-  const rotationRoleUsername2 = getRoleUsernameForHost(rotationUsername2, host);
+  const connectionRoleUsername = roleUsernameForHost(connectionUsername, host);
+  const rotationRoleUsername1 = roleUsernameForHost(rotationUsername1, host);
+  const rotationRoleUsername2 = roleUsernameForHost(rotationUsername2, host);
 
   if (rotationRoleUsername1 === connectionRoleUsername || rotationRoleUsername2 === connectionRoleUsername) {
     throw new BadRequestError({
@@ -121,14 +121,13 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
       ...credentialsOverride
     };
 
-    return executeSqlWithPotentialGateway(
+    return new SqlClient(
       {
         ...conn,
         credentials: finalCredentials
       },
-      gatewayConnectionService,
-      (client) => operation(client)
-    );
+      { gatewayConnectionService }
+    ).execute((client) => operation(client));
   };
 
   const $validateCredentials = async (credentials: TSqlCredentialsRotationGeneratedCredentials[number]) => {
@@ -142,7 +141,7 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
   };
 
   const $executeQuery = async (tx: Knex, username: string, password: string) => {
-    const filteredUsername = getRoleUsernameForHost(username, connection.credentials.host);
+    const filteredUsername = roleUsernameForHost(username, connection.credentials.host);
 
     if (userProvidedRotationStatement) {
       const revokeStatement = handlebars.compile(userProvidedRotationStatement)({

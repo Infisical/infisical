@@ -6,11 +6,7 @@ import {
 } from "@aws-sdk/client-route-53";
 
 import { ProjectType } from "@app/db/schemas";
-import {
-  AWSRegion,
-  getAwsConnectionConfig,
-  TAwsConnectionConfig
-} from "@app/domains/platform/app-connections/ce/module";
+import { AWSRegion, AwsClient, TAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -29,11 +25,10 @@ export const buildRoute53Client = async (
 ) => {
   // Route 53 is a global service — the region passed here only affects the signer, not the data plane.
   // us-east-1 is AWS's canonical region for global services.
-  const config = await getAwsConnectionConfig(
+  const config = await new AwsClient(
     { ...connection, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    AWSRegion.US_EAST_1
-  );
+    instanceConfigService
+  ).getConfig(AWSRegion.US_EAST_1);
   return new Route53Client({
     sha256: CustomAWSHasher,
     useFipsEndpoint: crypto.isFipsModeEnabled(),

@@ -6,9 +6,9 @@ import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
 import {
-  executeKempLoadMasterOperationWithGateway,
   getKempAuthHeaders,
   getKempBaseUrl,
+  KempLoadMasterClient,
   parseKempResponse,
   TKempRequestFn,
   TKempLoadMasterConnection
@@ -756,9 +756,7 @@ export const kempLoadMasterPkiSyncFactory = ({
     const headers = getKempAuthHeaders(credentials);
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    return executeKempLoadMasterOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    return new KempLoadMasterClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         const existingCertNames = await listCertificateIdentifiers(makeRequest, baseUrl, headers);
         const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
@@ -862,9 +860,7 @@ export const kempLoadMasterPkiSyncFactory = ({
     const headers = getKempAuthHeaders(credentials);
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    await executeKempLoadMasterOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    await new KempLoadMasterClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         if (virtualServiceId) {
           try {

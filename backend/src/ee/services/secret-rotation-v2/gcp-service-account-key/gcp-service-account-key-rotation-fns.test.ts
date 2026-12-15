@@ -13,10 +13,11 @@ vi.mock("@app/lib/config/request", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { post: postMock, delete: deleteMock }
 }));
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getGcpConnectionAuthToken: vi.fn(async () => "access-token")
-}));
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>();
+  vi.spyOn(actual.GcpClient.prototype, "getAccessToken").mockImplementation(async () => "access-token");
+  return actual;
+});
 // Stands in for GCP's token endpoint, which is where a key is accepted or rejected.
 vi.mock("google-auth-library", () => ({
   JWT: class {

@@ -3,10 +3,7 @@ import { AxiosError } from "axios";
 import * as crypto from "crypto";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import {
-  TConnectionAccessService,
-  getAzureKeyVaultConnectionAccessToken
-} from "@app/domains/platform/app-connections/ce/module";
+import { AzureKeyVaultClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
@@ -214,7 +211,6 @@ const parseCertificateKeyProps = (certPem: string) => {
 };
 
 export const azureKeyVaultPkiSyncFactory = ({
-  kmsDataKeyService,
   connectionAccessService,
   certificateSyncDAL,
   certificateDAL,
@@ -348,13 +344,10 @@ export const azureKeyVaultPkiSyncFactory = ({
   };
 
   const syncCertificates = async (pkiSync: TPkiSyncWithCredentials, certificateMap: TCertificateMap) => {
-    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
-      pkiSync.connection.id,
-      connectionAccessService,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
-    );
+    const { accessToken } = await new AzureKeyVaultClient(
+      { id: pkiSync.connection.id },
+      { connectionAccessService, oidcIssuerService, instanceConfigService }
+    ).getAccessToken();
 
     // Cast destination config to Azure Key Vault config
     const destinationConfig = pkiSync.destinationConfig as TAzureKeyVaultPkiSyncConfig;
@@ -769,13 +762,10 @@ export const azureKeyVaultPkiSyncFactory = ({
     certificateNames: string[],
     deps?: { certificateSyncDAL?: TCertificateSyncDALFactory; certificateMap?: TCertificateMap }
   ) => {
-    const { accessToken } = await getAzureKeyVaultConnectionAccessToken(
-      pkiSync.connection.id,
-      connectionAccessService,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
-    );
+    const { accessToken } = await new AzureKeyVaultClient(
+      { id: pkiSync.connection.id },
+      { connectionAccessService, oidcIssuerService, instanceConfigService }
+    ).getAccessToken();
 
     // Cast destination config to Azure Key Vault config
     const destinationConfig = pkiSync.destinationConfig as TAzureKeyVaultPkiSyncConfig;

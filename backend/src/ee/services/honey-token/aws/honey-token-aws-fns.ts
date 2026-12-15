@@ -12,7 +12,7 @@ import { AssumeRoleCommand, STSClient } from "@aws-sdk/client-sts";
 
 import {
   TConnectionAccessService,
-  getAwsConnectionConfig,
+  AwsClient,
   AwsConnectionSchema,
   TAwsConnectionConfig
 } from "@app/domains/platform/app-connections/ce/module";
@@ -89,7 +89,7 @@ export const verifyAwsStackDeployment = async ({
 
     const decryptedConnection = appConnection;
     const awsConfig = parseAwsConnectionConfig(decryptedConnection);
-    const { credentials: awsCredentials } = await getAwsConnectionConfig(awsConfig, instanceConfigService);
+    const { credentials: awsCredentials } = await new AwsClient(awsConfig, instanceConfigService).getConfig();
 
     const cfn = new CloudFormationClient({ credentials: awsCredentials, region: awsRegion });
     const res = await cfn.send(new DescribeStacksCommand({ StackName: stackName }));
@@ -219,7 +219,7 @@ const getIamClient = async (target: THoneyTokenCredentialTarget, instanceConfigS
   }
 
   const awsConfig = parseAwsConnectionConfig(target.appConnection);
-  const { credentials: awsCredentials, region } = await getAwsConnectionConfig(awsConfig, instanceConfigService);
+  const { credentials: awsCredentials, region } = await new AwsClient(awsConfig, instanceConfigService).getConfig();
   return { iam: new IAMClient({ credentials: awsCredentials, region }), path: undefined };
 };
 

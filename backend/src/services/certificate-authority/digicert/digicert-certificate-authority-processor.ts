@@ -2,7 +2,7 @@ import { TCertificateRequests } from "@app/db/schemas";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  getDigiCertApiBaseUrl,
+  digiCertApiBaseUrl,
   TDigiCertConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -111,7 +111,7 @@ const getOrCreateClient = async (
   }
   const credentials = appConnection.credentials as TDigiCertConnection["credentials"];
 
-  const client = createDigiCertApiClient(credentials.apiKey, getDigiCertApiBaseUrl(credentials));
+  const client = createDigiCertApiClient(credentials.apiKey, digiCertApiBaseUrl(credentials));
   clientCache?.set(request.caId, client);
   return client;
 };

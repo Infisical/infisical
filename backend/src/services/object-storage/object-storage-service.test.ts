@@ -2,11 +2,7 @@ import { S3ServiceException } from "@aws-sdk/client-s3";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ProjectType } from "@app/db/schemas";
-import {
-  AppConnectionProvider,
-  AWSRegion,
-  getAwsConnectionConfig
-} from "@app/domains/platform/app-connections/ce/module";
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { createS3Bucket } from "@app/lib/aws/s3";
 import { DailyQuotaExceededError } from "@app/lib/errors";
@@ -28,9 +24,24 @@ vi.mock("@app/services/object-storage/object-storage-default-fns", () => ({
   isDefaultStorageConfigured: () => instance.storage !== null
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+// AwsClient.getConfig, called with the client's connection and instance config service ahead of its own arguments
+const getAwsConfig = vi.hoisted(() =>
+  vi.fn<(...args: unknown[]) => Promise<{ credentials: { accessKeyId: string; secretAccessKey: string } }>>(
+    async () => ({ credentials: { accessKeyId: "ASIA", secretAccessKey: "s" } })
+  )
+);
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getAwsConnectionConfig: vi.fn(async () => ({ credentials: { accessKeyId: "ASIA", secretAccessKey: "s" } }))
+  AwsClient: class {
+    constructor(
+      private readonly connection: unknown,
+      private readonly instanceConfigService: unknown
+    ) {}
+
+    getConfig(...args: unknown[]) {
+      return getAwsConfig(this.connection, this.instanceConfigService, ...args);
+    }
+  }
 }));
 
 const bucketClient = {
@@ -172,7 +183,7 @@ describe("external storage", () => {
 
     expect(key).toBe(`inf-logs/orgs/${ORG_ID}/agent-vault/sessions/sess-1/logs/chunk.json.enc`);
     expect(bucketClient.presignCreateOnlyPut).toHaveBeenCalledWith(expect.objectContaining({ tagging: undefined }));
-    expect(getAwsConnectionConfig).toHaveBeenCalledWith(
+    expect(getAwsConfig).toHaveBeenCalledWith(
       expect.objectContaining({ projectType: ProjectType.AgentVault }),
       expect.anything(),
       AWSRegion.EU_WEST_1,
@@ -205,9 +216,7 @@ describe("external storage", () => {
   });
 
   test("AWS not answering while assuming the role is temporary", async () => {
-    vi.mocked(getAwsConnectionConfig).mockRejectedValueOnce(
-      Object.assign(new Error("timed out"), { name: "TimeoutError" })
-    );
+    getAwsConfig.mockRejectedValueOnce(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
     const { service } = build();
     await expect(service.at(external).forOrg(ORG_ID)).rejects.toMatchObject({
       reason: ObjectStorageErrorReason.Temporary
@@ -215,7 +224,7 @@ describe("external storage", () => {
   });
 
   test("any other failure loading the connection says it couldn't load its credentials", async () => {
-    vi.mocked(getAwsConnectionConfig).mockRejectedValueOnce(new TypeError("bad blob"));
+    getAwsConfig.mockRejectedValueOnce(new TypeError("bad blob"));
     const { service } = build();
     await expect(service.at(external).forOrg(ORG_ID)).rejects.toMatchObject({
       reason: ObjectStorageErrorReason.ConnectionInvalid,

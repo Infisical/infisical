@@ -1,9 +1,9 @@
 import { isAxiosError } from "axios";
 
 import {
-  getConvexDeploymentHeaders,
-  getConvexDeploymentUrl,
-  getConvexErrorMessage
+  ConvexClient,
+  convexDeploymentHeaders,
+  convexErrorMessage
 } from "@app/domains/platform/app-connections/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { safeRequest } from "@app/lib/validator";
@@ -28,7 +28,7 @@ const toSyncError = (error: unknown, message: string) => {
   // Convex answers what it will never accept (a bad name or value, the variable limit, an unknown deployment) with a
   // 4xx, so retrying only delays the failure
   return new SecretSyncError({
-    message: `${message}: ${getConvexErrorMessage(error)}`,
+    message: `${message}: ${convexErrorMessage(error)}`,
     shouldRetry: !(status && [400, 401, 403, 404].includes(status))
   });
 };
@@ -38,11 +38,11 @@ const getConvexDeploymentApi = async ({
   destinationConfig: { deploymentName }
 }: TConvexSyncWithCredentials): Promise<TConvexDeploymentApi> => {
   try {
-    const deploymentUrl = await getConvexDeploymentUrl(connection, deploymentName);
+    const deploymentUrl = await new ConvexClient(connection).getDeploymentUrl(deploymentName);
 
     return {
       apiUrl: `${deploymentUrl}/api/v1`,
-      headers: getConvexDeploymentHeaders(connection.credentials.accessToken)
+      headers: convexDeploymentHeaders(connection.credentials.accessToken)
     };
   } catch (error) {
     throw toSyncError(error, `Failed to find Convex deployment '${deploymentName}'`);

@@ -3,12 +3,12 @@ import RE2 from "re2";
 import {
   AppConnectionProvider,
   buildAwsConnectionConfig,
-  getAwsAccountId,
+  AwsClient,
   TAwsConnection,
   TDaytonaConnection,
-  getJenkinsInstanceUrl,
+  JenkinsClient,
   TJenkinsConnection,
-  getPortainerInstanceUrl,
+  PortainerClient,
   TPortainerConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import { GcpSyncScope } from "@app/services/secret-sync/gcp/gcp-sync-enums";
@@ -268,7 +268,7 @@ const defaultDuplicateCheck: DestinationDuplicateCheckFn = async () => true;
 // different instances are not the same destination. The same address behind two
 // gateways is two instances too, while `https://host` and `https://host:443` are one.
 const getPortainerInstanceKey = (connection: TPortainerConnection) => {
-  const url = new URL(getPortainerInstanceUrl(connection));
+  const url = new URL(new PortainerClient(connection).resolveInstanceUrl());
   const route = connection.gatewayPoolId ?? connection.gatewayId ?? "direct";
 
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}@${route}`;
@@ -297,7 +297,7 @@ const portainerDuplicateCheck: DestinationDuplicateCheckFn = async ({ existingSy
 // Folder names are local to a Jenkins instance, so the same scope on two instances is two destinations. The
 // same address behind two gateways is two instances too, while `https://host` and `https://host:443` are one.
 const getJenkinsInstanceKey = (connection: TJenkinsConnection) => {
-  const url = new URL(getJenkinsInstanceUrl(connection));
+  const url = new URL(new JenkinsClient(connection).resolveInstanceUrl());
   const route = connection.gatewayPoolId ?? connection.gatewayId ?? "direct";
 
   return `${url.origin}${url.pathname.replace(new RE2("/+$"), "")}@${route}`;
@@ -345,8 +345,11 @@ const awsDuplicateCheck: DestinationDuplicateCheckFn = async ({
   const newAwsConn = newConn as TAwsConnection;
 
   const [existingAccountId, newAccountId] = await Promise.all([
-    getAwsAccountId(buildAwsConnectionConfig(existingAwsConn, existingAwsConn.credentials), instanceConfigService),
-    getAwsAccountId(buildAwsConnectionConfig(newAwsConn, newAwsConn.credentials), instanceConfigService)
+    new AwsClient(
+      buildAwsConnectionConfig(existingAwsConn, existingAwsConn.credentials),
+      instanceConfigService
+    ).getAccountId(),
+    new AwsClient(buildAwsConnectionConfig(newAwsConn, newAwsConn.credentials), instanceConfigService).getAccountId()
   ]);
 
   if (!existingAccountId || !newAccountId) return false;

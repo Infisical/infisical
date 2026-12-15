@@ -1,15 +1,10 @@
-import ldap, { Client, SearchOptions } from "@infisical/ldapjs";
+import ldap from "@infisical/ldapjs";
 
 import {
-  buildReferralUrl,
-  executeLdapWithPotentialGateway,
-  extractDomainFromDN,
-  extractHostFromReferralUrl,
-  isLdapReferral,
-  isLdapReferralError,
+  activeDirectoryPasswordChange,
+  activeDirectoryPasswordReset,
+  LdapClient,
   LdapProvider,
-  LdapReferralError,
-  normalizeLdapUrl,
   TLdapConnection
 } from "@app/domains/platform/app-connections/ce/module";
 import {
@@ -21,7 +16,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { logger } from "@app/lib/logger";
-import { DistinguishedNameRegex } from "@app/lib/regex";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { generatePassword } from "../shared/utils";
@@ -31,80 +25,6 @@ import {
   TLdapPasswordRotationInput,
   TLdapPasswordRotationWithConnection
 } from "./ldap-password-rotation-types";
-
-const getEncodedPassword = (password: string) => Buffer.from(`"${password}"`, "utf16le");
-
-const getDN = async (dn: string, client: Client): Promise<string> => {
-  if (DistinguishedNameRegex.test(dn)) return dn;
-
-  const opts: SearchOptions = {
-    filter: `(userPrincipalName=${dn})`,
-    scope: "sub",
-    attributes: ["dn"]
-  };
-
-  const base = dn
-    .split("@")[1]
-    .split(".")
-    .map((dc) => `dc=${dc}`)
-    .join(",");
-
-  return new Promise((resolve, reject) => {
-    const handleSearchError = (error: Error) => {
-      if (isLdapReferral(error)) {
-        const ldapErr = error as Partial<LdapReferralError> & Error;
-        // Search referrals from AD often have an empty matchedDN.
-        // Set dn to the search base so extractDomainFromDN has a fallback.
-        if (!ldapErr.dn) {
-          (ldapErr as { dn: string }).dn = base;
-        }
-        if (!Array.isArray((ldapErr as { referrals?: unknown }).referrals)) {
-          (ldapErr as { referrals: string[] }).referrals = [];
-        }
-        (ldapErr as { referralSource: string }).referralSource = "search";
-        logger.info(
-          {
-            searchBase: base,
-            upn: dn,
-            referralDn: ldapErr.dn,
-            referralUrls: (ldapErr as { referrals?: string[] }).referrals ?? []
-          },
-          `LDAP DN resolution received referral — propagating for upstream chase [searchBase=${base}] [upn=${dn}] [referralDn=${ldapErr.dn}]`
-        );
-        reject(error);
-        return;
-      }
-
-      logger.error(error, "LDAP Failed to get DN");
-      reject(new Error(`Provider Resolve DN Error: ${error.message}`));
-    };
-
-    client.search(base, opts, (err, res) => {
-      if (err) {
-        handleSearchError(err);
-        return;
-      }
-
-      let userDn: string | null;
-
-      res.on("searchEntry", (entry) => {
-        userDn = entry.objectName;
-      });
-
-      res.on("error", (error) => {
-        handleSearchError(error);
-      });
-
-      res.on("end", () => {
-        if (userDn) {
-          resolve(userDn);
-        } else {
-          reject(new Error(`Unable to resolve DN for ${dn}.`));
-        }
-      });
-    });
-  });
-};
 
 export const ldapPasswordRotationFactory: TRotationFactory<
   TLdapPasswordRotationWithConnection,
@@ -136,16 +56,20 @@ export const ldapPasswordRotationFactory: TRotationFactory<
     return resolvedConnection;
   };
 
+  const referralSourceOf = (referral: { referralSource?: string }) =>
+    referral.referralSource === "search" ? "search" : "modify";
+
   const $verifyCredentials = async (
     verifyOpts: Pick<TLdapConnection["credentials"], "dn" | "password"> & { url?: string }
   ) => {
     try {
       const conn = await getResolvedConnection();
-      await executeLdapWithPotentialGateway(
+      await new LdapClient(
         { ...conn, credentials: { ...conn.credentials, ...verifyOpts } },
-        gatewayConnectionService,
-        async () => {}
-      );
+        {
+          gatewayConnectionService
+        }
+      ).execute(async () => {});
     } catch (error) {
       throw new Error(`Failed to verify credentials - ${(error as Error).message}`);
     }
@@ -179,39 +103,12 @@ export const ldapPasswordRotationFactory: TRotationFactory<
 
     switch (credentials.provider) {
       case LdapProvider.ActiveDirectory:
-        {
-          const encodedPassword = getEncodedPassword(password);
-
-          if (isConnectionRotation || currentPassword) {
-            const currentEncodedPassword = getEncodedPassword(currentPassword || credentials.password);
-            rotationStrategy = "delete+add (connection principal or current password provided)";
-
-            changes = [
-              new ldap.Change({
-                operation: "delete",
-                modification: {
-                  type: "unicodePwd",
-                  values: [currentEncodedPassword]
-                }
-              }),
-              new ldap.Change({
-                operation: "add",
-                modification: {
-                  type: "unicodePwd",
-                  values: [encodedPassword]
-                }
-              })
-            ];
-          } else {
-            rotationStrategy = "replace (target principal, admin-driven)";
-            changes = new ldap.Change({
-              operation: "replace",
-              modification: {
-                type: "unicodePwd",
-                values: [encodedPassword]
-              }
-            });
-          }
+        if (isConnectionRotation || currentPassword) {
+          rotationStrategy = "delete+add (connection principal or current password provided)";
+          changes = activeDirectoryPasswordChange(currentPassword || credentials.password, password);
+        } else {
+          rotationStrategy = "replace (target principal, admin-driven)";
+          changes = activeDirectoryPasswordReset(password);
         }
         break;
       default:
@@ -222,222 +119,145 @@ export const ldapPasswordRotationFactory: TRotationFactory<
 
     const connectionCredentials = currentPassword ? { ...credentials, password: currentPassword, dn } : credentials;
 
-    const performModify = async (targetCredentials: typeof connectionCredentials) => {
-      const modifyUrl = targetCredentials.url;
-      logger.info(
-        { targetDn: dn, url: modifyUrl, bindDn: targetCredentials.dn },
-        "LDAP password rotation — attempting modify operation"
-      );
-
-      // The gateway proxy (gatewayConnectionService.withProxy) wraps all errors into a generic
-      // BadRequestError, destroying the ldapjs error metadata (name, code, dn,
-      // referrals) that the referral chase loop needs. We capture the raw
-      // referral error here so we can re-throw it after the proxy's catch block.
-      let capturedReferralError: LdapReferralError | undefined;
-
-      const conn = await getResolvedConnection();
-      try {
-        await executeLdapWithPotentialGateway(
-          { ...conn, credentials: targetCredentials },
-          gatewayConnectionService,
-          async (client) => {
-            let userDn: string;
-            try {
-              userDn = await getDN(dn, client);
-            } catch (getDnErr) {
-              if (isLdapReferralError(getDnErr)) {
-                logger.info(
-                  {
-                    errorDn: getDnErr.dn,
-                    referralUrls: getDnErr.referrals,
-                    targetDn: dn,
-                    url: modifyUrl
-                  },
-                  `LDAP search referral — captured before gateway proxy [targetDn=${dn}] [url=${modifyUrl}] [errorDn=${getDnErr.dn}]`
-                );
-                capturedReferralError = getDnErr;
-              }
-              throw getDnErr;
-            }
-
-            logger.info(
-              { inputDn: dn, resolvedDn: userDn, url: modifyUrl },
-              "LDAP password rotation — DN resolved, executing modify"
-            );
-
-            await new Promise<void>((resolve, reject) => {
-              client.modify(userDn, changes, (err) => {
-                if (err) {
-                  if (isLdapReferral(err)) {
-                    const ldapErr = err as Partial<LdapReferralError> & Error;
-                    if (!Array.isArray((ldapErr as { referrals?: unknown }).referrals)) {
-                      (ldapErr as { referrals: string[] }).referrals = [];
-                    }
-                    if (typeof ldapErr.dn !== "string") {
-                      (ldapErr as { dn: string }).dn = "";
-                    }
-                    (ldapErr as { referralSource: string }).referralSource = "modify";
-                    logger.info(
-                      {
-                        errorDn: ldapErr.dn,
-                        referralUrls: (ldapErr as { referrals: string[] }).referrals,
-                        targetDn: userDn,
-                        url: modifyUrl
-                      },
-                      `LDAP modify referral — captured before gateway proxy [targetDn=${userDn}] [url=${modifyUrl}] [errorDn=${ldapErr.dn}]`
-                    );
-                    capturedReferralError = ldapErr as LdapReferralError;
-                  } else {
-                    logger.debug(
-                      { errorMessage: err.message, errorName: err.name, targetDn: userDn, url: modifyUrl },
-                      `LDAP modify error (non-referral) [targetDn=${userDn}] [url=${modifyUrl}] [errorName=${err.name}]`
-                    );
-                  }
-                  reject(err);
-                } else {
-                  resolve();
-                }
-              });
-            });
-          }
-        );
-      } catch (proxyErr) {
-        if (capturedReferralError) {
-          throw capturedReferralError;
+    const referredUrl = await new LdapClient(
+      { ...connection, credentials: connectionCredentials },
+      {
+        gatewayConnectionService,
+        // resolved once, so every referral hop and the verification below go through the same gateway
+        gatewayRoutingService: {
+          resolveEffectiveGatewayId: async () => (await getResolvedConnection()).gatewayId ?? null
         }
-        throw proxyErr;
       }
-
-      logger.info({ targetDn: dn, url: modifyUrl }, "LDAP password rotation — modify succeeded");
-    };
-
-    const MAX_REFERRAL_HOPS = 10;
-    let referredUrl: string | undefined;
-    let currentCredentials = connectionCredentials;
-    const visitedUrls = new Set<string>();
-
-    for (let hop = 0; hop <= MAX_REFERRAL_HOPS; hop += 1) {
-      visitedUrls.add(normalizeLdapUrl(currentCredentials.url));
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        await performModify(currentCredentials);
-        if (hop > 0) {
+    ).modifyPassword({
+      dn,
+      changes,
+      errorSeparator: "\u2014",
+      trace: {
+        onSearchReferral: (referral, { searchBase, upn }) => {
           logger.info(
-            { ...rotationContext, totalHops: hop, finalUrl: referredUrl },
+            {
+              searchBase,
+              upn,
+              referralDn: referral.dn,
+              referralUrls: referral.referrals ?? []
+            },
+            `LDAP DN resolution received referral — propagating for upstream chase [searchBase=${searchBase}] [upn=${upn}] [referralDn=${referral.dn}]`
+          );
+        },
+        onResolveDnError: (error) => {
+          logger.error(error, "LDAP Failed to get DN");
+        },
+        onModifyAttempt: ({ url, bindDn }) => {
+          logger.info({ targetDn: dn, url, bindDn }, "LDAP password rotation — attempting modify operation");
+        },
+        onSearchReferralCaptured: (referral, { url }) => {
+          logger.info(
+            {
+              errorDn: referral.dn,
+              referralUrls: referral.referrals,
+              targetDn: dn,
+              url
+            },
+            `LDAP search referral — captured before gateway proxy [targetDn=${dn}] [url=${url}] [errorDn=${referral.dn}]`
+          );
+        },
+        onDnResolved: ({ resolvedDn, url }) => {
+          logger.info({ inputDn: dn, resolvedDn, url }, "LDAP password rotation — DN resolved, executing modify");
+        },
+        onModifyReferralCaptured: (referral, { userDn, url }) => {
+          logger.info(
+            {
+              errorDn: referral.dn,
+              referralUrls: referral.referrals,
+              targetDn: userDn,
+              url
+            },
+            `LDAP modify referral — captured before gateway proxy [targetDn=${userDn}] [url=${url}] [errorDn=${referral.dn}]`
+          );
+        },
+        onModifyError: (err, { userDn, url }) => {
+          logger.debug(
+            { errorMessage: err.message, errorName: err.name, targetDn: userDn, url },
+            `LDAP modify error (non-referral) [targetDn=${userDn}] [url=${url}] [errorName=${err.name}]`
+          );
+        },
+        onModifySucceeded: ({ url }) => {
+          logger.info({ targetDn: dn, url }, "LDAP password rotation — modify succeeded");
+        },
+        onSucceededAfterReferrals: ({ totalHops, finalUrl }) => {
+          logger.info(
+            { ...rotationContext, totalHops, finalUrl },
             "LDAP password rotation — modify succeeded after referral chase"
           );
-        }
-        break;
-      } catch (caughtErr) {
-        if (!isLdapReferralError(caughtErr)) {
-          const errObj = caughtErr instanceof Error ? caughtErr : new Error(String(caughtErr));
-          const prefix = referredUrl
-            ? `Provider Modify Error: Referral chase to ${referredUrl} failed`
-            : "Provider Modify Error";
-
+        },
+        onModifyFailed: (errObj, { hop, lastUrl, referredUrl: failedReferredUrl }) => {
           logger.error(
             {
               ...rotationContext,
               hop,
-              lastUrl: currentCredentials.url,
-              referredUrl,
+              lastUrl,
+              referredUrl: failedReferredUrl,
               errorName: errObj.name,
               errorMessage: errObj.message
             },
             "LDAP password rotation — non-referral error during modify"
           );
-
-          throw new Error(`${prefix} — ${errObj.message}`);
-        }
-
-        const referralErr = caughtErr;
-        const referralSource = referralErr.referralSource === "search" ? "search" : "modify";
-        const { dn: referralDn, referrals: referralUrls } = referralErr;
-
-        if (hop === MAX_REFERRAL_HOPS) {
+        },
+        onMaxReferralHops: (referral, { maxHops, lastUrl }) => {
           logger.error(
             {
               ...rotationContext,
-              maxHops: MAX_REFERRAL_HOPS,
-              referralSource,
-              lastReferralDn: referralDn,
-              referralUrls,
-              lastUrl: currentCredentials.url
+              maxHops,
+              referralSource: referralSourceOf(referral),
+              lastReferralDn: referral.dn,
+              referralUrls: referral.referrals,
+              lastUrl
             },
             "LDAP password rotation — maximum referral hops exceeded"
           );
-
-          throw new Error(
-            `Provider Modify Error: Maximum referral hops (${MAX_REFERRAL_HOPS}) exceeded — last referral DN: ${referralDn}`
+        },
+        onReferral: (referral, { hop, resolved, currentUrl }) => {
+          const referralSource = referralSourceOf(referral);
+          const referralTarget = resolved?.target ?? null;
+          const targetSource = resolved?.source ?? "none";
+          logger.info(
+            {
+              ...rotationContext,
+              hop,
+              referralSource,
+              referralDn: referral.dn,
+              referralUrls: referral.referrals,
+              referralTarget,
+              targetSource,
+              currentUrl
+            },
+            `LDAP referral received during ${referralSource} — resolving chase target [referralDn=${referral.dn}] [referralTarget=${referralTarget}] [targetSource=${targetSource}] [currentUrl=${currentUrl}]`
           );
-        }
-
-        // Primary: extract the target host directly from the referral URLs returned by AD
-        let referralTarget: string | null = null;
-        let targetSource = "none";
-
-        if (referralUrls.length > 0) {
-          referralTarget = extractHostFromReferralUrl(referralUrls[0]);
-          if (referralTarget) targetSource = "referral URL";
-        }
-
-        // Fallback: extract domain from the matchedDN if referral URLs were empty
-        if (!referralTarget) {
-          const domainFromDn = extractDomainFromDN(referralDn);
-          if (domainFromDn) {
-            referralTarget = domainFromDn;
-            targetSource = "matched DN";
-          }
-        }
-
-        logger.info(
-          {
-            ...rotationContext,
-            hop: hop + 1,
-            referralSource,
-            referralDn,
-            referralUrls,
-            referralTarget,
-            targetSource,
-            currentUrl: currentCredentials.url
-          },
-          `LDAP referral received during ${referralSource} — resolving chase target [referralDn=${referralDn}] [referralTarget=${referralTarget}] [targetSource=${targetSource}] [currentUrl=${currentCredentials.url}]`
-        );
-
-        if (!referralTarget) {
-          throw new Error(
-            `Provider Modify Error: Referral received but could not determine target — referralUrls: [${referralUrls.join(", ")}], matchedDN: ${referralDn}`
-          );
-        }
-
-        referredUrl = buildReferralUrl(credentials.url, referralTarget);
-
-        if (visitedUrls.has(referredUrl)) {
+        },
+        onReferralLoop: (referral, { referredUrl: loopUrl, visitedUrls, resolved }) => {
+          const referralSource = referralSourceOf(referral);
           logger.error(
-            { ...rotationContext, referredUrl, visitedUrls: [...visitedUrls], targetSource, referralSource },
-            `LDAP password rotation — referral chase would loop to an already-visited URL, aborting [referredUrl=${referredUrl}] [referralSource=${referralSource}]`
+            { ...rotationContext, referredUrl: loopUrl, visitedUrls, targetSource: resolved.source, referralSource },
+            `LDAP password rotation — referral chase would loop to an already-visited URL, aborting [referredUrl=${loopUrl}] [referralSource=${referralSource}]`
           );
-          throw new Error(
-            `Provider Modify Error: Referral chase loop detected — referred URL ${referredUrl} was already visited`
+        },
+        onFollowReferral: (referral, { hop, resolved, referredUrl: followedUrl }) => {
+          const referralSource = referralSourceOf(referral);
+          logger.info(
+            {
+              ...rotationContext,
+              hop,
+              referralSource,
+              referralTarget: resolved.target,
+              targetSource: resolved.source,
+              referredUrl: followedUrl,
+              originalUrl: credentials.url
+            },
+            `LDAP referral detected during ${referralSource} — chasing to referred domain controller`
           );
         }
-
-        logger.info(
-          {
-            ...rotationContext,
-            hop: hop + 1,
-            referralSource,
-            referralTarget,
-            targetSource,
-            referredUrl,
-            originalUrl: credentials.url
-          },
-          `LDAP referral detected during ${referralSource} — chasing to referred domain controller`
-        );
-
-        currentCredentials = { ...connectionCredentials, url: referredUrl };
       }
-    }
+    });
 
     const verifyUrl = referredUrl || credentials.url;
     logger.info(

@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
-import { createDbtError, getDbtUrl, retrieveDbtAccount } from "@app/domains/platform/app-connections/ce/module";
+import { DbtClient, dbtErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -36,7 +36,7 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
    * Creates a new service token for the DBT account.
    */
   const $rotateServiceToken = async () => {
-    const instanceUrl = await getDbtUrl(connection);
+    const instanceUrl = await new DbtClient(connection).resolveBaseUrl();
 
     try {
       const { data } = await safeRequest.post<TCreateDbtServiceTokenResponse>(
@@ -68,11 +68,11 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
 
       logger.error(error, "Failed to create service token");
       if (error instanceof AxiosError) {
-        const dbtErrorMessage = createDbtError(error);
+        const errorMessage = dbtErrorMessage(error);
 
-        if (dbtErrorMessage) {
+        if (errorMessage) {
           throw new BadRequestError({
-            message: `Failed to create service token: ${dbtErrorMessage}`
+            message: `Failed to create service token: ${errorMessage}`
           });
         }
 
@@ -91,7 +91,7 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
    * Checks if a credential with the given secretId exists.
    */
   const tokenExists = async (tokenId: number): Promise<boolean> => {
-    const instanceUrl = await getDbtUrl(connection);
+    const instanceUrl = await new DbtClient(connection).resolveBaseUrl();
 
     try {
       const { data } = await safeRequest.get<TGetDbtServiceTokenResponse>(
@@ -115,7 +115,7 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
    * First checks if the service token exists before attempting revocation.
    */
   const revokeCredential = async (tokenId: number) => {
-    await retrieveDbtAccount(connection).catch(() => {
+    await new DbtClient(connection).retrieveAccount().catch(() => {
       throw new BadRequestError({
         message:
           "Failed to validate connection credentials. Check if your configured DBT app connection credentials are valid."
@@ -128,7 +128,7 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
       return; // Service token doesn't exist, nothing to revoke
     }
 
-    const instanceUrl = await getDbtUrl(connection);
+    const instanceUrl = await new DbtClient(connection).resolveBaseUrl();
 
     try {
       await safeRequest.delete(
@@ -145,11 +145,11 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
         `Failed to remove service token with tokenId ${tokenId}`
       );
       if (error instanceof AxiosError) {
-        const dbtErrorMessage = createDbtError(error);
+        const errorMessage = dbtErrorMessage(error);
 
-        if (dbtErrorMessage) {
+        if (errorMessage) {
           throw new BadRequestError({
-            message: `Failed to remove service token with tokenId ${tokenId}: ${dbtErrorMessage}`
+            message: `Failed to remove service token with tokenId ${tokenId}: ${errorMessage}`
           });
         }
 
@@ -214,7 +214,7 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
   const checkActiveCredentials: TRotationFactoryCheckActiveCredentials<
     TDbtServiceTokenRotationGeneratedCredentials
   > = async ({ serviceToken }) => {
-    const instanceUrl = await getDbtUrl(connection);
+    const instanceUrl = await new DbtClient(connection).resolveBaseUrl();
 
     try {
       await safeRequest.get(`${instanceUrl}/api/v2/accounts/${connection.credentials.accountId}/`, {
@@ -225,9 +225,9 @@ export const dbtServiceTokenRotationFactory: TRotationFactory<
       });
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
-        const dbtErrorMessage = createDbtError(error);
+        const errorMessage = dbtErrorMessage(error);
         throw new BadRequestError({
-          message: `DBT service token verification failed: ${dbtErrorMessage ?? error.message ?? "Unknown error"}`
+          message: `DBT service token verification failed: ${errorMessage ?? error.message ?? "Unknown error"}`
         });
       }
       throw error;

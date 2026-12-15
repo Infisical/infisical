@@ -1,9 +1,9 @@
 import { isAxiosError } from "axios";
 
 import {
-  getPortainerErrorMessage,
   isPortainerGitStack,
-  portainerRequest,
+  PortainerClient,
+  portainerErrorMessage,
   PortainerStackType,
   TPortainerEnvVar,
   TGatewayRequestDeps,
@@ -115,7 +115,7 @@ const toSyncError = (error: unknown, message: string) => {
   // A gateway that cannot be reached is a configuration problem a retry will not fix
   if (isBadRequestError(error)) return new SecretSyncError({ message: error.message, shouldRetry: false });
 
-  return new SecretSyncError({ error, message: `${message}: ${getPortainerErrorMessage(error, "unknown error")}` });
+  return new SecretSyncError({ error, message: `${message}: ${portainerErrorMessage(error, "unknown error")}` });
 };
 
 // Portainer refuses to update a stack it is still deploying; the sync's own retries cover a short deployment
@@ -123,7 +123,7 @@ const toStackUpdateError = (error: unknown, stack: TPortainerStackResponse) => {
   if (isAxiosError(error) && error.response?.status === 409) {
     return new SecretSyncError({
       error,
-      message: `Portainer rejected the update of stack '${stack.Name}': ${getPortainerErrorMessage(error, "conflict")}. If the stack is still being deployed, sync again once the deployment has finished.`
+      message: `Portainer rejected the update of stack '${stack.Name}': ${portainerErrorMessage(error, "conflict")}. If the stack is still being deployed, sync again once the deployment has finished.`
     });
   }
 
@@ -136,11 +136,10 @@ const getPortainerStack = async (secretSync: TPortainerSyncWithCredentials, deps
 
   let stack: TPortainerStackResponse;
   try {
-    stack = await portainerRequest<TPortainerStackResponse>(
-      connection,
-      { method: "GET", path: `/stacks/${stackId}` },
-      deps
-    );
+    stack = await new PortainerClient(connection, deps).request<TPortainerStackResponse>({
+      method: "GET",
+      path: `/stacks/${stackId}`
+    });
   } catch (error) {
     throw toSyncError(error, `Failed to read Portainer stack with ID '${stackId}'`);
   }
@@ -178,16 +177,12 @@ const writeGitStackEnv = async (
   }
 
   try {
-    await portainerRequest(
-      connection,
-      {
-        method: "POST",
-        path: `/stacks/${destinationConfig.stackId}/git`,
-        params: { endpointId: String(destinationConfig.environmentId) },
-        data: buildPortainerGitUpdatePayload({ ...stack, GitConfig: stack.GitConfig }, env)
-      },
-      deps
-    );
+    await new PortainerClient(connection, deps).request({
+      method: "POST",
+      path: `/stacks/${destinationConfig.stackId}/git`,
+      params: { endpointId: String(destinationConfig.environmentId) },
+      data: buildPortainerGitUpdatePayload({ ...stack, GitConfig: stack.GitConfig }, env)
+    });
   } catch (error) {
     throw toStackUpdateError(error, stack);
   }
@@ -203,34 +198,29 @@ const writeFileStackEnv = async (
 
   let stackFileContent: string;
   try {
-    ({ StackFileContent: stackFileContent } = await portainerRequest<TPortainerStackFileResponse>(
+    ({ StackFileContent: stackFileContent } = await new PortainerClient(
       connection,
-      { method: "GET", path: `/stacks/${destinationConfig.stackId}/file` },
       deps
-    ));
+    ).request<TPortainerStackFileResponse>({ method: "GET", path: `/stacks/${destinationConfig.stackId}/file` }));
   } catch (error) {
     throw toSyncError(error, `Failed to read the compose file of Portainer stack '${stack.Name}'`);
   }
 
   try {
-    await portainerRequest(
-      connection,
-      {
-        method: "PUT",
-        path: `/stacks/${destinationConfig.stackId}`,
-        params: { endpointId: String(destinationConfig.environmentId) },
-        data: {
-          env,
-          stackFileContent,
-          prune: stack.Option?.Prune ?? false,
-          // Business Edition clears the stack's registries and webhook when an update leaves them out
-          ...(stack.Registries ? { registries: stack.Registries } : {}),
-          ...(stack.Webhook ? { webhook: stack.Webhook } : {})
-        },
-        timeoutMs: PORTAINER_STACK_UPDATE_TIMEOUT_MS
+    await new PortainerClient(connection, deps).request({
+      method: "PUT",
+      path: `/stacks/${destinationConfig.stackId}`,
+      params: { endpointId: String(destinationConfig.environmentId) },
+      data: {
+        env,
+        stackFileContent,
+        prune: stack.Option?.Prune ?? false,
+        // Business Edition clears the stack's registries and webhook when an update leaves them out
+        ...(stack.Registries ? { registries: stack.Registries } : {}),
+        ...(stack.Webhook ? { webhook: stack.Webhook } : {})
       },
-      deps
-    );
+      timeoutMs: PORTAINER_STACK_UPDATE_TIMEOUT_MS
+    });
   } catch (error) {
     throw toStackUpdateError(error, stack);
   }

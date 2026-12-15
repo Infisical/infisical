@@ -47,20 +47,24 @@ vi.mock("@app/lib/logger", () => ({
 }));
 vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  getRfc2136ErrorMessage: (error: Error) => error.message,
-  executeWithRfc2136Client: (_connection: unknown, _deps: unknown, operation: (client: unknown) => Promise<unknown>) =>
-    operation({
-      findZone: vi.fn(),
-      updateTxtRecord: vi.fn().mockResolvedValue(undefined),
-      queryTxtRecord: queryTxtRecordMock
-    })
+  rfc2136ErrorMessage: (error: Error) => error.message
 }));
 
 // eslint-disable-next-line import/first
-import { TRfc2136Connection } from "@app/domains/platform/app-connections/ce/module";
+import { Rfc2136Client, TRfc2136Connection } from "@app/domains/platform/app-connections/ce/module";
+// eslint-disable-next-line import/first
+import { TDnsUpdateClient } from "@app/lib/dns-update";
 
 // eslint-disable-next-line import/first
 import { rfc2136InsertTxtRecord, waitForPublicNameservers } from "./rfc2136";
+
+vi.spyOn(Rfc2136Client.prototype, "execute").mockImplementation((operation) =>
+  operation({
+    findZone: vi.fn(),
+    updateTxtRecord: vi.fn().mockResolvedValue(undefined),
+    queryTxtRecord: queryTxtRecordMock
+  } as unknown as TDnsUpdateClient)
+);
 
 const connection = { credentials: { host: "10.0.0.53", tsigSecret: "c2VjcmV0" } } as TRfc2136Connection;
 const deps = {} as Parameters<typeof rfc2136InsertTxtRecord>[4];

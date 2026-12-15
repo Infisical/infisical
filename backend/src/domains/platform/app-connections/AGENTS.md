@@ -64,10 +64,13 @@ catalog, and the code that talks to each provider.
   `listByGateway` and `ConnectionUsageStore` return read-only projections, for what other products hold.
   `AppConnectionStore.save` writes only what the model changed; `ifCredentials` makes it a compare-and-set on the
   credentials the caller read, for refreshes that race a rotation.
-- `clients/<provider>/`: the calls to each external service. `<provider>-connection-service.ts` is a class
-  (`GithubConnectionService`) with the lookups that provider's routes offer; `clients/provider-connection-services.ts`
-  builds them. `<provider>-connection-fns.ts` holds the functions syncs, rotations and PKI call with a connection
-  they already hold. An HTTP provider that can tunnel takes `TGatewayRequestDeps` and sends through
+- `clients/<provider>/`: the calls to each external service. `client.ts` holds `<System>Client`, built per connection
+  (constructor stores the connection and its dependencies, no I/O), whose methods syncs, rotations, PKI, DNS and
+  dynamic secrets call instead of talking to the API themselves; it also exports the provider's
+  `<provider>ConnectionOption()` and pure helpers that need no connection. `errors.ts` maps the provider's errors.
+  `lookups.ts` holds `<System>Lookups`, what that provider's routes look up as the actor; `clients/provider-lookups.ts`
+  builds them. When two callers send the same request differently, keep both as separate methods or an explicit
+  option rather than merging them into one behavior. An HTTP provider that can tunnel takes `TGatewayRequestDeps` and sends through
   `resolveRequestGatewayId` and `gatewayHttpRequest` (`clients/shared-gateway/gateway-request.ts`) rather than its
   own copy of the proxy code.
 - `clients/connection-provider-registry.ts`: `ConnectionProviderRegistry`, the only way `services/` reaches provider
@@ -80,7 +83,7 @@ catalog, and the code that talks to each provider.
 - `testing/build-app-connections.ts` builds the real services on in-memory stores for unit tests.
 
 `domains.appConnections.start()` runs from `server/routes/index.ts`, not `server/app.ts`, because it refuses to
-start until `registerLegacyPorts` and `register` have run, and both are called there. `providerConnectionServices`
+start until `registerLegacyPorts` and `register` have run, and both are called there. `providerLookups`
 can be read before that: it reads the legacy ports on each call.
 
 Gateways come from the Gateway domain: the module takes `gateway: TGatewayServices` (`services/dependencies.ts`), the
@@ -94,14 +97,14 @@ Add its folder under `models/providers/` and `clients/`, its HTTP schemas in `ro
 `app-connection-maps.ts`, `app-connection-types.ts`, `app-connection-credential-schema-map.ts`,
 `getAppConnectionMethodName`, the maps in `clients/connection-provider-registry.ts` (`listAppConnectionOptions`,
 `validateAppConnectionCredentials`, and `TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM` only if it supports
-platform-managed credentials), `clients/provider-connection-services.ts`, and `router/index.ts`. A method that needs
+platform-managed credentials), `clients/provider-lookups.ts`, and `router/index.ts`. A method that needs
 a gateway, uses a GitHub App, rotates its own credentials or must stay bound to one external account gets an entry
 in `PROVIDER_TRAITS` (`models/connection-method.ts`); nothing else branches on the provider. A product that offers
 the provider adds it to that product's own list (for example `CERT_MANAGER_CONNECTION_PROVIDERS`), which
 `server/routes/index.ts` passes to `ProductConnectionCatalog.create`.
 
-Write its service as a class that takes `TConnectAppConnection` and its other dependencies in the constructor, and
-throw domain errors from `@app/domains/lib/errors`: lint refuses the HTTP classes anywhere in this domain. Wrap a
+Write its `<System>Client` in `clients/<provider>/client.ts` and its `<System>Lookups` (taking `TConnectAppConnection`
+and its other dependencies in the constructor) in `lookups.ts`, and throw domain errors from `@app/domains/lib/errors`: lint refuses the HTTP classes anywhere in this domain. Wrap a
 provider's own error as `cause`, with a message the user can act on.
 
 ## Declared exceptions
@@ -116,11 +119,8 @@ exception goes.
   its deletion. None of those owners is a domain that can answer inside this domain's transaction yet.
 - **`createCredentialRotation` calls the provider inside the caller's transaction**, as rotation creation did
   before the move: the new credential and the schedule have to commit together.
-- **Provider functions are functions, not client classes.** `clients/<provider>/*-connection-fns.ts` exports about
-  300 functions that syncs, rotations and PKI import by name, so they do not follow the `clients/<system>/client.ts`
-  class layout. Convert a provider to a `<System>Client` class together with its callers, one provider at a time.
 - **`ce/` imports the three `ee/` providers** (Chef, OCI, OracleDB) in the type union, the credential schema map, the
-  provider registry, `provider-connection-services.ts` and `router/index.ts`, because the API lists every provider
+  provider registry, `provider-lookups.ts` and `router/index.ts`, because the API lists every provider
   whatever the license and the license check runs per request (`enterpriseAppCheck`).
 - **Legacy DALs query `app_connections`.** Secret syncs, PKI syncs, secret rotations and secret scanning data
   sources join it and hand the joined row, ciphertext included, to their services, which decrypt it with

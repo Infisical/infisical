@@ -1,21 +1,14 @@
 import { AxiosError, AxiosResponse } from "axios";
 
-import {
-  listIncidentIoSchedules,
-  listIncidentIoShiftsAt,
-  TIncidentIoScheduleEntry
-} from "@app/domains/platform/app-connections/ce/module";
+import { IncidentIoClient, TIncidentIoScheduleEntry } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 
 import { AUTO_APPROVAL_REQUESTER_SUBJECT, TAutoApprovalContext } from "../auto-approval-types";
 import { IncidentIoRequesterConstraint } from "./incident-io-auto-approval-constants";
 import { INCIDENT_IO_AUTO_APPROVAL_PROVIDER, TIncidentIoRequesterFacts } from "./incident-io-auto-approval-provider";
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  listIncidentIoSchedules: vi.fn(),
-  listIncidentIoShiftsAt: vi.fn()
-}));
+const listSchedules = vi.spyOn(IncidentIoClient.prototype, "listSchedules");
+const listShiftsAt = vi.spyOn(IncidentIoClient.prototype, "listShiftsAt");
 
 const ctx: TAutoApprovalContext = { requester: { email: "Dev@Acme.com" } };
 
@@ -46,19 +39,17 @@ const [PRIMARY, SECONDARY, SHARED_A, SHARED_B, NAMED_LIKE_PRIMARY, NAMED_LIKE_DE
 
 describe("incident.io on-call check", () => {
   beforeEach(() => {
-    vi.mocked(listIncidentIoSchedules)
+    listSchedules.mockReset().mockResolvedValue([
+      { id: PRIMARY, name: "Primary" },
+      { id: SECONDARY, name: "Secondary" },
+      { id: SHARED_A, name: "Shared" },
+      { id: SHARED_B, name: "shared" },
+      { id: NAMED_LIKE_PRIMARY, name: PRIMARY },
+      { id: NAMED_LIKE_DELETED, name: DELETED }
+    ]);
+    listShiftsAt
       .mockReset()
-      .mockResolvedValue([
-        { id: PRIMARY, name: "Primary" },
-        { id: SECONDARY, name: "Secondary" },
-        { id: SHARED_A, name: "Shared" },
-        { id: SHARED_B, name: "shared" },
-        { id: NAMED_LIKE_PRIMARY, name: PRIMARY },
-        { id: NAMED_LIKE_DELETED, name: DELETED }
-      ]);
-    vi.mocked(listIncidentIoShiftsAt)
-      .mockReset()
-      .mockImplementation(async (_conn, id) =>
+      .mockImplementation(async (id) =>
         [PRIMARY, SHARED_A, NAMED_LIKE_PRIMARY, NAMED_LIKE_DELETED].includes(id)
           ? [shift("dev@acme.com")]
           : [shift("other@acme.com")]
@@ -77,7 +68,7 @@ describe("incident.io on-call check", () => {
   });
 
   test("never matches a shift whose user has no email", async () => {
-    vi.mocked(listIncidentIoShiftsAt).mockResolvedValue([shift(undefined)]);
+    listShiftsAt.mockResolvedValue([shift(undefined)]);
     expect((await evaluate(["Primary"])).pass).toBe(false);
   });
 
@@ -86,16 +77,16 @@ describe("incident.io on-call check", () => {
   });
 
   test("a schedule ID names only that schedule, even if another schedule is named like it", async () => {
-    vi.mocked(listIncidentIoShiftsAt).mockImplementation(async (_conn, id) =>
+    listShiftsAt.mockImplementation(async (id) =>
       id === NAMED_LIKE_PRIMARY ? [shift("dev@acme.com")] : [shift("other@acme.com")]
     );
     expect((await evaluate([PRIMARY])).pass).toBe(false);
-    expect(vi.mocked(listIncidentIoShiftsAt).mock.calls.map(([, id]) => id)).toEqual([PRIMARY]);
+    expect(listShiftsAt.mock.calls.map(([id]) => id)).toEqual([PRIMARY]);
   });
 
   test("a deleted schedule's ID can't be taken over by naming another schedule after it", async () => {
     expect((await evaluate([DELETED])).pass).toBe(false);
-    expect(listIncidentIoShiftsAt).not.toHaveBeenCalled();
+    expect(listShiftsAt).not.toHaveBeenCalled();
   });
 
   test("a name shared by two schedules never passes, but either schedule's ID does", async () => {
@@ -108,7 +99,7 @@ describe("incident.io on-call check", () => {
   });
 
   test("a schedule that can't be read doesn't stop another from passing", async () => {
-    vi.mocked(listIncidentIoShiftsAt).mockImplementation(async (_conn, id) => {
+    listShiftsAt.mockImplementation(async (id) => {
       if (id === SECONDARY) {
         throw new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
           status: 403
@@ -156,7 +147,7 @@ describe("incident.io on-call check", () => {
   });
 
   test("turns a failed schedule list into a readable error", async () => {
-    vi.mocked(listIncidentIoSchedules).mockRejectedValue(
+    listSchedules.mockRejectedValue(
       new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, { status: 401 } as AxiosResponse)
     );
     await expect(evaluate(["Primary"])).rejects.toThrow(

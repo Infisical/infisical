@@ -1,7 +1,7 @@
 import RE2 from "re2";
 import { describe, expect, test, vi } from "vitest";
 
-import { executeKempLoadMasterOperationWithGateway } from "@app/domains/platform/app-connections/ce/module";
+import { KempLoadMasterClient } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   buildIntermediateIdentifier,
@@ -9,10 +9,7 @@ import {
   kempLoadMasterPkiSyncFactory
 } from "./kemp-loadmaster-pki-sync-fns";
 
-vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
-  executeKempLoadMasterOperationWithGateway: vi.fn()
-}));
+const execute = vi.spyOn(KempLoadMasterClient.prototype, "execute").mockResolvedValue(undefined as never);
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -85,7 +82,7 @@ describe("Kemp Virtual Service binding retention", () => {
     const activeCertId = "11111111-2222-3333-4444-555555555555";
     const activeCertName = "Infisical-11111111222233334444555555555555";
 
-    vi.mocked(executeKempLoadMasterOperationWithGateway).mockImplementationOnce(async (_cfg, _gw, operation) =>
+    execute.mockImplementationOnce(async (operation) =>
       operation(async ({ url }: { url?: string }) => {
         const requestUrl = url ?? "";
         requestedUrls.push(requestUrl);

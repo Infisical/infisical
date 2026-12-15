@@ -1,21 +1,20 @@
 import { AxiosError } from "axios";
 
-import { getCloudflareAuthHeaders, getCloudflareErrorMessage } from "@app/domains/platform/app-connections/ce/module";
+import { CloudflareClient, cloudflareErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { safeRequest } from "@app/lib/validator";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { CLOUDFLARE_TOKEN_MIN_TTL_DAYS } from "./cloudflare-token-rotation-constants";
 import {
-  TCloudflareCreateTokenResponse,
   TCloudflareTokenCondition,
   TCloudflareTokenCredentials,
   TCloudflareTokenPolicyInput,
-  TCloudflareTokenRestrictions,
-  TCloudflareVerifyTokenResponse
+  TCloudflareTokenRestrictions
 } from "./cloudflare-token-rotation-types";
+
+const cloudflareClientFor = (accountId: string, apiToken: string) =>
+  new CloudflareClient({ credentials: { accountId, apiToken } });
 
 const getCloudflareTokenExpiresOn = (rotationInterval: number) => {
   const days = Math.max(rotationInterval * 2 + 1, CLOUDFLARE_TOKEN_MIN_TTL_DAYS);
@@ -61,25 +60,16 @@ export const createCloudflareToken = async ({
   rotationInterval: number;
 } & TCloudflareTokenRestrictions): Promise<TCloudflareTokenCredentials> => {
   try {
-    const { data } = await safeRequest.post<TCloudflareCreateTokenResponse>(
-      `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/accounts/${accountId}/tokens`,
-      {
-        name: `${name}-${Date.now()}`,
-        policies: policies.map((policy) => ({
-          effect: policy.effect,
-          resources: policy.resources,
-          permission_groups: policy.permissionGroupIds.map((id) => ({ id }))
-        })),
-        expires_on: getCloudflareTokenExpiresOn(rotationInterval),
-        condition: buildCloudflareTokenCondition({ allowedIps, disallowedIps })
-      },
-      {
-        headers: {
-          ...getCloudflareAuthHeaders(connectionApiToken),
-          "Content-Type": "application/json"
-        }
-      }
-    );
+    const data = await cloudflareClientFor(accountId, connectionApiToken).createToken({
+      name: `${name}-${Date.now()}`,
+      policies: policies.map((policy) => ({
+        effect: policy.effect,
+        resources: policy.resources,
+        permission_groups: policy.permissionGroupIds.map((id) => ({ id }))
+      })),
+      expires_on: getCloudflareTokenExpiresOn(rotationInterval),
+      condition: buildCloudflareTokenCondition({ allowedIps, disallowedIps })
+    });
 
     if (!data?.result?.id || !data?.result?.value) {
       throw new BadRequestError({
@@ -92,7 +82,7 @@ export const createCloudflareToken = async ({
     if (isBadRequestError(error)) throw error;
 
     throw new BadRequestError({
-      message: `Failed to create Cloudflare API token: ${getCloudflareErrorMessage(error)}`
+      message: `Failed to create Cloudflare API token: ${cloudflareErrorMessage(error)}`
     });
   }
 };
@@ -107,18 +97,15 @@ export const deleteCloudflareToken = async ({
   tokenId: string;
 }) => {
   try {
-    await safeRequest.delete(
-      `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/accounts/${accountId}/tokens/${encodeURIComponent(tokenId)}`,
-      { headers: getCloudflareAuthHeaders(connectionApiToken) }
-    );
+    await cloudflareClientFor(accountId, connectionApiToken).deleteToken(tokenId);
   } catch (error: unknown) {
     // 404 means the token is already gone, which is the desired end state of revocation
     if (error instanceof AxiosError && error.response?.status === 404) return;
 
-    logger.error(error, `Failed to delete Cloudflare API token ${tokenId}: ${getCloudflareErrorMessage(error)}`);
+    logger.error(error, `Failed to delete Cloudflare API token ${tokenId}: ${cloudflareErrorMessage(error)}`);
 
     throw new BadRequestError({
-      message: `Failed to delete Cloudflare API token ${tokenId}: ${getCloudflareErrorMessage(error)}`
+      message: `Failed to delete Cloudflare API token ${tokenId}: ${cloudflareErrorMessage(error)}`
     });
   }
 };
@@ -148,10 +135,7 @@ export const revokeCloudflareTokens = async ({
  */
 export const verifyCloudflareToken = async ({ accountId, tokenValue }: { accountId: string; tokenValue: string }) => {
   try {
-    const { data } = await safeRequest.get<TCloudflareVerifyTokenResponse>(
-      `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/accounts/${accountId}/tokens/verify`,
-      { headers: getCloudflareAuthHeaders(tokenValue) }
-    );
+    const data = await cloudflareClientFor(accountId, tokenValue).verifyToken();
 
     if (!data.success || data.result?.status !== "active") {
       throw new BadRequestError({
@@ -162,7 +146,7 @@ export const verifyCloudflareToken = async ({ accountId, tokenValue }: { account
     if (isBadRequestError(error)) throw error;
 
     throw new BadRequestError({
-      message: `Cloudflare API token verification failed: ${getCloudflareErrorMessage(error)}`
+      message: `Cloudflare API token verification failed: ${cloudflareErrorMessage(error)}`
     });
   }
 };

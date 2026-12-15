@@ -1,6 +1,6 @@
 import { isAxiosError } from "axios";
 
-import { getOvhRequestOptions, TOvhRequestOptions } from "@app/domains/platform/app-connections/ce/module";
+import { OvhClient, TOvhRequestOptions } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { deepEqual } from "@app/lib/fn/object";
 import { validateSsrfUrl } from "@app/lib/validator";
@@ -147,7 +147,7 @@ const writeSecretBundle = async (
   const { connection, destinationConfig } = secretSync;
   const path = String(destinationConfig.path);
   const { okmsDomain, okmsId } = connection.credentials;
-  const requestOptions = getOvhRequestOptions(connection);
+  const requestOptions = new OvhClient(connection).requestOptions();
 
   try {
     const { exists, data: existingData, currentVersion } = await readSecret(okmsDomain, okmsId, path, requestOptions);
@@ -196,7 +196,7 @@ export const OvhSyncFns = {
     const { connection, destinationConfig } = secretSync;
     const path = String(destinationConfig.path);
     const { okmsDomain, okmsId } = connection.credentials;
-    const requestOptions = getOvhRequestOptions(connection);
+    const requestOptions = new OvhClient(connection).requestOptions();
 
     try {
       const { data } = await readSecret(okmsDomain, okmsId, path, requestOptions);
