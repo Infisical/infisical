@@ -630,6 +630,45 @@ describe("EmailDomainService.hasVerifiedDomain", () => {
   });
 });
 
+describe("EmailDomainService.listVerifiedDomains", () => {
+  const addDomain = (
+    store: InMemoryEmailDomainStore,
+    orgId: string,
+    domain: string,
+    status: EmailDomainStatus,
+    storedAs = domain
+  ) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), domain: storedAs, status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should list the org's verified domains lowercased, leaving out pending ones and other orgs'", async () => {
+    // Setup
+    const { service, store, org, otherOrgDomain } = await arrange();
+    addDomain(store, org.id, "corp.com", EmailDomainStatus.Verified);
+    addDomain(store, org.id, "mixed.com", EmailDomainStatus.Verified, "Mixed.COM");
+    addDomain(store, org.id, "pending.com", EmailDomainStatus.Pending);
+    otherOrgDomain("other.com", EmailDomainStatus.Verified);
+
+    // Action
+    const domains = await service.listVerifiedDomains(org.id);
+
+    // Assert
+    expect([...domains].sort()).toEqual(["corp.com", "mixed.com"]);
+  });
+
+  test("should list nothing for an org without verified domains", async () => {
+    // Setup
+    const { service } = await arrange();
+
+    // Action
+    const domains = await service.listVerifiedDomains(randomUUID());
+
+    // Assert
+    expect(domains).toEqual([]);
+  });
+});
+
 describe("EmailDomainService.isDomainSsoEnforced", () => {
   const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
     const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };

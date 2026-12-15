@@ -8,7 +8,6 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
-import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
@@ -20,6 +19,9 @@ import {
   listDigiCertProducts
 } from "@app/services/app-connection/digicert/digicert-connection-fns";
 import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
+import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
+import { generateLeafKeypairAndCsr } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   CaOrderOutcomeUnknownError,
   RetryableCaError
@@ -36,7 +38,7 @@ import {
   linkRenewedCertificate
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
-import { CertKeyAlgorithm, CertStatus, CrlReason, TAltNameType } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertStatus, CrlReason } from "@app/services/certificate/certificate-types";
 import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import { withPkiSyncFilterLock } from "@app/services/pki-sync/pki-sync-filter-reconcile-fns";
 import {
@@ -60,7 +62,7 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { createDistinguishedName } from "../certificate-authority-fns";
+import { createDistinguishedName, getOrderCommonName } from "../certificate-authority-fns";
 import { TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { externalCaDnsZoneFns } from "../dns-providers/external-ca-dns-zones";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
@@ -581,15 +583,15 @@ export const DigiCertCertificateAuthorityFns = ({
   }: {
     caId: string;
     commonName: string;
-    altNames: string[];
+    altNames: TAltNameEntry[];
     signatureAlgorithm?: string;
     keyAlgorithm: CertKeyAlgorithm;
     csr?: string;
   }) => {
-    const effectiveCommonName = commonName?.trim() || altNames.find((value) => value.trim().length > 0)?.trim() || "";
+    const effectiveCommonName = getOrderCommonName(commonName, altNames);
     if (!effectiveCommonName) {
       throw new BadRequestError({
-        message: `DigiCert requires a common name or at least one DNS SAN [caId=${caId}]`
+        message: `DigiCert requires a common name or at least one DNS or IP SAN [caId=${caId}]`
       });
     }
 
@@ -597,28 +599,22 @@ export const DigiCertCertificateAuthorityFns = ({
     let privateKeyPem = "";
 
     if (!csrPem) {
-      const alg = keyAlgorithmToAlgCfg(keyAlgorithm);
-      const leafKeys = await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
-      const skLeafObj = crypto.nativeCrypto.KeyObject.from(leafKeys.privateKey);
-      privateKeyPem = skLeafObj.export({ format: "pem", type: "pkcs8" }) as string;
-
-      const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({
-        name: createDistinguishedName({ commonName: effectiveCommonName }),
-        keys: leafKeys,
-        signingAlgorithm: alg,
-        ...(altNames.length > 0 && {
-          extensions: [
-            new x509.SubjectAlternativeNameExtension(
-              altNames.map((value) => ({ type: "dns" as TAltNameType, value })),
-              false
-            )
-          ]
-        })
-      });
-      csrPem = csrObj.toString("pem");
+      ({ privateKeyPem, csrPem } = await generateLeafKeypairAndCsr({
+        subjectName: createDistinguishedName({ commonName: effectiveCommonName }),
+        algorithm: keyAlgorithmToAlgCfg(keyAlgorithm),
+        altNames
+      }));
     }
 
-    const extraSans = altNames.filter((value) => value.toLowerCase() !== effectiveCommonName.toLowerCase());
+    // DigiCert builds the certificate from dns_names, which takes DNS names and, for products such as
+    // Private SSL, IP addresses. Other SANs reach DigiCert in the CSR alone.
+    const extraSans = altNames
+      .filter(
+        (san) =>
+          san.type === CertSubjectAlternativeNameType.DNS_NAME || san.type === CertSubjectAlternativeNameType.IP_ADDRESS
+      )
+      .map((san) => san.value)
+      .filter((value) => value.toLowerCase() !== effectiveCommonName.toLowerCase());
 
     const normalizedSignature = signatureAlgorithm?.toLowerCase() ?? "";
     let signatureHash: "sha256" | "sha384" | "sha512" = "sha256";
@@ -649,7 +645,7 @@ export const DigiCertCertificateAuthorityFns = ({
   }: {
     caId: string;
     commonName: string;
-    altNames?: string[];
+    altNames?: TAltNameEntry[];
     signatureAlgorithm?: string;
     keyAlgorithm?: CertKeyAlgorithm;
     csr?: string;
@@ -772,7 +768,7 @@ export const DigiCertCertificateAuthorityFns = ({
     onBeforeOrder?: TDigiCertBeforeOrderHook;
     onBeforeSubmit?: (prepared: { metadata: TDigiCertCertificateRequestMetadata; privateKey: string }) => Promise<void>;
     commonName: string;
-    altNames?: string[];
+    altNames?: TAltNameEntry[];
     signatureAlgorithm?: string;
     keyAlgorithm?: CertKeyAlgorithm;
     csr?: string;

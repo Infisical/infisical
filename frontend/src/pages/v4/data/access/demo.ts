@@ -795,6 +795,7 @@ const organization = (state: AccessState, subOrganization: boolean): Organizatio
   defaultMembershipRole: state.defaultMembershipRole,
   enforceMfa: false,
   ssoMfaTrust: SsoMfaTrust.None,
+  trustSsoEmails: false,
   shouldUseNewPrivilegeSystem: !state.legacyPrivileges,
   userRole: "admin",
   userJoinedAt: "2025-01-04T12:00:00.000Z",

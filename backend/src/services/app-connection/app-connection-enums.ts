@@ -1,6 +1,7 @@
 export enum AppConnection {
   GitHub = "github",
   GitHubRadar = "github-radar",
+  GitHubIac = "github-iac",
   AWS = "aws",
   Databricks = "databricks",
   GCP = "gcp",

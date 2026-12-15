@@ -1,7 +1,8 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Control, Controller, useForm, useFormState } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { InfoIcon } from "lucide-react";
+import axios from "axios";
+import { CircleAlertIcon, InfoIcon } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
@@ -19,6 +20,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Field,
   FieldContent,
   FieldDescription,
@@ -35,6 +37,7 @@ import {
 import { useProject } from "@app/context";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { addHostListIssues } from "@app/helpers/agentVaultHostPattern";
+import { useDiscardChangesGuard } from "@app/hooks";
 import {
   AgentVaultTrafficPolicy,
   isServiceHostsPolicy,
@@ -42,6 +45,7 @@ import {
   useUpdateAgentVaultProxy
 } from "@app/hooks/api/agentVault";
 import { TAgentVaultProxy, TAgentVaultProxyToken } from "@app/hooks/api/agentVault/types";
+import { ApiErrorTypes } from "@app/hooks/api/types";
 import { slugSchema } from "@app/lib/schemas";
 
 const TRAFFIC_POLICY_CHOICES = [
@@ -142,9 +146,13 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
     control,
     handleSubmit,
     reset,
+    setError,
     watch,
-    formState: { isSubmitting }
+    formState: { isDirty, isSubmitting }
   } = useForm<FormData>({ resolver: zodResolver(schema) });
+  const [formError, setFormError] = useState<string | null>(null);
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty, onDiscard: () => onOpenChange(false) });
 
   const isServiceHostsOnly = watch("trafficPolicy") === AgentVaultTrafficPolicy.ServiceHosts;
 
@@ -169,10 +177,12 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
       pollInterval: proxy?.pollInterval ?? 60
     });
 
+    setFormError(null);
     return () => clearErrors();
   }, [isOpen, proxy, reset, clearErrors]);
 
   const onSubmit = async (data: FormData) => {
+    setFormError(null);
     try {
       const payload = {
         name: data.name,
@@ -198,8 +208,21 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
       }
 
       onOpenChange(false);
-    } catch {
-      // A failed request returns a 4xx that the global request handler surfaces as a toast
+    } catch (error) {
+      // The mutations leave 400s and 409s to this form; anything else is a toast from the global handler.
+      if (!axios.isAxiosError<{ error?: string; message?: unknown }>(error)) return;
+      const { error: code, message } = error.response?.data ?? {};
+      if (
+        (code !== ApiErrorTypes.BadRequestError && code !== ApiErrorTypes.ConflictError) ||
+        typeof message !== "string"
+      ) {
+        return;
+      }
+      if (/name/i.test(message)) {
+        setError("name", { message });
+        return;
+      }
+      setFormError(message);
     }
   };
 
@@ -280,71 +303,95 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
   );
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent>
-        {/* DialogContent spaces its own children; the form is the only one, so it has to carry the layout. */}
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
-          <DialogHeader>
-            <DialogTitle>{isUpdate ? "Edit Settings" : "Create Proxy"}</DialogTitle>
-            <DialogDescription>
-              Configure how this proxy handles your agents&apos; requests.
-            </DialogDescription>
-          </DialogHeader>
+    <>
+      <Dialog open={isOpen} onOpenChange={(open) => (open ? onOpenChange(true) : requestDiscard())}>
+        <DialogContent isPending={isSubmitting}>
+          {/* DialogContent spaces its own children; the form is the only one, so it has to carry the layout. */}
+          <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+            <DialogHeader>
+              <DialogTitle>{isUpdate ? "Edit Settings" : "Create Proxy"}</DialogTitle>
+              <DialogDescription>
+                Configure how this proxy handles your agents&apos; requests.
+              </DialogDescription>
+            </DialogHeader>
 
-          <div className="flex flex-col gap-4">
-            <Controller
-              control={control}
-              name="name"
-              render={({ field, fieldState }) => (
-                <Field>
-                  <FieldLabel>Name</FieldLabel>
-                  <FieldContent>
-                    <Input {...field} placeholder="egress-1" isError={Boolean(fieldState.error)} />
-                    <FieldError>{fieldState.error?.message}</FieldError>
-                  </FieldContent>
-                </Field>
+            <div className="flex flex-col gap-4">
+              <Controller
+                control={control}
+                name="name"
+                render={({ field, fieldState }) => (
+                  <Field>
+                    <FieldLabel>Name</FieldLabel>
+                    <FieldContent>
+                      <Input
+                        {...field}
+                        placeholder="egress-1"
+                        isError={Boolean(fieldState.error)}
+                      />
+                      <FieldError>{fieldState.error?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="description"
+                render={({ field, fieldState }) => (
+                  <Field>
+                    <FieldLabel>Description</FieldLabel>
+                    <FieldContent>
+                      <Input
+                        {...field}
+                        placeholder="Egress for the staging cluster"
+                        isError={Boolean(fieldState.error)}
+                      />
+                      <FieldError>{fieldState.error?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+              {shownProxy ? (
+                settingsFields
+              ) : (
+                <AdvancedOptions control={control}>{settingsFields}</AdvancedOptions>
               )}
-            />
-            <Controller
-              control={control}
-              name="description"
-              render={({ field, fieldState }) => (
-                <Field>
-                  <FieldLabel>Description</FieldLabel>
-                  <FieldContent>
-                    <Input
-                      {...field}
-                      placeholder="Egress for the staging cluster"
-                      isError={Boolean(fieldState.error)}
-                    />
-                    <FieldError>{fieldState.error?.message}</FieldError>
-                  </FieldContent>
-                </Field>
+              {saveDelayNote && (
+                <Alert variant="info">
+                  <InfoIcon />
+                  <AlertDescription>{saveDelayNote}</AlertDescription>
+                </Alert>
               )}
-            />
-            {shownProxy ? (
-              settingsFields
-            ) : (
-              <AdvancedOptions control={control}>{settingsFields}</AdvancedOptions>
-            )}
-            {saveDelayNote && (
-              <Alert variant="info">
-                <InfoIcon />
-                <AlertDescription>{saveDelayNote}</AlertDescription>
-              </Alert>
-            )}
-          </div>
+              {formError && (
+                <Alert variant="danger">
+                  <CircleAlertIcon />
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+            </div>
 
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="av" isPending={isSubmitting}>
-              {isUpdate ? "Save" : "Create"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                isDisabled={isSubmitting}
+                onClick={requestDiscard}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="av" isPending={isSubmitting}>
+                {isUpdate ? "Save" : "Create"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Changes?"
+        description="Your changes to this proxy will be lost."
+      />
+    </>
   );
 };

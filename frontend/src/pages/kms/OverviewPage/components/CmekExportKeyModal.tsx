@@ -2,6 +2,7 @@ import { faCheck, faCopy, faDownload } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import FileSaver from "file-saver";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Dialog,
   DialogContent,
@@ -102,8 +103,9 @@ const ExportKeyForm = ({ cmek }: FormProps) => {
                     aria-label={isAsymmetricKey ? "Copy Private Key" : "Copy Key Material"}
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(privateKeyData?.privateKey ?? "");
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(privateKeyData?.privateKey ?? "")))
+                        return;
                       setCopyPrivateKeyText("Copied");
                     }}
                   >
@@ -149,8 +151,8 @@ const ExportKeyForm = ({ cmek }: FormProps) => {
                     aria-label="Copy Public Key"
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(publicKeyData?.publicKey ?? "");
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(publicKeyData?.publicKey ?? ""))) return;
                       setCopyPublicKeyText("Copied");
                     }}
                   >

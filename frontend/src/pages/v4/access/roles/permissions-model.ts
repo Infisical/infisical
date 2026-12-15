@@ -19,6 +19,7 @@ import {
   AGENT_VAULT_SUBJECTS,
   APPROVAL_SUBJECTS,
   CERT_MANAGER_SUBJECTS,
+  IAC_SUBJECTS,
   KMS_KEY_SUBJECTS,
   ORG_SUBJECTS,
   type PermissionSubject,
@@ -46,6 +47,7 @@ const ALL_PROJECT_SUBJECTS = [
   ...CERT_MANAGER_SUBJECTS,
   ...SECRET_SCANNING_SUBJECTS,
   ...AGENT_VAULT_SUBJECTS,
+  ...IAC_SUBJECTS,
   ...APPROVAL_SUBJECTS
 ];
 
@@ -292,7 +294,7 @@ export const projectToApi = (permissions: RolePermissions): TProjectPermission[]
           ...Object.fromEntries(rule.actions.map((action) => [action, true])),
           ...(isConditionalSubjects(subject as Parameters<typeof isConditionalSubjects>[0])
             ? { inverted: rule.inverted, conditions: rule.conditions }
-            : {})
+            : rule.inverted && { inverted: true })
         }))
       ])
     ) as TFormSchema["permissions"]

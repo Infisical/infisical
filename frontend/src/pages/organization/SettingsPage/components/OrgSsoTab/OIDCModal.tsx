@@ -63,6 +63,19 @@ enum ConfigurationType {
   DISCOVERY_URL = "discoveryURL"
 }
 
+const SCOPE_PATTERN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
+const SCOPE_ERROR = "A scope can't contain spaces, double quotes or backslashes";
+const SCOPE_SEPARATORS = [" "];
+const SCOPE_PASTE_DELIMITER = /\s/;
+
+const validateScopeTag = (tag: string, existing: string[]) => {
+  if (!SCOPE_PATTERN.test(tag)) return SCOPE_ERROR;
+  return existing.includes(tag) ? `${tag} is already listed` : null;
+};
+
+const normalizeScopes = (scopes: string[] | null | undefined) =>
+  [...new Set((scopes ?? []).map((scope) => scope.trim()).filter(Boolean))].sort().join(" ");
+
 type Props = {
   popUp: UsePopUpState<["addOIDC"]>;
   handlePopUpClose: (popUpName: keyof UsePopUpState<["addOIDC"]>) => void;
@@ -92,6 +105,13 @@ const schema = z
     mfaAmrValues: z
       .array(z.string().trim().min(1).max(64, "Value is too long"))
       .max(20, "At most 20 values")
+      .optional(),
+    groupsClaimName: z.string().trim().max(128, "Claim name is too long").default("groups"),
+    additionalScopes: z
+      .array(
+        z.string().trim().min(1).max(128, "Scope is too long").regex(SCOPE_PATTERN, SCOPE_ERROR)
+      )
+      .max(20, "At most 20 scopes")
       .optional()
   })
   .superRefine((data, ctx) => {
@@ -151,6 +171,7 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
   const [isDeletePopupOpen, setIsDeletePopupOpen] = useToggle(false);
   const [isClientSecretRevealed, setIsClientSecretRevealed] = useState(false);
   const [amrValueTagError, setAmrValueTagError] = useState<string | null>(null);
+  const [scopeTagError, setScopeTagError] = useState<string | null>(null);
 
   const { data } = useGetOIDCConfig(currentOrg?.id ?? "");
 
@@ -159,7 +180,9 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
     defaultValues: {
       configurationType: ConfigurationType.DISCOVERY_URL,
       mfaClaimName: "amr",
-      mfaAmrValues: []
+      mfaAmrValues: [],
+      groupsClaimName: "groups",
+      additionalScopes: []
     }
   });
 
@@ -195,7 +218,9 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
         configurationType: data.configurationType,
         jwtSignatureAlgorithm: data.jwtSignatureAlgorithm,
         mfaClaimName: data.mfaClaimName || "amr",
-        mfaAmrValues: data.mfaAmrValues ?? []
+        mfaAmrValues: data.mfaAmrValues ?? [],
+        groupsClaimName: data.groupsClaimName || "groups",
+        additionalScopes: data.additionalScopes ?? []
       });
     }
   }, [data]);
@@ -206,6 +231,7 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
   const discardEdits = () => {
     reset();
     setAmrValueTagError(null);
+    setScopeTagError(null);
   };
 
   const onOIDCModalSubmit = async ({
@@ -221,7 +247,9 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
     clientSecret,
     jwtSignatureAlgorithm,
     mfaClaimName,
-    mfaAmrValues
+    mfaAmrValues,
+    groupsClaimName,
+    additionalScopes
   }: OIDCFormData) => {
     if (!currentOrg) return;
 
@@ -229,6 +257,7 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       mfaClaimName,
       mfaAmrValues: mfaAmrValues && mfaAmrValues.length > 0 ? mfaAmrValues : null
     };
+    const groupsSignal = { groupsClaimName: groupsClaimName.trim() || "groups" };
     const payload = {
       issuer,
       configurationType,
@@ -242,7 +271,9 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       isActive: true,
       organizationId: currentOrg.id,
       jwtSignatureAlgorithm,
-      ...mfaSignal
+      additionalScopes: additionalScopes && additionalScopes.length > 0 ? additionalScopes : null,
+      ...mfaSignal,
+      ...groupsSignal
     };
 
     const isConnectionUnchanged =
@@ -257,7 +288,8 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       (userinfoEndpoint ?? "") === (data.userinfoEndpoint ?? "") &&
       (allowedEmailDomains ?? "") === (data.allowedEmailDomains ?? "") &&
       clientId === data.clientId &&
-      jwtSignatureAlgorithm === data.jwtSignatureAlgorithm;
+      jwtSignatureAlgorithm === data.jwtSignatureAlgorithm &&
+      normalizeScopes(additionalScopes) === normalizeScopes(data.additionalScopes);
 
     // Switching providers keeps the row but blanks its secret, so an existing row is not proof one is stored.
     if (!hasStoredSecret && !clientSecret) {
@@ -268,13 +300,18 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
     if (!data) {
       await createMutateAsync({ ...payload, clientSecret: clientSecret as string });
     } else if (isConnectionUnchanged) {
-      await updateMutateAsync({ organizationId: currentOrg.id, ...mfaSignal });
+      await updateMutateAsync({
+        organizationId: currentOrg.id,
+        ...mfaSignal,
+        ...groupsSignal
+      });
     } else {
       await updateMutateAsync({ ...payload, ...(clientSecret ? { clientSecret } : {}) });
     }
 
     handlePopUpClose("addOIDC");
     setAmrValueTagError(null);
+    setScopeTagError(null);
 
     createNotification({
       text: `Successfully ${data?.isActive ? "updated" : "added"} OIDC SSO configuration`,
@@ -555,6 +592,62 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
                         Counted as MFA in addition to the standard <Code>mfa</Code> value.
                       </FieldDescription>
                       <FieldError>{amrValueTagError ?? error?.message}</FieldError>
+                    </Field>
+                  )}
+                />
+              </FormSection>
+
+              <FormSection
+                title="Advanced"
+                description="How Infisical reads group memberships from your IdP."
+              >
+                <Controller
+                  control={control}
+                  name="groupsClaimName"
+                  render={({ field, fieldState: { error } }) => (
+                    <Field>
+                      <FieldLabel htmlFor="oidc-groups-claim-name">Groups claim</FieldLabel>
+                      <Input
+                        id="oidc-groups-claim-name"
+                        className="font-mono"
+                        placeholder="groups"
+                        autoComplete="off"
+                        isError={Boolean(error)}
+                        {...field}
+                      />
+                      <FieldDescription>
+                        The claim that lists a user&apos;s groups. Infisical reads it from the ID
+                        token, or from the userinfo endpoint when the ID token doesn&apos;t include
+                        it.
+                      </FieldDescription>
+                      <FieldError>{error?.message}</FieldError>
+                    </Field>
+                  )}
+                />
+                <Controller
+                  control={control}
+                  name="additionalScopes"
+                  render={({ field: { value, onChange }, fieldState: { error } }) => (
+                    <Field>
+                      <FieldLabel htmlFor="oidc-additional-scopes">
+                        Additional scopes (Optional)
+                      </FieldLabel>
+                      <TagsInput
+                        id="oidc-additional-scopes"
+                        placeholder="Type a scope, press Enter"
+                        value={value ?? []}
+                        onValueChange={onChange}
+                        validateTag={validateScopeTag}
+                        separators={SCOPE_SEPARATORS}
+                        pasteDelimiter={SCOPE_PASTE_DELIMITER}
+                        onValidationError={setScopeTagError}
+                        isError={Boolean(scopeTagError || error)}
+                      />
+                      <FieldDescription>
+                        Scopes to request besides openid, profile and email, for example a scope
+                        your identity provider releases the groups claim under.
+                      </FieldDescription>
+                      <FieldError>{scopeTagError ?? error?.message}</FieldError>
                     </Field>
                   )}
                 />

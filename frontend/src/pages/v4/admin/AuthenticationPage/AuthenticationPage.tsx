@@ -5,6 +5,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import axios from "axios";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { LoginMethod, SuperAdminErrorCode } from "@app/hooks/api/admin/types";
 
 import { failed, saved } from "../../access/toast";
@@ -76,6 +77,7 @@ export const AuthenticationPage = () => {
   const enabled = config?.enabledLoginMethods ?? loginMethods.map(({ value }) => value);
   return (
     <Stack gap={24}>
+      <PageTitle title="Authentication" />
       <PageHeader title="Authentication" />
       {config ? (
         <LoginMethodsCard key={enabled.join()} enabled={enabled} />

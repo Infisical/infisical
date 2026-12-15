@@ -98,6 +98,7 @@ import {
   useSubscription
 } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   useDebounce,
   useDiscardChangesGuard,
@@ -998,10 +999,10 @@ export const SecretEditTableRow = ({
       if (isPendingCreate || (isBatchMode && hasPendingValueChange)) {
         // In batch mode with a queued value change, copy the pending value shown in the field
         // rather than refetching the (stale) committed server value.
-        await window.navigator.clipboard.writeText((watchedValue as string) ?? "");
+        await copyToClipboard((watchedValue as string) ?? "");
       } else {
         const { data } = await refetchSharedValue();
-        await window.navigator.clipboard.writeText(data?.value ?? "");
+        await copyToClipboard(data?.value ?? "");
       }
       attempt.flow({ ...flow, phase: "clipboard-written" });
       setIsCopied(true);

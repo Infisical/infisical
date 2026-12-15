@@ -142,7 +142,8 @@ export type SecretsActivationProperties = {
     | "kms"
     | "secret-scanning"
     | "pam"
-    | "agent-vault";
+    | "agent-vault"
+    | "infra-management";
   presentation: "modal" | "card";
   experiment_variant: "control" | "card" | null;
   "$feature/secrets-activation-presentation": "control" | "card" | null;

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
 import { ChevronDownIcon, FilterIcon, ShieldCheckIcon, XIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
@@ -55,6 +56,7 @@ import {
 } from "@app/helpers/secretScanningV2";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
+  secretScanningFindingLocationsQueryOptions,
   SecretScanningFindingOrderBy,
   SecretScanningFindingStatus,
   TSecretScanningDataSource,
@@ -79,6 +81,7 @@ const DEFAULT_SORT: TSort = {
 };
 
 const ALL_OPTION = "all";
+const PREFETCH_DWELL_MS = 150;
 
 type ResourceFilterProps = {
   dataSource: Pick<TSecretScanningDataSource, "id" | "type">;
@@ -214,6 +217,34 @@ export const SecretScanningFindingsTable = ({
     ? (findings.find((f) => f.id === openFinding.id) ?? openFinding)
     : undefined;
   const openIndex = openFinding ? pageIds.indexOf(openFinding.id) : -1;
+  const previousFinding = openIndex > 0 ? findings[openIndex - 1] : undefined;
+  const nextFinding = openIndex >= 0 ? findings[openIndex + 1] : undefined;
+  const previousId = previousFinding?.id;
+  const nextId = nextFinding?.id;
+  const queryClient = useQueryClient();
+  const prefetchLocations = useCallback(
+    (findingId: string) => {
+      queryClient.prefetchInfiniteQuery(secretScanningFindingLocationsQueryOptions(findingId));
+    },
+    [queryClient]
+  );
+  // each uncached prefetch is one request and one audit log event, so only rows with intent and the open finding's neighbours
+  const intent = useRef<number>(undefined);
+  const prefetchOnIntent = (findingId: string) => {
+    window.clearTimeout(intent.current);
+    intent.current = window.setTimeout(() => prefetchLocations(findingId), PREFETCH_DWELL_MS);
+  };
+  useEffect(() => () => window.clearTimeout(intent.current), []);
+  useEffect(() => {
+    if (previousId) prefetchLocations(previousId);
+    if (nextId) prefetchLocations(nextId);
+  }, [previousId, nextId, prefetchLocations]);
+  const openPrevious = useCallback(() => {
+    if (previousFinding) setOpenFinding(previousFinding);
+  }, [previousFinding]);
+  const openNext = useCallback(() => {
+    if (nextFinding) setOpenFinding(nextFinding);
+  }, [nextFinding]);
 
   const isFiltered =
     statusFilter !== "all" ||
@@ -514,6 +545,8 @@ export const SecretScanningFindingsTable = ({
                         key={finding.id}
                         data-state={isSelected ? "selected" : undefined}
                         onClick={isPlaceholderData ? undefined : () => setOpenFinding(finding)}
+                        onPointerEnter={() => prefetchOnIntent(finding.id)}
+                        onPointerLeave={() => window.clearTimeout(intent.current)}
                       >
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <Checkbox
@@ -615,13 +648,8 @@ export const SecretScanningFindingsTable = ({
         }
         position={openIndex >= 0 ? { index: openIndex, total: findings.length } : null}
         onClose={() => setOpenFinding(null)}
-        onPrevious={() => {
-          if (openIndex > 0) setOpenFinding(findings[openIndex - 1]);
-        }}
-        onNext={() => {
-          if (openIndex >= 0 && openIndex < findings.length - 1)
-            setOpenFinding(findings[openIndex + 1]);
-        }}
+        onPrevious={openPrevious}
+        onNext={openNext}
         onChangeStatus={(status) =>
           visibleOpenFinding && handleChangeStatus([visibleOpenFinding], status)
         }

@@ -52,7 +52,8 @@ export const describeOrgSsoSettingsStoreContract = (
         googleSsoAuthEnforced: false,
         googleSsoAuthLastUsed: null,
         bypassOrgAuthEnabled: false,
-        ssoMfaTrust: SsoMfaTrust.None
+        ssoMfaTrust: SsoMfaTrust.None,
+        trustSsoEmails: false
       });
       expect(unknown).toBeNull();
     });
@@ -64,7 +65,7 @@ export const describeOrgSsoSettingsStoreContract = (
       const settings = (await orgSsoSettingsStore.findByOrgId(orgId))!;
       await setScimEnabled(orgId, true);
       settings.changeSignInSettings(
-        { authEnforced: true, bypassOrgAuthEnabled: true, ssoMfaTrust: SsoMfaTrust.Signal },
+        { authEnforced: true, bypassOrgAuthEnabled: true, ssoMfaTrust: SsoMfaTrust.Signal, trustSsoEmails: true },
         usedSaml
       );
 
@@ -76,6 +77,7 @@ export const describeOrgSsoSettingsStoreContract = (
         authEnforced: true,
         bypassOrgAuthEnabled: true,
         ssoMfaTrust: SsoMfaTrust.Signal,
+        trustSsoEmails: true,
         scimEnabled: true
       });
     });

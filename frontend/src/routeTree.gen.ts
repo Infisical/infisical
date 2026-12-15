@@ -79,6 +79,7 @@ import { Route as v4OrganizationAuditLogsPageRouteImport } from './pages/v4/orga
 import { Route as v4OrganizationAccessManagementPageRouteImport } from './pages/v4/organization/AccessManagementPage/route'
 import { Route as v4OrganizationNotPortedPageRouteImport } from './pages/v4/organization/NotPortedPage/route'
 import { Route as v4AgentVaultAgentVaultOAuthCallbackPageRouteImport } from './pages/v4/agent-vault/AgentVaultOAuthCallbackPage/route'
+import { Route as v4AgentVaultAgentVaultMcpAuthorizePageRouteImport } from './pages/v4/agent-vault/AgentVaultMcpAuthorizePage/route'
 import { Route as v4AdminIntegrationsPageRouteImport } from './pages/v4/admin/IntegrationsPage/route'
 import { Route as v4AdminEnvironmentPageRouteImport } from './pages/v4/admin/EnvironmentPage/route'
 import { Route as v4AdminEncryptionPageRouteImport } from './pages/v4/admin/EncryptionPage/route'
@@ -133,6 +134,7 @@ import { Route as v4AdminResourceOverviewPageRouteImport } from './pages/v4/admi
 import { Route as v4SecretSharingPublicViewSharedSecretPageRouteImport } from './pages/v4/secret-sharing/public/ViewSharedSecretPage/route'
 import { Route as v4SecretSharingPublicViewSecretRequestPageRouteImport } from './pages/v4/secret-sharing/public/ViewSecretRequestPage/route'
 import { Route as v4AuthProviderErrorPageRouteImport } from './pages/v4/auth/ProviderErrorPage/route'
+import { Route as agentVaultAgentVaultMcpAuthorizePageRouteImport } from './pages/agent-vault/AgentVaultMcpAuthorizePage/route'
 import { Route as adminIntegrationsPageRouteImport } from './pages/admin/IntegrationsPage/route'
 import { Route as adminEnvironmentPageRouteImport } from './pages/admin/EnvironmentPage/route'
 import { Route as adminEncryptionPageRouteImport } from './pages/admin/EncryptionPage/route'
@@ -228,12 +230,18 @@ import { Route as v4KmsOverviewPageRouteImport } from './pages/v4/kms/OverviewPa
 import { Route as v4KmsKmipPageRouteImport } from './pages/v4/kms/KmipPage/route'
 import { Route as v4ProjectAuditLogsPageKmsRouteImport } from './pages/v4/project/AuditLogsPage/kms/route'
 import { Route as v4ProjectAccessControlPageKmsRouteImport } from './pages/v4/project/AccessControlPage/kms/route'
+import { Route as v4InfraManagerInfraVariablesPageRouteImport } from './pages/v4/infra-manager/InfraVariablesPage/route'
+import { Route as v4InfraManagerInfraStatePageRouteImport } from './pages/v4/infra-manager/InfraStatePage/route'
+import { Route as v4InfraManagerInfraSettingsPageRouteImport } from './pages/v4/infra-manager/InfraSettingsPage/route'
+import { Route as v4InfraManagerInfraOverviewPageRouteImport } from './pages/v4/infra-manager/InfraOverviewPage/route'
+import { Route as v4ProjectAccessControlPageInfraManagementRouteImport } from './pages/v4/project/AccessControlPage/infra-management/route'
 import { Route as v4AgentVaultAgentVaultVariablesPageRouteImport } from './pages/v4/agent-vault/AgentVaultVariablesPage/route'
 import { Route as v4AgentVaultAgentVaultSkillsPageRouteImport } from './pages/v4/agent-vault/AgentVaultSkillsPage/route'
 import { Route as v4AgentVaultAgentVaultSettingsPageRouteImport } from './pages/v4/agent-vault/AgentVaultSettingsPage/route'
 import { Route as v4AgentVaultAgentVaultSessionsPageRouteImport } from './pages/v4/agent-vault/AgentVaultSessionsPage/route'
 import { Route as v4AgentVaultAgentVaultServicesPageRouteImport } from './pages/v4/agent-vault/AgentVaultServicesPage/route'
 import { Route as v4AgentVaultAgentVaultProxiesPageRouteImport } from './pages/v4/agent-vault/AgentVaultProxiesPage/route'
+import { Route as v4AgentVaultAgentVaultMcpGatewaysPageRouteImport } from './pages/v4/agent-vault/AgentVaultMcpGatewaysPage/route'
 import { Route as v4AgentVaultAgentVaultHooksPageRouteImport } from './pages/v4/agent-vault/AgentVaultHooksPage/route'
 import { Route as v4ProjectAuditLogsPageAgentVaultRouteImport } from './pages/v4/project/AuditLogsPage/agent-vault/route'
 import { Route as v4ProjectAccessControlPageAgentVaultRouteImport } from './pages/v4/project/AccessControlPage/agent-vault/route'
@@ -250,6 +258,7 @@ import { Route as v4RedirectsSecretManagerIndexRedirectRouteImport } from './pag
 import { Route as v4OrganizationProductSettingsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/route'
 import { Route as v4KmsKmipServersPageRouteImport } from './pages/v4/kms/KmipServersPage/route'
 import { Route as v4RedirectsKmsIndexRedirectRouteImport } from './pages/v4/redirects/KmsIndexRedirect/route'
+import { Route as v4RedirectsInfraManagerIndexRedirectRouteImport } from './pages/v4/redirects/InfraManagerIndexRedirect/route'
 import { Route as v4RedirectsAgentVaultIndexRedirectRouteImport } from './pages/v4/redirects/AgentVaultIndexRedirect/route'
 import { Route as v4CertManagerSignerDetailPageRouteImport } from './pages/v4/cert-manager/SignerDetailPage/route'
 import { Route as v4CertManagerApplicationDetailsByIDPageRouteImport } from './pages/v4/cert-manager/ApplicationDetailsByIDPage/route'
@@ -283,6 +292,10 @@ import { Route as v4ProjectRoleDetailsBySlugPageKmsRouteImport } from './pages/v
 import { Route as v4ProjectMemberDetailsByIDPageKmsRouteImport } from './pages/v4/project/MemberDetailsByIDPage/kms/route'
 import { Route as v4ProjectIdentityDetailsByIDPageKmsRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/kms/route'
 import { Route as v4ProjectGroupDetailsByIDPageKmsRouteImport } from './pages/v4/project/GroupDetailsByIDPage/kms/route'
+import { Route as v4InfraManagerInfraRunDetailPageRouteImport } from './pages/v4/infra-manager/InfraRunDetailPage/route'
+import { Route as v4ProjectRoleDetailsBySlugPageInfraManagementRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/infra-management/route'
+import { Route as v4ProjectMemberDetailsByIDPageInfraManagementRouteImport } from './pages/v4/project/MemberDetailsByIDPage/infra-management/route'
+import { Route as v4ProjectGroupDetailsByIDPageInfraManagementRouteImport } from './pages/v4/project/GroupDetailsByIDPage/infra-management/route'
 import { Route as v4ProjectRoleDetailsBySlugPageAgentVaultRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/agent-vault/route'
 import { Route as v4ProjectMemberDetailsByIDPageAgentVaultRouteImport } from './pages/v4/project/MemberDetailsByIDPage/agent-vault/route'
 import { Route as v4ProjectIdentityDetailsByIDPageAgentVaultRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/agent-vault/route'
@@ -311,6 +324,7 @@ import { Route as certManagerInventoryPageRouteImport } from './pages/cert-manag
 import { Route as certManagerCertificateAuthoritiesPageRouteImport } from './pages/cert-manager/CertificateAuthoritiesPage/route'
 import { Route as certManagerAlertingPageRouteImport } from './pages/cert-manager/AlertingPage/route'
 import { Route as v4SecretManagerIntegrationsPageRouteImport } from './pages/v4/secret-manager/IntegrationsPage/route'
+import { Route as v4InfraManagerInfraRunsPageRouteImport } from './pages/v4/infra-manager/InfraRunsPage/route'
 import { Route as v4AgentVaultAgentVaultAccessBundlesPageRouteImport } from './pages/v4/agent-vault/AgentVaultAccessBundlesPage/route'
 import { Route as projectRoleDetailsBySlugPageRouteSecretScanningImport } from './pages/project/RoleDetailsBySlugPage/route-secret-scanning'
 import { Route as projectMemberDetailsByIDPageRouteSecretScanningImport } from './pages/project/MemberDetailsByIDPage/route-secret-scanning'
@@ -319,6 +333,7 @@ import { Route as projectGroupDetailsByIDPageRouteSecretScanningImport } from '.
 import { Route as redirectsSecretScanningProjectUrlRedirectImport } from './pages/redirects/secret-scanning-project-url-redirect'
 import { Route as secretManagerLayoutImport } from './pages/secret-manager/layout'
 import { Route as kmsLayoutImport } from './pages/kms/layout'
+import { Route as infraManagerLayoutImport } from './pages/infra-manager/layout'
 import { Route as redirectsCertManagerProjectUrlRedirectImport } from './pages/redirects/cert-manager-project-url-redirect'
 import { Route as agentVaultLayoutImport } from './pages/agent-vault/layout'
 import { Route as projectRoleDetailsBySlugPageRoutePamImport } from './pages/project/RoleDetailsBySlugPage/route-pam'
@@ -367,6 +382,8 @@ import { Route as projectAppConnectionsPageRouteSecretManagerImport } from './pa
 import { Route as projectAccessControlPageRouteSecretManagerImport } from './pages/project/AccessControlPage/route-secret-manager'
 import { Route as projectAuditLogsPageRouteKmsImport } from './pages/project/AuditLogsPage/route-kms'
 import { Route as projectAccessControlPageRouteKmsImport } from './pages/project/AccessControlPage/route-kms'
+import { Route as projectAuditLogsPageRouteInfraManagerImport } from './pages/project/AuditLogsPage/route-infra-manager'
+import { Route as projectAccessControlPageRouteInfraManagerImport } from './pages/project/AccessControlPage/route-infra-manager'
 import { Route as projectAuditLogsPageRouteAgentVaultImport } from './pages/project/AuditLogsPage/route-agent-vault'
 import { Route as projectAccessControlPageRouteAgentVaultImport } from './pages/project/AccessControlPage/route-agent-vault'
 import { Route as redirectsAgentVaultIndexRedirectImport } from './pages/redirects/agent-vault-index-redirect'
@@ -382,12 +399,17 @@ import { Route as organizationProductSettingsPageProjectTemplatesProjectTemplate
 import { Route as kmsSettingsPageRouteImport } from './pages/kms/SettingsPage/route'
 import { Route as kmsOverviewPageRouteImport } from './pages/kms/OverviewPage/route'
 import { Route as kmsKmipPageRouteImport } from './pages/kms/KmipPage/route'
+import { Route as infraManagerInfraVariablesPageRouteImport } from './pages/infra-manager/InfraVariablesPage/route'
+import { Route as infraManagerInfraStatePageRouteImport } from './pages/infra-manager/InfraStatePage/route'
+import { Route as infraManagerInfraSettingsPageRouteImport } from './pages/infra-manager/InfraSettingsPage/route'
+import { Route as infraManagerInfraOverviewPageRouteImport } from './pages/infra-manager/InfraOverviewPage/route'
 import { Route as agentVaultAgentVaultVariablesPageRouteImport } from './pages/agent-vault/AgentVaultVariablesPage/route'
 import { Route as agentVaultAgentVaultSkillsPageRouteImport } from './pages/agent-vault/AgentVaultSkillsPage/route'
 import { Route as agentVaultAgentVaultSettingsPageRouteImport } from './pages/agent-vault/AgentVaultSettingsPage/route'
 import { Route as agentVaultAgentVaultSessionsPageRouteImport } from './pages/agent-vault/AgentVaultSessionsPage/route'
 import { Route as agentVaultAgentVaultServicesPageRouteImport } from './pages/agent-vault/AgentVaultServicesPage/route'
 import { Route as agentVaultAgentVaultProxiesPageRouteImport } from './pages/agent-vault/AgentVaultProxiesPage/route'
+import { Route as agentVaultAgentVaultMcpGatewaysPageRouteImport } from './pages/agent-vault/AgentVaultMcpGatewaysPage/route'
 import { Route as agentVaultAgentVaultHooksPageRouteImport } from './pages/agent-vault/AgentVaultHooksPage/route'
 import { Route as certManagerInstallationDetailsByIDPageRouteImport } from './pages/cert-manager/InstallationDetailsByIDPage/route'
 import { Route as certManagerSignerDetailPageRouteImport } from './pages/cert-manager/SignerDetailPage/route'
@@ -399,6 +421,10 @@ import { Route as projectRoleDetailsBySlugPageRouteKmsImport } from './pages/pro
 import { Route as projectMemberDetailsByIDPageRouteKmsImport } from './pages/project/MemberDetailsByIDPage/route-kms'
 import { Route as projectIdentityDetailsByIDPageRouteKmsImport } from './pages/project/IdentityDetailsByIDPage/route-kms'
 import { Route as projectGroupDetailsByIDPageRouteKmsImport } from './pages/project/GroupDetailsByIDPage/route-kms'
+import { Route as projectRoleDetailsBySlugPageRouteInfraManagerImport } from './pages/project/RoleDetailsBySlugPage/route-infra-manager'
+import { Route as projectMemberDetailsByIDPageRouteInfraManagerImport } from './pages/project/MemberDetailsByIDPage/route-infra-manager'
+import { Route as projectIdentityDetailsByIDPageRouteInfraManagerImport } from './pages/project/IdentityDetailsByIDPage/route-infra-manager'
+import { Route as projectGroupDetailsByIDPageRouteInfraManagerImport } from './pages/project/GroupDetailsByIDPage/route-infra-manager'
 import { Route as projectRoleDetailsBySlugPageRouteAgentVaultImport } from './pages/project/RoleDetailsBySlugPage/route-agent-vault'
 import { Route as projectMemberDetailsByIDPageRouteAgentVaultImport } from './pages/project/MemberDetailsByIDPage/route-agent-vault'
 import { Route as projectIdentityDetailsByIDPageRouteAgentVaultImport } from './pages/project/IdentityDetailsByIDPage/route-agent-vault'
@@ -406,9 +432,11 @@ import { Route as projectGroupDetailsByIDPageRouteAgentVaultImport } from './pag
 import { Route as secretManagerSecretDashboardPageRouteImport } from './pages/secret-manager/SecretDashboardPage/route'
 import { Route as secretManagerIntegrationsSelectIntegrationAuthPageRouteImport } from './pages/secret-manager/integrations/SelectIntegrationAuthPage/route'
 import { Route as secretManagerIntegrationsDetailsByIDPageRouteImport } from './pages/secret-manager/IntegrationsDetailsByIDPage/route'
+import { Route as infraManagerInfraRunDetailPageRouteImport } from './pages/infra-manager/InfraRunDetailPage/route'
 import { Route as agentVaultAgentVaultAccessBundleDetailPageRouteImport } from './pages/agent-vault/AgentVaultAccessBundleDetailPage/route'
 import { Route as certManagerSigningOperationDetailPageRouteImport } from './pages/cert-manager/SigningOperationDetailPage/route'
 import { Route as secretManagerIntegrationsListPageRouteImport } from './pages/secret-manager/IntegrationsListPage/route'
+import { Route as infraManagerInfraRunsPageRouteImport } from './pages/infra-manager/InfraRunsPage/route'
 import { Route as agentVaultAgentVaultAccessBundlesPageRouteImport } from './pages/agent-vault/AgentVaultAccessBundlesPage/route'
 import { Route as secretManagerIntegrationsWindmillConfigurePageRouteImport } from './pages/secret-manager/integrations/WindmillConfigurePage/route'
 import { Route as secretManagerIntegrationsWindmillAuthorizePageRouteImport } from './pages/secret-manager/integrations/WindmillAuthorizePage/route'
@@ -576,6 +604,10 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectI
   createFileRoute(
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId',
   )()
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdImport =
+  createFileRoute(
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId',
+  )()
 const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdImport =
   createFileRoute(
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId',
@@ -623,6 +655,10 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdCertManagerCertMana
 const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProjectIdSecretManagerLayoutIntegrationsImport =
   createFileRoute(
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations',
+  )()
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsImport =
+  createFileRoute(
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs',
   )()
 const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdAgentVaultLayoutAccessBundlesImport =
   createFileRoute(
@@ -1116,6 +1152,13 @@ const v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute =
     getParentRoute: () => v4RouteRoute,
   } as any)
 
+const v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute =
+  v4AgentVaultAgentVaultMcpAuthorizePageRouteImport.update({
+    id: '/agent-vault/mcp/authorize',
+    path: '/agent-vault/mcp/authorize',
+    getParentRoute: () => v4RouteRoute,
+  } as any)
+
 const v4AdminIntegrationsPageRouteRoute =
   v4AdminIntegrationsPageRouteImport.update({
     id: '/integrations',
@@ -1493,6 +1536,13 @@ const v4AuthProviderErrorPageRouteRoute =
     id: '/provider/error',
     path: '/provider/error',
     getParentRoute: () => V4V4AuthLoginRoute,
+  } as any)
+
+const agentVaultAgentVaultMcpAuthorizePageRouteRoute =
+  agentVaultAgentVaultMcpAuthorizePageRouteImport.update({
+    id: '/agent-vault/mcp/authorize',
+    path: '/agent-vault/mcp/authorize',
+    getParentRoute: () => middlewaresInjectOrgDetailsRoute,
   } as any)
 
 const adminIntegrationsPageRouteRoute = adminIntegrationsPageRouteImport.update(
@@ -2253,6 +2303,41 @@ const v4ProjectAccessControlPageKmsRouteRoute =
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
+const v4InfraManagerInfraVariablesPageRouteRoute =
+  v4InfraManagerInfraVariablesPageRouteImport.update({
+    id: '/infra-management/$projectId/variables',
+    path: '/infra-management/$projectId/variables',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4InfraManagerInfraStatePageRouteRoute =
+  v4InfraManagerInfraStatePageRouteImport.update({
+    id: '/infra-management/$projectId/state',
+    path: '/infra-management/$projectId/state',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4InfraManagerInfraSettingsPageRouteRoute =
+  v4InfraManagerInfraSettingsPageRouteImport.update({
+    id: '/infra-management/$projectId/settings',
+    path: '/infra-management/$projectId/settings',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4InfraManagerInfraOverviewPageRouteRoute =
+  v4InfraManagerInfraOverviewPageRouteImport.update({
+    id: '/infra-management/$projectId/overview',
+    path: '/infra-management/$projectId/overview',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4ProjectAccessControlPageInfraManagementRouteRoute =
+  v4ProjectAccessControlPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/access-management',
+    path: '/infra-management/$projectId/access-management',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
 const v4AgentVaultAgentVaultVariablesPageRouteRoute =
   v4AgentVaultAgentVaultVariablesPageRouteImport.update({
     id: '/agent-vault/$projectId/variables',
@@ -2292,6 +2377,13 @@ const v4AgentVaultAgentVaultProxiesPageRouteRoute =
   v4AgentVaultAgentVaultProxiesPageRouteImport.update({
     id: '/agent-vault/$projectId/proxies',
     path: '/agent-vault/$projectId/proxies',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute =
+  v4AgentVaultAgentVaultMcpGatewaysPageRouteImport.update({
+    id: '/agent-vault/$projectId/mcp-gateways',
+    path: '/agent-vault/$projectId/mcp-gateways',
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
@@ -2407,6 +2499,13 @@ const v4RedirectsKmsIndexRedirectRouteRoute =
   v4RedirectsKmsIndexRedirectRouteImport.update({
     id: '/kms/$projectId/',
     path: '/kms/$projectId/',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4RedirectsInfraManagerIndexRedirectRouteRoute =
+  v4RedirectsInfraManagerIndexRedirectRouteImport.update({
+    id: '/infra-management/$projectId/',
+    path: '/infra-management/$projectId/',
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
@@ -2543,6 +2642,15 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectI
     {
       id: '/kms/$projectId',
       path: '/kms/$projectId',
+      getParentRoute: () => organizationProjectsPageRouteRoute,
+    } as any,
+  )
+
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRoute =
+  AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdImport.update(
+    {
+      id: '/infra-management/$projectId',
+      path: '/infra-management/$projectId',
       getParentRoute: () => organizationProjectsPageRouteRoute,
     } as any,
   )
@@ -2805,6 +2913,34 @@ const v4ProjectGroupDetailsByIDPageKmsRouteRoute =
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
+const v4InfraManagerInfraRunDetailPageRouteRoute =
+  v4InfraManagerInfraRunDetailPageRouteImport.update({
+    id: '/infra-management/$projectId/runs/$runId',
+    path: '/infra-management/$projectId/runs/$runId',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute =
+  v4ProjectRoleDetailsBySlugPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/roles/$roleSlug',
+    path: '/infra-management/$projectId/roles/$roleSlug',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute =
+  v4ProjectMemberDetailsByIDPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/members/$membershipId',
+    path: '/infra-management/$projectId/members/$membershipId',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute =
+  v4ProjectGroupDetailsByIDPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/groups/$groupId',
+    path: '/infra-management/$projectId/groups/$groupId',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
 const v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute =
   v4ProjectRoleDetailsBySlugPageAgentVaultRouteImport.update({
     id: '/agent-vault/$projectId/roles/$roleSlug',
@@ -3001,6 +3137,13 @@ const v4SecretManagerIntegrationsPageRouteRoute =
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
+const v4InfraManagerInfraRunsPageRouteRoute =
+  v4InfraManagerInfraRunsPageRouteImport.update({
+    id: '/infra-management/$projectId/runs/',
+    path: '/infra-management/$projectId/runs/',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
 const v4AgentVaultAgentVaultAccessBundlesPageRouteRoute =
   v4AgentVaultAgentVaultAccessBundlesPageRouteImport.update({
     id: '/agent-vault/$projectId/access-bundles/',
@@ -3053,6 +3196,12 @@ const kmsLayoutRoute = kmsLayoutImport.update({
   id: '/_kms-layout',
   getParentRoute: () =>
     AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectIdRoute,
+} as any)
+
+const infraManagerLayoutRoute = infraManagerLayoutImport.update({
+  id: '/_infra-manager-layout',
+  getParentRoute: () =>
+    AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRoute,
 } as any)
 
 const redirectsCertManagerProjectUrlRedirectRoute =
@@ -3433,6 +3582,29 @@ const projectAccessControlPageRouteKmsRoute =
     getParentRoute: () => kmsLayoutRoute,
   } as any)
 
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRoute =
+  AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsImport.update(
+    {
+      id: '/runs',
+      path: '/runs',
+      getParentRoute: () => infraManagerLayoutRoute,
+    } as any,
+  )
+
+const projectAuditLogsPageRouteInfraManagerRoute =
+  projectAuditLogsPageRouteInfraManagerImport.update({
+    id: '/audit-logs',
+    path: '/audit-logs',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
+const projectAccessControlPageRouteInfraManagerRoute =
+  projectAccessControlPageRouteInfraManagerImport.update({
+    id: '/access-management',
+    path: '/access-management',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
 const projectAuditLogsPageRouteAgentVaultRoute =
   projectAuditLogsPageRouteAgentVaultImport.update({
     id: '/audit-logs',
@@ -3551,6 +3723,34 @@ const kmsKmipPageRouteRoute = kmsKmipPageRouteImport.update({
   getParentRoute: () => kmsLayoutRoute,
 } as any)
 
+const infraManagerInfraVariablesPageRouteRoute =
+  infraManagerInfraVariablesPageRouteImport.update({
+    id: '/variables',
+    path: '/variables',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
+const infraManagerInfraStatePageRouteRoute =
+  infraManagerInfraStatePageRouteImport.update({
+    id: '/state',
+    path: '/state',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
+const infraManagerInfraSettingsPageRouteRoute =
+  infraManagerInfraSettingsPageRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
+const infraManagerInfraOverviewPageRouteRoute =
+  infraManagerInfraOverviewPageRouteImport.update({
+    id: '/overview',
+    path: '/overview',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
 const agentVaultAgentVaultVariablesPageRouteRoute =
   agentVaultAgentVaultVariablesPageRouteImport.update({
     id: '/variables',
@@ -3590,6 +3790,13 @@ const agentVaultAgentVaultProxiesPageRouteRoute =
   agentVaultAgentVaultProxiesPageRouteImport.update({
     id: '/proxies',
     path: '/proxies',
+    getParentRoute: () => agentVaultLayoutRoute,
+  } as any)
+
+const agentVaultAgentVaultMcpGatewaysPageRouteRoute =
+  agentVaultAgentVaultMcpGatewaysPageRouteImport.update({
+    id: '/mcp-gateways',
+    path: '/mcp-gateways',
     getParentRoute: () => agentVaultLayoutRoute,
   } as any)
 
@@ -3672,6 +3879,34 @@ const projectGroupDetailsByIDPageRouteKmsRoute =
     getParentRoute: () => kmsLayoutRoute,
   } as any)
 
+const projectRoleDetailsBySlugPageRouteInfraManagerRoute =
+  projectRoleDetailsBySlugPageRouteInfraManagerImport.update({
+    id: '/roles/$roleSlug',
+    path: '/roles/$roleSlug',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
+const projectMemberDetailsByIDPageRouteInfraManagerRoute =
+  projectMemberDetailsByIDPageRouteInfraManagerImport.update({
+    id: '/members/$membershipId',
+    path: '/members/$membershipId',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
+const projectIdentityDetailsByIDPageRouteInfraManagerRoute =
+  projectIdentityDetailsByIDPageRouteInfraManagerImport.update({
+    id: '/identities/$identityId',
+    path: '/identities/$identityId',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
+const projectGroupDetailsByIDPageRouteInfraManagerRoute =
+  projectGroupDetailsByIDPageRouteInfraManagerImport.update({
+    id: '/groups/$groupId',
+    path: '/groups/$groupId',
+    getParentRoute: () => infraManagerLayoutRoute,
+  } as any)
+
 const projectRoleDetailsBySlugPageRouteAgentVaultRoute =
   projectRoleDetailsBySlugPageRouteAgentVaultImport.update({
     id: '/roles/$roleSlug',
@@ -3723,6 +3958,14 @@ const secretManagerIntegrationsDetailsByIDPageRouteRoute =
       AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProjectIdSecretManagerLayoutIntegrationsRoute,
   } as any)
 
+const infraManagerInfraRunDetailPageRouteRoute =
+  infraManagerInfraRunDetailPageRouteImport.update({
+    id: '/$runId',
+    path: '/$runId',
+    getParentRoute: () =>
+      AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRoute,
+  } as any)
+
 const agentVaultAgentVaultAccessBundleDetailPageRouteRoute =
   agentVaultAgentVaultAccessBundleDetailPageRouteImport.update({
     id: '/$accessBundleId',
@@ -3745,6 +3988,14 @@ const secretManagerIntegrationsListPageRouteRoute =
     path: '/',
     getParentRoute: () =>
       AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProjectIdSecretManagerLayoutIntegrationsRoute,
+  } as any)
+
+const infraManagerInfraRunsPageRouteRoute =
+  infraManagerInfraRunsPageRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () =>
+      AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRoute,
   } as any)
 
 const agentVaultAgentVaultAccessBundlesPageRouteRoute =
@@ -4941,6 +5192,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4AdminIntegrationsPageRouteImport
       parentRoute: typeof v4AdminAdminShellRouteImport
     }
+    '/v4/agent-vault/mcp/authorize': {
+      id: '/v4/agent-vault/mcp/authorize'
+      path: '/agent-vault/mcp/authorize'
+      fullPath: '/v4/agent-vault/mcp/authorize'
+      preLoaderRoute: typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteImport
+      parentRoute: typeof v4RouteImport
+    }
     '/v4/agent-vault/oauth/callback': {
       id: '/v4/agent-vault/oauth/callback'
       path: '/agent-vault/oauth/callback'
@@ -5129,6 +5387,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/integrations'
       preLoaderRoute: typeof adminIntegrationsPageRouteImport
       parentRoute: typeof adminLayoutImport
+    }
+    '/_authenticate/_inject-org-details/agent-vault/mcp/authorize': {
+      id: '/_authenticate/_inject-org-details/agent-vault/mcp/authorize'
+      path: '/agent-vault/mcp/authorize'
+      fullPath: '/agent-vault/mcp/authorize'
+      preLoaderRoute: typeof agentVaultAgentVaultMcpAuthorizePageRouteImport
+      parentRoute: typeof middlewaresInjectOrgDetailsImport
     }
     '/v4/_v4-auth/login/provider/error': {
       id: '/v4/_v4-auth/login/provider/error'
@@ -5823,6 +6088,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4RedirectsAgentVaultIndexRedirectRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/'
+      path: '/infra-management/$projectId'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId'
+      preLoaderRoute: typeof v4RedirectsInfraManagerIndexRedirectRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
     '/v4/organizations/$orgId/projects/kms/$projectId/': {
       id: '/v4/organizations/$orgId/projects/kms/$projectId/'
       path: '/kms/$projectId'
@@ -5935,6 +6207,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4AgentVaultAgentVaultHooksPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
+    '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': {
+      id: '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
+      path: '/agent-vault/$projectId/mcp-gateways'
+      fullPath: '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
+      preLoaderRoute: typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
     '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': {
       id: '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
       path: '/agent-vault/$projectId/proxies'
@@ -5975,6 +6254,41 @@ declare module '@tanstack/react-router' {
       path: '/agent-vault/$projectId/variables'
       fullPath: '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables'
       preLoaderRoute: typeof v4AgentVaultAgentVaultVariablesPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
+      path: '/infra-management/$projectId/access-management'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
+      preLoaderRoute: typeof v4ProjectAccessControlPageInfraManagementRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
+      path: '/infra-management/$projectId/overview'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
+      preLoaderRoute: typeof v4InfraManagerInfraOverviewPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/settings': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
+      path: '/infra-management/$projectId/settings'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
+      preLoaderRoute: typeof v4InfraManagerInfraSettingsPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/state': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
+      path: '/infra-management/$projectId/state'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
+      preLoaderRoute: typeof v4InfraManagerInfraStatePageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/variables': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/variables'
+      path: '/infra-management/$projectId/variables'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/variables'
+      preLoaderRoute: typeof v4InfraManagerInfraVariablesPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
     '/v4/organizations/$orgId/projects/kms/$projectId/access-management': {
@@ -6201,6 +6515,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4AgentVaultAgentVaultAccessBundlesPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/'
+      path: '/infra-management/$projectId/runs'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/runs'
+      preLoaderRoute: typeof v4InfraManagerInfraRunsPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
     '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/': {
       id: '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/'
       path: '/secret-management/$projectId/integrations'
@@ -6395,6 +6716,34 @@ declare module '@tanstack/react-router' {
       path: '/agent-vault/$projectId/roles/$roleSlug'
       fullPath: '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
       preLoaderRoute: typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+      path: '/infra-management/$projectId/groups/$groupId'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+      preLoaderRoute: typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+      path: '/infra-management/$projectId/members/$membershipId'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+      preLoaderRoute: typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+      path: '/infra-management/$projectId/roles/$roleSlug'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+      preLoaderRoute: typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
+      path: '/infra-management/$projectId/runs/$runId'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
+      preLoaderRoute: typeof v4InfraManagerInfraRunDetailPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
     '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId': {
@@ -6626,6 +6975,13 @@ declare module '@tanstack/react-router' {
       path: '/agent-vault/$projectId'
       fullPath: '/organizations/$orgId/projects/agent-vault/$projectId'
       preLoaderRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdImport
+      parentRoute: typeof organizationProjectsPageRouteImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId'
+      path: '/infra-management/$projectId'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId'
+      preLoaderRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdImport
       parentRoute: typeof organizationProjectsPageRouteImport
     }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId': {
@@ -7013,6 +7369,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof redirectsCertManagerProjectUrlRedirectImport
       parentRoute: typeof organizationProjectsPageRouteImport
     }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout'
+      path: ''
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId'
+      preLoaderRoute: typeof infraManagerLayoutImport
+      parentRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdImport
+    }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout'
       path: ''
@@ -7083,6 +7446,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof agentVaultAgentVaultHooksPageRouteImport
       parentRoute: typeof agentVaultLayoutImport
     }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways'
+      path: '/mcp-gateways'
+      fullPath: '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
+      preLoaderRoute: typeof agentVaultAgentVaultMcpGatewaysPageRouteImport
+      parentRoute: typeof agentVaultLayoutImport
+    }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies'
       path: '/proxies'
@@ -7124,6 +7494,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/organizations/$orgId/projects/agent-vault/$projectId/variables'
       preLoaderRoute: typeof agentVaultAgentVaultVariablesPageRouteImport
       parentRoute: typeof agentVaultLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/overview': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/overview'
+      path: '/overview'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/overview'
+      preLoaderRoute: typeof infraManagerInfraOverviewPageRouteImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings'
+      path: '/settings'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/settings'
+      preLoaderRoute: typeof infraManagerInfraSettingsPageRouteImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/state': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/state'
+      path: '/state'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/state'
+      preLoaderRoute: typeof infraManagerInfraStatePageRouteImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/variables': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/variables'
+      path: '/variables'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/variables'
+      preLoaderRoute: typeof infraManagerInfraVariablesPageRouteImport
+      parentRoute: typeof infraManagerLayoutImport
     }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/kmip': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/kmip'
@@ -7237,6 +7635,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof projectAuditLogsPageRouteAgentVaultImport
       parentRoute: typeof agentVaultLayoutImport
     }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/access-management': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/access-management'
+      path: '/access-management'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/access-management'
+      preLoaderRoute: typeof projectAccessControlPageRouteInfraManagerImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/audit-logs': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/audit-logs'
+      path: '/audit-logs'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/audit-logs'
+      preLoaderRoute: typeof projectAuditLogsPageRouteInfraManagerImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs'
+      path: '/runs'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/runs'
+      preLoaderRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/access-management': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/access-management'
       path: '/access-management'
@@ -7286,6 +7705,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof agentVaultAgentVaultAccessBundlesPageRouteImport
       parentRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdAgentVaultLayoutAccessBundlesImport
     }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/'
+      path: '/'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/runs/'
+      preLoaderRoute: typeof infraManagerInfraRunsPageRouteImport
+      parentRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsImport
+    }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/'
       path: '/'
@@ -7306,6 +7732,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId'
       preLoaderRoute: typeof agentVaultAgentVaultAccessBundleDetailPageRouteImport
       parentRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdAgentVaultLayoutAccessBundlesImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/$runId': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/$runId'
+      path: '/$runId'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
+      preLoaderRoute: typeof infraManagerInfraRunDetailPageRouteImport
+      parentRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsImport
     }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/$integrationId': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/$integrationId'
@@ -7355,6 +7788,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
       preLoaderRoute: typeof projectRoleDetailsBySlugPageRouteAgentVaultImport
       parentRoute: typeof agentVaultLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/groups/$groupId': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/groups/$groupId'
+      path: '/groups/$groupId'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+      preLoaderRoute: typeof projectGroupDetailsByIDPageRouteInfraManagerImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/identities/$identityId': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/identities/$identityId'
+      path: '/identities/$identityId'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/identities/$identityId'
+      preLoaderRoute: typeof projectIdentityDetailsByIDPageRouteInfraManagerImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/members/$membershipId': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/members/$membershipId'
+      path: '/members/$membershipId'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+      preLoaderRoute: typeof projectMemberDetailsByIDPageRouteInfraManagerImport
+      parentRoute: typeof infraManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/roles/$roleSlug': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/roles/$roleSlug'
+      path: '/roles/$roleSlug'
+      fullPath: '/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+      preLoaderRoute: typeof projectRoleDetailsBySlugPageRouteInfraManagerImport
+      parentRoute: typeof infraManagerLayoutImport
     }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/groups/$groupId': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/groups/$groupId'
@@ -8114,6 +8575,7 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4SecretSharingSecretSharingPageRouteRoute: typeof v4SecretSharingSecretSharingPageRouteRoute
   v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute: typeof v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute
   v4RedirectsAgentVaultIndexRedirectRouteRoute: typeof v4RedirectsAgentVaultIndexRedirectRouteRoute
+  v4RedirectsInfraManagerIndexRedirectRouteRoute: typeof v4RedirectsInfraManagerIndexRedirectRouteRoute
   v4RedirectsKmsIndexRedirectRouteRoute: typeof v4RedirectsKmsIndexRedirectRouteRoute
   v4KmsKmipServersPageRouteRoute: typeof v4KmsKmipServersPageRouteRoute
   v4OrganizationProductSettingsPageRouteRoute: typeof v4OrganizationProductSettingsPageRouteRoute
@@ -8122,12 +8584,18 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4ProjectAccessControlPageAgentVaultRouteRoute: typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   v4ProjectAuditLogsPageAgentVaultRouteRoute: typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   v4AgentVaultAgentVaultHooksPageRouteRoute: typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute: typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   v4AgentVaultAgentVaultProxiesPageRouteRoute: typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   v4AgentVaultAgentVaultServicesPageRouteRoute: typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   v4AgentVaultAgentVaultSessionsPageRouteRoute: typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
   v4AgentVaultAgentVaultSettingsPageRouteRoute: typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   v4AgentVaultAgentVaultSkillsPageRouteRoute: typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   v4AgentVaultAgentVaultVariablesPageRouteRoute: typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  v4ProjectAccessControlPageInfraManagementRouteRoute: typeof v4ProjectAccessControlPageInfraManagementRouteRoute
+  v4InfraManagerInfraOverviewPageRouteRoute: typeof v4InfraManagerInfraOverviewPageRouteRoute
+  v4InfraManagerInfraSettingsPageRouteRoute: typeof v4InfraManagerInfraSettingsPageRouteRoute
+  v4InfraManagerInfraStatePageRouteRoute: typeof v4InfraManagerInfraStatePageRouteRoute
+  v4InfraManagerInfraVariablesPageRouteRoute: typeof v4InfraManagerInfraVariablesPageRouteRoute
   v4ProjectAccessControlPageKmsRouteRoute: typeof v4ProjectAccessControlPageKmsRouteRoute
   v4ProjectAuditLogsPageKmsRouteRoute: typeof v4ProjectAuditLogsPageKmsRouteRoute
   v4KmsKmipPageRouteRoute: typeof v4KmsKmipPageRouteRoute
@@ -8142,12 +8610,17 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4SecretManagerOverviewPageRouteRoute: typeof v4SecretManagerOverviewPageRouteRoute
   v4SecretManagerSettingsPageRouteRoute: typeof v4SecretManagerSettingsPageRouteRoute
   v4AgentVaultAgentVaultAccessBundlesPageRouteRoute: typeof v4AgentVaultAgentVaultAccessBundlesPageRouteRoute
+  v4InfraManagerInfraRunsPageRouteRoute: typeof v4InfraManagerInfraRunsPageRouteRoute
   v4SecretManagerIntegrationsPageRouteRoute: typeof v4SecretManagerIntegrationsPageRouteRoute
   v4AgentVaultAgentVaultAccessBundleDetailPageRouteRoute: typeof v4AgentVaultAgentVaultAccessBundleDetailPageRouteRoute
   v4ProjectGroupDetailsByIDPageAgentVaultRouteRoute: typeof v4ProjectGroupDetailsByIDPageAgentVaultRouteRoute
   v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute: typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute: typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute: typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute: typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute: typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute: typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
+  v4InfraManagerInfraRunDetailPageRouteRoute: typeof v4InfraManagerInfraRunDetailPageRouteRoute
   v4ProjectGroupDetailsByIDPageKmsRouteRoute: typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   v4ProjectIdentityDetailsByIDPageKmsRouteRoute: typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   v4ProjectMemberDetailsByIDPageKmsRouteRoute: typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
@@ -8185,6 +8658,8 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute,
     v4RedirectsAgentVaultIndexRedirectRouteRoute:
       v4RedirectsAgentVaultIndexRedirectRouteRoute,
+    v4RedirectsInfraManagerIndexRedirectRouteRoute:
+      v4RedirectsInfraManagerIndexRedirectRouteRoute,
     v4RedirectsKmsIndexRedirectRouteRoute:
       v4RedirectsKmsIndexRedirectRouteRoute,
     v4KmsKmipServersPageRouteRoute: v4KmsKmipServersPageRouteRoute,
@@ -8200,6 +8675,8 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4ProjectAuditLogsPageAgentVaultRouteRoute,
     v4AgentVaultAgentVaultHooksPageRouteRoute:
       v4AgentVaultAgentVaultHooksPageRouteRoute,
+    v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute:
+      v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute,
     v4AgentVaultAgentVaultProxiesPageRouteRoute:
       v4AgentVaultAgentVaultProxiesPageRouteRoute,
     v4AgentVaultAgentVaultServicesPageRouteRoute:
@@ -8212,6 +8689,16 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4AgentVaultAgentVaultSkillsPageRouteRoute,
     v4AgentVaultAgentVaultVariablesPageRouteRoute:
       v4AgentVaultAgentVaultVariablesPageRouteRoute,
+    v4ProjectAccessControlPageInfraManagementRouteRoute:
+      v4ProjectAccessControlPageInfraManagementRouteRoute,
+    v4InfraManagerInfraOverviewPageRouteRoute:
+      v4InfraManagerInfraOverviewPageRouteRoute,
+    v4InfraManagerInfraSettingsPageRouteRoute:
+      v4InfraManagerInfraSettingsPageRouteRoute,
+    v4InfraManagerInfraStatePageRouteRoute:
+      v4InfraManagerInfraStatePageRouteRoute,
+    v4InfraManagerInfraVariablesPageRouteRoute:
+      v4InfraManagerInfraVariablesPageRouteRoute,
     v4ProjectAccessControlPageKmsRouteRoute:
       v4ProjectAccessControlPageKmsRouteRoute,
     v4ProjectAuditLogsPageKmsRouteRoute: v4ProjectAuditLogsPageKmsRouteRoute,
@@ -8234,6 +8721,8 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4SecretManagerSettingsPageRouteRoute,
     v4AgentVaultAgentVaultAccessBundlesPageRouteRoute:
       v4AgentVaultAgentVaultAccessBundlesPageRouteRoute,
+    v4InfraManagerInfraRunsPageRouteRoute:
+      v4InfraManagerInfraRunsPageRouteRoute,
     v4SecretManagerIntegrationsPageRouteRoute:
       v4SecretManagerIntegrationsPageRouteRoute,
     v4AgentVaultAgentVaultAccessBundleDetailPageRouteRoute:
@@ -8246,6 +8735,14 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute,
     v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute:
       v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute,
+    v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute:
+      v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute,
+    v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute:
+      v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute,
+    v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute:
+      v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute,
+    v4InfraManagerInfraRunDetailPageRouteRoute:
+      v4InfraManagerInfraRunDetailPageRouteRoute,
     v4ProjectGroupDetailsByIDPageKmsRouteRoute:
       v4ProjectGroupDetailsByIDPageKmsRouteRoute,
     v4ProjectIdentityDetailsByIDPageKmsRouteRoute:
@@ -8547,6 +9044,7 @@ interface v4RouteRouteChildren {
   v4AuthNoOrgPageRouteRoute: typeof v4AuthNoOrgPageRouteRoute
   v4AuthOrgOnboardingPageRouteRoute: typeof v4AuthOrgOnboardingPageRouteRoute
   v4RedirectsLegacyPamAccessRedirectRouteRoute: typeof v4RedirectsLegacyPamAccessRedirectRouteRoute
+  v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute: typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute: typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute: typeof v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute
   v4RedirectsLegacyAppConnectionOauthCallbackRedirectRouteRoute: typeof v4RedirectsLegacyAppConnectionOauthCallbackRedirectRouteRoute
@@ -8568,6 +9066,8 @@ const v4RouteRouteChildren: v4RouteRouteChildren = {
   v4AuthOrgOnboardingPageRouteRoute: v4AuthOrgOnboardingPageRouteRoute,
   v4RedirectsLegacyPamAccessRedirectRouteRoute:
     v4RedirectsLegacyPamAccessRedirectRouteRoute,
+  v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute:
+    v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute,
   v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute:
     v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute,
   v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute:
@@ -8640,6 +9140,7 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultP
 
 interface agentVaultLayoutRouteChildren {
   agentVaultAgentVaultHooksPageRouteRoute: typeof agentVaultAgentVaultHooksPageRouteRoute
+  agentVaultAgentVaultMcpGatewaysPageRouteRoute: typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   agentVaultAgentVaultProxiesPageRouteRoute: typeof agentVaultAgentVaultProxiesPageRouteRoute
   agentVaultAgentVaultServicesPageRouteRoute: typeof agentVaultAgentVaultServicesPageRouteRoute
   agentVaultAgentVaultSessionsPageRouteRoute: typeof agentVaultAgentVaultSessionsPageRouteRoute
@@ -8659,6 +9160,8 @@ interface agentVaultLayoutRouteChildren {
 const agentVaultLayoutRouteChildren: agentVaultLayoutRouteChildren = {
   agentVaultAgentVaultHooksPageRouteRoute:
     agentVaultAgentVaultHooksPageRouteRoute,
+  agentVaultAgentVaultMcpGatewaysPageRouteRoute:
+    agentVaultAgentVaultMcpGatewaysPageRouteRoute,
   agentVaultAgentVaultProxiesPageRouteRoute:
     agentVaultAgentVaultProxiesPageRouteRoute,
   agentVaultAgentVaultServicesPageRouteRoute:
@@ -8703,6 +9206,78 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultP
 const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRouteWithChildren =
   AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRoute._addFileChildren(
     AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRouteChildren,
+  )
+
+interface AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteChildren {
+  infraManagerInfraRunsPageRouteRoute: typeof infraManagerInfraRunsPageRouteRoute
+  infraManagerInfraRunDetailPageRouteRoute: typeof infraManagerInfraRunDetailPageRouteRoute
+}
+
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteChildren: AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteChildren =
+  {
+    infraManagerInfraRunsPageRouteRoute: infraManagerInfraRunsPageRouteRoute,
+    infraManagerInfraRunDetailPageRouteRoute:
+      infraManagerInfraRunDetailPageRouteRoute,
+  }
+
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteWithChildren =
+  AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRoute._addFileChildren(
+    AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteChildren,
+  )
+
+interface infraManagerLayoutRouteChildren {
+  infraManagerInfraOverviewPageRouteRoute: typeof infraManagerInfraOverviewPageRouteRoute
+  infraManagerInfraSettingsPageRouteRoute: typeof infraManagerInfraSettingsPageRouteRoute
+  infraManagerInfraStatePageRouteRoute: typeof infraManagerInfraStatePageRouteRoute
+  infraManagerInfraVariablesPageRouteRoute: typeof infraManagerInfraVariablesPageRouteRoute
+  projectAccessControlPageRouteInfraManagerRoute: typeof projectAccessControlPageRouteInfraManagerRoute
+  projectAuditLogsPageRouteInfraManagerRoute: typeof projectAuditLogsPageRouteInfraManagerRoute
+  AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteWithChildren
+  projectGroupDetailsByIDPageRouteInfraManagerRoute: typeof projectGroupDetailsByIDPageRouteInfraManagerRoute
+  projectIdentityDetailsByIDPageRouteInfraManagerRoute: typeof projectIdentityDetailsByIDPageRouteInfraManagerRoute
+  projectMemberDetailsByIDPageRouteInfraManagerRoute: typeof projectMemberDetailsByIDPageRouteInfraManagerRoute
+  projectRoleDetailsBySlugPageRouteInfraManagerRoute: typeof projectRoleDetailsBySlugPageRouteInfraManagerRoute
+}
+
+const infraManagerLayoutRouteChildren: infraManagerLayoutRouteChildren = {
+  infraManagerInfraOverviewPageRouteRoute:
+    infraManagerInfraOverviewPageRouteRoute,
+  infraManagerInfraSettingsPageRouteRoute:
+    infraManagerInfraSettingsPageRouteRoute,
+  infraManagerInfraStatePageRouteRoute: infraManagerInfraStatePageRouteRoute,
+  infraManagerInfraVariablesPageRouteRoute:
+    infraManagerInfraVariablesPageRouteRoute,
+  projectAccessControlPageRouteInfraManagerRoute:
+    projectAccessControlPageRouteInfraManagerRoute,
+  projectAuditLogsPageRouteInfraManagerRoute:
+    projectAuditLogsPageRouteInfraManagerRoute,
+  AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRoute:
+    AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteWithChildren,
+  projectGroupDetailsByIDPageRouteInfraManagerRoute:
+    projectGroupDetailsByIDPageRouteInfraManagerRoute,
+  projectIdentityDetailsByIDPageRouteInfraManagerRoute:
+    projectIdentityDetailsByIDPageRouteInfraManagerRoute,
+  projectMemberDetailsByIDPageRouteInfraManagerRoute:
+    projectMemberDetailsByIDPageRouteInfraManagerRoute,
+  projectRoleDetailsBySlugPageRouteInfraManagerRoute:
+    projectRoleDetailsBySlugPageRouteInfraManagerRoute,
+}
+
+const infraManagerLayoutRouteWithChildren =
+  infraManagerLayoutRoute._addFileChildren(infraManagerLayoutRouteChildren)
+
+interface AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteChildren {
+  infraManagerLayoutRoute: typeof infraManagerLayoutRouteWithChildren
+}
+
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteChildren: AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteChildren =
+  {
+    infraManagerLayoutRoute: infraManagerLayoutRouteWithChildren,
+  }
+
+const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteWithChildren =
+  AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRoute._addFileChildren(
+    AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteChildren,
   )
 
 interface kmsLayoutRouteChildren {
@@ -9131,6 +9706,7 @@ interface organizationProjectsPageRouteRouteChildren {
   organizationSecretInsightsPageRouteRoute: typeof organizationSecretInsightsPageRouteRoute
   organizationProductSettingsPageSecretScanningRouteRoute: typeof organizationProductSettingsPageSecretScanningRouteRoute
   AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRouteWithChildren
+  AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteWithChildren
   AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectIdRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectIdRouteWithChildren
   AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsKmipServersRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsKmipServersRouteWithChildren
   AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeRouteWithChildren
@@ -9153,6 +9729,8 @@ const organizationProjectsPageRouteRouteChildren: organizationProjectsPageRouteR
       organizationProductSettingsPageSecretScanningRouteRoute,
     AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRoute:
       AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRouteWithChildren,
+    AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRoute:
+      AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteWithChildren,
     AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectIdRoute:
       AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectIdRouteWithChildren,
     AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsKmipServersRoute:
@@ -9816,6 +10394,7 @@ interface middlewaresInjectOrgDetailsRouteChildren {
   organizationLayoutRoute: typeof organizationLayoutRouteWithChildren
   AuthenticateInjectOrgDetailsAdminRoute: typeof AuthenticateInjectOrgDetailsAdminRouteWithChildren
   redirectsPamAccessRedirectRoute: typeof redirectsPamAccessRedirectRoute
+  agentVaultAgentVaultMcpAuthorizePageRouteRoute: typeof agentVaultAgentVaultMcpAuthorizePageRouteRoute
   redirectsSettingsOauthCallbackRedirectRoute: typeof redirectsSettingsOauthCallbackRedirectRoute
   redirectsOauthCallbackRedirectRoute: typeof redirectsOauthCallbackRedirectRoute
   redirectsGithubManifestCallbackRedirectRoute: typeof redirectsGithubManifestCallbackRedirectRoute
@@ -9828,6 +10407,8 @@ const middlewaresInjectOrgDetailsRouteChildren: middlewaresInjectOrgDetailsRoute
     AuthenticateInjectOrgDetailsAdminRoute:
       AuthenticateInjectOrgDetailsAdminRouteWithChildren,
     redirectsPamAccessRedirectRoute: redirectsPamAccessRedirectRoute,
+    agentVaultAgentVaultMcpAuthorizePageRouteRoute:
+      agentVaultAgentVaultMcpAuthorizePageRouteRoute,
     redirectsSettingsOauthCallbackRedirectRoute:
       redirectsSettingsOauthCallbackRedirectRoute,
     redirectsOauthCallbackRedirectRoute: redirectsOauthCallbackRedirectRoute,
@@ -10048,6 +10629,7 @@ export interface FileRoutesByFullPath {
   '/v4/admin/encryption': typeof v4AdminEncryptionPageRouteRoute
   '/v4/admin/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
+  '/v4/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
@@ -10074,6 +10656,7 @@ export interface FileRoutesByFullPath {
   '/admin/encryption': typeof adminEncryptionPageRouteRoute
   '/admin/environment': typeof adminEnvironmentPageRouteRoute
   '/admin/integrations': typeof adminIntegrationsPageRouteRoute
+  '/agent-vault/mcp/authorize': typeof agentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/login/provider/error': typeof v4AuthProviderErrorPageRouteRoute
   '/v4/secret-request/secret/$secretRequestId': typeof v4SecretSharingPublicViewSecretRequestPageRouteRoute
   '/v4/shared/secret/$secretId': typeof v4SecretSharingPublicViewSharedSecretPageRouteRoute
@@ -10173,6 +10756,7 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/cert-manager/applications/$applicationName': typeof v4CertManagerApplicationDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/cert-manager/code-signing/$signerId': typeof v4CertManagerSignerDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId': typeof v4RedirectsAgentVaultIndexRedirectRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId': typeof v4RedirectsInfraManagerIndexRedirectRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId': typeof v4RedirectsKmsIndexRedirectRouteRoute
   '/v4/organizations/$orgId/projects/kms/kmip-servers': typeof v4KmsKmipServersPageRouteRoute
   '/v4/organizations/$orgId/projects/product-settings/$type': typeof v4OrganizationProductSettingsPageRouteRoute
@@ -10189,12 +10773,18 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/services': typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof v4ProjectAccessControlPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/settings': typeof v4InfraManagerInfraSettingsPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/state': typeof v4InfraManagerInfraStatePageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/variables': typeof v4InfraManagerInfraVariablesPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/access-management': typeof v4ProjectAccessControlPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/audit-logs': typeof v4ProjectAuditLogsPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/kmip': typeof v4KmsKmipPageRouteRoute
@@ -10224,6 +10814,7 @@ export interface FileRoutesByFullPath {
   '/organization/app-connections/$appConnection/oauth/callback': typeof redirectsOauthCallbackRedirectRoute
   '/organization/app-connections/github/manifest/callback': typeof redirectsGithubManifestCallbackRedirectRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles': typeof v4AgentVaultAgentVaultAccessBundlesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/runs': typeof v4InfraManagerInfraRunsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations': typeof v4SecretManagerIntegrationsPageRouteRoute
   '/organizations/$orgId/cert-manager/alerting': typeof certManagerAlertingPageRouteRoute
   '/organizations/$orgId/cert-manager/certificate-authorities': typeof certManagerCertificateAuthoritiesPageRouteRoute
@@ -10252,6 +10843,10 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof v4InfraManagerInfraRunDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
@@ -10285,6 +10880,7 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/pam/accounts': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdPamPamLayoutAccountsRouteWithChildren
   '/organizations/$orgId/pam/audit-logs': typeof projectAuditLogsPageRoutePamRoute
   '/organizations/$orgId/projects/agent-vault/$projectId': typeof agentVaultLayoutRouteWithChildren
+  '/organizations/$orgId/projects/infra-management/$projectId': typeof infraManagerLayoutRouteWithChildren
   '/organizations/$orgId/projects/kms/$projectId': typeof kmsLayoutRouteWithChildren
   '/organizations/$orgId/projects/kms/kmip-servers': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsKmipServersRouteWithChildren
   '/organizations/$orgId/projects/product-settings/$type': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeRouteWithChildren
@@ -10347,12 +10943,17 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/cert-manager/code-signing/$signerId/': typeof certManagerSignerDetailPageRouteRoute
   '/organizations/$orgId/cert-manager/discovery/installations/$installationId': typeof certManagerInstallationDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof agentVaultAgentVaultHooksPageRouteRoute
+  '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof agentVaultAgentVaultProxiesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/services': typeof agentVaultAgentVaultServicesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof agentVaultAgentVaultSessionsPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof agentVaultAgentVaultSettingsPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof agentVaultAgentVaultSkillsPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof agentVaultAgentVaultVariablesPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/overview': typeof infraManagerInfraOverviewPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/settings': typeof infraManagerInfraSettingsPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/state': typeof infraManagerInfraStatePageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/variables': typeof infraManagerInfraVariablesPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/kmip': typeof kmsKmipPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/overview': typeof kmsOverviewPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/settings': typeof kmsSettingsPageRouteRoute
@@ -10369,6 +10970,9 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdAgentVaultLayoutAccessBundlesRouteWithChildren
   '/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof projectAccessControlPageRouteAgentVaultRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof projectAuditLogsPageRouteAgentVaultRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof projectAccessControlPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/audit-logs': typeof projectAuditLogsPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/runs': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteWithChildren
   '/organizations/$orgId/projects/kms/$projectId/access-management': typeof projectAccessControlPageRouteKmsRoute
   '/organizations/$orgId/projects/kms/$projectId/audit-logs': typeof projectAuditLogsPageRouteKmsRoute
   '/organizations/$orgId/projects/secret-management/$projectId/access-management': typeof projectAccessControlPageRouteSecretManagerRoute
@@ -10376,9 +10980,11 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/projects/secret-management/$projectId/audit-logs': typeof projectAuditLogsPageRouteSecretManagerRoute
   '/organizations/$orgId/projects/secret-management/$projectId/integrations': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProjectIdSecretManagerLayoutIntegrationsRouteWithChildren
   '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/': typeof agentVaultAgentVaultAccessBundlesPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/runs/': typeof infraManagerInfraRunsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/integrations/': typeof secretManagerIntegrationsListPageRouteRoute
   '/organizations/$orgId/cert-manager/code-signing/$signerId/operations/$operationId': typeof certManagerSigningOperationDetailPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId': typeof agentVaultAgentVaultAccessBundleDetailPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof infraManagerInfraRunDetailPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/integrations/$integrationId': typeof secretManagerIntegrationsDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/integrations/select-integration-auth': typeof secretManagerIntegrationsSelectIntegrationAuthPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof secretManagerSecretDashboardPageRouteRoute
@@ -10386,6 +10992,10 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteAgentVaultRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof projectMemberDetailsByIDPageRouteAgentVaultRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof projectRoleDetailsBySlugPageRouteAgentVaultRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof projectGroupDetailsByIDPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof projectMemberDetailsByIDPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof projectRoleDetailsBySlugPageRouteInfraManagerRoute
   '/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof projectGroupDetailsByIDPageRouteKmsRoute
   '/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteKmsRoute
   '/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof projectMemberDetailsByIDPageRouteKmsRoute
@@ -10540,6 +11150,7 @@ export interface FileRoutesByTo {
   '/v4/admin/encryption': typeof v4AdminEncryptionPageRouteRoute
   '/v4/admin/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
+  '/v4/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
@@ -10564,6 +11175,7 @@ export interface FileRoutesByTo {
   '/admin/encryption': typeof adminEncryptionPageRouteRoute
   '/admin/environment': typeof adminEnvironmentPageRouteRoute
   '/admin/integrations': typeof adminIntegrationsPageRouteRoute
+  '/agent-vault/mcp/authorize': typeof agentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/login/provider/error': typeof v4AuthProviderErrorPageRouteRoute
   '/v4/secret-request/secret/$secretRequestId': typeof v4SecretSharingPublicViewSecretRequestPageRouteRoute
   '/v4/shared/secret/$secretId': typeof v4SecretSharingPublicViewSharedSecretPageRouteRoute
@@ -10660,6 +11272,7 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/cert-manager/applications/$applicationName': typeof v4CertManagerApplicationDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/cert-manager/code-signing/$signerId': typeof v4CertManagerSignerDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId': typeof v4RedirectsAgentVaultIndexRedirectRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId': typeof v4RedirectsInfraManagerIndexRedirectRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId': typeof v4RedirectsKmsIndexRedirectRouteRoute
   '/v4/organizations/$orgId/projects/kms/kmip-servers': typeof v4KmsKmipServersPageRouteRoute
   '/v4/organizations/$orgId/projects/product-settings/$type': typeof v4OrganizationProductSettingsPageRouteRoute
@@ -10676,12 +11289,18 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/services': typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof v4ProjectAccessControlPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/settings': typeof v4InfraManagerInfraSettingsPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/state': typeof v4InfraManagerInfraStatePageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/variables': typeof v4InfraManagerInfraVariablesPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/access-management': typeof v4ProjectAccessControlPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/audit-logs': typeof v4ProjectAuditLogsPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/kmip': typeof v4KmsKmipPageRouteRoute
@@ -10709,6 +11328,7 @@ export interface FileRoutesByTo {
   '/organization/app-connections/$appConnection/oauth/callback': typeof redirectsOauthCallbackRedirectRoute
   '/organization/app-connections/github/manifest/callback': typeof redirectsGithubManifestCallbackRedirectRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles': typeof v4AgentVaultAgentVaultAccessBundlesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/runs': typeof v4InfraManagerInfraRunsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations': typeof v4SecretManagerIntegrationsPageRouteRoute
   '/organizations/$orgId/cert-manager/alerting': typeof certManagerAlertingPageRouteRoute
   '/organizations/$orgId/cert-manager/certificate-authorities': typeof certManagerCertificateAuthoritiesPageRouteRoute
@@ -10737,6 +11357,10 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof v4InfraManagerInfraRunDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
@@ -10759,6 +11383,7 @@ export interface FileRoutesByTo {
   '/organizations/$orgId/pam/access-management': typeof projectAccessControlPageRoutePamRoute
   '/organizations/$orgId/pam/audit-logs': typeof projectAuditLogsPageRoutePamRoute
   '/organizations/$orgId/projects/agent-vault/$projectId': typeof redirectsAgentVaultIndexRedirectRoute
+  '/organizations/$orgId/projects/infra-management/$projectId': typeof infraManagerLayoutRouteWithChildren
   '/organizations/$orgId/projects/kms/$projectId': typeof kmsLayoutRouteWithChildren
   '/organizations/$orgId/projects/secret-management/$projectId': typeof secretManagerLayoutRouteWithChildren
   '/organizations/$orgId/secret-manager/$projectId/approval': typeof secretManagerRedirectsRedirectApprovalPageRoute
@@ -10815,12 +11440,17 @@ export interface FileRoutesByTo {
   '/organizations/$orgId/cert-manager/code-signing/$signerId': typeof certManagerSignerDetailPageRouteRoute
   '/organizations/$orgId/cert-manager/discovery/installations/$installationId': typeof certManagerInstallationDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof agentVaultAgentVaultHooksPageRouteRoute
+  '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof agentVaultAgentVaultProxiesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/services': typeof agentVaultAgentVaultServicesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof agentVaultAgentVaultSessionsPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof agentVaultAgentVaultSettingsPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof agentVaultAgentVaultSkillsPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof agentVaultAgentVaultVariablesPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/overview': typeof infraManagerInfraOverviewPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/settings': typeof infraManagerInfraSettingsPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/state': typeof infraManagerInfraStatePageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/variables': typeof infraManagerInfraVariablesPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/kmip': typeof kmsKmipPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/overview': typeof kmsOverviewPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/settings': typeof kmsSettingsPageRouteRoute
@@ -10835,15 +11465,19 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/secret-syncs/$destination/$syncId': typeof v4SecretManagerSecretSyncDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof projectAccessControlPageRouteAgentVaultRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof projectAuditLogsPageRouteAgentVaultRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof projectAccessControlPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/audit-logs': typeof projectAuditLogsPageRouteInfraManagerRoute
   '/organizations/$orgId/projects/kms/$projectId/access-management': typeof projectAccessControlPageRouteKmsRoute
   '/organizations/$orgId/projects/kms/$projectId/audit-logs': typeof projectAuditLogsPageRouteKmsRoute
   '/organizations/$orgId/projects/secret-management/$projectId/access-management': typeof projectAccessControlPageRouteSecretManagerRoute
   '/organizations/$orgId/projects/secret-management/$projectId/app-connections': typeof projectAppConnectionsPageRouteSecretManagerRoute
   '/organizations/$orgId/projects/secret-management/$projectId/audit-logs': typeof projectAuditLogsPageRouteSecretManagerRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles': typeof agentVaultAgentVaultAccessBundlesPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/runs': typeof infraManagerInfraRunsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/integrations': typeof secretManagerIntegrationsListPageRouteRoute
   '/organizations/$orgId/cert-manager/code-signing/$signerId/operations/$operationId': typeof certManagerSigningOperationDetailPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId': typeof agentVaultAgentVaultAccessBundleDetailPageRouteRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof infraManagerInfraRunDetailPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/integrations/$integrationId': typeof secretManagerIntegrationsDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/integrations/select-integration-auth': typeof secretManagerIntegrationsSelectIntegrationAuthPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof secretManagerSecretDashboardPageRouteRoute
@@ -10851,6 +11485,10 @@ export interface FileRoutesByTo {
   '/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteAgentVaultRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof projectMemberDetailsByIDPageRouteAgentVaultRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof projectRoleDetailsBySlugPageRouteAgentVaultRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof projectGroupDetailsByIDPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof projectMemberDetailsByIDPageRouteInfraManagerRoute
+  '/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof projectRoleDetailsBySlugPageRouteInfraManagerRoute
   '/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof projectGroupDetailsByIDPageRouteKmsRoute
   '/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteKmsRoute
   '/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof projectMemberDetailsByIDPageRouteKmsRoute
@@ -11020,6 +11658,7 @@ export interface FileRoutesById {
   '/v4/admin/_v4-admin-shell/encryption': typeof v4AdminEncryptionPageRouteRoute
   '/v4/admin/_v4-admin-shell/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/_v4-admin-shell/integrations': typeof v4AdminIntegrationsPageRouteRoute
+  '/v4/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
@@ -11047,6 +11686,7 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/admin/_admin-layout/encryption': typeof adminEncryptionPageRouteRoute
   '/_authenticate/_inject-org-details/admin/_admin-layout/environment': typeof adminEnvironmentPageRouteRoute
   '/_authenticate/_inject-org-details/admin/_admin-layout/integrations': typeof adminIntegrationsPageRouteRoute
+  '/_authenticate/_inject-org-details/agent-vault/mcp/authorize': typeof agentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/_v4-auth/login/provider/error': typeof v4AuthProviderErrorPageRouteRoute
   '/v4/_v4-public/secret-request/secret/$secretRequestId': typeof v4SecretSharingPublicViewSecretRequestPageRouteRoute
   '/v4/_v4-public/shared/secret/$secretId': typeof v4SecretSharingPublicViewSharedSecretPageRouteRoute
@@ -11146,6 +11786,7 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/cert-manager/applications/$applicationName/': typeof v4CertManagerApplicationDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/cert-manager/code-signing/$signerId/': typeof v4CertManagerSignerDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/': typeof v4RedirectsAgentVaultIndexRedirectRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/': typeof v4RedirectsInfraManagerIndexRedirectRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/': typeof v4RedirectsKmsIndexRedirectRouteRoute
   '/v4/organizations/$orgId/projects/kms/kmip-servers/': typeof v4KmsKmipServersPageRouteRoute
   '/v4/organizations/$orgId/projects/product-settings/$type/': typeof v4OrganizationProductSettingsPageRouteRoute
@@ -11162,12 +11803,18 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/services': typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof v4ProjectAccessControlPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/settings': typeof v4InfraManagerInfraSettingsPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/state': typeof v4InfraManagerInfraStatePageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/variables': typeof v4InfraManagerInfraVariablesPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/access-management': typeof v4ProjectAccessControlPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/audit-logs': typeof v4ProjectAuditLogsPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/kmip': typeof v4KmsKmipPageRouteRoute
@@ -11200,6 +11847,7 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/organization/app-connections/$appConnection/oauth/callback': typeof redirectsOauthCallbackRedirectRoute
   '/_authenticate/_inject-org-details/organization/app-connections/github/manifest/callback': typeof redirectsGithubManifestCallbackRedirectRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/': typeof v4AgentVaultAgentVaultAccessBundlesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/': typeof v4InfraManagerInfraRunsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/': typeof v4SecretManagerIntegrationsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/alerting': typeof certManagerAlertingPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/certificate-authorities': typeof certManagerCertificateAuthoritiesPageRouteRoute
@@ -11228,6 +11876,10 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof v4InfraManagerInfraRunDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
@@ -11261,6 +11913,7 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/pam/_pam-layout/accounts': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdPamPamLayoutAccountsRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/pam/_pam-layout/audit-logs': typeof projectAuditLogsPageRoutePamRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdRouteWithChildren
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsProjectIdRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/kmip-servers': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsKmipServersRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeRouteWithChildren
@@ -11316,6 +11969,7 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/pam/_pam-layout/roles/$roleSlug': typeof projectRoleDetailsBySlugPageRoutePamRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout': typeof agentVaultLayoutRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/cert-manager/$projectId/$': typeof redirectsCertManagerProjectUrlRedirectRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout': typeof infraManagerLayoutRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout': typeof kmsLayoutRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout': typeof secretManagerLayoutRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-scanning/$projectId/$': typeof redirectsSecretScanningProjectUrlRedirectRoute
@@ -11326,12 +11980,17 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/code-signing/$signerId/': typeof certManagerSignerDetailPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/discovery/installations/$installationId': typeof certManagerInstallationDetailsByIDPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/hooks': typeof agentVaultAgentVaultHooksPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways': typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies': typeof agentVaultAgentVaultProxiesPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/services': typeof agentVaultAgentVaultServicesPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/sessions': typeof agentVaultAgentVaultSessionsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/settings': typeof agentVaultAgentVaultSettingsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/skills': typeof agentVaultAgentVaultSkillsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/variables': typeof agentVaultAgentVaultVariablesPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/overview': typeof infraManagerInfraOverviewPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings': typeof infraManagerInfraSettingsPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/state': typeof infraManagerInfraStatePageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/variables': typeof infraManagerInfraVariablesPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/kmip': typeof kmsKmipPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/overview': typeof kmsOverviewPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/settings': typeof kmsSettingsPageRouteRoute
@@ -11348,6 +12007,9 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultProjectIdAgentVaultLayoutAccessBundlesRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-management': typeof projectAccessControlPageRouteAgentVaultRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/audit-logs': typeof projectAuditLogsPageRouteAgentVaultRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/access-management': typeof projectAccessControlPageRouteInfraManagerRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/audit-logs': typeof projectAuditLogsPageRouteInfraManagerRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsInfraManagementProjectIdInfraManagerLayoutRunsRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/access-management': typeof projectAccessControlPageRouteKmsRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/audit-logs': typeof projectAuditLogsPageRouteKmsRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/access-management': typeof projectAccessControlPageRouteSecretManagerRoute
@@ -11355,9 +12017,11 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/audit-logs': typeof projectAuditLogsPageRouteSecretManagerRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations': typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProjectIdSecretManagerLayoutIntegrationsRouteWithChildren
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles/': typeof agentVaultAgentVaultAccessBundlesPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/': typeof infraManagerInfraRunsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/': typeof secretManagerIntegrationsListPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/code-signing/$signerId/operations/$operationId': typeof certManagerSigningOperationDetailPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles/$accessBundleId': typeof agentVaultAgentVaultAccessBundleDetailPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/$runId': typeof infraManagerInfraRunDetailPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/$integrationId': typeof secretManagerIntegrationsDetailsByIDPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/select-integration-auth': typeof secretManagerIntegrationsSelectIntegrationAuthPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/secrets/$envSlug': typeof secretManagerSecretDashboardPageRouteRoute
@@ -11365,6 +12029,10 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteAgentVaultRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/members/$membershipId': typeof projectMemberDetailsByIDPageRouteAgentVaultRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/roles/$roleSlug': typeof projectRoleDetailsBySlugPageRouteAgentVaultRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/groups/$groupId': typeof projectGroupDetailsByIDPageRouteInfraManagerRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteInfraManagerRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/members/$membershipId': typeof projectMemberDetailsByIDPageRouteInfraManagerRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/roles/$roleSlug': typeof projectRoleDetailsBySlugPageRouteInfraManagerRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/groups/$groupId': typeof projectGroupDetailsByIDPageRouteKmsRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/identities/$identityId': typeof projectIdentityDetailsByIDPageRouteKmsRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/members/$membershipId': typeof projectMemberDetailsByIDPageRouteKmsRoute
@@ -11528,6 +12196,7 @@ export interface FileRouteTypes {
     | '/v4/admin/encryption'
     | '/v4/admin/environment'
     | '/v4/admin/integrations'
+    | '/v4/agent-vault/mcp/authorize'
     | '/v4/agent-vault/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
@@ -11554,6 +12223,7 @@ export interface FileRouteTypes {
     | '/admin/encryption'
     | '/admin/environment'
     | '/admin/integrations'
+    | '/agent-vault/mcp/authorize'
     | '/v4/login/provider/error'
     | '/v4/secret-request/secret/$secretRequestId'
     | '/v4/shared/secret/$secretId'
@@ -11653,6 +12323,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/cert-manager/applications/$applicationName'
     | '/v4/organizations/$orgId/cert-manager/code-signing/$signerId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId'
     | '/v4/organizations/$orgId/projects/kms/$projectId'
     | '/v4/organizations/$orgId/projects/kms/kmip-servers'
     | '/v4/organizations/$orgId/projects/product-settings/$type'
@@ -11669,12 +12340,18 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/variables'
     | '/v4/organizations/$orgId/projects/kms/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/kms/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/kms/$projectId/kmip'
@@ -11704,6 +12381,7 @@ export interface FileRouteTypes {
     | '/organization/app-connections/$appConnection/oauth/callback'
     | '/organization/app-connections/github/manifest/callback'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations'
     | '/organizations/$orgId/cert-manager/alerting'
     | '/organizations/$orgId/cert-manager/certificate-authorities'
@@ -11732,6 +12410,10 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
@@ -11765,6 +12447,7 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/pam/accounts'
     | '/organizations/$orgId/pam/audit-logs'
     | '/organizations/$orgId/projects/agent-vault/$projectId'
+    | '/organizations/$orgId/projects/infra-management/$projectId'
     | '/organizations/$orgId/projects/kms/$projectId'
     | '/organizations/$orgId/projects/kms/kmip-servers'
     | '/organizations/$orgId/projects/product-settings/$type'
@@ -11827,12 +12510,17 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/cert-manager/code-signing/$signerId/'
     | '/organizations/$orgId/cert-manager/discovery/installations/$installationId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/organizations/$orgId/projects/agent-vault/$projectId/sessions'
     | '/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/organizations/$orgId/projects/infra-management/$projectId/overview'
+    | '/organizations/$orgId/projects/infra-management/$projectId/settings'
+    | '/organizations/$orgId/projects/infra-management/$projectId/state'
+    | '/organizations/$orgId/projects/infra-management/$projectId/variables'
     | '/organizations/$orgId/projects/kms/$projectId/kmip'
     | '/organizations/$orgId/projects/kms/$projectId/overview'
     | '/organizations/$orgId/projects/kms/$projectId/settings'
@@ -11849,6 +12537,9 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles'
     | '/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
+    | '/organizations/$orgId/projects/infra-management/$projectId/access-management'
+    | '/organizations/$orgId/projects/infra-management/$projectId/audit-logs'
+    | '/organizations/$orgId/projects/infra-management/$projectId/runs'
     | '/organizations/$orgId/projects/kms/$projectId/access-management'
     | '/organizations/$orgId/projects/kms/$projectId/audit-logs'
     | '/organizations/$orgId/projects/secret-management/$projectId/access-management'
@@ -11856,9 +12547,11 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/secret-management/$projectId/audit-logs'
     | '/organizations/$orgId/projects/secret-management/$projectId/integrations'
     | '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/'
+    | '/organizations/$orgId/projects/infra-management/$projectId/runs/'
     | '/organizations/$orgId/projects/secret-management/$projectId/integrations/'
     | '/organizations/$orgId/cert-manager/code-signing/$signerId/operations/$operationId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/organizations/$orgId/projects/secret-management/$projectId/integrations/$integrationId'
     | '/organizations/$orgId/projects/secret-management/$projectId/integrations/select-integration-auth'
     | '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
@@ -11866,6 +12559,10 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/identities/$identityId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
     | '/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
@@ -12019,6 +12716,7 @@ export interface FileRouteTypes {
     | '/v4/admin/encryption'
     | '/v4/admin/environment'
     | '/v4/admin/integrations'
+    | '/v4/agent-vault/mcp/authorize'
     | '/v4/agent-vault/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
@@ -12043,6 +12741,7 @@ export interface FileRouteTypes {
     | '/admin/encryption'
     | '/admin/environment'
     | '/admin/integrations'
+    | '/agent-vault/mcp/authorize'
     | '/v4/login/provider/error'
     | '/v4/secret-request/secret/$secretRequestId'
     | '/v4/shared/secret/$secretId'
@@ -12139,6 +12838,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/cert-manager/applications/$applicationName'
     | '/v4/organizations/$orgId/cert-manager/code-signing/$signerId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId'
     | '/v4/organizations/$orgId/projects/kms/$projectId'
     | '/v4/organizations/$orgId/projects/kms/kmip-servers'
     | '/v4/organizations/$orgId/projects/product-settings/$type'
@@ -12155,12 +12855,18 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/variables'
     | '/v4/organizations/$orgId/projects/kms/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/kms/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/kms/$projectId/kmip'
@@ -12188,6 +12894,7 @@ export interface FileRouteTypes {
     | '/organization/app-connections/$appConnection/oauth/callback'
     | '/organization/app-connections/github/manifest/callback'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations'
     | '/organizations/$orgId/cert-manager/alerting'
     | '/organizations/$orgId/cert-manager/certificate-authorities'
@@ -12216,6 +12923,10 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
@@ -12238,6 +12949,7 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/pam/access-management'
     | '/organizations/$orgId/pam/audit-logs'
     | '/organizations/$orgId/projects/agent-vault/$projectId'
+    | '/organizations/$orgId/projects/infra-management/$projectId'
     | '/organizations/$orgId/projects/kms/$projectId'
     | '/organizations/$orgId/projects/secret-management/$projectId'
     | '/organizations/$orgId/secret-manager/$projectId/approval'
@@ -12294,12 +13006,17 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/cert-manager/code-signing/$signerId'
     | '/organizations/$orgId/cert-manager/discovery/installations/$installationId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/organizations/$orgId/projects/agent-vault/$projectId/sessions'
     | '/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/organizations/$orgId/projects/infra-management/$projectId/overview'
+    | '/organizations/$orgId/projects/infra-management/$projectId/settings'
+    | '/organizations/$orgId/projects/infra-management/$projectId/state'
+    | '/organizations/$orgId/projects/infra-management/$projectId/variables'
     | '/organizations/$orgId/projects/kms/$projectId/kmip'
     | '/organizations/$orgId/projects/kms/$projectId/overview'
     | '/organizations/$orgId/projects/kms/$projectId/settings'
@@ -12314,15 +13031,19 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/secret-syncs/$destination/$syncId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
+    | '/organizations/$orgId/projects/infra-management/$projectId/access-management'
+    | '/organizations/$orgId/projects/infra-management/$projectId/audit-logs'
     | '/organizations/$orgId/projects/kms/$projectId/access-management'
     | '/organizations/$orgId/projects/kms/$projectId/audit-logs'
     | '/organizations/$orgId/projects/secret-management/$projectId/access-management'
     | '/organizations/$orgId/projects/secret-management/$projectId/app-connections'
     | '/organizations/$orgId/projects/secret-management/$projectId/audit-logs'
     | '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles'
+    | '/organizations/$orgId/projects/infra-management/$projectId/runs'
     | '/organizations/$orgId/projects/secret-management/$projectId/integrations'
     | '/organizations/$orgId/cert-manager/code-signing/$signerId/operations/$operationId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/organizations/$orgId/projects/secret-management/$projectId/integrations/$integrationId'
     | '/organizations/$orgId/projects/secret-management/$projectId/integrations/select-integration-auth'
     | '/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
@@ -12330,6 +13051,10 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/identities/$identityId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
     | '/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
@@ -12497,6 +13222,7 @@ export interface FileRouteTypes {
     | '/v4/admin/_v4-admin-shell/encryption'
     | '/v4/admin/_v4-admin-shell/environment'
     | '/v4/admin/_v4-admin-shell/integrations'
+    | '/v4/agent-vault/mcp/authorize'
     | '/v4/agent-vault/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
@@ -12524,6 +13250,7 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/admin/_admin-layout/encryption'
     | '/_authenticate/_inject-org-details/admin/_admin-layout/environment'
     | '/_authenticate/_inject-org-details/admin/_admin-layout/integrations'
+    | '/_authenticate/_inject-org-details/agent-vault/mcp/authorize'
     | '/v4/_v4-auth/login/provider/error'
     | '/v4/_v4-public/secret-request/secret/$secretRequestId'
     | '/v4/_v4-public/shared/secret/$secretId'
@@ -12623,6 +13350,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/cert-manager/applications/$applicationName/'
     | '/v4/organizations/$orgId/cert-manager/code-signing/$signerId/'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/'
     | '/v4/organizations/$orgId/projects/kms/$projectId/'
     | '/v4/organizations/$orgId/projects/kms/kmip-servers/'
     | '/v4/organizations/$orgId/projects/product-settings/$type/'
@@ -12639,12 +13367,18 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/variables'
     | '/v4/organizations/$orgId/projects/kms/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/kms/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/kms/$projectId/kmip'
@@ -12677,6 +13411,7 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/organization/app-connections/$appConnection/oauth/callback'
     | '/_authenticate/_inject-org-details/organization/app-connections/github/manifest/callback'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/alerting'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/certificate-authorities'
@@ -12705,6 +13440,10 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
@@ -12738,6 +13477,7 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/pam/_pam-layout/accounts'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/pam/_pam-layout/audit-logs'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/kmip-servers'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type'
@@ -12793,6 +13533,7 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/pam/_pam-layout/roles/$roleSlug'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/cert-manager/$projectId/$'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-scanning/$projectId/$'
@@ -12803,12 +13544,17 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/code-signing/$signerId/'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/discovery/installations/$installationId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/hooks'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/services'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/sessions'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/settings'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/skills'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/variables'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/overview'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/state'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/variables'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/kmip'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/overview'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/settings'
@@ -12825,6 +13571,9 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-management'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/audit-logs'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/access-management'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/audit-logs'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/access-management'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/audit-logs'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/access-management'
@@ -12832,9 +13581,11 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/audit-logs'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles/'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/code-signing/$signerId/operations/$operationId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles/$accessBundleId'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/$runId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/$integrationId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/select-integration-auth'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/secrets/$envSlug'
@@ -12842,6 +13593,10 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/identities/$identityId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/members/$membershipId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/roles/$roleSlug'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/groups/$groupId'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/identities/$identityId'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/members/$membershipId'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/roles/$roleSlug'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/groups/$groupId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/identities/$identityId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/members/$membershipId'
@@ -13003,6 +13758,7 @@ export const routeTree = rootRoute
         "/v4/organizations/none",
         "/v4/organizations/onboarding",
         "/v4/pam/access",
+        "/v4/agent-vault/mcp/authorize",
         "/v4/agent-vault/oauth/callback",
         "/v4/organization/settings/oauth/callback",
         "/v4/organization/app-connections/$appConnection/oauth/callback",
@@ -13120,6 +13876,7 @@ export const routeTree = rootRoute
         "/_authenticate/_inject-org-details/_org-layout",
         "/_authenticate/_inject-org-details/admin",
         "/_authenticate/_inject-org-details/pam/access",
+        "/_authenticate/_inject-org-details/agent-vault/mcp/authorize",
         "/_authenticate/_inject-org-details/organization/settings/oauth/callback",
         "/_authenticate/_inject-org-details/organization/app-connections/$appConnection/oauth/callback",
         "/_authenticate/_inject-org-details/organization/app-connections/github/manifest/callback",
@@ -13507,6 +14264,10 @@ export const routeTree = rootRoute
       "filePath": "v4/admin/IntegrationsPage/route.tsx",
       "parent": "/v4/admin/_v4-admin-shell"
     },
+    "/v4/agent-vault/mcp/authorize": {
+      "filePath": "v4/agent-vault/AgentVaultMcpAuthorizePage/route.tsx",
+      "parent": "/v4"
+    },
     "/v4/agent-vault/oauth/callback": {
       "filePath": "v4/agent-vault/AgentVaultOAuthCallbackPage/route.tsx",
       "parent": "/v4"
@@ -13595,6 +14356,7 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/secret-management/secret-sharing",
         "/v4/organizations/$orgId/projects/secret-scanning/product-settings",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/",
         "/v4/organizations/$orgId/projects/kms/$projectId/",
         "/v4/organizations/$orgId/projects/kms/kmip-servers/",
         "/v4/organizations/$orgId/projects/product-settings/$type/",
@@ -13603,12 +14365,18 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks",
+        "/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/services",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/settings",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/skills",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/variables",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/access-management",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/overview",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/settings",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/state",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/variables",
         "/v4/organizations/$orgId/projects/kms/$projectId/access-management",
         "/v4/organizations/$orgId/projects/kms/$projectId/audit-logs",
         "/v4/organizations/$orgId/projects/kms/$projectId/kmip",
@@ -13623,12 +14391,17 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/secret-management/$projectId/overview",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/settings",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/runs/",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/groups/$groupId",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
         "/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId",
         "/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId",
         "/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId",
@@ -13700,6 +14473,10 @@ export const routeTree = rootRoute
     "/_authenticate/_inject-org-details/admin/_admin-layout/integrations": {
       "filePath": "admin/IntegrationsPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/admin/_admin-layout"
+    },
+    "/_authenticate/_inject-org-details/agent-vault/mcp/authorize": {
+      "filePath": "agent-vault/AgentVaultMcpAuthorizePage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details"
     },
     "/v4/_v4-auth/login/provider/error": {
       "filePath": "v4/auth/ProviderErrorPage/route.tsx",
@@ -13931,6 +14708,7 @@ export const routeTree = rootRoute
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/insights",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-scanning/product-settings",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/kmip-servers",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type",
@@ -14158,6 +14936,10 @@ export const routeTree = rootRoute
       "filePath": "v4/redirects/AgentVaultIndexRedirect/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/": {
+      "filePath": "v4/redirects/InfraManagerIndexRedirect/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
     "/v4/organizations/$orgId/projects/kms/$projectId/": {
       "filePath": "v4/redirects/KmsIndexRedirect/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
@@ -14222,6 +15004,10 @@ export const routeTree = rootRoute
       "filePath": "v4/agent-vault/AgentVaultHooksPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
+    "/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways": {
+      "filePath": "v4/agent-vault/AgentVaultMcpGatewaysPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
     "/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies": {
       "filePath": "v4/agent-vault/AgentVaultProxiesPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
@@ -14244,6 +15030,26 @@ export const routeTree = rootRoute
     },
     "/v4/organizations/$orgId/projects/agent-vault/$projectId/variables": {
       "filePath": "v4/agent-vault/AgentVaultVariablesPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/access-management": {
+      "filePath": "v4/project/AccessControlPage/infra-management/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/overview": {
+      "filePath": "v4/infra-manager/InfraOverviewPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/settings": {
+      "filePath": "v4/infra-manager/InfraSettingsPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/state": {
+      "filePath": "v4/infra-manager/InfraStatePage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/variables": {
+      "filePath": "v4/infra-manager/InfraVariablesPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
     "/v4/organizations/$orgId/projects/kms/$projectId/access-management": {
@@ -14439,6 +15245,10 @@ export const routeTree = rootRoute
       "filePath": "v4/agent-vault/AgentVaultAccessBundlesPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/runs/": {
+      "filePath": "v4/infra-manager/InfraRunsPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
     "/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/": {
       "filePath": "v4/secret-manager/IntegrationsPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
@@ -14549,6 +15359,22 @@ export const routeTree = rootRoute
     },
     "/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug": {
       "filePath": "v4/project/RoleDetailsBySlugPage/agent-vault/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId": {
+      "filePath": "v4/project/GroupDetailsByIDPage/infra-management/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId": {
+      "filePath": "v4/project/MemberDetailsByIDPage/infra-management/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug": {
+      "filePath": "v4/project/RoleDetailsBySlugPage/infra-management/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId": {
+      "filePath": "v4/infra-manager/InfraRunDetailPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
     "/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId": {
@@ -14721,6 +15547,13 @@ export const routeTree = rootRoute
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects",
       "children": [
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
+      ]
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId": {
+      "filePath": "",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects",
+      "children": [
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
       ]
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId": {
@@ -14969,6 +15802,7 @@ export const routeTree = rootRoute
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId",
       "children": [
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/hooks",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/services",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/sessions",
@@ -14988,6 +15822,23 @@ export const routeTree = rootRoute
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/cert-manager/$projectId/$": {
       "filePath": "redirects/cert-manager-project-url-redirect.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout": {
+      "filePath": "infra-manager/layout.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId",
+      "children": [
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/overview",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/state",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/variables",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/access-management",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/audit-logs",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/groups/$groupId",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/identities/$identityId",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/members/$membershipId",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/roles/$roleSlug"
+      ]
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout": {
       "filePath": "kms/layout.tsx",
@@ -15055,6 +15906,10 @@ export const routeTree = rootRoute
       "filePath": "agent-vault/AgentVaultHooksPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
     },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways": {
+      "filePath": "agent-vault/AgentVaultMcpGatewaysPage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
+    },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies": {
       "filePath": "agent-vault/AgentVaultProxiesPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
@@ -15078,6 +15933,22 @@ export const routeTree = rootRoute
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/variables": {
       "filePath": "agent-vault/AgentVaultVariablesPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/overview": {
+      "filePath": "infra-manager/InfraOverviewPage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings": {
+      "filePath": "infra-manager/InfraSettingsPage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/state": {
+      "filePath": "infra-manager/InfraStatePage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/variables": {
+      "filePath": "infra-manager/InfraVariablesPage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/kmip": {
       "filePath": "kms/KmipPage/route.tsx",
@@ -15146,6 +16017,22 @@ export const routeTree = rootRoute
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/audit-logs": {
       "filePath": "project/AuditLogsPage/route-agent-vault.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/access-management": {
+      "filePath": "project/AccessControlPage/route-infra-manager.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/audit-logs": {
+      "filePath": "project/AuditLogsPage/route-infra-manager.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs": {
+      "filePath": "",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout",
+      "children": [
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/$runId"
+      ]
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/access-management": {
       "filePath": "project/AccessControlPage/route-kms.tsx",
@@ -15255,6 +16142,10 @@ export const routeTree = rootRoute
       "filePath": "agent-vault/AgentVaultAccessBundlesPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles"
     },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/": {
+      "filePath": "infra-manager/InfraRunsPage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs"
+    },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/": {
       "filePath": "secret-manager/IntegrationsListPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations"
@@ -15266,6 +16157,10 @@ export const routeTree = rootRoute
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles/$accessBundleId": {
       "filePath": "agent-vault/AgentVaultAccessBundleDetailPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/access-bundles"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs/$runId": {
+      "filePath": "infra-manager/InfraRunDetailPage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/runs"
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/integrations/$integrationId": {
       "filePath": "secret-manager/IntegrationsDetailsByIDPage/route.tsx",
@@ -15294,6 +16189,22 @@ export const routeTree = rootRoute
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/roles/$roleSlug": {
       "filePath": "project/RoleDetailsBySlugPage/route-agent-vault.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/groups/$groupId": {
+      "filePath": "project/GroupDetailsByIDPage/route-infra-manager.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/identities/$identityId": {
+      "filePath": "project/IdentityDetailsByIDPage/route-infra-manager.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/members/$membershipId": {
+      "filePath": "project/MemberDetailsByIDPage/route-infra-manager.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/roles/$roleSlug": {
+      "filePath": "project/RoleDetailsBySlugPage/route-infra-manager.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout"
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/groups/$groupId": {
       "filePath": "project/GroupDetailsByIDPage/route-kms.tsx",
