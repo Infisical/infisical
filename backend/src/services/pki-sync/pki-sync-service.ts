@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { TCertificateSyncs, ProjectType } from "@app/db/schemas";
+import { TCertificateSyncs, ProjectType, TableName } from "@app/db/schemas";
 import {
   ApplicationCertificatePermissionActions,
   ApplicationPermissionSub,
@@ -22,12 +22,14 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { deepEqual } from "@app/lib/fn/object";
+import { ResourceLimit } from "@app/lib/resource-limits";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "../certificate-sync/certificate-sync-enums";
 import { TSyncMetadata } from "../certificate-sync/certificate-sync-schemas";
@@ -121,6 +123,7 @@ type TPkiSyncServiceFactoryDep = {
     | "updateById"
     | "deleteById"
     | "primaryNode"
+    | "transaction"
   >;
   certificateDAL: Pick<
     TCertificateDALFactory,
@@ -690,6 +693,16 @@ export const pkiSyncServiceFactory = ({
     if (!allowedByResource) {
       throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
     }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: pkiSyncDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiSyncsPerOrg,
+      table: TableName.PkiSync,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} certificate syncs. Delete syncs you no longer use before creating another.`
+    });
 
     const destinationApps = getPkiSyncConnectionApps(destination);
 

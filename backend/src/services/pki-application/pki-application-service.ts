@@ -5,7 +5,8 @@ import {
   RESOURCE_SCOPE,
   ResourceMembershipRole,
   ResourceType,
-  ProjectType
+  ProjectType,
+  TableName
 } from "@app/db/schemas";
 import {
   ApplicationPermissionActions,
@@ -14,6 +15,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionApplicationActions,
   ProjectPermissionCertificateProfileActions,
@@ -23,12 +25,14 @@ import {
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
+import { ResourceLimit } from "@app/lib/resource-limits";
 
 import { TAlertServiceFactory } from "../alert/alert-service";
 import { TCertManagerCertificateAlertDALFactory } from "../alert/providers/cert-manager-certificate-alert-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { CERT_MANAGER_APPLICATION_RESOURCE_TYPE } from "../certificate/certificate-alert-events";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
@@ -76,6 +80,7 @@ type TPkiApplicationServiceFactoryDep = {
     TCertManagerCertificateAlertDALFactory,
     "findAlertIdsTargetingOnlyApplicationForUpdate"
   >;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPkiApplicationServiceFactory = ReturnType<typeof pkiApplicationServiceFactory>;
@@ -91,7 +96,8 @@ export const pkiApplicationServiceFactory = ({
   projectPermissionService,
   applicationPermissionService,
   alertService,
-  certManagerCertificateAlertDAL
+  certManagerCertificateAlertDAL,
+  licenseService
 }: TPkiApplicationServiceFactoryDep) => {
   const $loadProjectPermission = (projectId: string, actor: TActorContext) =>
     projectPermissionService.getProjectPermission({ actor, projectId, type: ProjectType.CertificateManager });
@@ -111,6 +117,16 @@ export const pkiApplicationServiceFactory = ({
     if (existing) {
       throw new BadRequestError({ message: `An application with name '${name}' already exists in this organization.` });
     }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: pkiApplicationDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiApplicationsPerOrg,
+      table: TableName.PkiApplication,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} applications. Delete applications you no longer use before creating another.`
+    });
 
     if (profileIds && profileIds.length > 0) {
       const profilesInProject = await pkiApplicationProfileDAL.findProfilesInProject(profileIds, projectId);

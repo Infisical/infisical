@@ -12,7 +12,8 @@ import {
   TCertificates,
   TPkiSignerCertificateRevocations,
   TPkiSigners,
-  ProjectType
+  ProjectType,
+  TableName
 } from "@app/db/schemas";
 import {
   SignerPermissionActions,
@@ -49,6 +50,7 @@ import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, N
 import { groupBy } from "@app/lib/fn";
 import { fillActivityPeriods } from "@app/lib/knex/activity-periods";
 import { logger } from "@app/lib/logger";
+import { ResourceLimit } from "@app/lib/resource-limits";
 import { OrderByDirection } from "@app/lib/types";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
@@ -81,6 +83,7 @@ import {
   TCodeSigningGrantAttributes,
   TCodeSigningRequestData
 } from "../approval-policy/code-signing/code-signing-policy-types";
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { assertAdcsRevocationReasonSupported } from "../certificate-authority/adcs/adcs-certificate-authority-fns";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { CaCapability, CaStatus, CaType } from "../certificate-authority/certificate-authority-enums";
@@ -807,6 +810,16 @@ export const signerServiceFactory = ({
         message: "Failed to create code signer due to plan restriction. Upgrade plan to access PKI code signing."
       });
     }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: signerDAL,
+      orgId: dto.actor.org.id,
+      limit: ResourceLimit.PkiSignersPerOrg,
+      table: TableName.PkiSigners,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} code signers. Delete signers you no longer use before creating another.`
+    });
 
     const usingExistingCert = Boolean(dto.certificateId);
     const usingCa = Boolean(dto.caId);

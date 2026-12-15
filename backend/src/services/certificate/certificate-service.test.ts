@@ -33,6 +33,11 @@ import {
   CrlReason
 } from "./certificate-types";
 
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
+
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 type TDeps = Parameters<typeof certificateServiceFactory>[0];

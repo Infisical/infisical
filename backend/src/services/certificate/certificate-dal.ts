@@ -1881,10 +1881,19 @@ export const certificateDALFactory = (db: TDbClient) => {
     }
   };
 
+  const countByApplication = async (projectId: string, applicationId: string, tx?: Knex) => {
+    const [result] = (await (tx || db)(TableName.Certificate)
+      .where({ projectId, applicationId })
+      .whereNull("deletedAt")
+      .count("id as count")) as unknown as [{ count: string }];
+    return Number(result.count);
+  };
+
   const primaryNode = () => db.primaryNode();
 
   return {
     primaryNode,
+    countByApplication,
     ...certificateOrm,
     findOneLiveFirst,
     lockSerialNumber,

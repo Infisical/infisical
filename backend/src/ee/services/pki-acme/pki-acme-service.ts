@@ -23,6 +23,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
@@ -51,6 +52,7 @@ import {
   ProfileDefaultSignatureAlgorithmError,
   resolveCsrSigningAlgorithm
 } from "@app/services/certificate-common/certificate-issuance-utils";
+import { assertPendingCertificateRequestsLimit } from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { joinPolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
@@ -95,6 +97,7 @@ import {
   AcmeExternalAccountRequiredError,
   AcmeMalformedError,
   AcmeOrderNotReadyError,
+  AcmeRateLimitedError,
   AcmeServerInternalError,
   AcmeUnauthorizedError,
   AcmeUnsupportedIdentifierError
@@ -160,7 +163,7 @@ type TPkiAcmeServiceFactoryDep = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByIdWithOwnerOrgId" | "findByIdWithConfigs">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne" | "create">;
-  certificateDAL: Pick<TCertificateDALFactory, "findById">;
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "countByApplication">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "findById">;
   acmeAccountDAL: Pick<
     TPkiAcmeAccountDALFactory,
@@ -202,7 +205,10 @@ type TPkiAcmeServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog" | "createCollapsedAuditLog">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findStepsByPolicyId">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "createRequestFromPolicy" | "matchPolicy">;
-  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "create" | "updateById" | "transitionFromPending">;
+  certificateRequestDAL: Pick<
+    TCertificateRequestDALFactory,
+    "create" | "updateById" | "transitionFromPending" | "countPendingInOrgTree"
+  >;
   pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile" | "primaryNode">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   acmeEnrollmentConfigDAL: Pick<TAcmeEnrollmentConfigDALFactory, "findById">;
@@ -1134,7 +1140,16 @@ export const pkiAcmeServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
+      quotaDeps: { projectDAL, licenseService, certManagerService, keyStore },
+      applicationId,
+      certificateDAL
+    });
+
+    await assertPendingCertificateRequestsLimit({
+      resourceLimits: await getResourceLimits(licenseService, actorOrgId),
+      certificateRequestDAL,
+      orgId: actorOrgId,
+      tx
     });
 
     const certRequest = await certificateRequestService.createCertificateRequest({
@@ -1429,9 +1444,13 @@ export const pkiAcmeServiceFactory = ({
         const { approvalPolicy, policy } = approvalContext;
         const $recordApprovalFailure = async (error: unknown) => {
           if (!(error instanceof AcmeOrderNotReadyError)) await $recordFinalizeFailure(error);
+          if (error instanceof BadRequestError && error.name === "ResourceLimitExceeded") {
+            throw new AcmeRateLimitedError({ message: error.message });
+          }
           throw error;
         };
 
+        const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
         // No signing happens on this path, so it keeps its original single-transaction shape: the
         // claim, the certificate request, its approval request and the status flip stay atomic.
         const notifyApprovers = await acmeOrderDAL
@@ -1529,6 +1548,7 @@ export const pkiAcmeServiceFactory = ({
                   name: `ACME Account (${accountId})`,
                   email: ""
                 },
+                resourceLimits,
                 tx
               }
             );
@@ -1607,6 +1627,9 @@ export const pkiAcmeServiceFactory = ({
           });
           if (exp instanceof ProfileDefaultSignatureAlgorithmError) {
             throw new AcmeServerInternalError({ message: exp.message });
+          }
+          if (exp instanceof BadRequestError && exp.name === "ResourceLimitExceeded") {
+            throw new AcmeRateLimitedError({ message: exp.message });
           }
           if (exp instanceof BadRequestError) {
             throw new AcmeBadCSRError({ message: `Invalid CSR: ${exp.message}` });

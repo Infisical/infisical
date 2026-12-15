@@ -33,6 +33,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
@@ -59,7 +60,8 @@ import {
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   ApproverType,
-  EnforcementLevel
+  EnforcementLevel,
+  PKI_APPROVAL_POLICY_TYPES
 } from "./approval-policy-enums";
 import { assertStepsCanComplete } from "./approval-policy-fns";
 import {
@@ -806,6 +808,18 @@ export const approvalPolicyServiceFactory = ({
         throw new BadRequestError({
           message:
             "Failed to create certificate approval policy due to plan restriction. Upgrade plan to use certificate approvals."
+        });
+      }
+    }
+
+    if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
+      const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+      if (resourceLimits.max(ResourceLimit.PkiApprovalPoliciesPerOrg) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.PkiApprovalPoliciesPerOrg,
+          used: await approvalPolicyDAL.countPkiPoliciesInOrgTree(actor.orgId),
+          describe: (max) =>
+            `Your organization already has the maximum of ${max} certificate approval policies. Delete policies you no longer use before creating another.`
         });
       }
     }

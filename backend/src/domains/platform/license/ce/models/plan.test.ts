@@ -1,5 +1,5 @@
 import { testFeatures } from "../testing/test-features";
-import { Plan, PlanFeature, PlanLimit, PlanProduct } from "./plan";
+import { Plan, PlanFeature, PlanLimit, PlanProduct, TPlanFeatures } from "./plan";
 
 describe("Plan.assert", () => {
   test.each(Object.values(PlanFeature))(
@@ -91,6 +91,25 @@ describe("Plan.limit", () => {
 
     // Assert
     expect(limit).toBeNull();
+  });
+
+  test("should keep 10 discovery jobs when the plan has no value for them, and lift the cap only on null", () => {
+    // Setup
+    const plans = [
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: undefined }),
+      Plan.restore(
+        JSON.parse(JSON.stringify({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: undefined })) as TPlanFeatures
+      ),
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: null }),
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: 250 }),
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: false as unknown as null })
+    ];
+
+    // Action
+    const limits = plans.map((plan) => plan.limit(PlanLimit.PkiDiscoveryJobsPerOrg));
+
+    // Assert
+    expect(limits).toEqual([10, 10, null, 250, null]);
   });
 });
 

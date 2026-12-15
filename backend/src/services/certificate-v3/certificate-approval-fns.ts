@@ -9,6 +9,7 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { validateAcmIssuanceInputs } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { validateAwsPcaCaIssuanceInputs } from "@app/services/certificate-authority/aws-pca/aws-pca-certificate-authority-validators";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
@@ -87,6 +88,7 @@ import {
 } from "../certificate-common/certificate-issuance-utils";
 import {
   assertCertificateQuotaForProject,
+  assertCertificatesPerApplicationLimit,
   recordNewCertificateQuotaKey
 } from "../certificate-common/certificate-quota-fns";
 import {
@@ -122,7 +124,7 @@ export type TIssueCertificateFromApprovedRequestDeps = {
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
   certificateDAL: Pick<
     TCertificateDALFactory,
-    "findById" | "findByIdForUpdate" | "updateById" | "transaction" | "create" | "primaryNode"
+    "findById" | "findByIdForUpdate" | "updateById" | "transaction" | "create" | "primaryNode" | "countByApplication"
   >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
@@ -285,6 +287,17 @@ export const certificateApprovalServiceFactory = (
 
   const $emitIssuanceAlert = (input: Omit<TCertificateAlertEventInput, "eventType">, tx: Knex) =>
     certificateAlertEventEmitter.emit({ ...input, eventType: CertificateApplicationAlertEvent.Issuance }, tx);
+
+  const $assertApprovedRequestWithinApplicationLimit = async (projectId: string, applicationId?: string | null) => {
+    if (!applicationId) return;
+    const project = await projectDAL.findById(projectId);
+    await assertCertificatesPerApplicationLimit({
+      resourceLimits: await getResourceLimits(licenseService, project.orgId),
+      certificateDAL,
+      projectId,
+      applicationId
+    });
+  };
 
   const $queueIssuanceAlert = async (certificateId: string, projectId: string, applicationId?: string | null) => {
     try {
@@ -500,6 +513,7 @@ export const certificateApprovalServiceFactory = (
       deps: { projectDAL, licenseService, certManagerService, keyStore },
       isApprovedRequest: true
     });
+    await $assertApprovedRequestWithinApplicationLimit(profile.projectId, certRequest.applicationId);
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
@@ -742,6 +756,7 @@ export const certificateApprovalServiceFactory = (
       deps: { projectDAL, licenseService, certManagerService, keyStore },
       isApprovedRequest: true
     });
+    await $assertApprovedRequestWithinApplicationLimit(profile.projectId, certRequest.applicationId);
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
@@ -1232,6 +1247,7 @@ export const certificateApprovalServiceFactory = (
         deps: { projectDAL, licenseService, certManagerService, keyStore },
         isApprovedRequest: true
       });
+      await $assertApprovedRequestWithinApplicationLimit(targetProfile.projectId, certRequest.applicationId);
 
       const issuerType = targetProfile?.issuerType || (targetProfile?.caId ? IssuerType.CA : IssuerType.SELF_SIGNED);
 

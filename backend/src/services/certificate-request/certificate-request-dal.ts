@@ -10,6 +10,7 @@ import {
   type ProcessedPermissionRules
 } from "@app/lib/knex/permission-filter-utils";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
+import { certManagerProjectIdsInOrgTree } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 import { applyMetadataFilter } from "@app/services/resource-metadata/resource-metadata-fns";
@@ -620,9 +621,27 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const countPendingInOrgTree = async (orgId: string, tx?: Knex) => {
+    const conn = tx || db;
+    const [result] = (await conn(TableName.CertificateRequests)
+      .where((qb) => {
+        void qb
+          .whereIn("status", [CertificateRequestStatus.PENDING_APPROVAL, CertificateRequestStatus.PENDING_VALIDATION])
+          .orWhere((pending) => {
+            void pending.where("status", CertificateRequestStatus.PENDING).where((issuable) => {
+              void issuable.whereNotNull("caId").orWhereNotNull("csr");
+            });
+          });
+      })
+      .whereIn("projectId", certManagerProjectIdsInOrgTree(conn, orgId))
+      .count("id as count")) as unknown as [{ count: string }];
+    return Number(result.count);
+  };
+
   return {
     ...certificateRequestOrm,
     findRequesterOfCertificate,
+    countPendingInOrgTree,
     findIdsByCertificateIds,
     findByIdWithCertificate,
     findPendingByProjectId,

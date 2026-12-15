@@ -1,5 +1,6 @@
 import { DelayedError, UnrecoverableError } from "bullmq";
 
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { BadRequestError, DatabaseError, InternalServerError } from "@app/lib/errors";
 
 import { CaOperationFailureStage } from "../certificate-common/certificate-constants";
@@ -23,6 +24,11 @@ const digicertFns = {
 };
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+const cloud = vi.hoisted(() => ({ isCloud: false }));
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: cloud.isCloud }) };
+});
 vi.mock("./digicert/digicert-certificate-authority-fns", () => ({
   DigiCertCertificateAuthorityFns: () => digicertFns
 }));
@@ -103,6 +109,7 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
   const certificateDAL = {
     primaryNode: vi.fn(),
     updateById: vi.fn(),
+    countByApplication: vi.fn().mockResolvedValue(0),
     findById: vi.fn().mockResolvedValue({
       id: ORIGINAL_CERTIFICATE_ID,
       externalMetadata: { type: CaType.DIGICERT, orderId: ORDER_ID, certificateId: 50001 }
@@ -435,6 +442,95 @@ describe("certificate issuance queue, DigiCert renewals", () => {
 
     expect(runJob.certificateDAL.updateById).not.toHaveBeenCalled();
     expect(runJob.pkiSyncQueue.queuePkiSyncLinkMatchingCertificates).not.toHaveBeenCalled();
+  });
+});
+
+describe("certificate issuance queue, an application at its certificate cap", () => {
+  const licenseService = new FakeLicenseService().setPlan("org-1", { pkiCertificatesPerApplicationLimit: 1 });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cloud.isCloud = true;
+    digicertFns.orderCertificate.mockResolvedValue(digicertResult);
+  });
+
+  afterEach(() => {
+    cloud.isCloud = false;
+  });
+
+  test("fails the request without calling the CA once the application filled while the job waited", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+
+    await expect(runJob({ applicationId: "app-1" })).rejects.toThrow("maximum of 1 certificates");
+
+    expect(digicertFns.orderCertificate, "the CA is never called").not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ status: CertificateRequestStatus.FAILED })
+    );
+  });
+
+  test("refuses an order still waiting on DigiCert domain validation once the application filled", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING,
+      metadata: JSON.stringify({
+        digicertDcv: { domainIds: { "example.com": 5 }, waitStartedAt: new Date().toISOString() }
+      })
+    });
+
+    await expect(
+      runJob({ applicationId: "app-1", isRenewal: false, originalCertificateId: undefined }, "lock-token")
+    ).rejects.toThrow("maximum of 1 certificates");
+
+    expect(digicertFns.orderCertificate, "the order is never placed").not.toHaveBeenCalled();
+  });
+
+  test("orders from the CA while the application has room", async () => {
+    const runJob = buildQueue({ licenseService });
+
+    await runJob({ applicationId: "app-1" });
+
+    expect(runJob.certificateDAL.countByApplication).toHaveBeenCalledWith("project-1", "app-1", undefined);
+    expect(digicertFns.orderCertificate).toHaveBeenCalled();
+  });
+
+  test("an AWS ACM new order that ACM accepted is not refused on retry once the application filled", async () => {
+    const runJob = buildQueue({ licenseService });
+    const order = orderFns[CaType.AWS_ACM_PUBLIC_CA].orderCertificate;
+    runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: CA_ID,
+      name: "acm-ca",
+      status: CaStatus.ACTIVE,
+      projectId: "project-1",
+      externalCa: { id: "external-ca-1", type: CaType.AWS_ACM_PUBLIC_CA }
+    });
+    order.mockImplementationOnce(async ({ onOrderAccepted }: { onOrderAccepted: () => Promise<void> }) => {
+      await onOrderAccepted();
+      throw new RetryableCaError("AWS Certificate Manager failed with a temporary error");
+    });
+    const newOrder = {
+      applicationId: "app-1",
+      caType: CaType.AWS_ACM_PUBLIC_CA,
+      isRenewal: false,
+      originalCertificateId: undefined
+    };
+
+    await expect(runJob(newOrder, "lock-token", { attemptsMade: 0, attempts: 30 })).rejects.toBeInstanceOf(
+      RetryableCaError
+    );
+    expect(runJob.updateData).toHaveBeenCalledWith(expect.objectContaining({ acmOrderAccepted: true }));
+
+    runJob.certificateDAL.countByApplication.mockClear();
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+    order.mockRejectedValueOnce(new AcmPendingError("AWS ACM is still validating"));
+
+    await expect(
+      runJob({ ...newOrder, acmOrderAccepted: true }, "lock-token", { attemptsMade: 1, attempts: 30 })
+    ).rejects.toBeInstanceOf(AcmPendingError);
+    expect(runJob.certificateDAL.countByApplication, "the retry is not counted again").not.toHaveBeenCalled();
   });
 });
 

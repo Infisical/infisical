@@ -11,7 +11,11 @@ import { CertificateSyncStatus } from "@app/services/certificate-sync/certificat
 import { SyncMetadataSchema } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { PkiSync, PkiSyncStatus } from "@app/services/pki-sync/pki-sync-enums";
 import { PkiSyncExportFormat } from "@app/services/pki-sync/pki-sync-export-fns";
-import { PkiSyncFiltersField, PkiSyncStoredFiltersField } from "@app/services/pki-sync/pki-sync-schemas";
+import {
+  PkiSyncCertificateIdsSchema,
+  PkiSyncFiltersField,
+  PkiSyncStoredFiltersField
+} from "@app/services/pki-sync/pki-sync-schemas";
 
 const PkiSyncCertificateRefSchema = z.object({
   id: z.string().uuid(),
@@ -409,7 +413,7 @@ export const registerPkiSyncRouter = async (server: FastifyZodProvider, enableOp
         pkiSyncId: z.string().uuid()
       }),
       body: z.object({
-        certificateIds: z.array(z.string().uuid()).min(1, "At least one certificate ID is required")
+        certificateIds: PkiSyncCertificateIdsSchema.min(1, "At least one certificate ID is required")
       }),
       response: {
         200: z.object({
@@ -457,7 +461,7 @@ export const registerPkiSyncRouter = async (server: FastifyZodProvider, enableOp
         pkiSyncId: z.string().uuid()
       }),
       body: z.object({
-        certificateIds: z.array(z.string().uuid()).min(1, "At least one certificate ID is required")
+        certificateIds: PkiSyncCertificateIdsSchema.min(1, "At least one certificate ID is required")
       }),
       response: {
         200: z.object({

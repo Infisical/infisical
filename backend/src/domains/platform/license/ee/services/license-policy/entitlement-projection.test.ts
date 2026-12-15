@@ -195,3 +195,40 @@ describe("cloud plan PAM resource caps", () => {
     expect(cloudPlanFeatures(null)[field]).toBeUndefined();
   });
 });
+
+describe("cloud plan PKI resource caps", () => {
+  const PKI_CAPS = [
+    ["pki_applications_per_org_limit", "pkiApplicationsPerOrgLimit"],
+    ["pki_certificate_profiles_per_org_limit", "pkiCertificateProfilesPerOrgLimit"],
+    ["pki_certificate_policies_per_org_limit", "pkiCertificatePoliciesPerOrgLimit"],
+    ["pki_syncs_per_org_limit", "pkiSyncsPerOrgLimit"],
+    ["pki_signers_per_org_limit", "pkiSignersPerOrgLimit"],
+    ["pki_approval_policies_per_org_limit", "pkiApprovalPoliciesPerOrgLimit"],
+    ["pki_members_per_application_limit", "pkiMembersPerApplicationLimit"],
+    ["pki_pending_certificate_requests_per_org_limit", "pkiPendingCertificateRequestsPerOrgLimit"],
+    ["pki_certificates_per_application_limit", "pkiCertificatesPerApplicationLimit"]
+  ] as const;
+
+  test.each(PKI_CAPS)("%s takes the org's value from the License Server", (key, field) => {
+    expect(cloudPlan({ [key]: { value: 250 } })[field]).toBe(250);
+  });
+
+  test.each(PKI_CAPS)("%s is lifted when the License Server sends null", (key, field) => {
+    expect(cloudPlan({ [key]: { value: null } })[field]).toBeNull();
+  });
+
+  test.each(PKI_CAPS)("%s is absent when the License Server doesn't send it", (_key, field) => {
+    expect(cloudPlan({})[field]).toBeUndefined();
+    expect(cloudPlanFeatures(null)[field]).toBeUndefined();
+  });
+
+  test("discovery jobs take the org's value or null from the License Server", () => {
+    expect(cloudPlan({ pki_discovery_jobs_per_org_limit: { value: 250 } }).pkiDiscoveryJobsPerOrgLimit).toBe(250);
+    expect(cloudPlan({ pki_discovery_jobs_per_org_limit: { value: null } }).pkiDiscoveryJobsPerOrgLimit).toBeNull();
+  });
+
+  test("discovery jobs keep the cloud cap of 10 when the License Server doesn't send it", () => {
+    expect(cloudPlan({}).pkiDiscoveryJobsPerOrgLimit).toBe(10);
+    expect(cloudPlanFeatures(null).pkiDiscoveryJobsPerOrgLimit).toBe(10);
+  });
+});

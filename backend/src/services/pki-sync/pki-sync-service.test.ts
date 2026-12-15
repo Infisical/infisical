@@ -61,6 +61,11 @@ const buildService = () => {
   return { service, events };
 };
 
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
+
 describe("createPkiSync", () => {
   test("links the sync's certificates under its filter lock, so the matching-certificates job cannot insert the same row", async () => {
     const { service, events } = buildService();

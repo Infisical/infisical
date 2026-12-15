@@ -1,7 +1,7 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { DEFAULT_TLS_PORTS } from "./pki-discovery-fns";
+import { DEFAULT_TLS_PORTS, MAX_DOMAINS, MAX_IPS } from "./pki-discovery-fns";
 import { WindowsCertificateStore } from "./pki-discovery-types";
 
 const LINUX_SERVER_DEFAULT_MAX_FOLDER_DEPTH = 8;
@@ -36,8 +36,12 @@ const LinuxFolderPathSchema = z
 
 export const NetworkTargetConfigSchema = z
   .object({
-    ipRanges: z.array(z.string().max(64)).optional().describe("IP addresses or CIDR ranges to scan (Network jobs)."),
-    domains: z.array(z.string().max(253)).optional().describe("Domains to scan (Network jobs)."),
+    ipRanges: z
+      .array(z.string().max(64))
+      .max(MAX_IPS)
+      .optional()
+      .describe("IP addresses or CIDR ranges to scan (Network jobs)."),
+    domains: z.array(z.string().max(253)).max(MAX_DOMAINS).optional().describe("Domains to scan (Network jobs)."),
     ports: z.string().max(256).default(DEFAULT_TLS_PORTS).describe("Comma-separated ports or ranges (Network jobs).")
   })
   .strict();

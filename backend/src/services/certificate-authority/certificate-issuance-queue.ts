@@ -4,14 +4,17 @@ import { DelayedError, Job, UnrecoverableError } from "bullmq";
 import { TCertificateRequests, TCertificates } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
+import { assertCertificatesPerApplicationLimit } from "@app/services/certificate-common/certificate-quota-fns";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import {
@@ -257,6 +260,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TCertificateIssuanceQueueFactory = ReturnType<typeof certificateIssuanceQueueFactory>;
@@ -290,7 +294,8 @@ export const certificateIssuanceQueueFactory = ({
   gatewayPoolService,
   keyStore,
   telemetryService,
-  oidcIssuerService
+  oidcIssuerService,
+  licenseService
 }: TCertificateIssuanceQueueFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
     appConnectionDAL,
@@ -598,9 +603,11 @@ export const certificateIssuanceQueueFactory = ({
         isRenewal && originalCertificateId
           ? certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode())
           : undefined;
+      let admittedApplicationId: string | null | undefined;
       if (!resumesSubmittedOrder && !isAcmValidationRetry) {
         const originalCertificate = await findOriginalCertificate();
         if (originalCertificate) await assertOriginalUnchangedSinceRequest(originalCertificate);
+        admittedApplicationId = data.applicationId ?? originalCertificate?.applicationId;
       }
 
       const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
@@ -619,6 +626,16 @@ export const certificateIssuanceQueueFactory = ({
 
       if (customExtensions?.length) {
         assertCaSupportsCustomExtensions((ca.externalCa?.type ?? CaType.INTERNAL) as CaType, customExtensions.length);
+      }
+
+      if (admittedApplicationId) {
+        const project = await projectDAL.findById(ca.projectId);
+        await assertCertificatesPerApplicationLimit({
+          resourceLimits: await getResourceLimits(licenseService, project.orgId),
+          certificateDAL,
+          projectId: ca.projectId,
+          applicationId: admittedApplicationId
+        });
       }
 
       const requiredTtl = caIssuanceRequiresQueuedTtl(ca.externalCa?.type as CaType | undefined)
@@ -962,6 +979,7 @@ export const certificateIssuanceQueueFactory = ({
           isCancelled,
           onRenewalAccepted: markAcmOrderAccepted,
           renewalAccepted: isAcmValidationRetry,
+          onOrderAccepted: markAcmOrderAccepted,
           canWriteForRenewal: async ({ submitsRenewal }: { submitsRenewal: boolean }) => {
             if (submitsRenewal && (await isCancelled())) throw new CertificateRequestCancelledError();
             const originalCertificate = await findOriginalCertificate();

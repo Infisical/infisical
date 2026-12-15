@@ -35,6 +35,11 @@ enum CertAttributeRule {
   REQUIRE = "require"
 }
 
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
+
 describe("CertificatePolicyService", () => {
   let service: TCertificatePolicyServiceFactory;
 
@@ -169,7 +174,8 @@ describe("CertificatePolicyService", () => {
       certificatePolicyDAL: mockCertificatePolicyDAL as TCertificatePolicyDALFactory,
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockCertManagerDomain as never,
-      projectDAL: mockProjectDAL
+      projectDAL: mockProjectDAL,
+      licenseService: { getPlan: vi.fn() }
     });
   });
 

@@ -9,6 +9,7 @@ import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   BasePkiSyncOptionsSchema,
   buildDestinationCertificateNameSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -87,7 +88,7 @@ const buildPaloAltoNetworksPkiSyncSchemas = <
     connectionId: z.string().uuid(),
     projectId: z.string().trim().uuid().optional().describe(openApiHidden()),
     applicationId: z.string().uuid().optional(),
-    certificateIds: z.array(z.string().uuid()).optional(),
+    certificateIds: PkiSyncCertificateIdsSchema.optional(),
     filters: PkiSyncFiltersField
   }),
   updateSchema: z.object({

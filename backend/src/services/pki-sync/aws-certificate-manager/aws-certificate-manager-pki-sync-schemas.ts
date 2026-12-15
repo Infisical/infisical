@@ -7,6 +7,7 @@ import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-s
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   HostCommandSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -72,7 +73,7 @@ export const CreateAwsCertificateManagerPkiSyncSchema = z.object({
   connectionId: z.string(),
   projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
   applicationId: z.string().uuid().optional(),
-  certificateIds: z.array(z.string().uuid()).optional(),
+  certificateIds: PkiSyncCertificateIdsSchema.optional(),
   filters: PkiSyncFiltersField
 });
 

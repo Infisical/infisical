@@ -1,7 +1,7 @@
 import pLimit from "p-limit";
 import { z } from "zod";
 
-import { ProjectType } from "@app/db/schemas";
+import { ProjectType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -17,12 +17,13 @@ import {
 import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
 import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { ResourceLimit } from "@app/lib/resource-limits";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
+import { assertCertManagerOrgResourceLimit } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
@@ -56,7 +57,6 @@ import {
 } from "./pki-discovery-types";
 import { WINDOWS_SERVER_SCAN } from "./pki-discovery-windows-scan-fns";
 
-const MAX_CLOUD_DISCOVERIES = 10;
 const SCAN_RATE_LIMIT_HOURS = 24;
 const CONNECTION_VALIDATION_CONCURRENCY = 5;
 
@@ -87,6 +87,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "countByProjectId"
     | "findByIdWithInstallationCounts"
     | "claimScanSlot"
+    | "transaction"
   >;
   pkiDiscoveryScanHistoryDAL: Pick<
     TPkiDiscoveryScanHistoryDALFactory,
@@ -248,15 +249,15 @@ export const pkiDiscoveryServiceFactory = ({
       });
     }
 
-    const appCfg = getConfig();
-    if (appCfg.isCloud) {
-      const existingCount = await pkiDiscoveryConfigDAL.countByProjectId(projectId);
-      if (existingCount >= MAX_CLOUD_DISCOVERIES) {
-        throw new BadRequestError({
-          message: `Maximum number of discovery configurations (${MAX_CLOUD_DISCOVERIES}) reached`
-        });
-      }
-    }
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: pkiDiscoveryConfigDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiDiscoveryJobsPerOrg,
+      table: TableName.PkiDiscoveryConfig,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} certificate discovery jobs. Delete discovery jobs you no longer use before creating another.`
+    });
 
     $assertJobGatewayAllowed(discoveryType, Boolean(gatewayId || gatewayPoolId));
     const validatedTargetConfig = await $validateTarget({

@@ -72,7 +72,7 @@ export const GetAcmeDirectoryResponseSchema = z.object({
 
 // New Account payload schema
 export const CreateAcmeAccountBodySchema = z.object({
-  contact: z.array(z.string()).optional(),
+  contact: z.array(z.string()).max(10).optional(),
   termsOfServiceAgreed: z.boolean().optional(),
   onlyReturnExisting: z.boolean().optional(),
   externalAccountBinding: RawJwsPayloadSchema.optional()
@@ -94,12 +94,14 @@ export const CreateAcmeAccountResponseSchema = z.object({
 
 // New Order payload schema
 export const CreateAcmeOrderBodySchema = z.object({
-  identifiers: z.array(
-    z.object({
-      type: z.string(),
-      value: z.string()
-    })
-  ),
+  identifiers: z
+    .array(
+      z.object({
+        type: z.string().max(32),
+        value: z.string().max(253)
+      })
+    )
+    .max(100),
   notBefore: z.string().optional(),
   notAfter: z.string().optional()
 });
