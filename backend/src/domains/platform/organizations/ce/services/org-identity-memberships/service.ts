@@ -38,7 +38,7 @@ export type TAuthorizeIdentityUpdateInput = {
   roles: TRoleInput[];
   isActive?: boolean;
   assertIdentity: TActorCheck;
-  // Undefined when the identity doesn't exist; the later checks refuse it then.
+  // Undefined when the identity doesn't exist; assertIdentity refuses it then.
   findIdentityOrgId: () => Promise<string | undefined>;
 };
 

@@ -104,8 +104,14 @@ export const membershipIdentityServiceFactory = ({
     }
   };
 
-  const $assertNotProjectScoped = async (identityId: string) => {
+  const $findExistingIdentity = async (identityId: string) => {
     const identityDetails = await $findIdentity(identityId);
+    if (!identityDetails) throw new NotFoundError({ message: `Machine identity with ID '${identityId}' not found` });
+    return identityDetails;
+  };
+
+  const $assertNotProjectScoped = async (identityId: string) => {
+    const identityDetails = await $findExistingIdentity(identityId);
     if (identityDetails.projectId) {
       throw new BadRequestError({ message: "Failed to create organization membership for a project scoped identity" });
     }
@@ -119,7 +125,7 @@ export const membershipIdentityServiceFactory = ({
       identityId,
       roles: dto.data.roles,
       assertIdentity: async () => {
-        const identityDetails = await $findIdentity(identityId);
+        const identityDetails = await $findExistingIdentity(identityId);
         if (identityDetails.orgId !== dto.actor.org.rootOrgId) {
           throw new BadRequestError({ message: "Only identities from parent organization can be invited" });
         }
@@ -301,9 +307,7 @@ export const membershipIdentityServiceFactory = ({
       actor: dto.actor,
       identityId,
       assertIdentity: async () => {
-        const identityDetails = await $findIdentity(identityId);
-        if (!identityDetails)
-          throw new NotFoundError({ message: `Machine identity with ID '${identityId}' not found` });
+        const identityDetails = await $findExistingIdentity(identityId);
         if (identityDetails.orgId !== dto.actor.org.rootOrgId) {
           throw new BadRequestError({ message: "Only identities from parent organization can do this operation" });
         }
