@@ -48,7 +48,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   </Step>
 
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb`. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads. The following command generates an encryption key and an auth secret, then writes them to the file. The file is created readable only by root before any key is written to it:
+    Create the configuration file `/etc/infisical/infisical.rb` with a new encryption key and auth secret. The file accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads, and only root can read it:
 
     ```bash
     sudo mkdir -p /etc/infisical
@@ -62,14 +62,12 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
     EOF
     ```
 
-    Then open `infisical.rb` and replace the `DB_CONNECTION_URI` and `REDIS_URL` placeholders with your connection strings.
-
-    The base64 `ENCRYPTION_KEY` format requires Infisical v0.167.18 or later.
+    Replace the `DB_CONNECTION_URI` and `REDIS_URL` placeholders in the file with your connection strings. The base64 `ENCRYPTION_KEY` format requires Infisical v0.167.18 or later.
 
     <Warning>
-      `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `infisical.rb` somewhere safe and outside the server: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+      `ENCRYPTION_KEY` protects every secret in Infisical. Back up `infisical.rb` somewhere outside the server, because without the key you can't decrypt your data, even from a database backup.
 
-      Run the command only once, before you first start Infisical. It replaces any existing `infisical.rb`, and after the first start you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+      Don't run the command again after you first start Infisical. It replaces the encryption key, and you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
     </Warning>
   </Step>
 
