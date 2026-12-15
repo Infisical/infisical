@@ -299,7 +299,7 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     error: null,
     refetch: () => undefined
   }),
-  useHoneyTokenEvents: ({ honeyTokenId, enabled }) => {
+  useHoneyTokenEvents: ({ honeyTokenId, offset, limit, enabled }) => {
     const state = useStore().use();
     if (enabled === false) return { data: undefined, isPending: true, error: null };
     const token = state.honeyTokens.find((entry) => entry.id === honeyTokenId);
@@ -308,7 +308,11 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       token?.status === HoneyTokenStatus.Triggered
         ? state.honeyTokenEvents.filter((event) => event.honeyTokenId === honeyTokenId)
         : [];
-    return { data: { events, totalCount: events.length }, isPending: false, error: null };
+    return {
+      data: { events: events.slice(offset, offset + limit), totalCount: events.length },
+      isPending: false,
+      error: null
+    };
   },
   useOpenAIHoneyTokenProjects: ({ connectionId, enabled }) => {
     const state = useStore().use();

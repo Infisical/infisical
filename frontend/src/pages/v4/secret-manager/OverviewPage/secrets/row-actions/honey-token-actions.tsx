@@ -21,6 +21,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SecretValue } from "@infisical/cipher/ui/sensitive-editor";
 import {
   Sheet,
@@ -308,18 +309,24 @@ function RevokeHoneyTokenDialog({
 
 const NONE = <span className={styles.muted}>None</span>;
 
+const EVENTS_PAGE_SIZE = 20;
+
 function HoneyTokenEvents({
   type,
   events,
   totalCount,
   isPending,
-  error
+  error,
+  page,
+  onPageChange
 }: {
   type: HoneyTokenType;
   events: THoneyTokenEvent[];
   totalCount: number;
   isPending: boolean;
   error: unknown;
+  page: number;
+  onPageChange: (page: number) => void;
 }) {
   // A first-use token learns only that its key was used, never where from.
   const isPerUse = HONEY_TOKEN_MAP[type].supportsReset;
@@ -407,6 +414,16 @@ function HoneyTokenEvents({
         {totalCount > 0 && <Badge tone="outline">{totalCount}</Badge>}
       </div>
       {content}
+      {!error && totalCount > EVENTS_PAGE_SIZE && (
+        <Pagination
+          label="Honey token event pages"
+          variant="compact"
+          page={page}
+          onPageChange={onPageChange}
+          total={totalCount}
+          pageSize={EVENTS_PAGE_SIZE}
+        />
+      )}
     </section>
   );
 }
@@ -435,9 +452,12 @@ function HoneyTokenDetailsSheet({
   const { supportsReset } = HONEY_TOKEN_MAP[type];
   const credentialFields = HONEY_TOKEN_CREDENTIAL_FIELDS[type];
   const created = new Date(token.createdAt);
+  const [eventsPage, setEventsPage] = useState(1);
   const eventsQuery = useV4Adapter("secrets").useHoneyTokenEvents({
     honeyTokenId: token.id,
     projectId: token.project,
+    offset: (eventsPage - 1) * EVENTS_PAGE_SIZE,
+    limit: EVENTS_PAGE_SIZE,
     enabled: open
   });
   const openEvents = eventsQuery.data?.totalCount ?? 0;
@@ -548,6 +568,8 @@ function HoneyTokenDetailsSheet({
                 totalCount={openEvents}
                 isPending={eventsQuery.isPending}
                 error={eventsQuery.error}
+                page={eventsPage}
+                onPageChange={setEventsPage}
               />
             </div>
           </SheetBody>

@@ -82,6 +82,8 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
     useHoneyTokenEvents: (dto: {
       honeyTokenId: string;
       projectId: string;
+      offset: number;
+      limit: number;
       enabled?: boolean;
     }) => V4QueryResult<{ events: THoneyTokenEvent[]; totalCount: number }>;
     useOpenAIHoneyTokenProjects: (dto: {

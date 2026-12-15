@@ -69,7 +69,7 @@ export const secretsManagedLive: SecretsManagedAdapter = {
   useReconcileSecretRotation: useReconcileLocalAccountRotation,
   useCheckSecretRotationCredentials: useCheckSecretRotationV2Credentials,
   useHoneyTokenCredentials: useGetHoneyTokenCredentials,
-  useHoneyTokenEvents: (dto) => useGetHoneyTokenEvents({ ...dto, limit: 100 }),
+  useHoneyTokenEvents: useGetHoneyTokenEvents,
   useOpenAIHoneyTokenProjects: useListOpenAIHoneyTokenProjects,
   useHoneyTokenDeploymentOptions: useListAwsHoneyTokenDeploymentOptions,
   useCreateHoneyToken,
