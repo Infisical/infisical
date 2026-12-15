@@ -241,6 +241,52 @@ describe("IaC project locking", () => {
     expect(await versions()).toHaveLength(0);
   });
 
+  test("should ask the executor to stop a plan that runs past its time limit and record why the run ended", async () => {
+    // Setup
+    const { iac, start, claim, projectSettings } = await setup();
+    const run = await start();
+    const plan = await claim();
+    await h
+      .db(TableName.IacRunJob)
+      .where({ id: plan.spec.jobId })
+      .update({ claimedAt: new Date(Date.now() - (2 * 60 + 1) * 60 * 1000) });
+
+    // Action
+    const { cancelRequested } = await iac.iacExecutorService.heartbeat(plan.token);
+    await iac.iacExecutorService.reportResult(plan.token, { exitCode: 143 });
+
+    // Assert
+    expect(plan.spec.maxDurationSeconds).toBe(2 * 60 * 60);
+    expect(cancelRequested).toBe(true);
+    const ended = await h.db(TableName.IacRun).where({ id: run.id }).first();
+    expect(ended?.status).toBe(IacRunStatus.Errored);
+    expect(ended?.errorMessage).toBe("The plan ran longer than 2 hours and was stopped.");
+    expect((await projectSettings()).lock).toBeNull();
+  });
+
+  test("should end an apply whose executor does not stop within the grace period after its time limit", async () => {
+    // Setup
+    const { iac, reachApply } = await setup();
+    const { run, apply } = await reachApply();
+    await h
+      .db(TableName.IacRunJob)
+      .where({ id: apply.spec.jobId })
+      .update({
+        claimedAt: new Date(Date.now() - (6 * 60 + 10) * 60 * 1000),
+        leaseExpiresAt: new Date(Date.now() - 1000)
+      });
+
+    // Action
+    const ended = await iac.iacExecutorService.expireLeases();
+
+    // Assert
+    expect(ended.map((r) => r.id)).toContain(run.id);
+    const row = await h.db(TableName.IacRun).where({ id: run.id }).first();
+    expect(row?.errorMessage).toBe(
+      "The apply ran longer than 6 hours and was stopped. Some resources may have been changed: review the state before starting another run."
+    );
+  });
+
   test("should keep the lock on a running job until the executor answers a cancel request", async () => {
     // Setup
     const { iac, admin, projectId, start, claim, status, projectSettings } = await setup();

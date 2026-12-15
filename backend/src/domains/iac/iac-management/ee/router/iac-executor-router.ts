@@ -44,7 +44,8 @@ const JobSpecSchema = z.object({
   customImage: z.string().nullable(),
   customCommand: z.string().nullable(),
   workingDirectory: z.string(),
-  leaseSeconds: z.number()
+  leaseSeconds: z.number(),
+  maxDurationSeconds: z.number()
 });
 
 const Base64 = z

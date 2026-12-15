@@ -45,6 +45,8 @@ export type TIacJobSpec = {
   customCommand: string | null;
   workingDirectory: string;
   leaseSeconds: number;
+  // How long the job may run from its claim. The executor stops it then even if it cannot reach Infisical.
+  maxDurationSeconds: number;
 };
 
 export type TIacJobVariable = {
@@ -149,7 +151,8 @@ export class IacExecutorService implements TIacExecutorService {
         customImage: record.customImage,
         customCommand: record.customCommand,
         workingDirectory: record.workingDirectory,
-        leaseSeconds: Math.round((job.toJSON().leaseExpiresAt!.getTime() - now.getTime()) / 1000)
+        leaseSeconds: Math.round((job.toJSON().leaseExpiresAt!.getTime() - now.getTime()) / 1000),
+        maxDurationSeconds: job.maxDurationSeconds
       };
       return { token, spec };
     });
@@ -271,6 +274,11 @@ export class IacExecutorService implements TIacExecutorService {
 
       // An apply that completed despite the request did change the infrastructure, so it is recorded as applied.
       const completedApply = job.type === IacRunJobType.Apply && result.exitCode === 0;
+      if (wasCancelRequested && !completedApply && job.wasStoppedAtDeadline) {
+        run.fail(job.timeoutMessage, now);
+        await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
+        return run;
+      }
       if (wasCancelRequested && !completedApply) {
         job.cancel(now);
         await stores.runJobStore.save(job);
@@ -415,7 +423,12 @@ export class IacExecutorService implements TIacExecutorService {
           job.type === IacRunJobType.Apply
             ? "Some resources may have been changed: review the state before starting another run."
             : "Start the run again.";
-        found.fail(`The executor stopped reporting during the ${job.type}. ${advice}`, now);
+        found.fail(
+          job.isPastDeadline(now)
+            ? job.timeoutMessage
+            : `The executor stopped reporting during the ${job.type}. ${advice}`,
+          now
+        );
         await endRun(stores, { projectSettings, run: found, now, jobOutcome: "fail" });
         return found;
       });

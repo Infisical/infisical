@@ -19,6 +19,23 @@ export enum IacRunJobStatus {
 // healthy network; a shorter lease would end long applies during a brief outage.
 export const IAC_JOB_LEASE_SECONDS = 120;
 
+// How long a job may run from its claim. A run executes repository code, so without a limit a pull request could hold
+// a gateway's only slot, and a hung apply the project's lock, until someone noticed and canceled it.
+const MAX_DURATION_SECONDS = {
+  speculativePlan: 60 * 60,
+  plan: 2 * 60 * 60,
+  apply: 6 * 60 * 60
+};
+
+// Past its deadline a job is asked to stop and given this long to let the engine save state and report back. Past
+// that its lease expires whatever the executor says.
+export const IAC_JOB_STOP_GRACE_SECONDS = 5 * 60;
+
+const describeDuration = (seconds: number) => {
+  const hours = seconds / 3600;
+  return hours === 1 ? "1 hour" : `${hours} hours`;
+};
+
 const TOKEN_PREFIX = "iacjob";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -120,6 +137,36 @@ export class IacRunJob {
     return this.record.cancelRequestedAt !== null;
   }
 
+  get maxDurationSeconds(): number {
+    if (this.record.type === IacRunJobType.Apply) return MAX_DURATION_SECONDS.apply;
+    return this.record.isSpeculative ? MAX_DURATION_SECONDS.speculativePlan : MAX_DURATION_SECONDS.plan;
+  }
+
+  get deadline(): Date | null {
+    if (!this.record.claimedAt) return null;
+    return new Date(this.record.claimedAt.getTime() + this.maxDurationSeconds * 1000);
+  }
+
+  isPastDeadline(now: Date): boolean {
+    const { deadline } = this;
+    return deadline !== null && deadline <= now;
+  }
+
+  // Set when the job ran out of time rather than being stopped by someone.
+  get wasStoppedAtDeadline(): boolean {
+    const { deadline } = this;
+    return deadline !== null && this.record.cancelRequestedAt !== null && this.record.cancelRequestedAt >= deadline;
+  }
+
+  get timeoutMessage(): string {
+    const advice =
+      this.record.type === IacRunJobType.Apply
+        ? " Some resources may have been changed: review the state before starting another run."
+        : "";
+    const what = this.record.isSpeculative ? "speculative plan" : this.record.type;
+    return `The ${what} ran longer than ${describeDuration(this.maxDurationSeconds)} and was stopped.${advice}`;
+  }
+
   // Returns the token, which is never stored: only its hash is.
   claim(gatewayId: string, now: Date): string {
     if (!this.isQueued) {
@@ -130,7 +177,7 @@ export class IacRunJob {
     this.record.gatewayId = gatewayId;
     this.record.tokenHash = hashToken(secret);
     this.record.claimedAt = now;
-    this.record.leaseExpiresAt = new Date(now.getTime() + IAC_JOB_LEASE_SECONDS * 1000);
+    this.record.leaseExpiresAt = this.nextLeaseExpiry(now);
     return `${TOKEN_PREFIX}.${this.record.id}.${secret}`;
   }
 
@@ -156,9 +203,11 @@ export class IacRunJob {
     }
   }
 
+  // Past the deadline a renewal asks the executor to stop, and never extends the lease beyond the grace period.
   renewLease(now: Date): void {
     this.assertActive(now);
-    this.record.leaseExpiresAt = new Date(now.getTime() + IAC_JOB_LEASE_SECONDS * 1000);
+    if (this.isPastDeadline(now)) this.requestCancel(now);
+    this.record.leaseExpiresAt = this.nextLeaseExpiry(now);
   }
 
   // A running job is asked to stop and stays `running` until its executor reports back, so the engine can finish
@@ -185,6 +234,13 @@ export class IacRunJob {
     if (!this.isQueued && !this.isRunning) return;
     this.record.status = IacRunJobStatus.Canceled;
     this.end(now);
+  }
+
+  private nextLeaseExpiry(now: Date): Date {
+    const renewed = now.getTime() + IAC_JOB_LEASE_SECONDS * 1000;
+    const { deadline } = this;
+    if (!deadline) return new Date(renewed);
+    return new Date(Math.min(renewed, deadline.getTime() + IAC_JOB_STOP_GRACE_SECONDS * 1000));
   }
 
   toJSON(): TIacRunJobRecord {

@@ -128189,18 +128189,19 @@ type ClaimIacJobResponse struct {
 	JSON200 *struct {
 		Job *struct {
 			Spec struct {
-				CustomCommand    *string                                     `json:"customCommand"`
-				CustomImage      *string                                     `json:"customImage"`
-				Engine           ClaimIacJob200JSONResponseBodyJobSpecEngine `json:"engine"`
-				EngineVersion    string                                      `json:"engineVersion"`
-				IsDestroy        bool                                        `json:"isDestroy"`
-				IsSpeculative    bool                                        `json:"isSpeculative"`
-				JobId            string                                      `json:"jobId"`
-				LeaseSeconds     float32                                     `json:"leaseSeconds"`
-				ProjectId        string                                      `json:"projectId"`
-				RunId            string                                      `json:"runId"`
-				Type             ClaimIacJob200JSONResponseBodyJobSpecType   `json:"type"`
-				WorkingDirectory string                                      `json:"workingDirectory"`
+				CustomCommand      *string                                     `json:"customCommand"`
+				CustomImage        *string                                     `json:"customImage"`
+				Engine             ClaimIacJob200JSONResponseBodyJobSpecEngine `json:"engine"`
+				EngineVersion      string                                      `json:"engineVersion"`
+				IsDestroy          bool                                        `json:"isDestroy"`
+				IsSpeculative      bool                                        `json:"isSpeculative"`
+				JobId              string                                      `json:"jobId"`
+				LeaseSeconds       float32                                     `json:"leaseSeconds"`
+				MaxDurationSeconds float32                                     `json:"maxDurationSeconds"`
+				ProjectId          string                                      `json:"projectId"`
+				RunId              string                                      `json:"runId"`
+				Type               ClaimIacJob200JSONResponseBodyJobSpecType   `json:"type"`
+				WorkingDirectory   string                                      `json:"workingDirectory"`
 			} `json:"spec"`
 			Token string `json:"token"`
 		} `json:"job"`
@@ -129100,6 +129101,12 @@ type ReceiveIacGitHubWebhookResponse struct {
 	JSON200 *struct {
 		RunIds []string `json:"runIds"`
 	}
+	JSON411 *struct {
+		Message string `json:"message"`
+	}
+	JSON503 *struct {
+		Message string `json:"message"`
+	}
 }
 
 // ReceiveIacGitHubWebhookWithResponse calls POST /api/v1/iac/webhooks/github with a typed body.
@@ -129112,7 +129119,7 @@ func (c *ClientWithResponses) ReceiveIacGitHubWebhookWithBodyWithResponse(ctx co
 	req := c.newRequest(http.MethodPost, "/api/v1/iac/webhooks/github")
 	req.setBody(contentType, body)
 	res := new(ReceiveIacGitHubWebhookResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200), decodeJSON("411", &res.JSON411), decodeJSON("503", &res.JSON503))
 }
 
 // CreateMachineIdentityResponse is the answer to CreateMachineIdentity.
