@@ -48,7 +48,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   </Step>
 
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb` with a new encryption key and auth secret. The file accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads, and only root can read it:
+    Create the configuration file `/etc/infisical/infisical.rb` with a new encryption key and auth secret. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads. Only root can read the file:
 
     ```bash
     sudo mkdir -p /etc/infisical
