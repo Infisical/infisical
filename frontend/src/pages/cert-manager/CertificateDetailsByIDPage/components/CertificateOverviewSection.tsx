@@ -32,7 +32,7 @@ import {
   getCertificateDisplayStatus,
   getCertSourceLabel,
   getCertValidUntilBadgeDetails,
-  getProviderReference,
+  getCertificateProviderReference,
   getRevokedAtNote
 } from "../../CertificatesPage/components/CertificatesTable.utils";
 import { CertificateMetadataSection } from "./CertificateMetadataSection";
@@ -116,7 +116,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
   const revokedAtNote = getRevokedAtNote(certificate.revokedVia);
 
   const showCaLink = certificate.caId && certificate.caName && certificate.caType === "internal";
-  const providerReference = getProviderReference(certificate.externalMetadata);
+  const providerReference = getCertificateProviderReference(certificate.externalMetadata);
 
   return (
     <div className="flex w-full flex-col gap-5 lg:max-w-[24rem]">

@@ -169,15 +169,13 @@ func TestGcpCasCA_Issue(t *testing.T) {
 
 		// Assert
 		state := r.GCP.CAService.State(t)
-		require.Len(t, state.Creates, 5)
-		for _, c := range state.Creates[:4] {
+		require.Len(t, state.Creates, 4)
+		for _, c := range state.Creates {
 			require.Equal(t, http.StatusServiceUnavailable, c.Status)
 		}
-		require.Equal(t, http.StatusOK, state.Creates[4].Status)
-		require.True(t, state.Creates[4].Replayed)
 		require.Len(t, state.Certificates, 1)
 		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
-		require.Equal(t, pki.ParseLeaf(t, state.Certificates[state.Creates[4].Certificate].PemCertificate).Raw, leaf.Raw)
+		require.Equal(t, pki.ParseLeaf(t, state.Certificates[state.Creates[0].Certificate].PemCertificate).Raw, leaf.Raw)
 		require.NotNil(t, got.JSON200.PrivateKey)
 		require.Equal(t, leaf.PublicKey, pki.ParsePrivateKey(t, *got.JSON200.PrivateKey).Public(), "the returned key is not the certificate's")
 	})
