@@ -1010,7 +1010,7 @@ func TestGcpCasCA_Refuse(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Contains(t, apierr.Message(res.Body), "CA certificate issuance is")
+		require.Equal(t, "CA certificate issuance is not allowed by the current policy. The policy's CA:true basicConstraints must be set to 'allowed' or 'required'.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, pki.CertManager(t, tn), r.o.Profile))
 		require.Empty(t, r.GCP.CAService.State(t).Creates)
 	})
