@@ -62,6 +62,24 @@ describe("RotationSchedule", () => {
     });
   });
 
+  test("refuses an interval or a time of day out of range", () => {
+    expect(() => RotationSchedule.of(0, { hours: 0, minutes: 0 })).toThrow("Rotation interval must be");
+    expect(() => RotationSchedule.of(366, { hours: 0, minutes: 0 })).toThrow("Rotation interval must be");
+    expect(() => RotationSchedule.of(1.5, { hours: 0, minutes: 0 })).toThrow("Rotation interval must be");
+    expect(() => RotationSchedule.of(7, { hours: 24, minutes: 0 })).toThrow("Rotation time must be");
+    expect(() => RotationSchedule.of(7, { hours: 0, minutes: 60 })).toThrow("Rotation time must be");
+    expect(() => RotationSchedule.of(7, { hours: 0, minutes: 0 }).with({ rotationInterval: 400 })).toThrow(
+      "Rotation interval must be"
+    );
+  });
+
+  test("reads a stored time of day, or null when it isn't one", () => {
+    expect(RotationSchedule.parseRotateAtUtc({ hours: 23, minutes: 59 })).toEqual({ hours: 23, minutes: 59 });
+    expect(RotationSchedule.parseRotateAtUtc({ hours: 3 })).toBeNull();
+    expect(RotationSchedule.parseRotateAtUtc("03:00")).toBeNull();
+    expect(RotationSchedule.parseRotateAtUtc(null)).toBeNull();
+  });
+
   test("with keeps what a change leaves out", () => {
     const changed = RotationSchedule.of(7, { hours: 3, minutes: 0 }).with({ rotationInterval: 14 });
     expect(changed.interval).toBe(14);

@@ -13,7 +13,6 @@ import { selectAllTableCols } from "@app/lib/knex";
 
 import { AppConnection } from "../models/app-connection";
 import { AppConnectionProvider } from "../models/app-connection-enums";
-import { AppConnectionCredentialRotationRotateAtUtcSchema } from "../models/credential-rotation/app-connection-credential-rotation-schemas";
 import {
   TAppConnectionListing,
   TAppConnectionStore,
@@ -152,17 +151,9 @@ export class AppConnectionStore implements TAppConnectionStore {
           projectSlug: string;
           projectType: string;
         };
-        // A rotation whose stored schedule doesn't parse is left out of the listing.
-        const schedule = joined?.rotateAtUtc
-          ? AppConnectionCredentialRotationRotateAtUtcSchema.safeParse(joined.rotateAtUtc)
-          : undefined;
-
         return {
           connection: connectionFromRow(connectionRow),
-          rotation:
-            joined && schedule?.success
-              ? rotationFromRow({ ...(joined as TAppConnectionCredentialRotations), rotateAtUtc: schedule.data })
-              : null,
+          rotation: joined ? rotationFromRow(joined as TAppConnectionCredentialRotations) : null,
           project: connectionRow.projectId
             ? { id: connectionRow.projectId, name: projectName, type: projectType, slug: projectSlug }
             : null

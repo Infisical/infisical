@@ -9,7 +9,13 @@ export class GatewayRoute {
     readonly gatewayPoolId: string | null
   ) {}
 
-  static of({ gatewayId, gatewayPoolId }: TGatewayTarget) {
+  static of(target: TGatewayTarget) {
+    GatewayRoute.assertSingleTarget(target);
+    return GatewayRoute.restore(target);
+  }
+
+  // No database constraint keeps a stored row to one target, so reading one never throws.
+  static restore({ gatewayId, gatewayPoolId }: TGatewayTarget) {
     return new GatewayRoute(gatewayId ?? null, gatewayPoolId ?? null);
   }
 
@@ -28,6 +34,7 @@ export class GatewayRoute {
     return this.gatewayId !== (other.gatewayId ?? null) || this.gatewayPoolId !== (other.gatewayPoolId ?? null);
   }
 
+  /** The route after a request: naming one target clears the other, and a target it leaves out stays. */
   withRequested({ gatewayId, gatewayPoolId }: TGatewayTarget) {
     if (gatewayId !== undefined && gatewayPoolId !== undefined) return GatewayRoute.of({ gatewayId, gatewayPoolId });
     if (gatewayId !== undefined) {

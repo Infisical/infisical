@@ -1,9 +1,16 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
+
 export type TRotateAtUtc = { hours: number; minutes: number };
 
 // Development mode runs rotations minutes apart, using rotateAtUtc.minutes as the second, so they can be watched.
 export type TRotationTiming = { isDevelopmentMode: boolean; isTestMode: boolean };
 
 const MIDNIGHT: TRotateAtUtc = { hours: 0, minutes: 0 };
+
+const MAX_INTERVAL_DAYS = 365;
+
+const isWholeIn = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 
 export class RotationSchedule {
   private constructor(
@@ -12,7 +19,28 @@ export class RotationSchedule {
   ) {}
 
   static of(interval: number, rotateAtUtc: TRotateAtUtc) {
+    if (!isWholeIn(interval, 1, MAX_INTERVAL_DAYS)) {
+      throw new RuleViolationError({
+        message: `Rotation interval must be a whole number of days from 1 to ${MAX_INTERVAL_DAYS}`
+      });
+    }
+    if (!RotationSchedule.parseRotateAtUtc(rotateAtUtc)) {
+      throw new RuleViolationError({
+        message: "Rotation time must be an hour from 0 to 23 and a minute from 0 to 59, in UTC"
+      });
+    }
     return new RotationSchedule(interval, rotateAtUtc);
+  }
+
+  static restore(interval: number, rotateAtUtc: TRotateAtUtc) {
+    return new RotationSchedule(interval, rotateAtUtc);
+  }
+
+  /** The stored time of day, or null when it isn't one. */
+  static parseRotateAtUtc(value: unknown): TRotateAtUtc | null {
+    if (typeof value !== "object" || value === null) return null;
+    const { hours, minutes } = value as Record<string, unknown>;
+    return isWholeIn(hours, 0, 23) && isWholeIn(minutes, 0, 59) ? { hours, minutes } : null;
   }
 
   // The next daily slot after now. A failed rotation retries there, and the worker queues everything due by it.
@@ -37,7 +65,7 @@ export class RotationSchedule {
   }
 
   with(change: { rotationInterval?: number; rotateAtUtc?: TRotateAtUtc }) {
-    return new RotationSchedule(change.rotationInterval ?? this.interval, change.rotateAtUtc ?? this.rotateAtUtc);
+    return RotationSchedule.of(change.rotationInterval ?? this.interval, change.rotateAtUtc ?? this.rotateAtUtc);
   }
 
   // A manual rotation made after that day's slot already used it, so the next run skips a day (a minute in

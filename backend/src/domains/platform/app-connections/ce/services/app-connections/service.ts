@@ -296,7 +296,15 @@ export class AppConnectionsService implements TAppConnectionsService {
     const scope = ConnectionScope.of({ orgId: actor.org.id, projectId });
 
     const { credentials: validatedCredentials, gatewayId: validationGatewayId } = await this.validate(
-      { app, credentials, method, orgId: actor.org.id, projectId, version: 2, projectType } as TAppConnectionConfig,
+      {
+        app,
+        credentials,
+        method,
+        orgId: actor.org.id,
+        projectId,
+        version: AppConnection.CURRENT_VERSION,
+        projectType
+      } as TAppConnectionConfig,
       { gatewayId, gatewayPoolId }
     );
 
@@ -503,12 +511,10 @@ export class AppConnectionsService implements TAppConnectionsService {
 
     const existingRotation = await this.stores.credentialRotationStore.findByConnectionId(connectionId);
 
-    // Going platform managed needs the creds re-confirmed in the same request.
-    if (params.isPlatformManagedCredentials && !updatedCredentials) {
-      throw new RuleViolationError({
-        message: "Credentials required to transition to platform managed credentials"
-      });
-    }
+    AppConnection.assertCredentialsForPlatform({
+      hasCredentials: Boolean(updatedCredentials),
+      isPlatformManagedCredentials: params.isPlatformManagedCredentials
+    });
 
     const updatedConnection = await this.transactionRunner.run(async ({ stores, tx }) => {
       const txDataKeyService = this.kmsDataKeyService.within(tx);

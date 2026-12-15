@@ -105,7 +105,7 @@ export class CredentialRotation {
       record.connectionId,
       record.strategy,
       record.encryptedStrategyConfig,
-      RotationSchedule.of(record.rotationInterval, record.rotateAtUtc),
+      RotationSchedule.restore(record.rotationInterval, record.rotateAtUtc),
       record.rotationStatus,
       record.lastRotationAttemptedAt,
       record.lastRotatedAt,

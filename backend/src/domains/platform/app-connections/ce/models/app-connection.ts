@@ -40,9 +40,6 @@ export type TAppConnectionChanges = Partial<Pick<TAppConnectionRecord, TMutableF
 
 type TRequestedRoute = { gatewayId?: string | null; gatewayPoolId?: string | null };
 
-// Version 1 connections always used the organization ID as their AWS external ID. Version 2 uses an ID from the scope.
-const CURRENT_VERSION = 2;
-
 type TCreateAppConnection = {
   name: string;
   description?: string | null;
@@ -58,6 +55,9 @@ type TCreateAppConnection = {
 
 /** Always encrypted here. `ConnectionAccessService` is what hands out the decrypted form. */
 export class AppConnection {
+  // Version 1 connections always used the organization ID as their AWS external ID. Version 2 uses an ID from the scope.
+  static readonly CURRENT_VERSION = 2;
+
   private readonly changedFields = new Set<TMutableField>();
 
   private constructor(
@@ -90,7 +90,7 @@ export class AppConnection {
       input.method,
       input.encryptedCredentials,
       input.encryptedConfiguration,
-      CURRENT_VERSION,
+      AppConnection.CURRENT_VERSION,
       input.scope.orgId,
       input.scope.projectId,
       input.route.gatewayId,
@@ -140,7 +140,7 @@ export class AppConnection {
   }
 
   get route() {
-    return GatewayRoute.of({ gatewayId: this.gatewayId, gatewayPoolId: this.gatewayPoolId });
+    return GatewayRoute.restore({ gatewayId: this.gatewayId, gatewayPoolId: this.gatewayPoolId });
   }
 
   get connectionMethod() {
@@ -170,6 +170,13 @@ export class AppConnection {
       throw new RuleViolationError({
         message: "Cannot update credentials or management status for platform managed connections"
       });
+    }
+  }
+
+  /** Infisical replaces the credentials it takes over, so it needs them in the same request. */
+  static assertCredentialsForPlatform(request: { hasCredentials: boolean; isPlatformManagedCredentials?: boolean }) {
+    if (request.isPlatformManagedCredentials && !request.hasCredentials) {
+      throw new RuleViolationError({ message: "Credentials required to transition to platform managed credentials" });
     }
   }
 
@@ -258,17 +265,17 @@ export class AppConnection {
    * A target the request leaves out keeps whatever another writer stored.
    */
   reroute(requested: TRequestedRoute) {
-    GatewayRoute.assertSingleTarget(requested);
+    const next = this.route.withRequested(requested);
     const { gatewayId, gatewayPoolId } = requested;
-    if (gatewayId !== undefined) {
-      this.gatewayId = gatewayId;
+    const namesGateway = gatewayId !== undefined && gatewayId !== null;
+    const namesPool = gatewayPoolId !== undefined && gatewayPoolId !== null;
+    if (gatewayId !== undefined || namesPool) {
+      this.gatewayId = next.gatewayId;
       this.mark("gatewayId");
-      if (gatewayId !== null && gatewayPoolId === undefined) this.clearTarget("gatewayPoolId");
     }
-    if (gatewayPoolId !== undefined) {
-      this.gatewayPoolId = gatewayPoolId;
+    if (gatewayPoolId !== undefined || namesGateway) {
+      this.gatewayPoolId = next.gatewayPoolId;
       this.mark("gatewayPoolId");
-      if (gatewayPoolId !== null && gatewayId === undefined) this.clearTarget("gatewayId");
     }
   }
 
@@ -301,11 +308,6 @@ export class AppConnection {
       createdAt: this.createdAt,
       updatedAt: this.updatedAt
     };
-  }
-
-  private clearTarget(field: "gatewayId" | "gatewayPoolId") {
-    this[field] = null;
-    this.mark(field);
   }
 
   private mark(field: TMutableField) {

@@ -40,6 +40,9 @@ and the code that talks to each provider.
   `GatewayRoute`, `ProductConnectionCatalog`, and `ConnectionMethod`, which reads the `PROVIDER_TRAITS` table
   (needs a gateway, uses a GitHub App, rotation strategy, bound to one external account). Each provider's enums,
   credential schemas and types live in `providers/<name>/`. Models import no other layer.
+  - Value objects check their own rules in `of` (`GatewayRoute`: one target; `RotationSchedule`: 1 to 365 days and a
+    valid UTC time) and skip them in `restore`, which reads stored rows: no database constraint enforces either, and a
+    row that breaks a rule must still load so it can be fixed.
   - `BaseAppConnectionSchema` is written out by hand, not derived from the row schema, so a new column only hits the
     API once you add it there.
   - HTTP schemas (`Sanitized*`, `Create*`, `Update*`, `*ListItemSchema`, shared create/update fields) live in
@@ -50,6 +53,7 @@ and the code that talks to each provider.
   - `credential-rotation/`: `CredentialRotation` (`pause`, `resume`, `reschedule`, `recordSuccess`, `recordFailure`)
     and `RotationSchedule` (when the next run is). `isAutoRotationEnabled` lives on `app_connections`, so flip it via
     `AppConnection.enableAutoRotation` / `disableAutoRotation` and pass it to `recordSuccess` / `recordFailure`.
+    `rotationFromRow` returns null for a stored schedule that doesn't parse, so every read treats that rotation as absent.
 - `services/`:
   - `app-connections/service.ts`: create, update, delete, list and usage, for the API.
   - `connection-access/service.ts`: what other code uses.

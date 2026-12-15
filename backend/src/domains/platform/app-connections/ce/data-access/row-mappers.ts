@@ -7,7 +7,7 @@ import {
   AppConnectionCredentialRotationStrategy
 } from "../models/credential-rotation/app-connection-credential-rotation-enums";
 import { CredentialRotation } from "../models/credential-rotation/credential-rotation";
-import { TRotateAtUtc } from "../models/credential-rotation/rotation-schedule";
+import { RotationSchedule } from "../models/credential-rotation/rotation-schedule";
 
 const toRecord = (row: TAppConnections): TAppConnectionRecord => ({
   id: row.id,
@@ -30,11 +30,14 @@ const toRecord = (row: TAppConnections): TAppConnectionRecord => ({
 
 export const connectionFromRow = (row: TAppConnections) => AppConnection.restore(toRecord(row));
 
-export const rotationFromRow = (row: TAppConnectionCredentialRotations) =>
-  CredentialRotation.restore({
+// A stored schedule that doesn't parse can't be run or shown, so every read treats its rotation as absent.
+export const rotationFromRow = (row: TAppConnectionCredentialRotations): CredentialRotation | null => {
+  const rotateAtUtc = RotationSchedule.parseRotateAtUtc(row.rotateAtUtc);
+  if (!rotateAtUtc) return null;
+  return CredentialRotation.restore({
     ...row,
     strategy: row.strategy as AppConnectionCredentialRotationStrategy,
-    rotateAtUtc: row.rotateAtUtc as TRotateAtUtc,
+    rotateAtUtc,
     rotationStatus: row.rotationStatus as AppConnectionCredentialRotationStatus,
     lastRotationAttemptedAt: row.lastRotationAttemptedAt ?? null,
     lastRotatedAt: row.lastRotatedAt ?? null,
@@ -42,3 +45,4 @@ export const rotationFromRow = (row: TAppConnectionCredentialRotations) =>
     lastRotationJobId: row.lastRotationJobId ?? null,
     nextRotationAt: row.nextRotationAt ?? null
   });
+};

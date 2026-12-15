@@ -19,6 +19,13 @@ describe("GatewayRoute", () => {
     expect(() => GatewayRoute.assertSingleTarget({ gatewayId: "gw-1", gatewayPoolId: "pool-1" })).toThrow(
       RuleViolationError
     );
+    expect(() => GatewayRoute.of({ gatewayId: "gw-1", gatewayPoolId: "pool-1" })).toThrow(RuleViolationError);
+  });
+
+  test("reads back a stored row that holds both, so it can still be moved", () => {
+    const stored = GatewayRoute.restore({ gatewayId: "gw-1", gatewayPoolId: "pool-1" });
+
+    expect(stored.withRequested({ gatewayId: "gw-2" })).toMatchObject({ gatewayId: "gw-2", gatewayPoolId: null });
   });
 
   test("selecting a pool clears the gateway, and selecting a gateway clears the pool", () => {

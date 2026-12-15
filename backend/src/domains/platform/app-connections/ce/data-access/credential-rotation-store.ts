@@ -58,11 +58,9 @@ export class CredentialRotationStore implements TCredentialRotationStore {
       if (!row) return null;
 
       const { main, joined } = splitJoinedRow(row, CONNECTION_PREFIX);
-      if (!joined) return null;
-      return {
-        rotation: rotationFromRow(main as TAppConnectionCredentialRotations),
-        connection: connectionFromRow(joined as TAppConnections)
-      };
+      const rotation = rotationFromRow(main as TAppConnectionCredentialRotations);
+      if (!joined || !rotation) return null;
+      return { rotation, connection: connectionFromRow(joined as TAppConnections) };
     } catch (error) {
       throw new DatabaseError({ error, name: "CredentialRotation: findByIdWithConnection" });
     }
@@ -80,7 +78,9 @@ export class CredentialRotationStore implements TCredentialRotationStore {
         .where(`${TableName.AppConnection}.isAutoRotationEnabled`, true)
         .where(`${TableName.AppConnectionCredentialRotation}.nextRotationAt`, "<=", rotateBy)
         .select(selectAllTableCols(TableName.AppConnectionCredentialRotation));
-      return (rows as TAppConnectionCredentialRotations[]).map(rotationFromRow);
+      return (rows as TAppConnectionCredentialRotations[])
+        .map(rotationFromRow)
+        .filter((rotation): rotation is CredentialRotation => rotation !== null);
     } catch (error) {
       throw new DatabaseError({ error, name: "CredentialRotation: listDue" });
     }
@@ -94,7 +94,9 @@ export class CredentialRotationStore implements TCredentialRotationStore {
         .writer()(TableName.AppConnectionCredentialRotation)
         .insert(toColumns(record))
         .returning("*");
-      return rotationFromRow(row);
+      const inserted = rotationFromRow(row);
+      if (!inserted) throw new Error("Inserted rotation has an invalid schedule");
+      return inserted;
     } catch (error) {
       throw new DatabaseError({ error, name: "CredentialRotation: insert" });
     }

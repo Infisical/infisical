@@ -53,6 +53,23 @@ describe("reroute", () => {
     expect(connection.pendingChanges()).toEqual({ gatewayId: null });
   });
 
+  test("refuses a request naming both a gateway and a pool", () => {
+    const connection = loaded({ gatewayId: null, gatewayPoolId: null });
+
+    expect(() => connection.reroute({ gatewayId: "gw-1", gatewayPoolId: "pool-1" })).toThrow(
+      "Cannot specify both a gateway and a gateway pool"
+    );
+    expect(connection.pendingChanges()).toEqual({});
+  });
+
+  test("moves a row stored with both targets onto the one requested", () => {
+    const connection = loaded({ gatewayId: "gw-1", gatewayPoolId: "pool-1" });
+
+    connection.reroute({ gatewayPoolId: "pool-2" });
+
+    expect(connection.pendingChanges()).toEqual({ gatewayId: null, gatewayPoolId: "pool-2" });
+  });
+
   test("a request naming no target writes neither", () => {
     const connection = loaded({ gatewayId: "gw-1", gatewayPoolId: null });
 
@@ -156,5 +173,20 @@ describe("credential management", () => {
     connection.describe({ name: "renamed", description: null });
 
     expect(connection.pendingChanges()).toEqual({ name: "renamed", description: null });
+  });
+});
+
+describe("assertCredentialsForPlatform", () => {
+  test("refuses to take credentials over without them", () => {
+    expect(() =>
+      AppConnection.assertCredentialsForPlatform({ hasCredentials: false, isPlatformManagedCredentials: true })
+    ).toThrow("Credentials required to transition to platform managed credentials");
+  });
+
+  test("allows a request that sends them, or doesn't ask for a takeover", () => {
+    expect(() =>
+      AppConnection.assertCredentialsForPlatform({ hasCredentials: true, isPlatformManagedCredentials: true })
+    ).not.toThrow();
+    expect(() => AppConnection.assertCredentialsForPlatform({ hasCredentials: false })).not.toThrow();
   });
 });
