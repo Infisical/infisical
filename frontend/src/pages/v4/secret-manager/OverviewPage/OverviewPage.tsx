@@ -70,6 +70,7 @@ import {
   GitCommitIcon
 } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
   ProjectPermissionDynamicSecretActions,
@@ -297,7 +298,7 @@ const errorText = (error: unknown) => errorMessage(error) || "Please try again."
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
 
-export const OverviewPage = () => {
+const OverviewPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
   const routerNavigate = useNavigate({ from: ROUTE });
@@ -3278,3 +3279,10 @@ export const OverviewPage = () => {
     </BreadthContext>
   );
 };
+
+export const OverviewPage = () => (
+  <>
+    <PageTitle title="Secrets" />
+    <OverviewPageContent />
+  </>
+);

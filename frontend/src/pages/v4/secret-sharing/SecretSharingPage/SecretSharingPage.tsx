@@ -8,6 +8,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionSecretShareAction,
@@ -28,7 +29,7 @@ export enum SecretSharingTab {
   Settings = "settings"
 }
 
-export const SecretSharingPage = () => {
+const SecretSharingPageContent = () => {
   const navigate = useNavigate({
     from: "/v4/organizations/$orgId/projects/secret-management/secret-sharing"
   });
@@ -124,3 +125,10 @@ export const SecretSharingPage = () => {
     </TooltipProvider>
   );
 };
+
+export const SecretSharingPage = () => (
+  <>
+    <PageTitle title="Secret sharing" />
+    <SecretSharingPageContent />
+  </>
+);

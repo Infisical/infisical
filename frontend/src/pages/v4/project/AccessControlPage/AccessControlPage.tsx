@@ -5,6 +5,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
   ProjectPermissionIdentityActions,
@@ -152,7 +153,7 @@ const PamSectionTabs = (props: Omit<SectionTabsProps, "counts">) => {
   );
 };
 
-export const AccessControlPage = () => {
+const AccessControlPageContent = () => {
   const go = useGo();
   const scope = useProjectScope();
   const { orgId, projectId, projectType } = scope;
@@ -229,3 +230,10 @@ export const AccessControlPage = () => {
     </AccessFrame>
   );
 };
+
+export const AccessControlPage = () => (
+  <>
+    <PageTitle title="Access control" />
+    <AccessControlPageContent />
+  </>
+);
