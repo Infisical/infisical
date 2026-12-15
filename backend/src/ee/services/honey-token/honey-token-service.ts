@@ -62,15 +62,15 @@ import {
 import { THoneyTokenDeploymentStatus, THoneyTokenTriggerSignal } from "./honey-token-service-types";
 import { getHoneyTokenConfig, THoneyTokenEventsInput, THoneyTokenWebhookPayload } from "./honey-token-types";
 import {
-  getOpenAIHoneyTokenAdminApiKey,
-  queueOpenAIHoneyTokenProjectLockdown
-} from "./openai/honey-token-openai-config-fns";
-import {
   createOpenAIProject as createOpenAIProjectWithAdminKey,
   getOpenAIErrorMessage,
   listOpenAIHoneyTokenProjects,
   toOpenAIHoneyTokenProjectName
 } from "./openai/honey-token-openai-fns";
+import {
+  getOpenAIHoneyTokenAdminApiKey,
+  queueOpenAIHoneyTokenProjectLockdown
+} from "./openai/honey-token-openai-shared-fns";
 
 const TRIGGER_NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 

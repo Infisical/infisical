@@ -5,7 +5,6 @@ import { logger } from "@app/lib/logger";
 import { HoneyTokenManagedBy } from "../honey-token-enums";
 import { THoneyTokenProviderHooks, THoneyTokenProviderHooksDep } from "../honey-token-service-types";
 import { getHoneyTokenConfig } from "../honey-token-types";
-import { getOpenAIHoneyTokenAdminApiKey, queueOpenAIHoneyTokenProjectLockdown } from "./honey-token-openai-config-fns";
 import {
   createOpenAIHoneyTokenServiceAccount,
   deleteOpenAIHoneyTokenServiceAccount,
@@ -17,6 +16,7 @@ import {
   OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX,
   listOpenAIProjectApiKeys
 } from "./honey-token-openai-fns";
+import { getOpenAIHoneyTokenAdminApiKey, queueOpenAIHoneyTokenProjectLockdown } from "./honey-token-openai-shared-fns";
 import {
   OpenAIHoneyTokenCreateConfigSchema,
   OpenAIHoneyTokenDecryptedCredentialsSchema
@@ -94,8 +94,8 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
 
     return { managedBy: HoneyTokenManagedBy.Organization, appConnection: await getAppConnection(connectionId) };
   },
-  // The project's lockdown is queued rather than awaited: until it finishes, the key's 1-cent spend limit is what
-  // stops it from running models.
+  // The project's lockdown is queued rather than awaited: until it finishes, the key's $1 monthly spend limit is
+  // what stops it from running models.
   createCredentials: async (target, config) => {
     if (target.managedBy !== HoneyTokenManagedBy.Organization || !config.openaiProjectId || !config.connectionId) {
       throw new BadRequestError({ message: "OpenAI honey tokens need an organization-level OpenAI connection" });

@@ -39,8 +39,7 @@ const HoneyTokenResponseSchema = HoneyTokensSchema.pick({
   updatedAt: true
 }).extend({
   config: HoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config),
-  lastCheckError: z.string().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckError),
-  lastCheckedAt: z.date().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckedAt)
+  lastCheckError: z.string().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckError)
 });
 
 const HoneyTokenDetailsResponseSchema = HoneyTokensSchema.pick({
@@ -57,7 +56,6 @@ const HoneyTokenDetailsResponseSchema = HoneyTokensSchema.pick({
 }).extend({
   config: HoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config),
   lastCheckError: z.string().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckError),
-  lastCheckedAt: z.date().nullable().optional().describe(HONEY_TOKENS.CHECK.lastCheckedAt),
   folderId: z.string().uuid(),
   environment: z
     .object({

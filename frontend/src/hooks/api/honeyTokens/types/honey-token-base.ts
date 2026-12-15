@@ -8,7 +8,6 @@ export type THoneyTokenBase = {
   config: { managedBy: HoneyTokenManagedBy; connectionId?: string; openaiProjectId?: string };
   status: HoneyTokenStatus;
   lastCheckError?: string | null;
-  lastCheckedAt?: string | null;
   projectId: string;
   folderId: string;
   createdAt: string;

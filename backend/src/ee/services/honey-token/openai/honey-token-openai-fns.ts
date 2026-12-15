@@ -19,8 +19,8 @@ import {
 
 const OPENAI_HONEY_TOKEN_SERVICE_ACCOUNT_PREFIX = "inf-ht-";
 
-// The lowest monthly hard spend limit OpenAI accepts on a key, in USD cents. It backs up the zero rate limits on
-// the endpoints rate limits do not cover, such as file uploads.
+// The lowest monthly hard spend limit OpenAI accepts on a key: $1. It backs up the zero rate limits on the
+// endpoints rate limits do not cover, such as file uploads.
 const DECOY_KEY_SPEND_LIMIT = { threshold_amount: 1, currency: "USD", interval: "month" } as const;
 
 const MAX_PAGE_SIZE = 100;

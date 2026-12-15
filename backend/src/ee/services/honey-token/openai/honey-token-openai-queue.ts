@@ -8,19 +8,19 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 import type { THoneyTokenDALFactory } from "../honey-token-dal";
-import { HoneyTokenManagedBy, HoneyTokenStatus } from "../honey-token-enums";
+import { HoneyTokenManagedBy } from "../honey-token-enums";
 import type { THoneyTokenServiceFactory } from "../honey-token-service";
-import {
-  checkOpenAIHoneyTokenProject,
-  getOpenAIHoneyTokenAdminApiKey,
-  loadOpenAIHoneyTokenConnection
-} from "./honey-token-openai-config-fns";
 import {
   getOpenAIErrorMessage,
   getOpenAIProjectApiKey,
   listOpenAIProjectApiKeys,
   lockDownOpenAIProject
 } from "./honey-token-openai-fns";
+import {
+  checkOpenAIHoneyTokenProject,
+  getOpenAIHoneyTokenAdminApiKey,
+  loadOpenAIHoneyTokenConnection
+} from "./honey-token-openai-shared-fns";
 
 const WORKER_CONCURRENCY = 3;
 
@@ -37,7 +37,7 @@ type THoneyTokenOpenAIQueueFactoryDep = {
   cronJob: TCronJobFactory;
   honeyTokenDAL: Pick<
     THoneyTokenDALFactory,
-    "findPollableOpenAITokens" | "findPollableOpenAIProjects" | "recordCheck" | "markUnavailable"
+    "findPollableOpenAITokens" | "findPollableOpenAIProjects" | "setLastCheckError" | "markUnavailable"
   >;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -68,7 +68,7 @@ export const honeyTokenOpenAIQueueFactory = ({
   }) => {
     const appConnection = await loadOpenAIHoneyTokenConnection({ connectionId, appConnectionDAL, kmsDataKeyService });
     if (!appConnection || appConnection.orgId !== orgId) {
-      await honeyTokenDAL.recordCheck(
+      await honeyTokenDAL.setLastCheckError(
         honeyTokenIds,
         "The OpenAI app connection this honey token was created with no longer exists, so Infisical cannot check or revoke it."
       );
@@ -78,12 +78,21 @@ export const honeyTokenOpenAIQueueFactory = ({
 
     const check = await checkOpenAIHoneyTokenProject({ adminApiKey, projectId });
     if (!check.healthy) {
-      if (check.projectGone) {
+      if (check.archived) {
         await honeyTokenDAL.markUnavailable(honeyTokenIds, check.reason);
       } else {
-        await honeyTokenDAL.recordCheck(honeyTokenIds, check.reason);
+        await honeyTokenDAL.setLastCheckError(honeyTokenIds, check.reason);
       }
       return;
+    }
+
+    // Puts back to 0 any rate limit that is not, which covers models OpenAI adds later and limits someone raised in
+    // the OpenAI dashboard.
+    const { notUpdatable } = await lockDownOpenAIProject(adminApiKey, projectId);
+    if (notUpdatable.length) {
+      logger.info(
+        `honey-token-openai: rate limits OpenAI does not allow changing were left as they are [projectId=${projectId}] [models=${notUpdatable.join(",")}]`
+      );
     }
 
     const keyById = new Map(
@@ -99,7 +108,7 @@ export const honeyTokenOpenAIQueueFactory = ({
 
       if (!apiKey) {
         goneHoneyTokenIds.push(honeyToken.id);
-      } else if (apiKey.last_used_at !== null && honeyToken.status === HoneyTokenStatus.Active) {
+      } else if (apiKey.last_used_at !== null) {
         const lastUsedAt = new Date(apiKey.last_used_at * 1000).toISOString();
         // eslint-disable-next-line no-await-in-loop
         await honeyTokenService.recordTrigger({
@@ -128,7 +137,7 @@ export const honeyTokenOpenAIQueueFactory = ({
         `honey-token-openai: marked honey tokens whose OpenAI key no longer exists as unavailable [orgId=${orgId}] [projectId=${projectId}] [count=${marked.length}]`
       );
     }
-    await honeyTokenDAL.recordCheck(
+    await honeyTokenDAL.setLastCheckError(
       honeyTokenIds.filter((id) => !goneHoneyTokenIds.includes(id)),
       null
     );
@@ -148,7 +157,7 @@ export const honeyTokenOpenAIQueueFactory = ({
     } catch (error) {
       // A poll that fails before recording its result would leave the previous result showing as current.
       await honeyTokenDAL
-        .recordCheck(
+        .setLastCheckError(
           honeyTokenIds,
           error instanceof AxiosError
             ? `Infisical could not check this honey token in OpenAI: ${getOpenAIErrorMessage(error)}`

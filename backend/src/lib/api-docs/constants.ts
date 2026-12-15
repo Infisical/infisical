@@ -6550,9 +6550,7 @@ export const HONEY_TOKENS = {
   },
   CHECK: {
     lastCheckError:
-      "Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.",
-    lastCheckedAt:
-      "When Infisical last checked the honey token's credential with its provider, or null if it never has."
+      "Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded."
   }
 };
 

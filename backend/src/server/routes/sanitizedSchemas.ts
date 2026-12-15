@@ -308,7 +308,6 @@ export const SanitizedHoneyTokenSchema = HoneyTokensSchema.pick({
 }).extend({
   config: HoneyTokenRowConfigSchema,
   lastCheckError: z.string().nullable().optional(),
-  lastCheckedAt: z.date().nullable().optional(),
   folderId: z.string().uuid(),
   environment: z.object({
     id: z.string(),

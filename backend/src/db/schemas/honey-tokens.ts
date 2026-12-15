@@ -29,8 +29,7 @@ export const HoneyTokensSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
   config: z.unknown(),
-  lastCheckError: z.string().nullable().optional(),
-  lastCheckedAt: z.date().nullable().optional()
+  lastCheckError: z.string().nullable().optional()
 });
 
 export type THoneyTokens = z.infer<typeof HoneyTokensSchema>;

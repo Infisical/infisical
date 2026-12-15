@@ -30,7 +30,6 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
         db.ref("config").withSchema(TableName.HoneyToken),
         db.ref("status").withSchema(TableName.HoneyToken),
         db.ref("lastCheckError").withSchema(TableName.HoneyToken),
-        db.ref("lastCheckedAt").withSchema(TableName.HoneyToken),
         db.ref("secretsMapping").withSchema(TableName.HoneyToken),
         db.ref("createdAt").withSchema(TableName.HoneyToken),
         db.ref("updatedAt").withSchema(TableName.HoneyToken)
@@ -53,7 +52,6 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
       config: getHoneyTokenConfig(row),
       status: row.status,
       lastCheckError: row.lastCheckError,
-      lastCheckedAt: row.lastCheckedAt,
       projectId: row.projectId,
       folderId: row.folderId,
       secretsMapping: row.secretsMapping as Record<string, string>,
@@ -240,7 +238,7 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
       .whereRaw(`"${TableName.HoneyToken}"."config"->>'openaiProjectId' = ?`, [openaiProjectId])
       .whereNotNull(`${TableName.HoneyToken}.folderId`)
       .whereNotNull(`${TableName.HoneyToken}.tokenIdentifier`)
-      .whereIn(`${TableName.HoneyToken}.status`, [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
+      .where(`${TableName.HoneyToken}.status`, HoneyTokenStatus.Active)
       .select<(Omit<THoneyTokens, "encryptedCredentials"> & { orgId: string })[]>(
         // The decoy credentials stay out of the poll, which never needs them.
         ...POLLED_HONEY_TOKEN_COLUMNS.map((column) => `${TableName.HoneyToken}.${column}`),
@@ -254,18 +252,21 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
       .whereNull(`${TableName.Project}.deleteAfter`)
       .where(`${TableName.HoneyToken}.type`, HoneyTokenType.OpenAI)
       .whereNotNull(`${TableName.HoneyToken}.folderId`)
-      .whereIn(`${TableName.HoneyToken}.status`, [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
+      .where(`${TableName.HoneyToken}.status`, HoneyTokenStatus.Active)
       .distinct<{ orgId: string; connectionId: string | null; openaiProjectId: string | null }[]>(
         db.ref("orgId").withSchema(TableName.Project),
         db.raw(`"${TableName.HoneyToken}"."config"->>'connectionId' as "connectionId"`),
         db.raw(`"${TableName.HoneyToken}"."config"->>'openaiProjectId' as "openaiProjectId"`)
       );
 
-  const recordCheck = async (honeyTokenIds: string[], lastCheckError: string | null, tx?: Knex) => {
+  // Skips rows that already hold the value, so a healthy poll writes nothing.
+  const setLastCheckError = async (honeyTokenIds: string[], lastCheckError: string | null, tx?: Knex) => {
     if (!honeyTokenIds.length) return;
+    const value = lastCheckError?.slice(0, 512) ?? null;
     await (tx || db)(TableName.HoneyToken)
       .whereIn("id", honeyTokenIds)
-      .update({ lastCheckError: lastCheckError?.slice(0, 512) ?? null, lastCheckedAt: new Date() });
+      .whereRaw(`"lastCheckError" IS DISTINCT FROM ?`, [value])
+      .update({ lastCheckError: value });
   };
 
   const markUnavailable = async (honeyTokenIds: string[], reason: string, tx?: Knex) => {
@@ -273,7 +274,7 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     return (tx || db)(TableName.HoneyToken)
       .whereIn("id", honeyTokenIds)
       .whereIn("status", [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
-      .update({ status: HoneyTokenStatus.Unavailable, lastCheckError: reason.slice(0, 512), lastCheckedAt: new Date() })
+      .update({ status: HoneyTokenStatus.Unavailable, lastCheckError: reason.slice(0, 512) })
       .returning("id");
   };
 
@@ -305,7 +306,7 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     findByIdForCleanup,
     findPollableOpenAITokens,
     findPollableOpenAIProjects,
-    recordCheck,
+    setLastCheckError,
     markUnavailable
   };
 };

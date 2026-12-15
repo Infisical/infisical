@@ -124513,7 +124513,6 @@ type ListProjectSecretsDetailsResponse struct {
 			FolderId       openapi_types.UUID `json:"folderId"`
 			Id             openapi_types.UUID `json:"id"`
 			LastCheckError *string            `json:"lastCheckError,omitempty"`
-			LastCheckedAt  *time.Time         `json:"lastCheckedAt,omitempty"`
 			Name           string             `json:"name"`
 			ProjectId      string             `json:"projectId"`
 			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
@@ -125966,10 +125965,7 @@ type CreateHoneyTokenResponse struct {
 			Id          openapi_types.UUID `json:"id"`
 
 			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
-			LastCheckError *string `json:"lastCheckError,omitempty"`
-
-			// LastCheckedAt When Infisical last checked the honey token's credential with its provider, or null if it never has.
-			LastCheckedAt  *time.Time  `json:"lastCheckedAt,omitempty"`
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
 			Name           string      `json:"name"`
 			ProjectId      string      `json:"projectId"`
 			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
@@ -126062,10 +126058,7 @@ type DeleteHoneyTokenResponse struct {
 			Id          openapi_types.UUID `json:"id"`
 
 			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
-			LastCheckError *string `json:"lastCheckError,omitempty"`
-
-			// LastCheckedAt When Infisical last checked the honey token's credential with its provider, or null if it never has.
-			LastCheckedAt  *time.Time  `json:"lastCheckedAt,omitempty"`
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
 			Name           string      `json:"name"`
 			ProjectId      string      `json:"projectId"`
 			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
@@ -126114,10 +126107,7 @@ type GetHoneyTokenResponse struct {
 			Id       openapi_types.UUID `json:"id"`
 
 			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
-			LastCheckError *string `json:"lastCheckError,omitempty"`
-
-			// LastCheckedAt When Infisical last checked the honey token's credential with its provider, or null if it never has.
-			LastCheckedAt  *time.Time  `json:"lastCheckedAt,omitempty"`
+			LastCheckError *string     `json:"lastCheckError,omitempty"`
 			Name           string      `json:"name"`
 			OpenEvents     float32     `json:"openEvents"`
 			ProjectId      string      `json:"projectId"`

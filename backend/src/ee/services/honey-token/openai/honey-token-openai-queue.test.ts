@@ -21,8 +21,8 @@ vi.mock("./honey-token-openai-fns", async (importOriginal) => ({
 
 const checkOpenAIHoneyTokenProject = vi.fn();
 const loadOpenAIHoneyTokenConnection = vi.fn();
-vi.mock("./honey-token-openai-config-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./honey-token-openai-config-fns")>()),
+vi.mock("./honey-token-openai-shared-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./honey-token-openai-shared-fns")>()),
   checkOpenAIHoneyTokenProject: (...args: unknown[]) => checkOpenAIHoneyTokenProject(...args) as unknown,
   loadOpenAIHoneyTokenConnection: (...args: unknown[]) => loadOpenAIHoneyTokenConnection(...args) as unknown
 }));
@@ -31,11 +31,11 @@ const ORG_ID = "org-1";
 const PROJECT_ID = "proj_decoys";
 const CONNECTION_ID = "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60";
 
-const honeyToken = (id: string, keyId: string, { status = HoneyTokenStatus.Active } = {}) => ({
+const honeyToken = (id: string, keyId: string) => ({
   id,
   name: `decoy-${id}`,
   type: HoneyTokenType.OpenAI,
-  status,
+  status: HoneyTokenStatus.Active,
   orgId: ORG_ID,
   projectId: "infisical-project-1",
   folderId: "folder-1",
@@ -49,7 +49,7 @@ const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
   const queued: unknown[][] = [];
   const recordTrigger = vi.fn().mockResolvedValue({ triggered: true });
   const markUnavailable = vi.fn().mockResolvedValue([]);
-  const recordCheck = vi.fn().mockResolvedValue(undefined);
+  const setLastCheckError = vi.fn().mockResolvedValue(undefined);
   const findPollableOpenAITokens = vi.fn().mockResolvedValue(honeyTokens);
 
   const queue = honeyTokenOpenAIQueueFactory({
@@ -72,7 +72,7 @@ const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
         { orgId: ORG_ID, connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID },
         { orgId: ORG_ID, connectionId: null, openaiProjectId: null }
       ],
-      recordCheck,
+      setLastCheckError,
       markUnavailable
     },
     appConnectionDAL: { findById: async () => null },
@@ -96,7 +96,7 @@ const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
     queued,
     recordTrigger,
     markUnavailable,
-    recordCheck,
+    setLastCheckError,
     findPollableOpenAITokens
   };
 };
@@ -132,18 +132,13 @@ describe("OpenAI honey token poll", () => {
         region: null
       }
     });
-    expect(harness.recordCheck).toHaveBeenCalledWith(["tok-a"], null);
+    expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-a"], null);
+    expect(lockDownOpenAIProject).toHaveBeenCalledWith("sk-admin-test", PROJECT_ID);
   });
 
-  test("leaves unused keys and already triggered tokens alone", async () => {
-    listOpenAIProjectApiKeys.mockResolvedValue([
-      { id: "key_a", last_used_at: null },
-      { id: "key_b", last_used_at: 1797260940 }
-    ]);
-    const harness = buildQueue([
-      honeyToken("tok-a", "key_a"),
-      honeyToken("tok-b", "key_b", { status: HoneyTokenStatus.Triggered })
-    ]);
+  test("leaves unused keys alone", async () => {
+    listOpenAIProjectApiKeys.mockResolvedValue([{ id: "key_a", last_used_at: null }]);
+    const harness = buildQueue([honeyToken("tok-a", "key_a")]);
 
     await harness.poll();
 
@@ -160,7 +155,7 @@ describe("OpenAI honey token poll", () => {
     await harness.poll();
 
     expect(harness.markUnavailable).toHaveBeenCalledWith(["tok-gone"], expect.stringContaining("no longer exists"));
-    expect(harness.recordCheck).toHaveBeenCalledWith(["tok-new"], null);
+    expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-new"], null);
   });
 
   test("loads only the tokens created with the polled connection and project", async () => {
@@ -183,7 +178,7 @@ describe("OpenAI honey token poll", () => {
 
     await expect(harness.poll()).rejects.toThrow("timeout");
 
-    expect(harness.recordCheck).toHaveBeenCalledWith(
+    expect(harness.setLastCheckError).toHaveBeenCalledWith(
       ["tok-a"],
       "Infisical could not check this honey token in OpenAI: timeout of 30000ms exceeded"
     );
@@ -195,26 +190,27 @@ describe("OpenAI honey token poll", () => {
 
     await expect(harness.poll()).rejects.toThrow("relation does not exist");
 
-    expect(harness.recordCheck).toHaveBeenCalledWith(["tok-a"], expect.stringContaining("unexpected error"));
+    expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-a"], expect.stringContaining("unexpected error"));
   });
 
   test("an archived project marks its tokens unavailable", async () => {
-    checkOpenAIHoneyTokenProject.mockResolvedValue({ healthy: false, projectGone: true, reason: "archived" });
+    checkOpenAIHoneyTokenProject.mockResolvedValue({ healthy: false, archived: true, reason: "archived" });
     const harness = buildQueue([honeyToken("tok-a", "key_a")]);
 
     await harness.poll();
 
     expect(harness.markUnavailable).toHaveBeenCalledWith(["tok-a"], "archived");
+    expect(lockDownOpenAIProject).not.toHaveBeenCalled();
     expect(listOpenAIProjectApiKeys).not.toHaveBeenCalled();
   });
 
   test("a rejected admin key is recorded on the tokens without changing their status", async () => {
-    checkOpenAIHoneyTokenProject.mockResolvedValue({ healthy: false, projectGone: false, reason: "key rejected" });
+    checkOpenAIHoneyTokenProject.mockResolvedValue({ healthy: false, archived: false, reason: "key rejected" });
     const harness = buildQueue([honeyToken("tok-a", "key_a")]);
 
     await harness.poll();
 
-    expect(harness.recordCheck).toHaveBeenCalledWith(["tok-a"], "key rejected");
+    expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-a"], "key rejected");
     expect(harness.markUnavailable).not.toHaveBeenCalled();
   });
 
@@ -229,7 +225,7 @@ describe("OpenAI honey token poll", () => {
     await harness.poll();
 
     expect(checkOpenAIHoneyTokenProject).not.toHaveBeenCalled();
-    expect(harness.recordCheck).toHaveBeenCalledWith(["tok-a"], expect.stringContaining("no longer exists"));
+    expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-a"], expect.stringContaining("no longer exists"));
   });
 
   test("the cron tick queues one poll per connection and project", async () => {

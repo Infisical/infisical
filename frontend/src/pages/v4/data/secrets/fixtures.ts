@@ -375,7 +375,6 @@ const openaiHoneyToken = (
     openaiProjectId: DEMO_OPENAI_HONEY_TOKEN_PROJECT.id
   },
   lastCheckError: null,
-  lastCheckedAt: created,
   secretsMapping: { apiKey },
   environment: envOf(environment),
   folder: { path }
