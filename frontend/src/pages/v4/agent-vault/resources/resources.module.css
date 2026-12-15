@@ -20,6 +20,19 @@
   white-space: nowrap;
 }
 
+/* "Your organization" in a member's Signed in as column: an admin's setting, so it recedes behind "You". */
+.sharedSignIn {
+  color: var(--cipher-muted);
+}
+/* A service's host after its name on the same line. It takes only the room the name leaves, so the name truncates last. */
+.inlineTarget {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .linkWrap {
   display: flex;
   flex: 0 1 auto;

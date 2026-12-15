@@ -59,38 +59,37 @@ const CONNECTION_STATUS_TEXT: Record<AgentVaultOauthStatus, string> = {
 
 const scopeText = (scopes: string[]) => (scopes.length ? scopes.join(", ") : "None");
 
-export const PersonalOAuthForm = ({
-  projectId,
-  service,
-  onOpenChange
-}: {
-  projectId: string;
-  service: TAgentVaultService;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const resources = useV4Adapter("agentVaultResources");
-  const connectOauth = resources.useConnectPersonalOauth(projectId);
-  const deleteValues = resources.useDeletePersonalValues(projectId);
+// Signs the caller in to a service that leaves its OAuth sign-in to each member and saves the account as their
+// connection, so a page can start it straight from a button. One sign-in runs at a time: starting another replaces it.
+export const usePersonalOAuthSignIn = (
+  projectId: string,
+  {
+    onConnected,
+    onFailed
+  }: {
+    onConnected?: () => void;
+    onFailed?: (message: string, service: TAgentVaultService) => void;
+  } = {}
+) => {
+  const connectOauth = useV4Adapter("agentVaultResources").useConnectPersonalOauth(projectId);
+  const [service, setService] = useState<TAgentVaultService | null>(null);
   const [saving, setSaving] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
-  const signInButton = useRef<HTMLButtonElement>(null);
-
-  const connection = service.personalValues?.fields.find((entry) => entry.oauth)?.oauth ?? null;
-  const status = connection?.status ?? AgentVaultOauthStatus.NotConnected;
-  const host = oauthProviderHostOf(service);
-  // An HTTP service's members sign in with the provider settings saved on it, so it names no server.
-  const serverUrl = serverUrlOf(service);
+  // The sign-in finishes after a render or more, so its save reads the service it started for, not a stale closure.
+  const serviceRef = useRef<TAgentVaultService | null>(null);
 
   const save = async (authorizationId: string) => {
+    const target = serviceRef.current;
+    if (!target) return;
+    const host = oauthProviderHostOf(target);
     setSaving(true);
     try {
       await connectOauth.mutateAsync({
-        serviceId: service.id,
+        serviceId: target.id,
         credentialType: AgentVaultCredentialType.OAuth,
         authorizationId
       });
-      saved(`Connected your ${host} account for ${service.name}`);
-      onOpenChange(false);
+      saved(`Connected your ${host} account for ${target.name}`);
+      onConnected?.();
     } catch (error) {
       failed(`Failed to connect your ${host} account`, error);
     } finally {
@@ -100,15 +99,61 @@ export const PersonalOAuthForm = ({
   const { state, isWaiting, authorize, cancel } = useOAuthAuthorize({
     onAuthorized: (authorization) => {
       save(authorization.id).catch(() => undefined);
+    },
+    onFailed: (message) => {
+      if (serviceRef.current) onFailed?.(message, serviceRef.current);
     }
   });
-  const signIn = () =>
+
+  // Call straight from the click handler, so the browser lets the sign-in window open.
+  const signIn = (target: TAgentVaultService) => {
+    serviceRef.current = target;
+    setService(target);
+    // An HTTP service's members sign in with the provider settings saved on it, so it names no server.
+    const serverUrl = serverUrlOf(target);
     authorize({
       projectId,
       ...(serverUrl ? { serverUrl } : {}),
-      serviceId: service.id,
+      serviceId: target.id,
       personal: true
     });
+  };
+
+  return {
+    state,
+    isWaiting,
+    saving,
+    // The service whose sign-in is open or saving.
+    activeServiceId: isWaiting || saving ? (service?.id ?? null) : null,
+    signIn,
+    cancel
+  };
+};
+
+export const PersonalOAuthForm = ({
+  projectId,
+  service,
+  onOpenChange
+}: {
+  projectId: string;
+  service: TAgentVaultService;
+  onOpenChange: (open: boolean) => void;
+}) => {
+  const deleteValues = useV4Adapter("agentVaultResources").useDeletePersonalValues(projectId);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const signInButton = useRef<HTMLButtonElement>(null);
+
+  const connection = service.personalValues?.fields.find((entry) => entry.oauth)?.oauth ?? null;
+  const status = connection?.status ?? AgentVaultOauthStatus.NotConnected;
+  const host = oauthProviderHostOf(service);
+  const {
+    state,
+    isWaiting,
+    saving,
+    signIn: startSignIn,
+    cancel
+  } = usePersonalOAuthSignIn(projectId, { onConnected: () => onOpenChange(false) });
+  const signIn = () => startSignIn(service);
 
   const isFailed = state.status === "failed";
   const granted = new Set(connection?.grantedScopes ?? []);
