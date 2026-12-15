@@ -24,7 +24,11 @@ import {
   PRESERVE_ITEM_ON_RENEWAL_DESTINATIONS
 } from "@app/helpers/pkiSyncs";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import { PkiSync, PkiSyncExportFormat } from "@app/hooks/api/pkiSyncs/enums";
+import {
+  PkiSync,
+  PkiSyncExportFormat,
+  WindowsCertificateStoreName
+} from "@app/hooks/api/pkiSyncs/enums";
 import type { TPkiSync, TPkiSyncOption } from "@app/hooks/api/pkiSyncs/types";
 import { GcpCertificateManagerScope } from "@app/hooks/api/pkiSyncs/types/gcp-certificate-manager-sync";
 
@@ -50,6 +54,7 @@ import {
 import { PkiSyncDetailsFields } from "./options/details-fields";
 import { PkiSyncFieldMappingsFields } from "./options/field-mappings-fields";
 import { PkiSyncHealthCheckCommandFields } from "./options/health-check-command-fields";
+import { PkiSyncIisBindingsFields } from "./options/iis-bindings-fields";
 import { PkiSyncOptionsFields } from "./options/options-fields";
 import { PkiSyncPostSyncCommandFields } from "./options/post-sync-command-fields";
 import {
@@ -72,9 +77,12 @@ const pkiSyncDefaults = (
     ...(destination === PkiSync.GcpCertificateManager && {
       destinationConfig: { scope: GcpCertificateManagerScope.Default }
     }),
+    ...(destination === PkiSync.WindowsCertificateStore && {
+      destinationConfig: { store: WindowsCertificateStoreName.My }
+    }),
     syncOptions: {
       canImportCertificates: false,
-      canRemoveCertificates: false,
+      canRemoveCertificates: destination === PkiSync.WindowsCertificateStore,
       certificateNameSchema: syncOption?.defaultCertificateNameSchema,
       ...(PRESERVE_ARN_DESTINATIONS.includes(destination) && { preserveArn: true }),
       ...(PRESERVE_ITEM_ON_RENEWAL_DESTINATIONS.includes(destination) && {
@@ -86,6 +94,9 @@ const pkiSyncDefaults = (
             ? PkiSyncExportFormat.Pkcs12
             : PkiSyncExportFormat.Pem,
         includePrivateKey: true
+      }),
+      ...(destination === PkiSync.WindowsCertificateStore && {
+        allowPrivateKeyExport: false
       }),
       ...(destination === PkiSync.KempLoadMaster && {
         caCertificateNameSchema: KEMP_DEFAULT_CA_NAME_SCHEMA
@@ -165,9 +176,30 @@ const CreateSyncForm = ({
     needsTargetHost: connection?.app === AppConnection.LDAP
   });
 
+  // An error belongs to the steps whose field names it most closely, so the Sync options step, which covers all of
+  // syncOptions, doesn't stop on an error in a field another step shows, such as an IIS binding.
+  const ownersOf = (path: string) => {
+    const lengths = formSteps.map((entry) =>
+      Math.max(
+        -1,
+        ...entry.fields
+          .filter((field) => path === field || path.startsWith(`${field}.`))
+          .map((field) => field.length)
+      )
+    );
+    const closest = Math.max(...lengths);
+    return closest < 0
+      ? []
+      : lengths.flatMap((length, index) => (length === closest ? [index] : []));
+  };
+
   const stepErrors = (index: number): PkiSyncErrors => {
     const current = formSteps[index];
-    const errors = schemaErrors(PkiSyncFormSchema, values, current.fields);
+    const errors = Object.fromEntries(
+      Object.entries(schemaErrors(PkiSyncFormSchema, values, current.fields)).filter(([path]) =>
+        ownersOf(path).includes(index)
+      )
+    );
     if (hasErrors(errors)) return errors;
     const { destinationConfig } = values as { destinationConfig?: { host?: string } };
     if (current.key === "targetHost" && !destinationConfig?.host)
@@ -209,6 +241,8 @@ const CreateSyncForm = ({
             <AutoSyncField />
           </Stack>
         );
+      case "iisBindings":
+        return <PkiSyncIisBindingsFields />;
       case "mappings":
         return <PkiSyncFieldMappingsFields destination={destination} />;
       case "hostCommands":
@@ -333,11 +367,8 @@ const CreateSyncForm = ({
           const errors = schemaErrors(PkiSyncFormSchema, values);
           if (hasErrors(errors)) {
             setErrors(errors);
-            const errorKeys = new Set(Object.keys(errors).map((key) => key.split(".")[0]));
-            const index = formSteps.findIndex((entry) =>
-              entry.fields.some((field) => errorKeys.has(field.split(".")[0]))
-            );
-            if (index >= 0) setStep(index + offset);
+            const owners = Object.keys(errors).flatMap(ownersOf);
+            if (owners.length) setStep(Math.min(...owners) + offset);
             throw new Error("Some settings are invalid. Fix them and try again.");
           }
           const {
