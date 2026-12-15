@@ -1605,6 +1605,23 @@ describe("secretChangeRequest submitAutoApproval", () => {
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
+  test("counts an approval from a member who joined an approver group while the rules ran", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.approvalRequestDAL.findStepsByRequestId
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([{ ...REQUEST_STEP, approvals: [{ ...APPROVED_REVIEW, approverUserId: "member-2" }] }]);
+    deps.userGroupMembershipDAL.find
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ groupId: "group-1", userId: "member-2" }]);
+
+    await expect(submit(service)).rejects.toThrow("already has the approvals it needs");
+    expect(deps.userGroupMembershipDAL.find).toHaveBeenLastCalledWith(
+      { $in: { groupId: ["group-1"] } },
+      { tx: OWN_TX }
+    );
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
   test("still checks a request whose approvals don't yet meet a step", async () => {
     const { service, deps } = buildService({
       storedAutoApproval: STORED_AUTO_APPROVAL,

@@ -864,25 +864,31 @@ export const secretChangeRequestServiceFactory = ({
   const $wasOpenedByUser = (approvalRequest: Pick<TApprovalRequests, "requesterId">, actor: TActorInput["actor"]) =>
     actor.principal.type === ActorType.USER && approvalRequest.requesterId === actor.principal.id;
 
-  const $toReviewState = (steps: TRequestSteps, eligibleByStepId: Map<string, Set<string>>): TReviewState => ({
-    hasRejectedReview: steps.some((step) =>
-      step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
-    ),
-    isApprovedByReviewers: steps.length > 0 && !$findUnmetStep(steps, eligibleByStepId)
-  });
-
-  const $toReviewStateByGroupMembers = (steps: TRequestSteps, userIdsByGroupId: Record<string, string[]>) =>
-    $toReviewState(
-      steps,
-      new Map(steps.map((step) => [step.id, new Set(resolveActorUserIds(step.approvers, userIdsByGroupId))]))
+  const $toReviewState = (steps: TRequestSteps, userIdsByGroupId: Record<string, string[]>): TReviewState => {
+    const eligibleByStepId = new Map(
+      steps.map((step) => [step.id, new Set(resolveActorUserIds(step.approvers, userIdsByGroupId))])
     );
+    return {
+      hasRejectedReview: steps.some((step) =>
+        step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
+      ),
+      isApprovedByReviewers: steps.length > 0 && !$findUnmetStep(steps, eligibleByStepId)
+    };
+  };
 
-  const $resolveEligibleByStepId = async (steps: TRequestSteps) =>
-    new Map(
-      await Promise.all(
-        steps.map(async (step) => [step.id, await resolveStepApproverUserIds(step, userGroupMembershipDAL)] as const)
-      )
+  const $readReviewState = async (approvalRequestId: string, tx?: Knex) => {
+    const steps = await approvalRequestDAL.findStepsByRequestId(approvalRequestId, tx);
+    const groupIds = unique(
+      steps
+        .flatMap((step) => step.approvers)
+        .filter(isGroupActor)
+        .map((actorRef) => actorRef.id)
     );
+    const groupMembers = groupIds.length
+      ? await userGroupMembershipDAL.find({ $in: { groupId: groupIds } }, { tx })
+      : [];
+    return $toReviewState(steps, groupUserIdsByGroupId(groupMembers));
+  };
 
   const $findAutoApprovalBlocker = (
     approvalRequest: Pick<
@@ -923,7 +929,6 @@ export const secretChangeRequestServiceFactory = ({
     policy,
     stored,
     values,
-    eligibleByStepId,
     db
   }: {
     approvalRequest: TApprovalRequests;
@@ -931,7 +936,6 @@ export const secretChangeRequestServiceFactory = ({
     policy: TSecretChangePolicy;
     stored: TStoredAutoApproval;
     values: TAutoApprovalInputValue[];
-    eligibleByStepId: Map<string, Set<string>>;
     db?: Knex;
   }): Promise<TSecretChangeRequestAutoApprovalResult> => {
     const { projectId, organizationId: orgId } = approvalRequest;
@@ -982,7 +986,7 @@ export const secretChangeRequestServiceFactory = ({
       const blocker = $findAutoApprovalBlocker(
         locked,
         lockedChangeRequest,
-        $toReviewState(await approvalRequestDAL.findStepsByRequestId(approvalRequest.id, tx), eligibleByStepId)
+        await $readReviewState(approvalRequest.id, tx)
       );
       if (blocker) throw new BadRequestError({ message: blocker });
 
@@ -1033,12 +1037,10 @@ export const secretChangeRequestServiceFactory = ({
       });
     }
 
-    const steps = await approvalRequestDAL.findStepsByRequestId(approvalRequest.id);
-    const eligibleByStepId = await $resolveEligibleByStepId(steps);
     const blocker = $findAutoApprovalBlocker(
       approvalRequest,
       secretChangeRequest,
-      $toReviewState(steps, eligibleByStepId)
+      await $readReviewState(approvalRequest.id)
     );
     if (blocker) throw new BadRequestError({ message: blocker });
 
@@ -1062,7 +1064,6 @@ export const secretChangeRequestServiceFactory = ({
       policy,
       stored,
       values: autoApprovalInputs,
-      eligibleByStepId,
       db: primary
     });
   };
@@ -1172,11 +1173,7 @@ export const secretChangeRequestServiceFactory = ({
       policy && isOpener ? (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id) : undefined;
     const canSubmitAutoApproval = Boolean(
       storedAutoApproval?.rules.length &&
-      !$findAutoApprovalBlocker(
-        approvalRequest,
-        secretChangeRequest,
-        $toReviewStateByGroupMembers(steps, userIdsByGroupId)
-      )
+      !$findAutoApprovalBlocker(approvalRequest, secretChangeRequest, $toReviewState(steps, userIdsByGroupId))
     );
     const autoApprovalInputs =
       canSubmitAutoApproval && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
@@ -1303,11 +1300,7 @@ export const secretChangeRequestServiceFactory = ({
             row.requesterId === viewerUserId &&
             row.policyId &&
             autoApprovalByPolicyId.get(row.policyId)?.rules.length &&
-            !$findAutoApprovalBlocker(
-              row,
-              row,
-              $toReviewStateByGroupMembers(stepsByRequestId[row.id] ?? [], userIdsByGroupId)
-            )
+            !$findAutoApprovalBlocker(row, row, $toReviewState(stepsByRequestId[row.id] ?? [], userIdsByGroupId))
           )
         })
       ),
