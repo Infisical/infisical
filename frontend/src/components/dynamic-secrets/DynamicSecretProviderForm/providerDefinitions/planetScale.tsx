@@ -69,6 +69,13 @@ const getFields = (mode: "create" | "edit") =>
             { label: "Read/write", value: PlanetScalePasswordRole.ReadWriter },
             { label: "Admin", value: PlanetScalePasswordRole.Admin }
           ]
+        },
+        {
+          name: "inputs.replica",
+          type: "switch",
+          label: "Read Replica",
+          description:
+            "Route each password's queries to the branch's read replicas instead of the primary."
         }
       ]
     },

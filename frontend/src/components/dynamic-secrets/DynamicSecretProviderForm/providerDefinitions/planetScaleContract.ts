@@ -31,7 +31,8 @@ const planetScaleInputFields = {
   organization: z.string().trim().min(1, "Organization is required").max(255),
   database: z.string().trim().min(1, "Database is required").max(255),
   branch: z.string().trim().min(1, "Branch is required").max(255),
-  role: z.nativeEnum(PlanetScalePasswordRole)
+  role: z.nativeEnum(PlanetScalePasswordRole),
+  replica: z.boolean().optional()
 };
 
 const planetScaleCreateInputsSchema = z.object({
@@ -78,7 +79,8 @@ export const getPlanetScaleCreateDefaultValues = (
     organization: "",
     database: "",
     branch: "main",
-    role: PlanetScalePasswordRole.Reader
+    role: PlanetScalePasswordRole.Reader,
+    replica: false
   }
 });
 

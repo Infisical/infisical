@@ -1301,7 +1301,11 @@ export const DynamicSecretPlanetScaleSchema = z.object({
   role: z
     .nativeEnum(PlanetScalePasswordRole)
     .default(PlanetScalePasswordRole.Reader)
-    .describe("Access level of each lease's password.")
+    .describe("Access level of each lease's password."),
+  replica: z
+    .boolean()
+    .default(false)
+    .describe("Whether each lease's password routes queries to the branch's read replicas instead of the primary.")
 });
 
 export const DynamicSecretSshSchema = z.object({
