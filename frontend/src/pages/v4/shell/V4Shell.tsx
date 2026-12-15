@@ -245,7 +245,7 @@ export const V4Shell = ({
     blocked,
     nested: nav?.levels,
     linkTo: (path, search) => ({ to: resolve(`${base}${path}`), search }) as LinkOptions,
-    projectCounts: { approvals: approvals.changesToReview + approvals.accessToReview },
+    projectCounts: { approvals: approvals.total },
     projectBadges: agentVaultNav.badges,
     productCounts: { requests: pendingCertRequests, "approval-requests": pendingPamRequests }
   });
