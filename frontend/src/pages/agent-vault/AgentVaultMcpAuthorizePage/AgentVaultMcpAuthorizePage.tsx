@@ -242,6 +242,9 @@ export const AgentVaultMcpAuthorizePage = () => {
   });
   const isOauthWaiting =
     oauthAuthorize.state.status === "starting" || oauthAuthorize.state.status === "pending";
+  // Leaving the page before the sign-in is saved drops it, and the popup closing is invisible to this page, so Allow
+  // waits and its tooltip names the way out.
+  const isConnectInProgress = Boolean(oauthService) && (isOauthWaiting || connectOauth.isPending);
 
   const handleConnect = (service: TAgentVaultMcpAuthorizationService) => {
     if (service.credentialType !== AgentVaultCredentialType.OAuth) {
@@ -645,28 +648,44 @@ export const AgentVaultMcpAuthorizePage = () => {
               <span className="truncate">Switch to {organizationToSwitchTo.name}</span>
             </Button>
           ) : (
-            <Button
-              variant="av"
-              isFullWidth
-              className="min-w-0"
-              onClick={handleAllow}
-              isPending={createAuthorization.isPending}
-              isDisabled={
-                !request || Boolean(refusal) || isPkceMissing || denyAuthorization.isPending
-              }
-            >
-              {request ? (
-                <span className="flex min-w-0 items-center gap-1">
-                  <span className="truncate">Allow {request.app.name}</span>
-                  {/* The host is what tells a lookalike apart, so only the self-chosen name truncates. */}
-                  {request.app.key === null && request.app.host && (
-                    <span className="flex-none">({request.app.host})</span>
-                  )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {/* A disabled button gets no pointer events, so the wrapper carries the tooltip. */}
+                <span className="min-w-0">
+                  <Button
+                    variant="av"
+                    isFullWidth
+                    className="min-w-0"
+                    onClick={handleAllow}
+                    isPending={createAuthorization.isPending}
+                    isDisabled={
+                      !request ||
+                      Boolean(refusal) ||
+                      isPkceMissing ||
+                      denyAuthorization.isPending ||
+                      isConnectInProgress
+                    }
+                  >
+                    {request ? (
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className="truncate">Allow {request.app.name}</span>
+                        {/* The host is what tells a lookalike apart, so only the self-chosen name truncates. */}
+                        {request.app.key === null && request.app.host && (
+                          <span className="flex-none">({request.app.host})</span>
+                        )}
+                      </span>
+                    ) : (
+                      "Allow"
+                    )}
+                  </Button>
                 </span>
-              ) : (
-                "Allow"
+              </TooltipTrigger>
+              {isConnectInProgress && (
+                <TooltipContent>
+                  Finish or cancel the {oauthService?.name} sign-in first
+                </TooltipContent>
               )}
-            </Button>
+            </Tooltip>
           )}
         </div>
       </Card>

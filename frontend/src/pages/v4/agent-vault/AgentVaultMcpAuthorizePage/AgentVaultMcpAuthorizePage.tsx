@@ -370,6 +370,10 @@ const McpAuthorize = () => {
   if (!data) allowReason = "Loading the request";
   else if (refusal) allowReason = refusal.message;
   else if (isPkceMissing) allowReason = `${appName} didn't send an S256 PKCE code challenge`;
+  // Leaving the page before the sign-in is saved drops it, and the popup closing is invisible to this page, so the
+  // reason names the way out.
+  else if (oauthService && (oauthAuthorize.isWaiting || connectOauth.isPending))
+    allowReason = `Finish or cancel the ${oauthService.name} sign-in first`;
   else if (denyAuthorization.isPending) allowReason = "Denying the request";
 
   const renderBody = () => {
