@@ -2911,9 +2911,9 @@ const OverviewPageContent = () => {
                             ? {
                                 label: "Deselect folders",
                                 onClick: () => {
-                                  const folderKeys = selectedFolders.map(selectionKey);
+                                  const folderKeys = new Set(selectedFolders.map(selectionKey));
                                   setSelected((current) =>
-                                    current.filter((key) => !folderKeys.includes(key))
+                                    current.filter((key) => !folderKeys.has(key))
                                   );
                                 }
                               }
