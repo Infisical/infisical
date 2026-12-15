@@ -157,7 +157,8 @@ const toAsciiDomain = (domain: string): string => {
 };
 
 const NON_ASCII_RUN_REGEX = /[\u0080-\u{10FFFF}]+/gu;
-const URI_AUTHORITY_REGEX = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/?#]*)([\s\S]*)$/;
+// The scheme may hold a wildcard so the host of a rule like `*://bücher.example/*` is still converted.
+const URI_AUTHORITY_REGEX = /^([a-zA-Z*][a-zA-Z0-9+.*-]*:\/\/)([^/?#]*)([\s\S]*)$/;
 const URI_HOST_REGEX = /^((?:[^@]*@)?)(\[[^\]]*\]|[^:]*)([\s\S]*)$/;
 
 const percentEncodeNonAscii = (part: string) =>

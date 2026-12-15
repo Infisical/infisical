@@ -305,6 +305,17 @@ describe("evaluateSubjectStep with internationalized URIs and domain components"
     ).toBe(true);
   });
 
+  it("matches a stored xn-- URI against a wildcard-scheme rule written in Unicode", () => {
+    const stored = "https://xn--bcher-kva.example/manual";
+
+    expect(uriSans({ allowed: ["*://bücher.example/*"] }, stored).isBlocking).toBe(false);
+    expect(uriSans({ allowed: ["http*://bücher.example/*"] }, stored).isBlocking).toBe(false);
+    expect(uriSans({ denied: ["*://bücher.example/*"] }, stored).isBlocking).toBe(true);
+    expect(
+      uriSans({ allowed: ["*://bücher.example/*"] }, "https://other.example/manual").isBlocking
+    ).toBe(true);
+  });
+
   it("matches Unicode domain components against a rule written in xn-- form", () => {
     expect(
       domainComponents({ allowed: ["xn--bcher-kva,example"] }, ["bücher", "example"]).isBlocking
