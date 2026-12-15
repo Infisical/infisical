@@ -1,4 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import {
@@ -42,7 +43,10 @@ export class IacProjectSettingsService implements TIacProjectSettingsService {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacSettingsActions.Read, subject: ProjectPermissionSub.IacSettings });
 
-    const existing = await this.projectSettingsStore.findByProjectId(projectId);
+    // A miss on a replica can be a first save that has not replicated yet, so only the primary decides there is none.
+    const existing =
+      (await this.projectSettingsStore.findByProjectId(projectId)) ??
+      (await this.projectSettingsStore.findByProjectId(projectId, { readFrom: ReadFrom.Primary }));
     return existing ?? IacProjectSettings.create({ projectId, orgId: permission.project.orgId });
   }
 

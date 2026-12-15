@@ -12,26 +12,32 @@ const borderTable = (secret: string): Int32Array => {
   return borders;
 };
 
-// Every match of `secret` in `text`, overlapping ones included, in one pass. Restarting `indexOf` one character past
-// each match would compare the whole secret again at every position of a repetitive one (a long run of `a` in both),
-// so the native search only finds the first match and the table is built only for text that has one.
-const matchesOf = (text: string, secret: string): number[] => {
+// Adds the ranges `secret` covers in `text` to `ranges`, joining overlapping matches as they are found so a long run of
+// them (a value of `aaaa` in text full of `a`) is one range rather than one entry per match. Restarting `indexOf` one
+// character past each match would compare the whole secret again at every position of a repetitive one, so the native
+// search only finds the first match and the table is built only for text that has one.
+const addRangesOf = (text: string, secret: string, ranges: [number, number][]) => {
   const first = text.indexOf(secret);
-  if (first === -1) return [];
-  const matches = [first];
+  if (first === -1) return;
+  let last: [number, number] = [first, first + secret.length];
+  ranges.push(last);
   const borders = borderTable(secret);
   for (let index = first + secret.length, matched = borders[secret.length - 1]; index < text.length;) {
     if (text[index] === secret[matched]) {
       matched += 1;
       index += 1;
       if (matched === secret.length) {
-        matches.push(index - matched);
+        const at = index - matched;
+        if (at < last[1]) last[1] = index;
+        else {
+          last = [at, index];
+          ranges.push(last);
+        }
         matched = borders[matched - 1];
       }
     } else if (matched > 0) matched = borders[matched - 1];
     else index += 1;
   }
-  return matches;
 };
 
 // Every occurrence of every secret is found in the original text first, and overlapping ones are replaced as one, so a
@@ -40,15 +46,7 @@ const matchesOf = (text: string, secret: string): number[] => {
 export const maskSecretsInText = (text: string, secrets: string[], replacement: string): string => {
   const ranges: [number, number][] = [];
   for (const secret of secrets) {
-    if (secret.length === 0) continue;
-    let last: [number, number] | undefined;
-    for (const at of matchesOf(text, secret)) {
-      if (last && at < last[1]) last[1] = at + secret.length;
-      else {
-        last = [at, at + secret.length];
-        ranges.push(last);
-      }
-    }
+    if (secret.length > 0) addRangesOf(text, secret, ranges);
   }
   if (ranges.length === 0) return text;
   ranges.sort((a, b) => a[0] - b[0]);
