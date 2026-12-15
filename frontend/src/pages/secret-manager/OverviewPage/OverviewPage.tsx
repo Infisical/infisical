@@ -116,7 +116,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  IconButton,
   PageHeader,
   Pagination,
   Sheet,
@@ -231,7 +230,6 @@ import {
   TSecretFolder,
   WsTag
 } from "@app/hooks/api/types";
-import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
 import { useNavigationBlocker } from "@app/hooks/useNavigationBlocker";
 import { usePathAccessPolicies } from "@app/hooks/usePathAccessPolicies";
 import {
@@ -299,6 +297,7 @@ import { type CopySecretsInvocation, CopySecretsSheet } from "./components/CopyS
 import { CreateDynamicSecretForm } from "./components/CreateDynamicSecretForm";
 import { CreateSecretForm } from "./components/CreateSecretForm";
 import { EditDynamicSecretForm } from "./components/EditDynamicSecretForm";
+import { EnvironmentPager } from "./components/EnvironmentPager";
 import { SecretsActivationNudge } from "./components/InviteMembersNudge/SecretsActivationNudge";
 import { ImportSecretsSheet } from "./components/SecretDropzone";
 import type { EnvironmentSecretAction } from "./components/SecretTableRow/SecretEditTableRow";
@@ -461,37 +460,6 @@ const SECRET_SORT_OPTIONS = [
 type UpgradeRequest = {
   intent: UpgradeIntent;
 };
-
-function EnvironmentPager(props: EnvironmentScrollProps) {
-  const page = useEnvironmentScroll(props);
-  if (!page) return null;
-  return (
-    <div className="mr-1.5 flex shrink-0 items-center">
-      <span className="mr-1 text-xs text-muted tabular-nums" aria-live="polite">
-        <span className="max-md:sr-only">Environments </span>
-        {page.position}
-      </span>
-      <IconButton
-        variant="ghost"
-        size="xs"
-        aria-label="Previous environment"
-        disabled={!page.previous}
-        onClick={page.previous}
-      >
-        <ChevronLeftIcon />
-      </IconButton>
-      <IconButton
-        variant="ghost"
-        size="xs"
-        aria-label="Next environment"
-        disabled={!page.next}
-        onClick={page.next}
-      >
-        <ChevronRightIcon />
-      </IconButton>
-    </div>
-  );
-}
 
 const OverviewPageContent = () => {
   const { t } = useTranslation();
