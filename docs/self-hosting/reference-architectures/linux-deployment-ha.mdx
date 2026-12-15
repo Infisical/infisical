@@ -350,6 +350,8 @@ On each Infisical node:
 
     Then open `infisical.rb` and replace the placeholders with your PostgreSQL and Redis credentials. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the three Sentinel settings with `REDIS_URL` for your Redis service.
 
+    The base64 `ENCRYPTION_KEY` format requires Infisical v0.167.18 or later.
+
     <Warning>
       `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `infisical.rb` somewhere safe and outside the cluster: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
 
