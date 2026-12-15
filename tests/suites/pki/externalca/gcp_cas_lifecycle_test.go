@@ -174,8 +174,12 @@ func TestGcpCasCA_Issue(t *testing.T) {
 			require.Equal(t, http.StatusServiceUnavailable, c.Status)
 		}
 		require.Len(t, state.Certificates, 1)
+		var storedPem string
+		for _, cert := range state.Certificates {
+			storedPem = cert.PemCertificate
+		}
 		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
-		require.Equal(t, pki.ParseLeaf(t, state.Certificates[state.Creates[0].Certificate].PemCertificate).Raw, leaf.Raw)
+		require.Equal(t, pki.ParseLeaf(t, storedPem).Raw, leaf.Raw)
 		require.NotNil(t, got.JSON200.PrivateKey)
 		require.Equal(t, leaf.PublicKey, pki.ParsePrivateKey(t, *got.JSON200.PrivateKey).Public(), "the returned key is not the certificate's")
 	})
@@ -1010,7 +1014,7 @@ func TestGcpCasCA_Refuse(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "CA certificate issuance is not allowed by the current policy. The policy's CA:true basicConstraints must be set to 'allowed' or 'required'.", apierr.Message(res.Body))
+		require.Equal(t, "Certificate request does not meet the certificate policy: CA certificate issuance is denied by this policy. The policy does not allow issuing CA certificates.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, pki.CertManager(t, tn), r.o.Profile))
 		require.Empty(t, r.GCP.CAService.State(t).Creates)
 	})
