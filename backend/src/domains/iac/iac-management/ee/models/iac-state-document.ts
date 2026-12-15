@@ -14,6 +14,7 @@ import {
   IAC_STATE_SUMMARY_MAX_RESOURCES,
   IAC_STATE_SUMMARY_RESOURCE_BUDGET_CHARS,
   IacStateSummary,
+  sensitiveOutputTypeKind,
   TIacStateOutput,
   TIacStateResource
 } from "./iac-state-summary";
@@ -242,7 +243,9 @@ export class IacStateDocument {
         const sensitive = output?.sensitive === true;
         return {
           name: clipped(mask(name)),
-          type: clipped(display(output?.type ?? "string")),
+          type: sensitive
+            ? sensitiveOutputTypeKind(clipped(display(output?.type ?? "string")))
+            : clipped(display(maskSecretsInValue(output?.type ?? "string", secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER))),
           // Masked before it becomes text: JSON escapes in a structured output would hide a secret from the match.
           value: sensitive
             ? IAC_SENSITIVE_OUTPUT_PLACEHOLDER

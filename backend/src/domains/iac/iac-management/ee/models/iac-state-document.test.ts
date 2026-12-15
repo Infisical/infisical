@@ -197,6 +197,52 @@ describe("IacStateDocument", () => {
     expect(withOutputs.listOutputs([]).find((output) => output.name === "blob")?.value).toMatch(/too large to show/);
   });
 
+  test("should keep only the kind of a sensitive output's type, whose attribute names can be the secret", () => {
+    const summary = IacStateDocument.parse(
+      Buffer.from(
+        JSON.stringify({
+          version: 4,
+          outputs: {
+            keyed: {
+              value: { "private-api-token-4829137": "enabled" },
+              type: ["object", { "private-api-token-4829137": "string" }],
+              sensitive: true
+            },
+            plain: { value: "x", type: "string", sensitive: true },
+            listed: { value: { "tenant-4829-key": "x" }, type: ["object", { "tenant-4829-key": "string" }] }
+          }
+        })
+      )
+    ).summarize(["tenant-4829-key"]);
+
+    expect(summary.serialize().toString()).not.toMatch(/private-api-token|tenant-4829-key/);
+    expect(summary.listOutputs([]).map(({ name, type }) => ({ name, type }))).toEqual([
+      { name: "keyed", type: "object" },
+      { name: "plain", type: "string" },
+      { name: "listed", type: '["object",{"(sensitive)":"string"}]' }
+    ]);
+  });
+
+  test("should keep only the kind of a sensitive output's type in a summary stored with the whole type", () => {
+    const stored = IacStateSummary.create({
+      resources: [],
+      outputs: [
+        {
+          name: "keyed",
+          type: '["object",{"private-api-token-4829137":"string"}]',
+          value: "(sensitive)",
+          sensitive: true
+        },
+        { name: "listed", type: '["object",{"tenant-4829-key":"string"}]', value: "{}", sensitive: false }
+      ]
+    });
+
+    expect(IacStateSummary.parse(stored.serialize()).listOutputs(["tenant-4829-key"])).toEqual([
+      { name: "keyed", type: "object", value: "(sensitive)", sensitive: true },
+      { name: "listed", type: '["object",{"(sensitive)":"string"}]', value: "{}", sensitive: false }
+    ]);
+  });
+
   test("should mask a sensitive variable's value in an output when the summary is read", () => {
     const summary = IacStateDocument.parse(
       Buffer.from(JSON.stringify({ version: 4, outputs: { conn: { value: "user=app password=hunter2-canary" } } }))

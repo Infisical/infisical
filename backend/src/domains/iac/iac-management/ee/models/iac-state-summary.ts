@@ -22,6 +22,14 @@ export type TIacStateResource = {
 
 export type TIacStateOutput = { name: string; type: string; value: string; sensitive: boolean };
 
+// A sensitive output keeps only its type's kind: an object type's attribute names are the output's keys, which can be
+// the secret itself (`{ (var.token) = true }`), and the engine writes the type out whether or not the output is
+// sensitive.
+export const sensitiveOutputTypeKind = (type: string): string => {
+  if (/^[a-z]+$/.test(type)) return type;
+  return /^\[\s*"([a-z]+)"/.exec(type)?.[1] ?? "dynamic";
+};
+
 const StoredSummarySchema = z.object({
   resources: z
     .object({
@@ -71,7 +79,11 @@ export class IacStateSummary {
 
   listOutputs(secrets: string[]): TIacStateOutput[] {
     const mask = createEscapedTextMasker(secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER);
-    return this.record.outputs.map((output) => (output.sensitive ? output : { ...output, value: mask(output.value) }));
+    return this.record.outputs.map((output) =>
+      output.sensitive
+        ? { ...output, type: sensitiveOutputTypeKind(output.type) }
+        : { ...output, type: mask(output.type), value: mask(output.value) }
+    );
   }
 
   serialize(): Buffer {
