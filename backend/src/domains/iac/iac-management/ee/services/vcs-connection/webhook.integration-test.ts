@@ -1,9 +1,10 @@
 import { createHmac, randomInt } from "node:crypto";
 
 import { ProjectMembershipRole, TableName } from "@app/db/schemas";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, QuotaExceededError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
+import { IacRunKind, IacRunStatus } from "../../models/iac-run";
 import { toIacVcsEvent } from "../../router/github-webhook-event";
 import { buildIacManagement, createIacProject } from "../../testing/build-iac-management";
 
@@ -72,7 +73,7 @@ describe("IaC repository events", () => {
         getBranchHead: async () => ({ commitSha: head, message: "head of the branch" })
       });
     };
-    const deliver = async (...args: Parameters<typeof deliverAll>) => (await deliverAll(...args))[0] ?? null;
+    const deliver = async (...args: Parameters<typeof deliverAll>) => (await deliverAll(...args)).started[0] ?? null;
     return { iac, ...project, installationId, deliver, deliverAll };
   };
 
@@ -83,6 +84,18 @@ describe("IaC repository events", () => {
     head_commit: { message: "change the bucket" },
     commits: [{ modified: files }]
   });
+
+  const pullRequest = (number: number, headSha: string) => ({
+    action: "synchronize",
+    number,
+    repository: { full_name: "acme/infra" },
+    pull_request: {
+      title: `Change ${number}`,
+      base: { ref: "main", repo: { full_name: "acme/infra" } },
+      head: { ref: `feature-${number}`, sha: headSha, repo: { full_name: "acme/infra" } }
+    }
+  });
+  const sha = (n: number) => n.toString(16).padStart(40, "0");
 
   test("should refuse every event while the instance has no webhook secret, even one signed with an empty secret", async () => {
     // Setup
@@ -137,5 +150,71 @@ describe("IaC repository events", () => {
     await expect(removal).rejects.toThrow(PermissionDeniedError);
     const after = await iac.iacVcsConnectionService.findConnection({ actor: admin, projectId });
     expect(after?.toJSON()).toEqual(before?.toJSON());
+  });
+  test("should cancel a pull request's queued plan when a newer commit is pushed to it, and leave other runs alone", async () => {
+    // Setup
+    const { deliver, deliverAll, runs } = await setup();
+    const older = await deliver("pull_request", pullRequest(7, sha(1)));
+    const otherPullRequest = await deliver("pull_request", pullRequest(8, sha(2)));
+    const pushRun = await deliver("push", push(HEAD));
+
+    // Action
+    const { started, superseded } = await deliverAll("pull_request", pullRequest(7, sha(3)));
+
+    // Assert
+    expect(superseded.map((run) => run.id)).toEqual([older?.id]);
+    const byId = new Map((await runs()).map((run) => [run.id, run.toJSON()]));
+    expect(byId.get(older!.id)).toMatchObject({
+      status: IacRunStatus.Canceled,
+      errorMessage: "Replaced by a plan of a newer commit to the pull request."
+    });
+    expect(byId.get(started[0].id)?.status).toBe(IacRunStatus.Pending);
+    expect(byId.get(otherPullRequest!.id)?.status).toBe(IacRunStatus.Pending);
+    expect(byId.get(pushRun!.id)?.status).toBe(IacRunStatus.Pending);
+  });
+
+  test("should ask a pull request's running plan to stop when a newer commit is pushed to it", async () => {
+    // Setup
+    const { iac, deliver, deliverAll, scope } = await setup();
+    const older = await deliver("pull_request", pullRequest(7, sha(1)));
+    const claimed = await iac.iacExecutorService.claimJob(scope);
+    expect(claimed?.spec.runId).toBe(older?.id);
+
+    // Action
+    const { superseded } = await deliverAll("pull_request", pullRequest(7, sha(2)));
+
+    // Assert: it stays unfinished until its gateway reports, and is told to stop at its next heartbeat.
+    expect(superseded).toHaveLength(0);
+    expect(await iac.iacExecutorService.heartbeat(claimed!.token)).toEqual({ cancelRequested: true });
+  });
+
+  test("should count pull request plans apart, so open pull requests never fill the queue other runs need", async () => {
+    // Setup
+    const { iac, projectId, admin, deliver, runs } = await setup();
+    for (let number = 1; number <= 25; number += 1) {
+      // eslint-disable-next-line no-await-in-loop -- each delivery counts the runs the previous ones queued
+      await deliver("pull_request", pullRequest(number, sha(number)));
+    }
+
+    // Action
+    const refused = deliver("pull_request", pullRequest(26, sha(26)));
+    await expect(refused).rejects.toBeInstanceOf(QuotaExceededError);
+    for (let i = 0; i < 50; i += 1) {
+      // eslint-disable-next-line no-await-in-loop -- as above
+      await iac.iacRunService.startRun({
+        actor: admin,
+        projectId,
+        kind: IacRunKind.PlanAndApply,
+        message: "run",
+        branch: "main",
+        commitSha: HEAD
+      });
+    }
+
+    // Assert
+    await expect(refused).rejects.toThrow(
+      "The project already has 25 unfinished pull request plans. Cancel some or wait for them to finish."
+    );
+    expect(await runs()).toHaveLength(75);
   });
 });

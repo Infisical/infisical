@@ -266,7 +266,10 @@ export const InfraRunDetailPage = () => {
         />
         <InfraLoadError message={loadError} />
         {run.errorMessage && (
-          <Alert tone="bad" title="Run failed">
+          <Alert
+            tone={run.status === InfraRunStatus.Canceled ? "info" : "bad"}
+            title={run.status === InfraRunStatus.Canceled ? "Run canceled" : "Run failed"}
+          >
             {run.errorMessage}
           </Alert>
         )}

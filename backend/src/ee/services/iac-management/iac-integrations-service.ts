@@ -68,6 +68,20 @@ const COMMIT_STATUS: Record<IacRunStatus, { state: TIacCommitState; description:
   [IacRunStatus.Canceled]: { state: "error", description: "Run canceled" }
 };
 
+const CLAIM_REPORT_WAIT_MS = 10_000;
+
+// Resolves when `promise` settles or `ms` pass, whichever is first. `promise` must not reject.
+const waitAtMost = async (promise: Promise<void>, ms: number) => {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    promise,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    })
+  ]);
+  clearTimeout(timer);
+};
+
 const planSummary = (run: ReturnType<IacRun["toJSON"]>) =>
   `${run.resourcesToAdd ?? 0} to add, ${run.resourcesToChange ?? 0} to change, ${run.resourcesToDestroy ?? 0} to destroy`;
 
@@ -219,7 +233,7 @@ export const iacIntegrationsServiceFactory = ({
   const receiveGitHubWebhook: TIacIntegrations["receiveGitHubWebhook"] = async ({ signature, rawBody, toEvent }) => {
     const { INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET: webhookSecret } =
       await instanceConfigService.getOverridableEnv();
-    const runs = await iacVcsConnectionService.receiveWebhook({
+    const { started, superseded } = await iacVcsConnectionService.receiveWebhook({
       // Without a configured secret nothing can be verified, so every event is refused.
       webhookSecret: webhookSecret ?? "",
       signature,
@@ -246,8 +260,8 @@ export const iacIntegrationsServiceFactory = ({
         return client.getBranchHead(connection.repository, branch);
       }
     });
-    await Promise.all(runs.map((run) => reportRun(run)));
-    return runs;
+    await Promise.all([...started, ...superseded].map((run) => reportRun(run)));
+    return started;
   };
 
   const resolveExecutorScope: TIacIntegrations["resolveExecutorScope"] = async (actor: TActorContext) => {
@@ -273,7 +287,10 @@ export const iacIntegrationsServiceFactory = ({
     const job = await iacExecutorService.claimJob(scope);
     if (job) {
       const run = await iacRunService.findRunForReport({ projectId: job.spec.projectId, runId: job.spec.runId });
-      if (run) await reportRun(run);
+      // Waiting lets the "running" status reach GitHub before the run's result can. A slow GitHub must not hold
+      // the answer past the gateway's 60-second claim timeout: the job is already claimed, and would sit unrun
+      // until its lease ran out. The report goes on after the answer is sent.
+      if (run) await waitAtMost(reportRun(run), CLAIM_REPORT_WAIT_MS);
     }
     return job;
   };

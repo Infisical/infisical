@@ -5,7 +5,7 @@ import { AxiosResponse } from "axios";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
-import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
@@ -13,6 +13,8 @@ import { AppConnection } from "../app-connection-enums";
 import { GithubTokenRespData, isGithubErrorResponse } from "../github/github-connection-fns";
 import { GitHubIacConnectionMethod } from "./github-iac-connection-enums";
 import { TGitHubIacConnection, TGitHubIacConnectionConfig, TGitHubIacRepository } from "./github-iac-connection-types";
+
+const GITHUB_IAC_TOKEN_TIMEOUT_MS = 10_000;
 
 export const getGitHubIacConnectionListItem = ({
   INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG
@@ -27,9 +29,11 @@ export const getGitHubIacConnectionListItem = ({
   };
 };
 
+// Octokit passes its request defaults to the installation token request too, so `signal` bounds that as well.
 export const getGitHubIacClient = async (
   appConnection: TGitHubIacConnection,
-  instanceConfigService: TInstanceConfigService
+  instanceConfigService: TInstanceConfigService,
+  requestOptions?: { signal?: AbortSignal }
 ) => {
   const { INF_APP_CONNECTION_GITHUB_IAC_APP_ID, INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY } =
     await instanceConfigService.getOverridableEnv();
@@ -48,6 +52,7 @@ export const getGitHubIacClient = async (
       }
 
       client = new Octokit({
+        request: requestOptions,
         authStrategy: createAppAuth,
         auth: {
           appId: INF_APP_CONNECTION_GITHUB_IAC_APP_ID,
@@ -69,9 +74,20 @@ export const getGitHubIacInstallationToken = async (
   appConnection: TGitHubIacConnection,
   instanceConfigService: TInstanceConfigService
 ) => {
-  const client = await getGitHubIacClient(appConnection, instanceConfigService);
-  const { token } = (await client.auth({ type: "installation" })) as { token: string };
-  return token;
+  // Runs are claimed and reported behind this call, and a claim the gateway gave up on waiting for is lost.
+  const signal = AbortSignal.timeout(GITHUB_IAC_TOKEN_TIMEOUT_MS);
+  const client = await getGitHubIacClient(appConnection, instanceConfigService, { signal });
+  try {
+    const { token } = (await client.auth({ type: "installation" })) as { token: string };
+    return token;
+  } catch (error) {
+    if (signal.aborted) {
+      throw new GatewayTimeoutError({
+        message: `GitHub did not issue a token for the Infisical IaC GitHub App within ${GITHUB_IAC_TOKEN_TIMEOUT_MS / 1000} seconds. Try again shortly.`
+      });
+    }
+    throw error;
+  }
 };
 
 const describeGitHubFailure = (error: unknown, action: string) => {

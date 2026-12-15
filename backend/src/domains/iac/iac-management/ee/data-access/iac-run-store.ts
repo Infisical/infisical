@@ -140,16 +140,34 @@ export class IacRunStore implements TIacRunStore {
     }
   }
 
-  async countActive(projectId: string): Promise<number> {
+  async countActive({ projectId, isPullRequest }: { projectId: string; isPullRequest: boolean }): Promise<number> {
     try {
-      const [row] = await this.connection
-        .writer()(TableName.IacRun)
-        .where({ projectId })
-        .whereIn("status", ACTIVE_STATUSES)
-        .count<{ count: string }[]>("* as count");
+      const query = this.connection.writer()(TableName.IacRun).where({ projectId }).whereIn("status", ACTIVE_STATUSES);
+      if (isPullRequest) void query.where({ trigger: IacRunTrigger.PullRequest });
+      else void query.whereNot({ trigger: IacRunTrigger.PullRequest });
+      const [row] = await query.count<{ count: string }[]>("* as count");
       return Number(row.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: countActive" });
+    }
+  }
+
+  async listActiveForPullRequest({
+    projectId,
+    pullRequestNumber
+  }: {
+    projectId: string;
+    pullRequestNumber: number;
+  }): Promise<IacRun[]> {
+    try {
+      const rows = await this.connection
+        .writer()(TableName.IacRun)
+        .where({ projectId, trigger: IacRunTrigger.PullRequest, pullRequestNumber })
+        .whereIn("status", ACTIVE_STATUSES)
+        .select<TRunRow[]>(...COLUMNS);
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRun: listActiveForPullRequest" });
     }
   }
 

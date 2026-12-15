@@ -41,7 +41,9 @@ export type TIacRunStore = {
     options?: TReadOptions
   ): Promise<{ runs: IacRun[]; totalCount: number }>;
   findLastApplied(projectId: string, options?: TReadOptions): Promise<IacRun | null>;
-  countActive(projectId: string): Promise<number>;
+  // Pull-request runs are counted apart from the rest, so a busy pull request never keeps a push or manual run out.
+  countActive(input: { projectId: string; isPullRequest: boolean }): Promise<number>;
+  listActiveForPullRequest(input: { projectId: string; pullRequestNumber: number }): Promise<IacRun[]>;
   // An unfinished run a webhook already started for this commit, so a redelivered event starts nothing new.
   findActiveForCommit(input: { projectId: string; trigger: IacRunTrigger; commitSha: string }): Promise<IacRun | null>;
   insert(run: IacRun): Promise<void>;
@@ -56,8 +58,8 @@ export type TIacExecutorScope = { gatewayId: string; gatewayPoolIds: string[] };
 export type TIacRunJobStore = {
   findById(id: string, options?: TReadOptions): Promise<IacRunJob | null>;
   listByRunId(runId: string, options?: TReadOptions): Promise<IacRunJob[]>;
-  // Queued jobs this executor may run and that the project lock does not hold back, oldest first. A plain read:
-  // the caller re-reads each under the project lock before claiming it.
+  // Queued jobs this executor may run and that the project lock does not hold back, speculative plans after the
+  // rest and each group oldest first. A plain read: the caller re-reads each under the project lock before claiming it.
   findClaimable(scope: TIacExecutorScope, limit: number): Promise<IacRunJob[]>;
   findWithExpiredLease(now: Date, limit: number): Promise<IacRunJob[]>;
   insert(job: IacRunJob): Promise<void>;

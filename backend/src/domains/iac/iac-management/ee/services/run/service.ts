@@ -10,6 +10,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacRunActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IacPlanReview, TIacReviewableOutputChange, TIacReviewableResourceChange } from "../../models/iac-plan-review";
+import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
 import { IacVcsProvider } from "../../models/iac-vcs-connection";
@@ -19,7 +20,40 @@ import { TIacPermissionService, userIdOf } from "../permission/service";
 
 // Runs that have not ended. Bounds the queue a misfiring webhook or script can build up behind the project lock.
 const MAX_ACTIVE_RUNS_PER_PROJECT = 50;
+// Counted apart, so open pull requests can never fill the queue pushes and manual runs need. A new commit replaces
+// its pull request's older plans, so this is roughly the number of pull requests being planned at once.
+const MAX_ACTIVE_PULL_REQUEST_RUNS_PER_PROJECT = 25;
 const MAX_LOG_CHUNKS_PER_READ = 200;
+
+// Plans of a pull request's older commits only hold up the gateway: nobody can act on them once a newer commit is
+// pushed. A speculative plan holds no lock and writes no state, so stopping one mid-run is safe.
+const supersedePullRequestRuns = async (
+  stores: TIacStores,
+  projectSettings: IacProjectSettings,
+  pullRequestNumber: number,
+  now: Date
+): Promise<IacRun[]> => {
+  const older = await stores.runStore.listActiveForPullRequest({
+    projectId: projectSettings.projectId,
+    pullRequestNumber
+  });
+  const canceled: IacRun[] = [];
+  for (const run of older) {
+    // eslint-disable-next-line no-await-in-loop -- one pull request has few unfinished runs
+    const running = (await stores.runJobStore.listByRunId(run.id)).find((job) => job.isRunning);
+    if (running) {
+      running.requestCancel(now);
+      // eslint-disable-next-line no-await-in-loop -- as above
+      await stores.runJobStore.save(running);
+    } else {
+      run.cancel(now, "Replaced by a plan of a newer commit to the pull request.");
+      // eslint-disable-next-line no-await-in-loop -- as above
+      await endRun(stores, { projectSettings, run, now, jobOutcome: "cancel" });
+      canceled.push(run);
+    }
+  }
+  return canceled;
+};
 
 type TProjectInput = { actor: TActorContext; projectId: string };
 type TRunInput = TProjectInput & { runId: string };
@@ -42,9 +76,10 @@ export type TIacRunService = {
   startRun(
     input: TProjectInput & { kind: IacRunKind; message: string; branch: string; commitSha: string }
   ): Promise<IacRun>;
-  // For runs a webhook starts, which no actor authorized. The caller has verified the webhook. Returns null when
-  // the project already has an unfinished run for that trigger and commit.
-  queueRun(input: TQueueRunInput): Promise<IacRun | null>;
+  // For runs a webhook starts, which no actor authorized. The caller has verified the webhook. `run` is null when
+  // the project already has an unfinished run for that trigger and commit. A pull request's new run replaces its
+  // older ones: those not started yet are canceled and returned in `superseded`, and a running one is asked to stop.
+  queueRun(input: TQueueRunInput): Promise<{ run: IacRun | null; superseded: IacRun[] }>;
   listRuns(
     input: TProjectInput & { statuses?: IacRunStatus[]; limit: number; offset: number }
   ): Promise<{ runs: IacRun[]; totalCount: number }>;
@@ -104,7 +139,7 @@ export class IacRunService implements TIacRunService {
     );
   }
 
-  async queueRun(input: TQueueRunInput): Promise<IacRun | null> {
+  async queueRun(input: TQueueRunInput): Promise<{ run: IacRun | null; superseded: IacRun[] }> {
     return this.createRun(input, undefined, undefined, true);
   }
 
@@ -138,7 +173,7 @@ export class IacRunService implements TIacRunService {
     assertAllowed?: (settings: { autoApply: boolean }) => void,
     requiredSource?: { repository: string | null; vcsProvider: IacVcsProvider | null }
   ): Promise<IacRun> {
-    const run = await this.createRun(input, assertAllowed, requiredSource);
+    const { run } = await this.createRun(input, assertAllowed, requiredSource);
     if (!run) throw new StateConflictError({ message: "The project already has an unfinished run for this commit" });
     return run;
   }
@@ -148,25 +183,35 @@ export class IacRunService implements TIacRunService {
     assertAllowed?: (settings: { autoApply: boolean }) => void,
     // A retried commit exists only in the repository its run was queued from.
     requiredSource?: { repository: string | null; vcsProvider: IacVcsProvider | null },
-    // Two deliveries of one event must not both queue a run, so the check runs under the lock the insert holds.
-    skipWhenActiveForCommit = false
-  ): Promise<IacRun | null> {
+    // Set for webhook runs. Two deliveries of one event must not both queue a run, so the check runs under the lock
+    // the insert holds. A retry is never one of these: it would cancel the plan of a newer commit.
+    fromWebhook = false
+  ): Promise<{ run: IacRun | null; superseded: IacRun[] }> {
     return this.transactionRunner.run(async ({ stores }) => {
       // The lock makes the count and the insert one step, and reads the settings the run is created with.
       const projectSettings = await lockProjectSettings(stores, input.projectId);
-      if (skipWhenActiveForCommit && (await stores.runStore.findActiveForCommit(input))) return null;
+      if (fromWebhook && (await stores.runStore.findActiveForCommit(input))) return { run: null, superseded: [] };
       assertAllowed?.(projectSettings.executionSettings);
       if (!projectSettings.hasExecutor) {
         throw new RuleViolationError({
           message: "Choose a gateway or gateway pool in the project's execution settings before starting a run"
         });
       }
-      if ((await stores.runStore.countActive(input.projectId)) >= MAX_ACTIVE_RUNS_PER_PROJECT) {
+      const now = this.clock.now();
+      const isPullRequest = input.trigger === IacRunTrigger.PullRequest;
+      const superseded =
+        fromWebhook && isPullRequest && input.pullRequestNumber
+          ? await supersedePullRequestRuns(stores, projectSettings, input.pullRequestNumber, now)
+          : [];
+      const activeCount = await stores.runStore.countActive({ projectId: input.projectId, isPullRequest });
+      const limit = isPullRequest ? MAX_ACTIVE_PULL_REQUEST_RUNS_PER_PROJECT : MAX_ACTIVE_RUNS_PER_PROJECT;
+      if (activeCount >= limit) {
         throw new QuotaExceededError({
-          message: `The project already has ${MAX_ACTIVE_RUNS_PER_PROJECT} unfinished runs. Cancel or finish some before starting another.`
+          message: isPullRequest
+            ? `The project already has ${limit} unfinished pull request plans. Cancel some or wait for them to finish.`
+            : `The project already has ${limit} unfinished runs. Cancel or finish some before starting another.`
         });
       }
-      const now = this.clock.now();
       const connection = await stores.vcsConnectionStore.findByProjectId(input.projectId);
       if (
         requiredSource &&
@@ -195,7 +240,7 @@ export class IacRunService implements TIacRunService {
           now
         })
       );
-      return run;
+      return { run, superseded };
     });
   }
 

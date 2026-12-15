@@ -305,4 +305,17 @@ describe("IaC project locking", () => {
     expect(await status(run.id)).toBe(IacRunStatus.Canceled);
     expect((await projectSettings()).lock).toBeNull();
   });
+  test("should hand out a waiting plan before speculative plans queued ahead of it", async () => {
+    // Setup
+    const { start, claim } = await setup();
+    await start(IacRunKind.Speculative);
+    await start(IacRunKind.Speculative);
+    const run = await start();
+
+    // Action
+    const claimed = await claim();
+
+    // Assert
+    expect(claimed.spec.runId).toBe(run.id);
+  });
 });

@@ -29,6 +29,8 @@ type TVcsSettings = {
   postPlanComments: boolean;
 };
 
+export type TIacWebhookRuns = { started: IacRun[]; superseded: IacRun[] };
+
 export type TIacVcsConnectionService = {
   findConnection(input: TProjectInput): Promise<IacVcsConnection | null>;
   // Saves the settings. The repository is never called from here: the caller checks it can be read first.
@@ -37,7 +39,8 @@ export type TIacVcsConnectionService = {
   // Without a permission check, for the caller that fetches source and reports run outcomes.
   findConnectionForProject(projectId: string): Promise<IacVcsConnection | null>;
   // Checks the signature against the GitHub App's webhook secret, then starts the run the event calls for in every
-  // project that tracks the repository through the installation the event came from.
+  // project that tracks the repository through the installation the event came from. `superseded` holds the older
+  // pull request runs those new runs canceled, whose outcome the repository has not been told yet.
   receiveWebhook(input: {
     webhookSecret: string;
     signature: string | undefined;
@@ -49,7 +52,7 @@ export type TIacVcsConnectionService = {
     usesInstallation: (connection: IacVcsConnection, installationId: string) => Promise<boolean>;
     // The current head of a branch, asked of the provider.
     getBranchHead: (connection: IacVcsConnection, branch: string) => Promise<{ commitSha: string; message: string }>;
-  }): Promise<IacRun[]>;
+  }): Promise<TIacWebhookRuns>;
 };
 
 export class IacVcsConnectionService implements TIacVcsConnectionService {
@@ -113,7 +116,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     toEvent,
     usesInstallation,
     getBranchHead
-  }: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]): Promise<IacRun[]> {
+  }: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]): Promise<TIacWebhookRuns> {
     const refusal = new AuthenticationRefusedError({ message: "Invalid webhook signature" });
     if (!webhookSecret || !signature) throw refusal;
     const expected = Buffer.from(`sha256=${createHmac("sha256", webhookSecret).update(rawBody).digest("hex")}`);
@@ -121,35 +124,37 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw refusal;
 
     const event = toEvent();
-    if (!event) return [];
+    if (!event) return { started: [], superseded: [] };
     // A delivery is never sent again, so a connection saved a moment ago must not be missed on a replica.
     const connections = await this.vcsConnectionStore.findByRepository(event.repository, {
       readFrom: ReadFrom.Primary
     });
-    const runs: IacRun[] = [];
+    const started: IacRun[] = [];
+    const superseded: IacRun[] = [];
     const failures: unknown[] = [];
     for (const connection of connections) {
       try {
         // eslint-disable-next-line no-await-in-loop -- each project asks the provider and takes its own project lock
-        const run = (await usesInstallation(connection, event.installationId))
+        const queued = (await usesInstallation(connection, event.installationId))
           ? // eslint-disable-next-line no-await-in-loop -- as above
             await this.startRunFor(connection, event, getBranchHead)
           : null;
-        if (run) runs.push(run);
+        if (queued?.run) started.push(queued.run);
+        if (queued) superseded.push(...queued.superseded);
       } catch (error) {
         // One project's failure must not keep the event from the others that track the repository.
         failures.push(error);
       }
     }
     if (failures.length) throw failures[0];
-    return runs;
+    return { started, superseded };
   }
 
   private async startRunFor(
     connection: IacVcsConnection,
     event: TIacVcsEvent,
     getBranchHead: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]["getBranchHead"]
-  ): Promise<IacRun | null> {
+  ): Promise<{ run: IacRun | null; superseded: IacRun[] } | null> {
     if (event.kind === "push") {
       if (!connection.matchesPush(event)) return null;
       // Deliveries can arrive out of order or be redelivered. Applying an older commit after a newer one would
@@ -186,7 +191,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     branch: string;
     commitSha: string;
     pullRequestNumber?: number;
-  }): Promise<IacRun | null> {
+  }): Promise<{ run: IacRun | null; superseded: IacRun[] }> {
     return this.runService.queueRun({ ...input, createdByUserId: null });
   }
 }

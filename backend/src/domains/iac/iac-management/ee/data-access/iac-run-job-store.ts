@@ -69,7 +69,10 @@ export class IacRunJobStore implements TIacRunJobStore {
             .orWhereNull(`${projectSettings}.lockId`)
             .orWhereRaw(`??.?? = ??.??`, [projectSettings, "lockedByRunId", job, "runId"]);
         })
+        // Speculative plans last: a backlog of pull request plans must not keep a gateway from an apply that holds
+        // its project's lock while it waits.
         .orderBy([
+          { column: `${job}.isSpeculative`, order: "asc" },
           { column: `${job}.createdAt`, order: "asc" },
           { column: `${job}.id`, order: "asc" }
         ])

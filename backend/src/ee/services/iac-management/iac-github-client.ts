@@ -2,7 +2,7 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { request as httpRequest } from "@app/lib/config/request";
-import { BadRequestError, InternalServerError } from "@app/lib/errors";
+import { BadRequestError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
 import { getGitHubIacInstallationToken, TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -45,7 +45,7 @@ export const iacGitHubClient = async (
   try {
     token = await getGitHubIacInstallationToken(connection, instanceConfigService);
   } catch (error) {
-    if (error instanceof InternalServerError) throw error;
+    if (error instanceof InternalServerError || error instanceof GatewayTimeoutError) throw error;
     throw new BadRequestError({
       message:
         "GitHub would not issue a token for this installation. Check that the Infisical IaC GitHub App is still installed."

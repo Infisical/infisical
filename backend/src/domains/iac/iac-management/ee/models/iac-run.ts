@@ -236,11 +236,12 @@ export class IacRun {
     this.record.finishedAt = now;
   }
 
-  cancel(now: Date): void {
+  cancel(now: Date, reason?: string): void {
     if (this.isTerminal) {
       throw new StateConflictError({ message: `The run has already ended (${this.record.status})` });
     }
     this.record.status = IacRunStatus.Canceled;
+    if (reason) this.record.errorMessage = reason;
     this.record.finishedAt = now;
   }
 
