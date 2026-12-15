@@ -41,9 +41,9 @@ import {
 type TPkiResourceAccessServiceFactoryDep = {
   membershipService: TMembershipService;
   pkiResourcePermissionService: TPkiResourcePermissionService;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById">;
-  certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "findById">;
-  certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById"> & { primaryNode?: () => Knex };
+  certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "findById"> & { primaryNode?: () => Knex };
+  certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById"> & { primaryNode?: () => Knex };
   userDAL: Pick<TUserDALFactory, "find">;
   identityDAL: Pick<TIdentityDALFactory, "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
@@ -149,20 +149,20 @@ export const pkiResourceAccessServiceFactory = ({
   }) => {
     const label = PKI_RESOURCE_LABELS[resourceType].singular;
     if (resourceType === ResourceType.CertificateAuthority) {
-      const ca = await certificateAuthorityDAL.findById(resourceId);
+      const ca = await certificateAuthorityDAL.findById(resourceId, certificateAuthorityDAL.primaryNode?.());
       if (!ca || ca.projectId !== projectId) {
         throw new NotFoundError({ message: `Certificate authority with ID '${resourceId}' not found.` });
       }
       return { id: ca.id, name: ca.name };
     }
     if (resourceType === ResourceType.CertificatePolicy) {
-      const policy = await certificatePolicyDAL.findById(resourceId);
+      const policy = await certificatePolicyDAL.findById(resourceId, certificatePolicyDAL.primaryNode?.());
       if (!policy || policy.projectId !== projectId) {
         throw new NotFoundError({ message: `Certificate policy with ID '${resourceId}' not found.` });
       }
       return { id: policy.id, name: policy.name };
     }
-    const profile = await certificateProfileDAL.findById(resourceId);
+    const profile = await certificateProfileDAL.findById(resourceId, certificateProfileDAL.primaryNode?.());
     if (!profile || profile.projectId !== projectId) {
       throw new NotFoundError({ message: `${label} with ID '${resourceId}' not found.` });
     }
@@ -336,10 +336,13 @@ export const pkiResourceAccessServiceFactory = ({
       }
     } else {
       const principalActor = targetActor as TPrincipalActor;
-      const orgAccess = await membershipService.findEffectiveOrgMembership({
-        actor: principalActor,
-        orgId: actor.org.id
-      });
+      const orgAccess = await membershipService.findEffectiveOrgMembership(
+        {
+          actor: principalActor,
+          orgId: actor.org.id
+        },
+        { readFrom: ReadFrom.Primary }
+      );
       if (!orgAccess?.isActive) {
         throw new BadRequestError({
           message: "The target member is not an active member of this organization, so access was not granted."
@@ -465,11 +468,14 @@ export const pkiResourceAccessServiceFactory = ({
     const actorType = toMemberKind(existing.actor.type);
     const actorLabel = existingGrant ? formatActorLabel(existingGrant) : existing.actor.id;
 
-    await membershipService.removeMembers({
+    const { removed } = await membershipService.removeMembers({
       scope,
       membershipIds: [membershipId],
       mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
     });
+    if (!removed.length) {
+      throw new NotFoundError({ message: `Access grant with ID '${membershipId}' not found.` });
+    }
 
     return {
       membershipId,

@@ -32,7 +32,11 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { PROFILE_DOCS } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
-import { PkiResourceRoleCell } from "../components/resource-access-card";
+import {
+  PkiResourceRoleCell,
+  pkiRowDeleteBlock,
+  pkiRowEditBlock
+} from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-profiles/");
 
@@ -189,11 +193,22 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
         persistentStatus={total ? `${total} ${total === 1 ? "profile" : "profiles"}` : undefined}
         rowActions={{
           renderMenu: (profile) => {
-            const editBlocked = blocked(ProjectPermissionCertificateProfileActions.Edit, profile);
-            const deleteBlocked = blocked(
-              ProjectPermissionCertificateProfileActions.Delete,
-              profile
-            );
+            const role = myRoles?.rolesByResourceId[profile.id];
+            const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
+            const editBlocked = myRoles
+              ? pkiRowEditBlock({
+                  resourceType: PkiResourceType.CertificateProfile,
+                  role,
+                  isProjectAdmin
+                })
+              : blocked(ProjectPermissionCertificateProfileActions.Edit, profile);
+            const deleteBlocked = myRoles
+              ? pkiRowDeleteBlock({
+                  resourceType: PkiResourceType.CertificateProfile,
+                  role,
+                  isProjectAdmin
+                })
+              : blocked(ProjectPermissionCertificateProfileActions.Delete, profile);
             return (
               <>
                 <DropdownMenuItem

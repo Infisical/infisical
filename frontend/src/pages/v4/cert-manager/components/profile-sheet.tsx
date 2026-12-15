@@ -998,11 +998,27 @@ export const CertificateProfileSheet = ({
       : []),
     ...createdAuthorities.filter((ca) => !listedAuthorities.some((listed) => listed.id === ca.id))
   ];
-  const { data: policyList } = adapter.usePolicies({
+  const { data: allPolicyList } = adapter.usePolicies({
+    limit: 100,
+    offset: 0
+  });
+  const { data: editablePolicyList } = adapter.usePolicies({
     limit: 100,
     offset: 0,
     editableOnly: true
   });
+  const editablePolicies = editablePolicyList?.certificatePolicies ?? [];
+  const currentPolicy = profile?.certificatePolicyId
+    ? allPolicyList?.certificatePolicies.find((p) => p.id === profile.certificatePolicyId)
+    : undefined;
+  const policyList = {
+    certificatePolicies: [
+      ...editablePolicies,
+      ...(currentPolicy && !editablePolicies.some((p) => p.id === currentPolicy.id)
+        ? [currentPolicy]
+        : [])
+    ]
+  };
   const isEdit = mode === "edit" && Boolean(profile);
   const [initial] = useState(() =>
     profileDraftOf(profile, { clone: mode === "clone", initialSlug })

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { ResourceType } from "@app/db/schemas";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -92,95 +93,83 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
       const { editableOnly } = req.query;
-      const internalCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.INTERNAL,
-          editableOnly
-        },
-        req.actor
-      );
+      const [
+        internalCas,
+        acmeCas,
+        azureAdCsCas,
+        adcsCas,
+        awsPcaCas,
+        digicertCas,
+        awsAcmPublicCas,
+        venafiTppCas,
+        godaddyCas,
+        zerosslCas,
+        editableRoles
+      ] = await Promise.all([
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.INTERNAL },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.ACME },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.AZURE_AD_CS },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.ADCS },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.AWS_PCA },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.DIGICERT },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.AWS_ACM_PUBLIC_CA },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.VENAFI_TPP },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.GODADDY },
+          req.actor
+        ),
+        server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+          { projectId, type: CaType.ZEROSSL },
+          req.actor
+        ),
+        editableOnly
+          ? server.services.pkiResourceAccess.listMyRoles({
+              actor: req.actor,
+              projectId,
+              resourceType: ResourceType.CertificateAuthority
+            })
+          : Promise.resolve(null)
+      ]);
 
-      const acmeCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.ACME,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const azureAdCsCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.AZURE_AD_CS,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const adcsCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.ADCS,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const awsPcaCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.AWS_PCA,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const digicertCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.DIGICERT,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const awsAcmPublicCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.AWS_ACM_PUBLIC_CA,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const venafiTppCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.VENAFI_TPP,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const godaddyCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.GODADDY,
-          editableOnly
-        },
-        req.actor
-      );
-
-      const zerosslCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
-        {
-          projectId,
-          type: CaType.ZEROSSL,
-          editableOnly
-        },
-        req.actor
-      );
+      const allCas = [
+        ...(internalCas ?? []),
+        ...(acmeCas ?? []),
+        ...(azureAdCsCas ?? []),
+        ...(adcsCas ?? []),
+        ...(awsPcaCas ?? []),
+        ...(digicertCas ?? []),
+        ...(awsAcmPublicCas ?? []),
+        ...(venafiTppCas ?? []),
+        ...(godaddyCas ?? []),
+        ...(zerosslCas ?? [])
+      ];
+      const certificateAuthorities = editableRoles
+        ? allCas.filter((ca) => Boolean(editableRoles.rolesByResourceId[ca.id]))
+        : allCas;
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -188,36 +177,12 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
         event: {
           type: EventType.GET_CAS,
           metadata: {
-            caIds: [
-              ...(internalCas ?? []).map((ca) => ca.id),
-              ...(acmeCas ?? []).map((ca) => ca.id),
-              ...(azureAdCsCas ?? []).map((ca) => ca.id),
-              ...(adcsCas ?? []).map((ca) => ca.id),
-              ...(awsPcaCas ?? []).map((ca) => ca.id),
-              ...(digicertCas ?? []).map((ca) => ca.id),
-              ...(awsAcmPublicCas ?? []).map((ca) => ca.id),
-              ...(venafiTppCas ?? []).map((ca) => ca.id),
-              ...(godaddyCas ?? []).map((ca) => ca.id),
-              ...(zerosslCas ?? []).map((ca) => ca.id)
-            ]
+            caIds: certificateAuthorities.map((ca) => ca.id)
           }
         }
       });
 
-      return {
-        certificateAuthorities: [
-          ...(internalCas ?? []),
-          ...(acmeCas ?? []),
-          ...(azureAdCsCas ?? []),
-          ...(adcsCas ?? []),
-          ...(awsPcaCas ?? []),
-          ...(digicertCas ?? []),
-          ...(awsAcmPublicCas ?? []),
-          ...(venafiTppCas ?? []),
-          ...(godaddyCas ?? []),
-          ...(zerosslCas ?? [])
-        ]
-      };
+      return { certificateAuthorities };
     }
   });
 };

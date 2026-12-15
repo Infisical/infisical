@@ -324,12 +324,18 @@ const EditSigningSheet = ({
 
 export const SigningConfigCard = ({
   ca,
-  config
+  config,
+  editBlock: editBlockOverride
 }: {
   ca: TInternalCertificateAuthority;
   config: TCaSigningConfig;
+  editBlock?: string;
 }) => {
   const { permission, projectId } = useCaScope();
+  const editBlock =
+    editBlockOverride !== undefined
+      ? editBlockOverride || undefined
+      : caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
   const [editing, setEditing] = useState(false);
   const destination = config.destinationConfig ?? {};
   const validity =
@@ -363,11 +369,7 @@ export const SigningConfigCard = ({
             variant="ghost"
             size="sm"
             aria-label="Edit signing configuration"
-            disabledReason={caBlock(
-              permission,
-              ProjectPermissionCertificateAuthorityActions.Edit,
-              ca.name
-            )}
+            disabledReason={editBlock}
             onClick={() => setEditing(true)}
           >
             Edit

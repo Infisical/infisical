@@ -151,6 +151,32 @@ export const fullAccessRequiredReason = (
     ? `Get admin access to perform this action on this ${RESOURCE_LABEL[resourceType]}.`
     : `You need Admin access on this ${RESOURCE_LABEL[resourceType]}.`;
 
+export const pkiRowEditBlock = ({
+  resourceType,
+  role,
+  isProjectAdmin
+}: {
+  resourceType: PkiResourceType;
+  role?: "admin" | "operator";
+  isProjectAdmin: boolean;
+}): string | undefined => {
+  if (role === "admin" || role === "operator") return undefined;
+  return unownedAdminReason(resourceType, isProjectAdmin);
+};
+
+export const pkiRowDeleteBlock = ({
+  resourceType,
+  role,
+  isProjectAdmin
+}: {
+  resourceType: PkiResourceType;
+  role?: "admin" | "operator";
+  isProjectAdmin: boolean;
+}): string | undefined => {
+  if (role === "admin") return undefined;
+  return fullAccessRequiredReason(resourceType, isProjectAdmin);
+};
+
 const ManageResourceAccessSheet = ({
   open,
   onOpenChange,
@@ -306,8 +332,18 @@ const ManageResourceAccessSheet = ({
     (g) => g.actorType === PkiResourceMemberKind.Group
   ).length;
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setAdding(false);
+      setSelectedActorId("");
+      setSearch("");
+      setNewRole(PkiResourceRole.Operator);
+    }
+    onOpenChange(nextOpen);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent size="md">
         <SheetHeader>
           <SheetTitle>Manage access</SheetTitle>
@@ -549,6 +585,42 @@ export const PkiResourceRoleCell = ({
     );
   }
   return <Badge tone="soft">Read</Badge>;
+};
+
+export const PkiResourceAccessSheetModal = ({
+  open,
+  onOpenChange,
+  orgId,
+  resourceType,
+  resourceId,
+  resourceName
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  orgId: string;
+  resourceType: PkiResourceType;
+  resourceId: string;
+  resourceName: string;
+}) => {
+  const { data: summary } = useV4Adapter("pkiPolicies").useResourceAccess({
+    resourceType,
+    resourceId,
+    enabled: open && Boolean(resourceId)
+  });
+
+  if (!summary) return null;
+
+  return (
+    <ManageResourceAccessSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      orgId={orgId}
+      resourceType={resourceType}
+      resourceId={resourceId}
+      resourceName={resourceName}
+      summary={summary}
+    />
+  );
 };
 
 export const PkiResourceAccessCard = ({

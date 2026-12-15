@@ -33,7 +33,11 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeletePolicyDialog } from "../components/delete-dialogs";
 import { POLICY_DOCS } from "../components/policy-model";
 import { CertificatePolicySheet } from "../components/policy-sheet";
-import { PkiResourceRoleCell } from "../components/resource-access-card";
+import {
+  PkiResourceRoleCell,
+  pkiRowDeleteBlock,
+  pkiRowEditBlock
+} from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-policies/");
 
@@ -151,8 +155,22 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
         persistentStatus={total ? `${total} ${total === 1 ? "policy" : "policies"}` : undefined}
         rowActions={{
           renderMenu: (policy) => {
-            const editBlocked = blocked(ProjectPermissionCertificatePolicyActions.Edit, policy);
-            const deleteBlocked = blocked(ProjectPermissionCertificatePolicyActions.Delete, policy);
+            const role = myRoles?.rolesByResourceId[policy.id];
+            const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
+            const editBlocked = myRoles
+              ? pkiRowEditBlock({
+                  resourceType: PkiResourceType.CertificatePolicy,
+                  role,
+                  isProjectAdmin
+                })
+              : blocked(ProjectPermissionCertificatePolicyActions.Edit, policy);
+            const deleteBlocked = myRoles
+              ? pkiRowDeleteBlock({
+                  resourceType: PkiResourceType.CertificatePolicy,
+                  role,
+                  isProjectAdmin
+                })
+              : blocked(ProjectPermissionCertificatePolicyActions.Delete, policy);
             return (
               <>
                 <DropdownMenuItem

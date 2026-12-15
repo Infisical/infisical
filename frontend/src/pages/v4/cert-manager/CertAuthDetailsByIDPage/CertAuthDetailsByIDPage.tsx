@@ -419,22 +419,43 @@ const CaDetail = ({
         }
         secondary={
           signingConfig &&
-          !pendingCertificate && <SigningConfigCard ca={ca} config={signingConfig} />
+          !pendingCertificate && (
+            <SigningConfigCard
+              ca={ca}
+              config={signingConfig}
+              editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+            />
+          )
         }
       >
         <CaCertificatesList
           ca={ca}
           readBlock={block(ProjectPermissionCertificateAuthorityActions.Read)}
         />
-        {renewal && renewable && <RenewalCard ca={ca} renewal={renewal} />}
+        {renewal && renewable && (
+          <RenewalCard
+            ca={ca}
+            renewal={renewal}
+            editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+          />
+        )}
         <CrossSignedCertificateCard
           ca={ca}
           entitled={Boolean(plan?.pkiCrossSignedCa)}
           docs={CA_DOCS.crossSigned}
+          editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
         />
         <IssuerUrlCard ca={ca} />
-        <CrlList ca={ca} plan={plan} />
-        <RevocationCard ca={ca} plan={plan} />
+        <CrlList
+          ca={ca}
+          plan={plan}
+          editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+        />
+        <RevocationCard
+          ca={ca}
+          plan={plan}
+          editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
+        />
       </DetailLayout>
       <CaPopups
         ca={ca}

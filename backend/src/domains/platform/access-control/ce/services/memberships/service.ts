@@ -93,11 +93,14 @@ export type TMembershipService = {
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }>;
   // The actor's own org membership or, without one, a group's. Accepted or unset unless anyStatus. For the session
   // check on every request, so it reads one row and no roles.
-  findEffectiveOrgMembership(input: {
-    actor: TPrincipalActor;
-    orgId: string;
-    anyStatus?: boolean;
-  }): Promise<TEffectiveOrgMembership | null>;
+  findEffectiveOrgMembership(
+    input: {
+      actor: TPrincipalActor;
+      orgId: string;
+      anyStatus?: boolean;
+    },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null>;
   // The orgs where the actor's membership is accepted and active (see Membership.activeOrgIds).
   findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
   // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
@@ -218,12 +221,15 @@ export class MembershipService implements TMembershipService {
     return this.membershipStore.pageReachableProjects(input);
   }
 
-  findEffectiveOrgMembership(input: {
-    actor: TPrincipalActor;
-    orgId: string;
-    anyStatus?: boolean;
-  }): Promise<TEffectiveOrgMembership | null> {
-    return this.membershipStore.findEffectiveOrgMembership(input);
+  findEffectiveOrgMembership(
+    input: {
+      actor: TPrincipalActor;
+      orgId: string;
+      anyStatus?: boolean;
+    },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null> {
+    return this.membershipStore.findEffectiveOrgMembership(input, options);
   }
 
   listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]> {

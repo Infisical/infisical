@@ -588,10 +588,18 @@ const RemoveDialog = ({
 
 type Popup = "csr" | "import" | "remove";
 
-const useCrossSignedBlocks = (ca: TInternalCertificateAuthority) => {
+const useCrossSignedBlocks = (ca: TInternalCertificateAuthority, editBlockOverride?: string) => {
   const { permission } = useCaScope();
   const active = ca.status === CaStatus.ACTIVE;
   const inactive = active ? undefined : "Enable this CA first";
+  if (editBlockOverride !== undefined) {
+    const manageBlock = editBlockOverride || undefined;
+    return {
+      csrBlock: inactive ?? manageBlock,
+      manageBlock,
+      replaceBlock: inactive ?? manageBlock
+    };
+  }
   const csrBlock =
     inactive ??
     (caBlock(permission, ProjectPermissionCertificateAuthorityActions.Create, ca.name) &&
@@ -758,18 +766,20 @@ const CrossSignedBody = ({
 export const CrossSignedCertificateCard = ({
   ca,
   entitled,
-  docs
+  docs,
+  editBlock
 }: {
   ca: TInternalCertificateAuthority;
   entitled: boolean;
   docs: string;
+  editBlock?: string;
 }) => {
   const {
     data: crossSigned,
     isPending,
     error
   } = useV4Adapter("certificateAuthorities").useCaCrossSignedCert(ca.id, true);
-  const blocks = useCrossSignedBlocks(ca);
+  const blocks = useCrossSignedBlocks(ca, editBlock);
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [popup, setPopup] = useState<Popup>();
   const summary = useMemo(() => (crossSigned ? summarize(crossSigned) : null), [crossSigned]);
