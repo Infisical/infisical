@@ -16,6 +16,7 @@ import {
 export * from "./models/application-resource-roles";
 export * from "./models/permissions/application-roles";
 export * from "./models/pki-resource-roles";
+export { PkiResourcePermissionService } from "./services/pki-resource-permission/service";
 export type {
   TApplicationPermissionService,
   TGetApplicationPermissionInput

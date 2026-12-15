@@ -8,8 +8,8 @@ import {
   ResourceMembershipRole,
   ResourceType
 } from "@app/db/schemas";
-import { PkiResourcePermissionService } from "@app/domains/certificates/cert-manager/ce/services/pki-resource-permission/service";
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { PkiResourcePermissionService } from "@app/domains/certificates/cert-manager/ce/module";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   actorContext,
   actorOrg,

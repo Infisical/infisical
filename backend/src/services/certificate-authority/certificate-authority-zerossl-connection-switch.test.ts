@@ -33,6 +33,7 @@ const buildService = (storedType: CaType = CaType.ZEROSSL) => {
   };
   return certificateAuthorityServiceFactory({
     certificateAuthorityDAL: {
+      primaryNode: vi.fn(),
       findByIdWithAssociatedCa: vi.fn(async () => ca),
       findByNameAndProjectIdWithAssociatedCa: vi.fn(async () => ca)
     },

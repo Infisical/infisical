@@ -137,11 +137,12 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
       subject
     });
     const canManageAccess = permission.can({ action: PkiResourcePermissionActions.ManageAccess, subject });
-    const role: "read" | "operator" | "admin" = permission.hasRole({ slug: ResourceMembershipRole.Admin })
-      ? "admin"
-      : permission.hasRole({ slug: ResourceMembershipRole.Operator })
-        ? "operator"
-        : "read";
+    let role: "read" | "operator" | "admin" = "read";
+    if (permission.hasRole({ slug: ResourceMembershipRole.Admin })) {
+      role = "admin";
+    } else if (permission.hasRole({ slug: ResourceMembershipRole.Operator })) {
+      role = "operator";
+    }
 
     return {
       canRead,

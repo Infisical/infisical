@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 
-import { RESOURCE_SCOPE, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
+import { AccessScope, RESOURCE_SCOPE, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import {
   PKI_RESOURCE_PERMISSION_SUB,
   PkiResourcePermissionActions,
@@ -325,7 +325,7 @@ export const pkiResourceAccessServiceFactory = ({
     // Verify target belongs to this organization (including groups, which parentAccess does not validate).
     if (actorType === PkiResourceMemberKind.Group) {
       const groupOrgMembership = await membershipService.getMember(
-        { scope: "organization", orgId: actor.org.id },
+        { scope: AccessScope.Organization, orgId: actor.org.id },
         Actor.group(actorId),
         { readFrom: ReadFrom.Primary }
       );
@@ -369,7 +369,8 @@ export const pkiResourceAccessServiceFactory = ({
         ifAlreadyMember: "refuse",
         parentAccess: { rootOrgId: actor.org.rootOrgId }
       });
-      saved = added[0];
+      const [firstAdded] = added;
+      saved = firstAdded;
     }
 
     const details = await $buildDetailsMap([saved]);

@@ -321,11 +321,12 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
     const prefix = `${resourceType}:`;
     const rolesByResourceId: Record<string, "admin" | "operator"> = {};
     for (const [k, list] of Object.entries(all)) {
-      if (!k.startsWith(prefix)) continue;
-      const resourceId = k.slice(prefix.length);
-      const match = list.find((g) => g.actorId === "demo-user-1");
-      if (match) {
-        rolesByResourceId[resourceId] = match.role === PkiResourceRole.Admin ? "admin" : "operator";
+      if (k.startsWith(prefix)) {
+        const resourceId = k.slice(prefix.length);
+        const match = list.find((g) => g.actorId === "demo-user-1");
+        if (match) {
+          rolesByResourceId[resourceId] = match.role === PkiResourceRole.Admin ? "admin" : "operator";
+        }
       }
     }
     return ok({ isProjectAdmin: true, rolesByResourceId });

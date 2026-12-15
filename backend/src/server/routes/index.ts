@@ -1437,7 +1437,7 @@ export const registerRoutes = async (
     licenseService
   });
 
-  const pkiResourcePermissionService = domains.certManager.pkiResourcePermissionService;
+  const { pkiResourcePermissionService } = domains.certManager;
 
   const pkiResourceAccessService = pkiResourceAccessServiceFactory({
     membershipService: domains.accessControl.membershipService,
