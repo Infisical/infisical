@@ -1316,6 +1316,18 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
   });
 
   describe(`MembershipStore.findEffectiveOrgMembership contract (${name})`, () => {
+    test("should find nothing for an actor id that is not a UUID", async () => {
+      // Setup
+      const { membershipStore, newOrg } = await arrange();
+      const orgId = await newOrg();
+
+      // Action
+      const found = await membershipStore.findEffectiveOrgMembership({ actor: Actor.identity("not-a-uuid"), orgId });
+
+      // Assert
+      expect(found).toBeNull();
+    });
+
     test("should prefer the actor's own row, even inactive, over a group's", async () => {
       // Setup
       const { seed, membershipStore, newOrg, newUser } = await arrange();

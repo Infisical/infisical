@@ -697,6 +697,8 @@ export class MembershipStore implements TMembershipStore {
     { actor, orgId, anyStatus = false }: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean },
     options?: TReadOptions
   ): Promise<TEffectiveOrgMembership | null> {
+    // A malformed id from a path parameter would fail the uuid cast; no membership can match it.
+    if (!isUuidV4(actor.id) || !isUuidV4(orgId)) return null;
     try {
       const knex = this.connection.reader(options);
       const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
