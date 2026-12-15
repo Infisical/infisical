@@ -81,10 +81,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
   delegatedApprovalService,
   smtpService,
   inAppNotificationService,
-  kmsDataKeyService,
-  projectSlackConfigDAL,
-  microsoftTeamsService,
-  projectMicrosoftTeamsConfigDAL,
+  secretsChatNotificationService,
   queueService,
   secretAccessApprovalGlobalResource,
   licenseService,
@@ -483,11 +480,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
         {
           userDAL,
           userGroupMembershipDAL,
-          projectDAL,
-          projectSlackConfigDAL,
-          kmsDataKeyService,
-          microsoftTeamsService,
-          projectMicrosoftTeamsConfigDAL,
+          secretsChatNotificationService,
           inAppNotificationService,
           smtpService
         }
@@ -834,11 +827,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
           {
             userDAL,
             userGroupMembershipDAL,
-            projectDAL,
-            projectSlackConfigDAL,
-            kmsDataKeyService,
-            microsoftTeamsService,
-            projectMicrosoftTeamsConfigDAL,
+            secretsChatNotificationService,
             inAppNotificationService,
             smtpService
           }

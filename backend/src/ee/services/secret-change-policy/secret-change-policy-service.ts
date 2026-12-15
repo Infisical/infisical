@@ -1,3 +1,4 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Knex } from "knex";
 
 import { ProjectVersion } from "@app/db/schemas";
@@ -49,7 +50,7 @@ export const secretChangePolicyServiceFactory = ({
   secretsPermissionService,
   licenseService,
   autoApprovalService,
-  alertService
+  alertLifecycleService
 }: TSecretChangePolicyServiceFactoryDep) => {
   const {
     findSecretChangePolicyById,
@@ -339,10 +340,9 @@ export const secretChangePolicyServiceFactory = ({
         { status: RequestState.Closed },
         tx
       );
-      await alertService.deleteAlertsForDeletedResource(
-        { resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE, resourceId: policy.id },
-        tx
-      );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE, resourceId: policy.id });
       await approvalPolicyDAL.deleteById(policy.id, tx);
     });
 

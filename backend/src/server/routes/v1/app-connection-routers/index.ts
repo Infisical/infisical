@@ -54,6 +54,7 @@ import { registerJenkinsConnectionRouter } from "./jenkins-connection-router";
 import { registerJiraConnectionRouter } from "./jira-connection-router";
 import { registerKeeperConnectionRouter } from "./keeper-connection-router";
 import { registerKempLoadMasterConnectionRouter } from "./kemp-loadmaster-connection-router";
+import { registerKubernetesConnectionRouter } from "./kubernetes-connection-router";
 import { registerLaravelForgeConnectionRouter } from "./laravel-forge-connection-router";
 import { registerLdapConnectionRouter } from "./ldap-connection-router";
 import { registerLinearConnectionRouter } from "./linear-connection-router";
@@ -104,6 +105,7 @@ import { registerVercelConnectionRouter } from "./vercel-connection-router";
 import { registerWindmillConnectionRouter } from "./windmill-connection-router";
 import { registerWinRMConnectionRouter } from "./winrm-connection-router";
 import { registerZabbixConnectionRouter } from "./zabbix-connection-router";
+import { registerZeroSslConnectionRouter } from "./zerossl-connection-router";
 
 export * from "./app-connection-router";
 
@@ -183,6 +185,7 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.Ona]: registerOnaConnectionRouter,
     [AppConnection.DigiCert]: registerDigiCertConnectionRouter,
     [AppConnection.GoDaddy]: registerGoDaddyConnectionRouter,
+    [AppConnection.ZeroSSL]: registerZeroSslConnectionRouter,
     [AppConnection.TravisCI]: registerTravisCIConnectionRouter,
     [AppConnection.Salesforce]: registerSalesforceConnectionRouter,
     [AppConnection.Snowflake]: registerSnowflakeConnectionRouter,
@@ -212,5 +215,6 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.IncidentIo]: registerIncidentIoConnectionRouter,
     [AppConnection.SentinelOne]: registerSentinelOneConnectionRouter,
     [AppConnection.Linear]: registerLinearConnectionRouter,
-    [AppConnection.Rfc2136]: registerRfc2136ConnectionRouter
+    [AppConnection.Rfc2136]: registerRfc2136ConnectionRouter,
+    [AppConnection.Kubernetes]: registerKubernetesConnectionRouter
   };

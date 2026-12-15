@@ -3,8 +3,9 @@ import { Knex } from "knex";
 import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TOrgIdentityMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -13,9 +14,8 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/alert/providers/identity-credential-alert-provider";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
+import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 import { getIdentityActiveLockoutAuthMethods } from "@app/services/identity/identity-fns";
 
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
@@ -40,7 +40,7 @@ import { newProjectMembershipIdentityFactory } from "./project/project-membershi
 
 type TMembershipIdentityServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within">;
-  orgMembershipService: TOrgMembershipService;
+  orgIdentityMembershipService: TOrgIdentityMembershipService;
   projectMembershipService: Pick<
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
@@ -57,7 +57,7 @@ type TMembershipIdentityServiceFactoryDep = {
   >;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore" | "incrementSeededWithExpiry">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   identityAccessTokenService: Pick<
     TIdentityAccessTokenServiceFactory,
     "insertOrgMembershipRevocationMarker" | "removeOrgMembershipRevocationMarkers" | "bumpIdentityRevocationVersion"
@@ -70,7 +70,7 @@ export type TMembershipIdentityServiceFactory = ReturnType<typeof membershipIden
 
 export const membershipIdentityServiceFactory = ({
   membershipService,
-  orgMembershipService,
+  orgIdentityMembershipService,
   projectMembershipService,
   membershipIdentityDAL,
   orgPermissionService,
@@ -81,7 +81,7 @@ export const membershipIdentityServiceFactory = ({
   applicationMembershipCleanupService,
   projectDAL,
   keyStore,
-  alertService,
+  alertLifecycleService,
   identityAccessTokenService,
   projectAccessRevokeService,
   auditLogService
@@ -114,7 +114,7 @@ export const membershipIdentityServiceFactory = ({
   // The revocation markers are written in the same tx as the membership.
   const $createOrgMembership = async (dto: TCreateMembershipIdentityDTO) => {
     const { identityId } = dto.data;
-    const addition = await orgMembershipService.authorizeIdentityAdd({
+    const addition = await orgIdentityMembershipService.authorizeIdentityAdd({
       actor: dto.actor,
       identityId,
       roles: dto.data.roles,
@@ -128,7 +128,7 @@ export const membershipIdentityServiceFactory = ({
     });
 
     const membership = await membershipIdentityDAL.transaction(async (tx) => {
-      await orgMembershipService.within(sealKnexTransaction(tx)).addMember(addition);
+      await orgIdentityMembershipService.within(sealKnexTransaction(tx)).addMember(addition);
       // Re-adding an identity that was previously removed must lift the org-scoped
       // token revocation, atomically with the membership insert.
       await identityAccessTokenService.removeOrgMembershipRevocationMarkers({
@@ -149,7 +149,7 @@ export const membershipIdentityServiceFactory = ({
 
   const $updateOrgMembership = async (dto: TUpdateMembershipIdentityDTO) => {
     const { identityId } = dto.selector;
-    const change = await orgMembershipService.authorizeIdentityUpdate({
+    const change = await orgIdentityMembershipService.authorizeIdentityUpdate({
       actor: dto.actor,
       identityId,
       roles: dto.data.roles,
@@ -160,7 +160,9 @@ export const membershipIdentityServiceFactory = ({
     let shouldRevokeOrgTokens = false;
     let shouldRestoreOrgTokens = false;
     const membershipDoc = await membershipIdentityDAL.transaction(async (tx) => {
-      const { wasActive, membership } = await orgMembershipService.within(sealKnexTransaction(tx)).applyChange(change);
+      const { wasActive, membership } = await orgIdentityMembershipService
+        .within(sealKnexTransaction(tx))
+        .applyChange(change);
       shouldRevokeOrgTokens = dto.data.isActive === false && wasActive !== false;
       shouldRestoreOrgTokens = dto.data.isActive === true && wasActive === false;
 
@@ -279,10 +281,9 @@ export const membershipIdentityServiceFactory = ({
 
     // Durable deny atomic with the org-membership removal.
     await identityAccessTokenService.insertOrgMembershipRevocationMarker({ identityId, orgId, tx });
-    await alertService.deleteAlertsForResource(
-      { orgId, resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identityId },
-      tx
-    );
+    await alertLifecycleService
+      .within(sealKnexTransaction(tx))
+      .deleteAlertsForResource({ orgId, resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identityId });
 
     return revoked;
   };
@@ -295,7 +296,7 @@ export const membershipIdentityServiceFactory = ({
 
   const $authorizeOrgRemoval = async (dto: TDeleteMembershipIdentityDTO) => {
     const { identityId } = dto.selector;
-    const { membershipId } = await orgMembershipService.authorizeIdentityRemoval({
+    const { membershipId } = await orgIdentityMembershipService.authorizeIdentityRemoval({
       actor: dto.actor,
       identityId,
       assertIdentity: async () => {
@@ -366,15 +367,12 @@ export const membershipIdentityServiceFactory = ({
         tx
       );
 
-      await alertService.deleteAlertsForResource(
-        {
-          orgId: scopeData.orgId,
-          projectId: scopeData.projectId,
-          resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
-          resourceId: dto.selector.identityId
-        },
-        tx
-      );
+      await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForResource({
+        orgId: scopeData.orgId,
+        projectId: scopeData.projectId,
+        resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
+        resourceId: dto.selector.identityId
+      });
 
       return doc;
     };

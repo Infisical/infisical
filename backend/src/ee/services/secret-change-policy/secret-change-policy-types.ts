@@ -1,10 +1,10 @@
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { Knex } from "knex";
 
 import { TProjectEnvironments, TSecretApprovalPolicies } from "@app/db/schemas";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -178,5 +178,5 @@ export type TSecretChangePolicyServiceFactoryDep = {
     TAutoApprovalServiceFactory,
     "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
   >;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };

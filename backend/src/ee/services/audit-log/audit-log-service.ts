@@ -49,6 +49,7 @@ import {
   EventType,
   TAuditLogCollapsedFlushJobData,
   TAuditLogCollapseSummary,
+  TAuditLogReadFilter,
   TAuditLogServiceFactory,
   TCreateAuditLogDTO
 } from "./audit-log-types";
@@ -157,7 +158,16 @@ export const auditLogServiceFactory = ({
     return buildCertificateFilter(parsed, matches, certificateRequestIds);
   };
 
-  const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {
+  // null means the event-class filter matches no event types, so the read is empty.
+  const $prepareAuditLogRead = async ({
+    actor,
+    filter,
+    planRefusal
+  }: {
+    actor: TActorContext;
+    filter: TAuditLogReadFilter;
+    planRefusal: string;
+  }) => {
     // Products with their own permission model (e.g. PAM) scope logs by resource
     let pamScope: TPamAuditLogScope | null = null;
 
@@ -178,9 +188,7 @@ export const auditLogServiceFactory = ({
 
     const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.AuditLogs)) {
-      throw new BadRequestError({
-        message: "Failed to list audit logs due to plan restriction. Upgrade your plan to view audit logs."
-      });
+      throw new BadRequestError({ message: planRefusal });
     }
 
     if (filter.auditLogActorId && filter.actorType && !ACTOR_TYPE_TO_METADATA_ID_KEY[filter.actorType]) {
@@ -190,12 +198,12 @@ export const auditLogServiceFactory = ({
     }
 
     const appCfg = getConfig();
-    const useClickHouse = appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED && clickhouseAuditLogDAL;
+    const useClickHouse = Boolean(appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED && clickhouseAuditLogDAL);
 
     let eventTypeFilter: { eventType?: EventType[]; excludeEventType?: EventType[] } = { eventType: filter.eventType };
     if (filter.eventClass?.length) {
       const resolved = resolveEventClassFilter(filter.eventClass, filter.eventType);
-      if (!resolved) return [];
+      if (!resolved) return null;
       eventTypeFilter = resolved;
     }
 
@@ -203,28 +211,40 @@ export const auditLogServiceFactory = ({
       ? await $resolveCertificateFilter({ value: filter.certificate, orgId: actor.org.id, projectId: filter.projectId })
       : undefined;
 
-    const findArgs = {
-      startDate: filter.startDate,
-      endDate: filter.endDate,
-      limit: filter.limit,
-      offset: filter.offset,
-      ...eventTypeFilter,
-      userAgentType: filter.userAgentType,
-      actorId: filter.auditLogActorId,
-      actorType: filter.actorType,
-      eventMetadata: filter.eventMetadata,
-      secretPath: filter.secretPath,
-      secretKey: filter.secretKey,
-      environment: filter.environment,
-      orgId: actor.org.id,
-      ...(filter.projectId ? { projectId: filter.projectId } : {}),
-      ...(pamScope ? { pamScope } : {}),
-      ...(certificateFilter ? { certificateFilter } : {})
+    return {
+      useClickHouse,
+      findArgs: {
+        startDate: filter.startDate,
+        endDate: filter.endDate,
+        ...eventTypeFilter,
+        userAgentType: filter.userAgentType,
+        actorId: filter.auditLogActorId,
+        actorType: filter.actorType,
+        eventMetadata: filter.eventMetadata,
+        secretPath: filter.secretPath,
+        secretKey: filter.secretKey,
+        environment: filter.environment,
+        orgId: actor.org.id,
+        ...(filter.projectId ? { projectId: filter.projectId } : {}),
+        ...(pamScope ? { pamScope } : {}),
+        ...(certificateFilter ? { certificateFilter } : {})
+      }
     };
+  };
+
+  const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {
+    const prepared = await $prepareAuditLogRead({
+      actor,
+      filter,
+      planRefusal: "Failed to list audit logs due to plan restriction. Upgrade your plan to view audit logs."
+    });
+    if (!prepared) return [];
+
+    const findArgs = { ...prepared.findArgs, limit: filter.limit, offset: filter.offset };
 
     // If ClickHouse querying is enabled and available, use it instead of Postgres
     let auditLogs;
-    if (useClickHouse) {
+    if (prepared.useClickHouse && clickhouseAuditLogDAL) {
       logger.debug("Querying audit logs from ClickHouse");
       auditLogs = await clickhouseAuditLogDAL.find(findArgs);
     } else {
@@ -238,6 +258,20 @@ export const auditLogServiceFactory = ({
       event: { type: logEventType, class: getAuditLogEventClass(logEventType), metadata: eventMetadata },
       actor: { type: eActor, metadata: actorMetadata }
     }));
+  };
+
+  const countAuditLogs: TAuditLogServiceFactory["countAuditLogs"] = async ({ actor, filter }) => {
+    const prepared = await $prepareAuditLogRead({
+      actor,
+      filter,
+      planRefusal: "Failed to count audit logs due to plan restriction. Upgrade your plan to view audit logs."
+    });
+    if (!prepared) return { count: 0, truncated: false };
+
+    if (prepared.useClickHouse && clickhouseAuditLogDAL) {
+      return clickhouseAuditLogDAL.countMatches(prepared.findArgs);
+    }
+    return auditLogDAL.countMatches(prepared.findArgs);
   };
 
   const createAuditLog: TAuditLogServiceFactory["createAuditLog"] = async (data) => {
@@ -499,6 +533,7 @@ export const auditLogServiceFactory = ({
     createCollapsedAuditLog,
     recordPermissionDenied,
     listAuditLogs,
+    countAuditLogs,
     getAuditLogPostgresStorageStatus,
     checkPostgresAuditLogVolumeMigrationAlert
   };

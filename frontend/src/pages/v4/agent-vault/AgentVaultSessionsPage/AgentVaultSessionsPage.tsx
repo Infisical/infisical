@@ -447,8 +447,8 @@ const SessionsEmpty = ({
         size="sm"
         media="bare"
         icon="package"
-        title="No access bundles granted to you"
-        description="Ask an admin to grant you an access bundle."
+        title="Nothing granted to you yet"
+        description="Ask an admin to grant you an access bundle, or a service or skill on its own."
       />
     );
   return (

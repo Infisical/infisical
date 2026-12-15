@@ -1,8 +1,11 @@
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -43,7 +46,8 @@ import {
   SCHEDULED_HEALTH_CHECK_MESSAGE_SUBJECT,
   THealthCheckCommandResult
 } from "./pki-sync-health-check-command-fns";
-import { commandNeedsCertificateData, HostCommandFailure } from "./pki-sync-host-command-fns";
+import { commandNeedsCertificateData, HostCommandFailure, HostCommandVariable } from "./pki-sync-host-command-fns";
+import { isHostCommandVariableAvailable } from "./pki-sync-maps";
 import { getPkiSyncTargetHost } from "./pki-sync-target-host-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncFilters, TPkiSyncRaw } from "./pki-sync-types";
 
@@ -87,8 +91,12 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
 };
 
 class HealthCheckBusyError extends Error {}
@@ -103,7 +111,27 @@ export enum HealthCheckSkipReason {
 
 type THealthCheckOutcome =
   | { result: THealthCheckCommandResult; skipped?: never }
-  | { result?: never; skipped: HealthCheckSkipReason };
+  | { result?: never; skipped: HealthCheckSkipReason; destination?: PkiSync };
+
+// A sync's linked certificates that are revoked, expired or renewed are not delivered, so they don't count.
+const NO_CERTIFICATE_DATA_MESSAGE =
+  "The health check did not run because it uses a variable that names a certificate and this sync has no active certificate linked. Link an active certificate";
+
+const SKIP_MESSAGES: Record<HealthCheckSkipReason, string> = {
+  [HealthCheckSkipReason.SyncGone]: "This sync no longer exists.",
+  [HealthCheckSkipReason.CommandCleared]: "This sync no longer has a health check configured.",
+  [HealthCheckSkipReason.SyncInProgress]:
+    "The health check did not run because a sync is already delivering to this host. Try again in a moment.",
+  [HealthCheckSkipReason.NoCertificateData]: `${NO_CERTIFICATE_DATA_MESSAGE}, or use {{certificateDirectory}}.`,
+  [HealthCheckSkipReason.NotSupported]: "Health checks are not supported for this destination."
+};
+
+export const getHealthCheckSkipMessage = (reason: HealthCheckSkipReason, destination?: PkiSync): string =>
+  reason === HealthCheckSkipReason.NoCertificateData &&
+  destination &&
+  !isHostCommandVariableAvailable(destination, HostCommandVariable.CertificateDirectory)
+    ? `${NO_CERTIFICATE_DATA_MESSAGE}.`
+    : SKIP_MESSAGES[reason];
 
 export type TPkiSyncHealthCheckQueueFactory = ReturnType<typeof pkiSyncHealthCheckQueueFactory>;
 
@@ -125,8 +153,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
   auditLogService,
   inAppNotificationService,
   pkiApplicationDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService
 }: TPkiSyncHealthCheckQueueFactoryDep) => {
   const appCfg = getConfig();
 
@@ -347,8 +376,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
           const checkResult = await PkiSyncFns.runHealthCheck(pkiSyncWithCredentials, certificateMap, {
             certificateSyncDAL,
             certificateDAL,
-            gatewayV2Service,
-            gatewayPoolService,
+            gatewayConnectionService,
+            gatewayRoutingService,
+            gatewayReadService,
             keyStore
           });
           if (!checkResult) {
@@ -365,7 +395,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
       }
     );
 
-    if (typeof result === "string") return { skipped: result };
+    if (typeof result === "string") return { skipped: result, destination: pkiSync.destination };
 
     await auditLogService.createAuditLog({
       ...(auditLogInfo ?? { actor: { type: ActorType.PLATFORM, metadata: {} } }),
@@ -385,16 +415,6 @@ export const pkiSyncHealthCheckQueueFactory = ({
     return { result };
   };
 
-  const SKIP_MESSAGES: Record<HealthCheckSkipReason, string> = {
-    [HealthCheckSkipReason.SyncGone]: "This sync no longer exists.",
-    [HealthCheckSkipReason.CommandCleared]: "This sync no longer has a health check configured.",
-    [HealthCheckSkipReason.SyncInProgress]:
-      "The health check did not run because a sync is already delivering to this host. Try again in a moment.",
-    [HealthCheckSkipReason.NoCertificateData]:
-      "The health check did not run because it uses a variable that names a certificate and this sync has none linked. Link a certificate, or use {{certificateDirectory}}.",
-    [HealthCheckSkipReason.NotSupported]: "Health checks are not supported for this destination."
-  };
-
   const runHealthCheckNow = async (syncId: string, auditLogInfo?: AuditLogInfo) => {
     let outcome;
 
@@ -406,7 +426,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
 
     if (outcome.result) return outcome.result;
 
-    throw new BadRequestError({ message: SKIP_MESSAGES[outcome.skipped] });
+    throw new BadRequestError({ message: getHealthCheckSkipMessage(outcome.skipped, outcome.destination) });
   };
 
   const testTargetHostReachable = async (args: {
@@ -446,8 +466,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
     await PkiSyncFns.testReachability(target, {
       certificateSyncDAL,
       certificateDAL,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
+      gatewayReadService,
       keyStore
     }).catch((err) => {
       if (err instanceof PkiSyncError) throw new BadRequestError({ message: err.message });
@@ -467,7 +488,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
     syncOptions: Record<string, unknown>;
   }) => {
     const linkedCertificates = await $certificatesForTest(args);
-    assertHealthCheckCommandIsTestable(args.syncOptions, Object.keys(linkedCertificates).length > 0);
+    assertHealthCheckCommandIsTestable(args.syncOptions, args.destination, Object.keys(linkedCertificates).length > 0);
 
     const connection = await appConnectionDAL.findById(args.connectionId);
     if (!connection) {
@@ -502,8 +523,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
       const result = await PkiSyncFns.runHealthCheck(target, linkedCertificates, {
         certificateSyncDAL,
         certificateDAL,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
+        gatewayReadService,
         keyStore
       }).catch((err) => {
         if (err instanceof PkiSyncError) throw new BadRequestError({ message: err.message });

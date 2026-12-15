@@ -37,6 +37,10 @@ import {
   TCustomExtensionRule,
   validateCustomExtensionValue
 } from "../certificate-common/certificate-extension-fns";
+import {
+  assertCompositeAlgorithmAvailable,
+  assertPolicyKeyUsagesIssuable
+} from "../certificate-common/certificate-utils";
 import { assertPkiResourceInActorOrg } from "../certificate-common/pki-org-scope-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TCertificatePolicyDALFactory } from "./certificate-policy-dal";
@@ -842,6 +846,11 @@ export const certificatePolicyServiceFactory = ({
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
     }
 
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
+    assertPolicyKeyUsagesIssuable(consolidatedData.algorithms?.keyAlgorithm, consolidatedData.keyUsages?.required);
+
     // Generate slug from name and ensure it's unique within project
     if (consolidatedData.customExtensions) {
       validateCustomExtensionPolicy(consolidatedData.customExtensions);
@@ -917,6 +926,22 @@ export const certificatePolicyServiceFactory = ({
 
     if (consolidatedData.extendedKeyUsages) {
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
+    }
+
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
+
+    const effectiveAlgorithms =
+      consolidatedData.algorithms === undefined
+        ? (existingTemplate.algorithms as { keyAlgorithm?: string[] } | null)
+        : consolidatedData.algorithms;
+    const effectiveKeyUsages =
+      consolidatedData.keyUsages === undefined
+        ? (existingTemplate.keyUsages as { required?: string[] } | null)
+        : consolidatedData.keyUsages;
+    if (consolidatedData.algorithms !== undefined || consolidatedData.keyUsages !== undefined) {
+      assertPolicyKeyUsagesIssuable(effectiveAlgorithms?.keyAlgorithm, effectiveKeyUsages?.required);
     }
 
     const isChangingNames = consolidatedData.subject !== undefined || consolidatedData.sans !== undefined;

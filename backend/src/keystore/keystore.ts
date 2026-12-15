@@ -20,8 +20,6 @@ export const PgSqlLock = {
   SecretRotationV2Creation: (folderId: string) => pgAdvisoryLockHashText(`secret-rotation-v2-creation:${folderId}`),
   CreateProject: (orgId: string) => pgAdvisoryLockHashText(`create-project:${orgId}`),
   OrgInviteSeats: (orgId: string) => pgAdvisoryLockHashText(`org-invite-seats:${orgId}`),
-  AlertsPerResource: (resourceType: string, resourceId: string) =>
-    pgAdvisoryLockHashText(`alerts-per-resource:${resourceType}:${resourceId}`),
   CreateOrganization: (userId: string) => pgAdvisoryLockHashText(`create-organization:${userId}`),
   CreateFolder: (envId: string, projectId: string) => pgAdvisoryLockHashText(`create-folder:${envId}-${projectId}`),
   InstanceRelayConfigInit: () => pgAdvisoryLockHashText("instance-relay-config-init"),
@@ -148,9 +146,6 @@ export const KeyStorePrefixes = {
   ActiveSSEConnections: (projectId: string, identityId: string, connectionId: string) =>
     `sse-connections:${projectId}:${identityId}:${connectionId}` as const,
   RecentAnnouncements: "announcements:recent" as const,
-
-  AlertChannelTestCooldown: (orgId: string, actorId: string, channelType: string) =>
-    `alert-channel-test-cooldown:${orgId}:${actorId}:${channelType}` as const,
 
   // Postgres key_value_store key (pgIncrementBy/pgGetIntItem), not a Redis key
   ProjectFolderPermissionVersion: (projectId: string) => `project-folder-permission-version:${projectId}` as const,
@@ -296,6 +291,10 @@ export const KeyStorePrefixes = {
 
   TelemetryAggregatedEventStream: (event: string, bucketId: string) =>
     `telemetry-agg-stream:${event}:${bucketId}` as const,
+  TelemetryAggregatedEventStreamPublishing: (event: string, bucketId: string) =>
+    `telemetry-agg-publishing:${event}:${bucketId}` as const,
+  TelemetryAggregatedEventStreamPublishAttempts: (event: string, bucketId: string) =>
+    `telemetry-agg-publish-attempts:${event}:${bucketId}` as const,
 
   AuditLogStreamFlushDebounce: (streamId: string) => `audit-log-stream:${streamId}:flush-debounce` as const,
   SecretReadActivityGate: (day: string, actorId: string, scope: string) =>
@@ -340,7 +339,6 @@ export const KeyStoreTtls = {
   MfaSessionInSeconds: 300, // 5 minutes
   RecentMfaAuthInSeconds: 600, // 10 minutes
   MfaCodeResendCooldownInSeconds: 60, // 1 minute
-  AlertChannelTestCooldownInSeconds: 60, // 1 minute
 
   WebAuthnChallengeInSeconds: 300, // 5 minutes
   UsedTotpCodeInSeconds: 120, // covers the full ±30s acceptance window (window:1 → 90s) with margin
@@ -348,7 +346,7 @@ export const KeyStoreTtls = {
   TelemetryIdentifyIdentityInSeconds: 86400, // 24 hours
   RefreshTokenGraceInSeconds: 10,
   // Outlives the slowest rotation: knex's default 60s wait for a pool connection plus the update's 5s bound
-  // (REFRESH_ROTATION_DB_TIMEOUT_MS), so the entry is still there when the new version commits.
+  // (REFRESH_ROTATION_DB_TIMEOUT_MS, User Accounts' session store), so the entry is there when the new version commits.
   RefreshTokenGracePendingInSeconds: 75,
   EmailSignupOtpInSeconds: 300, // 5 minutes
   EmailDispatchCooldownInSeconds: 60, // 1 minute

@@ -5,7 +5,8 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { accessControlServices } from "../../testing/access-control-services";
 
 describe("Org exit on Postgres", () => {
-  const h = setupIntegration();
+  // Its 65,600 projects would slow every instance-wide read in the worker's shared database for the files after it.
+  const h = setupIntegration({ freshDatabase: true });
 
   test("should revoke an actor's access across an org with more projects than a query may bind", async () => {
     // Setup

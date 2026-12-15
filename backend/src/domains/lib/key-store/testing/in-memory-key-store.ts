@@ -29,6 +29,19 @@ export class InMemoryKeyStore implements TDomainKeyStore {
 
   getItems = async (keys: string[], prefix?: string) => keys.map((key) => this.read(InMemoryKeyStore.key(key, prefix)));
 
+  getItemPrimary = async (key: string, prefix?: string) => this.read(InMemoryKeyStore.key(key, prefix));
+
+  getItemsPrimary = async (keys: string[], prefix?: string) =>
+    keys.map((key) => this.read(InMemoryKeyStore.key(key, prefix)));
+
+  // Redis TTL: -2 for a missing key, -1 for a key with no expiry, else whole seconds left.
+  ttl = async (key: string) => {
+    if (this.read(key) === null) return -2;
+    const { expiresAt } = this.entries.get(key) as TEntry;
+    if (expiresAt === Infinity) return -1;
+    return Math.ceil((expiresAt - this.now()) / 1000);
+  };
+
   setItemWithExpiry = async (
     key: string,
     expiryInSeconds: number | string,
@@ -57,6 +70,89 @@ export class InMemoryKeyStore implements TDomainKeyStore {
   deleteItemIfValue = async (key: string, value: string) => {
     if (this.read(key) !== value) return false;
     return this.entries.delete(key);
+  };
+
+  deleteItemsByKeyIn = async (keys: string[]) => {
+    let deleted = 0;
+    keys.forEach((key) => {
+      if (this.read(key) !== null && this.entries.delete(key)) deleted += 1;
+    });
+    return deleted;
+  };
+
+  // INCRBY keeps the key's TTL, and creates a missing key with none.
+  incrementBy = async (key: string, value: number) => {
+    const next = Number(this.read(key) ?? 0) + value;
+    this.entries.set(key, { value: String(next), expiresAt: this.entries.get(key)?.expiresAt ?? Infinity });
+    return next;
+  };
+
+  // Deletes the key instead of taking it to zero or below, like the Redis script.
+  decrementByOrDelete = async (key: string) => {
+    const current = Number(this.read(key) ?? 0);
+    if (current <= 1) {
+      this.entries.delete(key);
+      return 0;
+    }
+    const expiresAt = this.entries.get(key)?.expiresAt ?? Infinity;
+    this.entries.set(key, { value: String(current - 1), expiresAt });
+    return current - 1;
+  };
+
+  // Picks the lowest base plus reserved count, ties to the first, and increments it. The expiry is set only on the
+  // first increment. Returns the 1-based index, or 0 when no keys were given.
+  claimLeastLoaded = async (keys: string[], baseOccupancies: number[], expiryInSeconds: number) => {
+    if (keys.length === 0) return 0;
+    if (keys.length !== baseOccupancies.length) {
+      throw new Error("claimLeastLoaded: baseOccupancies must have one entry per key");
+    }
+    let bestIdx = 0;
+    let bestTotal: number | undefined;
+    keys.forEach((key, i) => {
+      const total = baseOccupancies[i] + Number(this.read(key) ?? 0);
+      if (bestTotal === undefined || total < bestTotal) {
+        bestTotal = total;
+        bestIdx = i;
+      }
+    });
+    const key = keys[bestIdx];
+    const current = Number(this.read(key) ?? 0);
+    const expiresAt =
+      current === 0 ? this.now() + expiryInSeconds * 1000 : (this.entries.get(key)?.expiresAt ?? Infinity);
+    this.entries.set(key, { value: String(current + 1), expiresAt });
+    return bestIdx + 1;
+  };
+
+  incrementByAndRefreshExpiryIfUnderLimit = async (key: string, limit: number, expiryInSeconds: number) => {
+    const next = Number(this.read(key) ?? 0) + 1;
+    if (next > limit) return -1;
+    await this.setItemWithExpiry(key, expiryInSeconds, next);
+    return next;
+  };
+
+  // The expiry is set only when the key has none, so it counts from the first write.
+  incrementByIfUnderLimitWithFixedExpiry = async (
+    key: string,
+    value: number,
+    limit: number,
+    expiryInSeconds: number
+  ) => {
+    const current = Number(this.read(key) ?? 0);
+    if (current + value > limit) return -1;
+    const expiresAt = this.entries.get(key)?.expiresAt ?? this.now() + expiryInSeconds * 1000;
+    this.entries.set(key, { value: String(current + value), expiresAt });
+    return current + value;
+  };
+
+  // An exact set stands in for the HyperLogLog; the TTL rolls forward on every probe like the Redis script.
+  probeDistinctMember = async (key: string, member: string, expiryInSeconds: number) => {
+    if (this.read(key) === null) this.distinctMembers.delete(key);
+    const members = this.distinctMembers.get(key) ?? new Set<string>();
+    const isNew = !members.has(member);
+    members.add(member);
+    this.distinctMembers.set(key, members);
+    await this.setItemWithExpiry(key, expiryInSeconds, "hll");
+    return isNew;
   };
 
   incrementByWithExpiry = async (key: string, value: number, expiryInSeconds: number): Promise<number> => {
@@ -120,6 +216,8 @@ export class InMemoryKeyStore implements TDomainKeyStore {
   private streamSeq = 0;
 
   private readonly locks = new Set<string>();
+
+  private readonly distinctMembers = new Map<string, Set<string>>();
 
   private static streamSeqOf(id: string): number {
     return Number(id.split("-")[0]);

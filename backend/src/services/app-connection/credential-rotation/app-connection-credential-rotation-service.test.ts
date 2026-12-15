@@ -51,8 +51,8 @@ const buildService = () => {
     kmsDataKeyService,
     keyStore: {},
     queueService: {},
-    gatewayV2Service: {},
-    gatewayPoolService: {}
+    gatewayConnectionService: {},
+    gatewayRoutingService: {}
   } as unknown as Parameters<typeof appConnectionCredentialRotationServiceFactory>[0]);
 
   return { service, appConnectionDAL, rotationDAL, kmsDataKeyService };

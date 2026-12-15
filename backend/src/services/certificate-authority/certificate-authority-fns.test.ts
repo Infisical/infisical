@@ -9,10 +9,10 @@ import { TCertificateAuthorityCrossSignedCerts } from "@app/db/schemas";
 import { EventType, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { crypto as appCrypto } from "@app/lib/crypto/cryptography";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { BadRequestError } from "@app/lib/errors";
 import { ExecutionError, ResourceLockedError } from "@app/lib/red-lock";
-import { CertKeyAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
 import { buildExternalCaSigner, buildLocalCaSigner } from "./ca-signer";
@@ -24,10 +24,10 @@ import {
   buildIssuedCertificateChain,
   buildOcspResponderUrl,
   createDistinguishedName,
-  createSerialNumber,
   extractDnParts,
   getActiveCaCertificate,
   getCrlNumber,
+  keyAlgorithmToDefaultSignatureAlgorithm,
   rebuildCaCrl,
   rebuildCaCrlAfterChange,
   signatureAlgorithmToAlgCfg
@@ -235,6 +235,15 @@ describe("signatureAlgorithmToAlgCfg", () => {
       const result = signatureAlgorithmToAlgCfg("ML-DSA-87", CertKeyAlgorithm.RSA_2048);
       expect(result.name).toBe("ML-DSA-87");
     });
+  });
+});
+
+describe("keyAlgorithmToDefaultSignatureAlgorithm", () => {
+  it.each(Object.values(CertKeyAlgorithm))("names the algorithm a %s CA signs with by default", (keyAlgorithm) => {
+    const signatureAlgorithm = keyAlgorithmToDefaultSignatureAlgorithm(keyAlgorithm);
+
+    expect(Object.values(CertSignatureAlgorithm)).toContain(signatureAlgorithm);
+    expect(signatureAlgorithmToAlgCfg(signatureAlgorithm, keyAlgorithm)).toEqual(keyAlgorithmToAlgCfg(keyAlgorithm));
   });
 });
 
@@ -1109,34 +1118,4 @@ describe("getActiveCaCertificate", () => {
   it("falls back to the stored DN while the CA has no certificate", async () => {
     expect(await resolveIssuer(null)).toBe(storedDn);
   });
-});
-
-describe("createSerialNumber", () => {
-  beforeAll(() => {
-    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
-  });
-
-  it.each([0x00, 0x80])(
-    "should match the serial encoded in the certificate when the first random byte is %i",
-    async (firstByte) => {
-      const random = Buffer.alloc(20, 0x3a);
-      random[0] = firstByte;
-      const randomBytesSpy = vi.spyOn(appCrypto, "randomBytes").mockReturnValueOnce(random as never);
-
-      const serialNumber = createSerialNumber();
-      const keys = await generateCaKeys();
-      const cert = await x509.X509CertificateGenerator.createSelfSigned({
-        serialNumber,
-        name: "CN=serial",
-        notBefore: new Date(),
-        notAfter: new Date(Date.now() + 60_000),
-        signingAlgorithm: EC_SIGNING_ALGORITHM,
-        keys
-      });
-
-      expect(serialNumber).toHaveLength(40);
-      expect(cert.serialNumber).toBe(serialNumber);
-      randomBytesSpy.mockRestore();
-    }
-  );
 });

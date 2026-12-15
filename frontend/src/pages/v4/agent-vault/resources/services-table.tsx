@@ -17,7 +17,7 @@ import {
 } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline } from "@infisical/cipher/ui/layout";
+import { Inline, InlineItem } from "@infisical/cipher/ui/layout";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
@@ -41,18 +41,18 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
-import { DateCell, ServiceIcon } from "./shared";
+import { DateCell, descriptionLine, ServiceIcon, useFittingCount } from "./shared";
 
 import css from "./resources.module.css";
 
 const detailRoute = v4Path(
   "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
 );
-const HOSTS_SHOWN = 2;
 const BUNDLES_SHOWN = 2;
 
 export type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
+  isGranted?: boolean;
 };
 
 const Overflow = ({ shown, hidden }: { shown: ReactNode; hidden: string[] }) => (
@@ -66,20 +66,38 @@ const Overflow = ({ shown, hidden }: { shown: ReactNode; hidden: string[] }) => 
   </Inline>
 );
 
+// Hosts that would be cut off move into "+N"; the first always shows, truncated only when it alone is too long.
+const HostList = ({ hosts }: { hosts: string[] }) => {
+  const { rowRef, measureRef, count } = useFittingCount(false, hosts.length, hosts);
+  const shown = hosts.slice(0, count).join(", ");
+  const hidden = hosts.slice(count);
+  return (
+    <Inline ref={rowRef} gap={8} align="center" wrap={false} className={css.fitRow}>
+      <Meta mono truncate title={hosts.join(", ")}>
+        {shown}
+      </Meta>
+      {hidden.length > 0 && (
+        <InlineItem shrink={false}>
+          <Tooltip content={hidden.join(", ")}>
+            <Meta tabIndex={0}>+{hidden.length}</Meta>
+          </Tooltip>
+        </InlineItem>
+      )}
+      <div ref={measureRef} className={css.fitMeasure} aria-hidden inert>
+        {hosts.map((host, index) => (
+          <Meta key={host} mono>
+            {index < hosts.length - 1 ? `${host},` : host}
+          </Meta>
+        ))}
+        <Meta>+{hosts.length}</Meta>
+      </div>
+    </Inline>
+  );
+};
+
 const Target = ({ service }: { service: TAgentVaultService }) => {
   if (service.type === AgentVaultServiceType.Http) {
-    const hosts = displayHostPattern(service.hostPattern).split(", ");
-    const shown = hosts.slice(0, HOSTS_SHOWN).join(", ");
-    return (
-      <Overflow
-        shown={
-          <Meta mono title={shown}>
-            {shown}
-          </Meta>
-        }
-        hidden={hosts.slice(HOSTS_SHOWN)}
-      />
-    );
+    return <HostList hosts={displayHostPattern(service.hostPattern).split(", ")} />;
   }
   const target =
     service.type === AgentVaultServiceType.Mcp
@@ -158,6 +176,7 @@ export const ServicesTable = ({
   pagination,
   onEdit,
   onSetUp,
+  onManageAccess,
   fromAllView = false
 }: {
   orgId: string;
@@ -172,6 +191,8 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
+  // Set for whoever can grant a service on its own. Never on a bundle's page, which manages the bundle's grants.
+  onManageAccess?: (service: TListedService) => void;
   fromAllView?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -179,6 +200,7 @@ export const ServicesTable = ({
   const removeService = resources.useRemoveAccessBundleService(projectId);
   const [removing, setRemoving] = useState<TListedService>();
   const isBundle = Boolean(accessBundleId);
+  const manageAccess = isBundle ? undefined : onManageAccess;
 
   const renderNameBadges = (service: TListedService) => (
     <>
@@ -202,13 +224,9 @@ export const ServicesTable = ({
           <span title={service.name} className={css.name}>
             {service.name}
           </span>
-          {service.description && (
-            <Meta mono={false} title={service.description} className={css.description}>
-              {service.description}
-            </Meta>
-          )}
         </Inline>
       ),
+      secondary: (service) => descriptionLine(service.description, css.afterServiceIcon),
       badges: renderNameBadges
     },
     {
@@ -231,26 +249,39 @@ export const ServicesTable = ({
       : [
           {
             id: "accessBundles",
-            header: "Access bundles",
+            header: fromAllView ? "Access bundles" : "Access",
             width: 200,
             render: (service: TListedService) => {
               const bundles = service.accessBundles ?? [];
-              if (!bundles.length) return null;
+              // The all-resources view describes the service, not the viewer, so it leaves out the viewer's own grant.
+              const isGranted = Boolean(service.isGranted) && !fromAllView;
+              if (!bundles.length && !isGranted) return null;
+              // The caller's own grant on the service comes first and takes one of the shown places.
+              const bundlesShown = isGranted ? BUNDLES_SHOWN - 1 : BUNDLES_SHOWN;
               return (
                 <Overflow
-                  shown={bundles.slice(0, BUNDLES_SHOWN).map((bundle) => (
-                    <Badge key={bundle.id} tone="outline" asChild>
-                      <Link
-                        to={detailRoute}
-                        params={{ orgId, projectId, accessBundleId: bundle.id }}
-                        search={fromAllView ? allResourcesSearch : undefined}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        {bundle.name}
-                      </Link>
-                    </Badge>
-                  ))}
-                  hidden={bundles.slice(BUNDLES_SHOWN).map((bundle) => bundle.name)}
+                  shown={
+                    <>
+                      {isGranted && (
+                        <TooltipText content="Granted on its own, to you or a group you're in, without an access bundle">
+                          <Badge tone="soft">Direct grant</Badge>
+                        </TooltipText>
+                      )}
+                      {bundles.slice(0, bundlesShown).map((bundle) => (
+                        <Badge key={bundle.id} tone="outline" asChild>
+                          <Link
+                            to={detailRoute}
+                            params={{ orgId, projectId, accessBundleId: bundle.id }}
+                            search={fromAllView ? allResourcesSearch : undefined}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {bundle.name}
+                          </Link>
+                        </Badge>
+                      ))}
+                    </>
+                  }
+                  hidden={bundles.slice(bundlesShown).map((bundle) => bundle.name)}
                 />
               );
             }
@@ -278,7 +309,9 @@ export const ServicesTable = ({
         ]
       : undefined,
     menuDisabledReason: (service) =>
-      canManage || service.personalValues ? undefined : "Only admins can change services",
+      canManage || service.personalValues || manageAccess
+        ? undefined
+        : "Only admins can change services",
     renderMenu: (service) => (
       <>
         {service.personalValues && (
@@ -289,9 +322,15 @@ export const ServicesTable = ({
               : "Set up my personal values"}
           </DropdownMenuItem>
         )}
+        {manageAccess && (
+          <DropdownMenuItem onSelect={() => manageAccess(service)}>
+            <Icon name="users" />
+            Manage access
+          </DropdownMenuItem>
+        )}
         {canManage && (
           <>
-            {service.personalValues && <DropdownMenuSeparator />}
+            {(service.personalValues || manageAccess) && <DropdownMenuSeparator />}
             <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(service)}>
               {isBundle ? <Icon icon={UnlinkIcon} /> : <Icon name="trash" />}
               {isBundle ? "Remove from bundle" : "Delete service"}
@@ -330,8 +369,8 @@ export const ServicesTable = ({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {isBundle
-                ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it through another bundle lose their personal values for it."
-                : "It leaves every access bundle it's in, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
+                ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it another way lose their personal values for it."
+                : "It leaves every access bundle it's in, its direct grants are revoked, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

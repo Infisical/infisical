@@ -48,7 +48,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
-import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
+import { AgentVaultGrantTargetType, AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultBundleSkill, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
@@ -65,6 +65,7 @@ import { ManageAccessSheet } from "../resources/manage-access-sheet";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
+import { descriptionLine } from "../resources/shared";
 import { CreateSkillDialog, SkillSheet } from "../resources/skills";
 
 import css from "../resources/resources.module.css";
@@ -147,7 +148,7 @@ const BundleSkills = ({
       id: "name",
       header: "Name",
       primary: true,
-      width: 240,
+      grow: true,
       render: (skill) => (
         <Button
           variant="link"
@@ -157,13 +158,8 @@ const BundleSkills = ({
         >
           {skill.name}
         </Button>
-      )
-    },
-    {
-      id: "description",
-      header: "Description",
-      grow: true,
-      render: (skill) => <span title={skill.description}>{skill.description}</span>
+      ),
+      secondary: (skill) => descriptionLine(skill.description)
     }
   ];
 
@@ -549,7 +545,15 @@ const AccessBundleDetail = ({
       />
       <ManageAccessSheet
         projectId={projectId}
-        accessBundle={managing ? accessBundle : undefined}
+        target={
+          managing
+            ? {
+                type: AgentVaultGrantTargetType.AccessBundle,
+                id: accessBundle.id,
+                name: accessBundle.name
+              }
+            : undefined
+        }
         onOpenChange={setManaging}
       />
       <CreateSessionSheet

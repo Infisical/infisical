@@ -89,9 +89,10 @@ const buildService = ({ approvalPaths = [] as string[] } = {}) => {
     secretService: { createManySecretsRaw },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
     externalMigrationQueue: { enqueueVaultImportSideEffects: vi.fn().mockResolvedValue(undefined) },
-    gatewayV2Service: {},
-    gatewayV2DAL: {},
-    gatewayPoolService: {},
+    gatewayConnectionService: {},
+    gatewayReadService: {},
+    gatewayRoutingService: {},
+    gatewayAttachService: {},
     userDAL: {}
   };
 

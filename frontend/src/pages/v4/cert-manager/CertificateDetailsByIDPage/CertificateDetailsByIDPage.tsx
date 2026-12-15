@@ -24,6 +24,7 @@ import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { customExtensionLabelFor } from "@app/helpers/certificateConstants";
+import { COMPOSITE_PKCS12_BLOCK, isCompositeCertificate } from "@app/helpers/certificatePem";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -41,13 +42,16 @@ import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
 import {
   getCertificateChangeSummary,
   getCertSourceLabel,
+  getProviderReference,
   getRevokedAtNote
 } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { failed, saved } from "../../access/toast";
+import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo } from "../../links";
 import { TruncatedValue } from "../../networking/truncated-value";
+import { PROVIDER_CONNECTION } from "../CertificateAuthoritiesPage/external-ca-sheet";
 import {
   altNamesOf,
   certificateBlocks,
@@ -119,6 +123,7 @@ const caMeta = (ca: TUnifiedCertificateAuthority) => {
 };
 
 const endpointOf = ({ locationDetails: details }: TPkiInstallation) => {
+  if (details.secretName) return `${details.namespace}/${details.secretName}`;
   const host = details.fqdn ?? details.ipAddress ?? details.hostname ?? details.filePath ?? "";
   return details.port ? `${host}:${details.port}` : host;
 };
@@ -151,7 +156,9 @@ const DownloadMenu = ({
 }) => {
   const [exportingPkcs12, setExportingPkcs12] = useState(false);
   const exporter = useExportCertificate();
-  const pkcs12Block = usePkcs12Block(cert, projectId);
+  const keyBlock = usePkcs12Block(cert, projectId);
+  const pkcs12Block =
+    keyBlock ?? (isCompositeCertificate(cert) ? COMPOSITE_PKCS12_BLOCK : undefined);
   return (
     <>
       <DropdownMenu>
@@ -174,7 +181,7 @@ const DownloadMenu = ({
             {exportFormatLabel.chain}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabledReason={pkcs12Block}
+            disabledReason={keyBlock}
             onSelect={() => exporter.download(cert, "key")}
           >
             {exportFormatLabel.key}
@@ -397,12 +404,38 @@ const issuerOf = (cert: TCertificate, org: string) =>
     cert.discoveryMetadata?.issuerCommonName || "None"
   );
 
+const providerItems = (cert: TCertificate): DataListItem[] => {
+  const providerReference = getProviderReference(cert.externalMetadata);
+  if (!providerReference) return [];
+  return [
+    [
+      "Provider",
+      <ProviderLabel
+        key="provider"
+        kind="app-connection"
+        value={PROVIDER_CONNECTION[providerReference.caType]}
+      >
+        {providerReference.provider}
+      </ProviderLabel>
+    ],
+    ...providerReference.references.map((reference): DataListItem => [
+      reference.label,
+      <TruncatedValue
+        key={reference.label}
+        value={reference.value}
+        copyLabel={`Copy ${reference.label} to clipboard`}
+      />
+    ])
+  ];
+};
+
 const issuanceItems = (cert: TCertificate, org: string): DataListItem[] => [
   ["Certificate authority", issuerOf(cert, org)],
   ...when(!cert.caId && cert.discoveryMetadata?.issuerOrganization, [
     "Issuer organization",
     cert.discoveryMetadata?.issuerOrganization
   ]),
+  ...providerItems(cert),
   ["Profile", cert.profileName ? <code key="profile">{cert.profileName}</code> : "None"],
   ["Application", cert.applicationName ?? "None"],
   ["Auto renewal", cert.renewBeforeDays ? `${cert.renewBeforeDays} days before expiry` : "Off"]

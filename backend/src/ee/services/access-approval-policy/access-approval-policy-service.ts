@@ -1,3 +1,4 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Knex } from "knex";
 
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
@@ -69,7 +70,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   additionalPrivilegeDAL,
   delegatedApprovalService,
   licenseService,
-  alertService
+  alertLifecycleService
 }: TSecretAccessApprovalPolicyServiceFactoryDep) => {
   const { verifyProjectSubjectsMembership } = approvalPolicyMembershipVerifierFactory({ projectDAL });
 
@@ -743,10 +744,9 @@ export const secretAccessApprovalPolicyServiceFactory = ({
         tx
       );
 
-      await alertService.deleteAlertsForDeletedResource(
-        { resourceType: SECRET_ACCESS_POLICY_RESOURCE_TYPE, resourceId: policy.id },
-        tx
-      );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_ACCESS_POLICY_RESOURCE_TYPE, resourceId: policy.id });
       await approvalPolicyDAL.deleteById(policy.id, tx);
     });
 
