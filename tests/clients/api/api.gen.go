@@ -109996,6 +109996,7 @@ type GetAdminConfigResponse struct {
 			Initialized                            *bool               `json:"initialized,omitempty"`
 			InstanceId                             *openapi_types.UUID `json:"instanceId,omitempty"`
 			IsClickhouseAuditLogEnabled            *bool               `json:"isClickhouseAuditLogEnabled,omitempty"`
+			IsInfraManagementEnabled               *bool               `json:"isInfraManagementEnabled,omitempty"`
 			IsInstanceSetupTokenRequired           *bool               `json:"isInstanceSetupTokenRequired,omitempty"`
 			IsMigrationModeOn                      *bool               `json:"isMigrationModeOn,omitempty"`
 			IsOfflineUsageReportsEnabled           *bool               `json:"isOfflineUsageReportsEnabled,omitempty"`
@@ -110065,6 +110066,7 @@ type UpdateAdminConfigResponse struct {
 			Initialized                            *bool               `json:"initialized,omitempty"`
 			InstanceId                             *openapi_types.UUID `json:"instanceId,omitempty"`
 			IsClickhouseAuditLogEnabled            *bool               `json:"isClickhouseAuditLogEnabled,omitempty"`
+			IsInfraManagementEnabled               *bool               `json:"isInfraManagementEnabled,omitempty"`
 			IsInstanceSetupTokenRequired           *bool               `json:"isInstanceSetupTokenRequired,omitempty"`
 			IsMigrationModeOn                      *bool               `json:"isMigrationModeOn,omitempty"`
 			IsOfflineUsageReportsEnabled           *bool               `json:"isOfflineUsageReportsEnabled,omitempty"`
