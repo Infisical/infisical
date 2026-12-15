@@ -35,11 +35,12 @@ export const collectSensitiveVariableValues = async (
   const variables = (await variableStore.listByProjectId(projectId, options)).filter(
     (variable) => variable.isSensitive
   );
-  const values = await Promise.all(
-    variables.map((variable) =>
-      cipher.decrypt(projectId, variable.encryptedValue).then((buffer) => buffer.toString("utf8"))
+  const values = (
+    await cipher.decryptMany(
+      projectId,
+      variables.map((variable) => variable.encryptedValue)
     )
-  );
+  ).map((buffer) => buffer.toString("utf8"));
   const secrets = new Set<string>();
   values.forEach((value, index) => {
     for (const secret of secretsFromValue(value, variables[index].isHcl)) secrets.add(secret);

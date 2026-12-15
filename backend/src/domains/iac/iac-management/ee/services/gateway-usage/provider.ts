@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   GatewayUsageKind,
   TGatewayConnectedIacProject,
@@ -53,7 +54,11 @@ export class IacGatewayUsageProvider implements TGatewayUsageProvider<GatewayUsa
     column: TExecutorColumn,
     executorIds: string[]
   ): Promise<(TIacExecutorAssignment & { name: string })[]> {
-    const assignments = await this.projectSettingsStore.listByExecutors({ column, ids: executorIds });
+    // From the primary: a delete guard that missed an executor saved a moment ago would let the foreign key clear it.
+    const assignments = await this.projectSettingsStore.listByExecutors(
+      { column, ids: executorIds },
+      { readFrom: ReadFrom.Primary }
+    );
     if (!assignments.length) return [];
     const projects = await this.projectsService.listProjectsByIds({
       projectIds: [...new Set(assignments.map((assignment) => assignment.projectId))],

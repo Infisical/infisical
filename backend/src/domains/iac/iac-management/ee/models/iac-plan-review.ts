@@ -38,6 +38,8 @@ type TIacPlanReviewRecord = {
   changes: TIacPlanChanges;
   needsApply: boolean;
   resourceChanges: TIacReviewableResourceChange[];
+  // Changes past IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES, which the review counts but does not list.
+  resourceChangesOmitted: number;
   outputChanges: TIacReviewableOutputChange[];
 };
 
@@ -45,6 +47,8 @@ const StoredReviewSchema = z.object({
   changes: z.object({ add: z.number(), change: z.number(), destroy: z.number() }),
   needsApply: z.boolean(),
   resourceChanges: z.unknown().array(),
+  // Reviews stored before this was recorded listed unchanged resources too and counted nothing past the limit.
+  resourceChangesOmitted: z.number().default(0),
   outputChanges: z.unknown().array()
 });
 
@@ -76,6 +80,10 @@ export class IacPlanReview {
 
   get resourceChanges(): TIacReviewableResourceChange[] {
     return this.record.resourceChanges;
+  }
+
+  get resourceChangesOmitted(): number {
+    return this.record.resourceChangesOmitted;
   }
 
   get outputChanges(): TIacReviewableOutputChange[] {

@@ -75,7 +75,7 @@ export class IacVariableService implements TIacVariableService {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacVariableActions.Read, subject: ProjectPermissionSub.IacVariables });
     const variables = await this.variableStore.listByProjectId(projectId);
-    return Promise.all(variables.map((variable) => this.view(variable)));
+    return Promise.all(variables.map((variable) => this.view(variable, true)));
   }
 
   async createVariable({ actor, projectId, value, ...attributes }: TProjectInput & TVariableAttributes) {
@@ -110,7 +110,7 @@ export class IacVariableService implements TIacVariableService {
       );
       await stores.variableStore.insert(variable);
     });
-    return this.view(variable);
+    return this.view(variable, IacVariableService.canReadValues(permission));
   }
 
   async updateVariable({
@@ -162,7 +162,7 @@ export class IacVariableService implements TIacVariableService {
       await stores.variableStore.save(found);
       return found;
     });
-    return this.view(variable);
+    return this.view(variable, IacVariableService.canReadValues(permission));
   }
 
   async deleteVariable({ actor, projectId, variableId }: TProjectInput & { variableId: string }) {
@@ -180,8 +180,16 @@ export class IacVariableService implements TIacVariableService {
     });
   }
 
-  private async view(variable: IacVariable): Promise<TIacVariableView> {
-    if (variable.isSensitive) return { variable, value: null };
+  // A role may change variables without reading them, and gets no value back from the change.
+  private static canReadValues(permission: Awaited<ReturnType<TIacPermissionService["getIacPermission"]>>) {
+    return permission.can({
+      action: ProjectPermissionIacVariableActions.Read,
+      subject: ProjectPermissionSub.IacVariables
+    });
+  }
+
+  private async view(variable: IacVariable, canRead: boolean): Promise<TIacVariableView> {
+    if (variable.isSensitive || !canRead) return { variable, value: null };
     const value = await this.cipher.decrypt(variable.projectId, variable.encryptedValue);
     return { variable, value: value.toString("utf8") };
   }

@@ -202,4 +202,52 @@ describe("IacPlanDocument", () => {
 
     expect(() => IacPlanDocument.parse(raw)).toThrow(/far more objects and arrays/);
   });
+
+  test("should leave unchanged resources out before the review's limit, and count changes past it", () => {
+    const review = plan({
+      resource_changes: [
+        ...managed(IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES + 100, ["no-op"]),
+        ...managed(1, ["no-op"], { previous_address: "null_resource.old" }),
+        ...managed(IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES + 4, ["create"])
+      ]
+    }).review([]);
+
+    expect(review.resourceChanges).toHaveLength(IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES);
+    expect(review.resourceChanges[0].previous_address).toBe("null_resource.old");
+    expect(
+      review.resourceChanges.every((resource) => resource.change.actions[0] !== "no-op" || resource.previous_address)
+    ).toBe(true);
+    expect(review.resourceChangesOmitted).toBe(5);
+    expect(IacPlanReview.parse(review.serialize()).resourceChangesOmitted).toBe(5);
+  });
+
+  test("should mask a sensitive variable's value in addresses, keys, marks and numbers the engine did not mark", () => {
+    const [resource] = plan({
+      resource_changes: [
+        {
+          address: 'aws_s3_bucket.b["tenant-4829-key"]',
+          previous_address: 'aws_s3_bucket.a["tenant-4829-key"]',
+          change: {
+            actions: ["update"],
+            before: null,
+            after: { tags: { "tenant-4829-key": "x" }, pin: 4829137 },
+            after_unknown: { tags: { "tenant-4829-key": false } },
+            after_sensitive: { tags: { "tenant-4829-key": false } }
+          }
+        }
+      ]
+    }).review(["tenant-4829-key", "4829137"]).resourceChanges;
+
+    expect(JSON.stringify(resource)).not.toMatch(/tenant-4829-key|4829137/);
+    expect(resource.address).toBe(`aws_s3_bucket.b["${IAC_REDACTED_VALUE}"]`);
+    expect(resource.change.after).toEqual({ tags: { [IAC_REDACTED_VALUE]: "x" }, pin: IAC_REDACTED_VALUE });
+    expect(resource.change.after_sensitive).toEqual({ tags: { [IAC_REDACTED_VALUE]: false } });
+  });
+
+  test("should count only the objects and arrays outside strings", () => {
+    const text = "[".repeat(200_000);
+    const raw = Buffer.from(JSON.stringify({ output_changes: { banner: { actions: ["create"], after: text } } }));
+
+    expect(() => IacPlanDocument.parse(raw)).not.toThrow();
+  });
 });

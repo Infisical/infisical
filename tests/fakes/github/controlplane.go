@@ -1,6 +1,7 @@
 package github
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/infra/fakenet"
@@ -77,5 +78,12 @@ func (cp *ControlPlane) Repository(tt *testing.T, full string) *Repo {
 func RepoAt(repo, branch, sha string, files map[string]string) any {
 	return Account{Repos: map[string]*Repo{
 		repo: {Branches: map[string]Commit{branch: {SHA: sha, Message: "commit " + sha[:7]}}, Files: files},
+	}}
+}
+
+// PullRequestAt seeds a pull request whose head is at a commit.
+func PullRequestAt(repo string, number int, sha string) any {
+	return Account{Repos: map[string]*Repo{
+		repo: {PullRequests: map[string]Commit{strconv.Itoa(number): {SHA: sha}}},
 	}}
 }

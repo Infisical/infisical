@@ -146,6 +146,29 @@ func TestIacGitHubWebhook(t *testing.T) {
 		require.Zero(t, proj.runCount(t), "a fork's code was queued to run")
 	})
 
+	t.Run("should queue nothing for an event of a commit that is no longer the pull request's head", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		head := commitSHA(t)
+		proj.gh.Seed(t, github.PullRequestAt(proj.repo, 7, head))
+		res := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, head, proj.repo))
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Len(t, res.JSON200.RunIds, 1, "the pull request's head queued no plan")
+		headPlan := uuid.MustParse(res.JSON200.RunIds[0])
+
+		// Action
+		res = proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, commitSHA(t), proj.repo))
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Empty(t, res.JSON200.RunIds, "a late event for an older commit queued a plan")
+		require.Equal(t, "queued", proj.runStatus(t, headPlan),
+			"a late event for an older commit canceled the head's plan")
+	})
+
 	t.Run("should report a pull request's speculative plan on the commit and the pull request", func(t *testing.T) {
 		t.Parallel()
 
@@ -153,6 +176,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := newIacProject(t, tn)
 		sha := commitSHA(t)
+		proj.gh.Seed(t, github.PullRequestAt(proj.repo, 7, sha))
 		res := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, sha, proj.repo))
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Len(t, res.JSON200.RunIds, 1, "the pull request queued no plan")

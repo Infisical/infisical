@@ -92,6 +92,7 @@ export type TIacRunService = {
   getLogs(input: TRunInput & { cursor: string | null }): Promise<TIacRunLogs>;
   getPlanChanges(input: TRunInput): Promise<{
     resourceChanges: TIacReviewableResourceChange[];
+    resourceChangesOmitted: number;
     outputChanges: TIacReviewableOutputChange[];
   } | null>;
   // Without a permission check, for the caller that reports a run's outcome to the repository.
@@ -330,7 +331,10 @@ export class IacRunService implements TIacRunService {
   async getLogs({ actor, projectId, runId, cursor }: TRunInput & { cursor: string | null }): Promise<TIacRunLogs> {
     const { run } = await this.getRun({ actor, projectId, runId });
     const chunks = await this.runLogStore.listByRunId({ runId, afterId: cursor, limit: MAX_LOG_CHUNKS_PER_READ });
-    const parts = await Promise.all(chunks.map((chunk) => this.cipher.decrypt(projectId, chunk.encryptedChunk)));
+    const parts = await this.cipher.decryptMany(
+      projectId,
+      chunks.map((chunk) => chunk.encryptedChunk)
+    );
     const isLastPage = chunks.length < MAX_LOG_CHUNKS_PER_READ;
     return {
       text: Buffer.concat(parts).toString("utf8"),
@@ -341,10 +345,14 @@ export class IacRunService implements TIacRunService {
 
   async getPlanChanges({ actor, projectId, runId }: TRunInput) {
     await this.getRun({ actor, projectId, runId });
-    const plan = await this.runStore.findPlan(runId);
-    if (!plan) return null;
-    const review = IacPlanReview.parse(await this.cipher.decrypt(projectId, plan.encryptedPlanReview));
-    return { resourceChanges: review.resourceChanges, outputChanges: review.outputChanges };
+    const encryptedReview = await this.runStore.findPlanReview(runId);
+    if (!encryptedReview) return null;
+    const review = IacPlanReview.parse(await this.cipher.decrypt(projectId, encryptedReview));
+    return {
+      resourceChanges: review.resourceChanges,
+      resourceChangesOmitted: review.resourceChangesOmitted,
+      outputChanges: review.outputChanges
+    };
   }
 
   findRunForReport({ projectId, runId }: { projectId: string; runId: string }): Promise<IacRun | null> {

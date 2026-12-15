@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { IAC_MANAGEMENT } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { DEFAULT_RATE_LIMITS, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -22,6 +23,15 @@ export const IAC_JOB_TOKEN_HEADER = "x-infisical-iac-job-token";
 // Under the 60 seconds most proxies allow an idle request.
 const CLAIM_WAIT_MS = 25_000;
 const CLAIM_POLL_MS = 1_000;
+// A running job reports its progress about once a second, and job-token requests have no organization whose plan limit
+// could apply, so writeLimit would throttle a handful of jobs behind one NAT address. Every request is still checked
+// against its job token, so this only bounds what one address can send.
+const jobProgressLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 3000,
+  keyGenerator: (req) => req.realIp
+};
 const LOG_CHUNK_LIMIT_BYTES = 256 * 1024;
 // Base64 of a plan file and its JSON, each allowed up to the limit.
 const PLAN_BODY_LIMIT_BYTES = Math.ceil((IAC_PLAN_MAX_BYTES * 4) / 3) + 1024 * 1024;
@@ -33,19 +43,19 @@ const jobToken = (req: FastifyRequest): string => {
 };
 
 const JobSpecSchema = z.object({
-  jobId: z.string(),
-  runId: z.string(),
-  projectId: z.string(),
-  type: z.nativeEnum(IacRunJobType),
-  isSpeculative: z.boolean(),
-  isDestroy: z.boolean(),
-  engine: z.nativeEnum(IacEngine),
-  engineVersion: z.string(),
-  customImage: z.string().nullable(),
-  customCommand: z.string().nullable(),
-  workingDirectory: z.string(),
-  leaseSeconds: z.number(),
-  maxDurationSeconds: z.number()
+  jobId: z.string().describe(IAC_MANAGEMENT.EXECUTOR.jobId),
+  runId: z.string().describe(IAC_MANAGEMENT.EXECUTOR.runId),
+  projectId: z.string().describe(IAC_MANAGEMENT.EXECUTOR.projectId),
+  type: z.nativeEnum(IacRunJobType).describe(IAC_MANAGEMENT.EXECUTOR.type),
+  isSpeculative: z.boolean().describe(IAC_MANAGEMENT.EXECUTOR.isSpeculative),
+  isDestroy: z.boolean().describe(IAC_MANAGEMENT.EXECUTOR.isDestroy),
+  engine: z.nativeEnum(IacEngine).describe(IAC_MANAGEMENT.EXECUTOR.engine),
+  engineVersion: z.string().describe(IAC_MANAGEMENT.EXECUTOR.engineVersion),
+  customImage: z.string().nullable().describe(IAC_MANAGEMENT.EXECUTOR.customImage),
+  customCommand: z.string().nullable().describe(IAC_MANAGEMENT.EXECUTOR.customCommand),
+  workingDirectory: z.string().describe(IAC_MANAGEMENT.EXECUTOR.workingDirectory),
+  leaseSeconds: z.number().describe(IAC_MANAGEMENT.EXECUTOR.leaseSeconds),
+  maxDurationSeconds: z.number().describe(IAC_MANAGEMENT.EXECUTOR.maxDurationSeconds)
 });
 
 const Base64 = z
@@ -67,7 +77,17 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     config: { rateLimit: writeLimit },
     schema: {
       operationId: "claimIacJob",
-      response: { 200: z.object({ job: z.object({ token: z.string(), spec: JobSpecSchema }).nullable() }) }
+      response: {
+        200: z.object({
+          job: z
+            .object({
+              token: z.string().describe(IAC_MANAGEMENT.EXECUTOR.token),
+              spec: JobSpecSchema.describe(IAC_MANAGEMENT.EXECUTOR.spec)
+            })
+            .nullable()
+            .describe(IAC_MANAGEMENT.EXECUTOR.job)
+        })
+      }
     },
     onRequest: verifyAuth([AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.GATEWAY_ACCESS_TOKEN]),
     handler: async (req) => {
@@ -92,8 +112,11 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
   server.route({
     method: "POST",
     url: "/job/heartbeat",
-    config: { rateLimit: writeLimit },
-    schema: { operationId: "heartbeatIacJob", response: { 200: z.object({ cancelRequested: z.boolean() }) } },
+    config: { rateLimit: jobProgressLimit },
+    schema: {
+      operationId: "heartbeatIacJob",
+      response: { 200: z.object({ cancelRequested: z.boolean().describe(IAC_MANAGEMENT.EXECUTOR.cancelRequested) }) }
+    },
     handler: async (req) => services.iacExecutorService.heartbeat(jobToken(req))
   });
 
@@ -101,7 +124,10 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     method: "GET",
     url: "/job/source",
     config: { rateLimit: readLimit },
-    schema: { operationId: "getIacJobSource", response: { 200: z.object({ url: z.string() }) } },
+    schema: {
+      operationId: "getIacJobSource",
+      response: { 200: z.object({ url: z.string().describe(IAC_MANAGEMENT.EXECUTOR.sourceUrl) }) }
+    },
     handler: async (req) => ({ url: await services.iacIntegrations.getSourceUrl(jobToken(req)) })
   });
 
@@ -115,13 +141,14 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
         200: z.object({
           variables: z
             .object({
-              key: z.string(),
-              value: z.string(),
-              category: z.nativeEnum(IacVariableCategory),
-              isSensitive: z.boolean(),
-              isHcl: z.boolean()
+              key: z.string().describe(IAC_MANAGEMENT.EXECUTOR.variableKey),
+              value: z.string().describe(IAC_MANAGEMENT.EXECUTOR.variableValue),
+              category: z.nativeEnum(IacVariableCategory).describe(IAC_MANAGEMENT.EXECUTOR.variableCategory),
+              isSensitive: z.boolean().describe(IAC_MANAGEMENT.EXECUTOR.variableIsSensitive),
+              isHcl: z.boolean().describe(IAC_MANAGEMENT.EXECUTOR.variableIsHcl)
             })
             .array()
+            .describe(IAC_MANAGEMENT.EXECUTOR.variables)
         })
       }
     },
@@ -136,8 +163,11 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     onRequest: refuseBodyWithoutJob,
     schema: {
       operationId: "uploadIacJobPlan",
-      body: z.object({ planFile: Base64, planJson: Base64 }),
-      response: { 200: z.object({ message: z.string() }) }
+      body: z.object({
+        planFile: Base64.describe(IAC_MANAGEMENT.EXECUTOR.planFile),
+        planJson: Base64.describe(IAC_MANAGEMENT.EXECUTOR.planJson)
+      }),
+      response: { 200: z.object({ message: z.string().describe(IAC_MANAGEMENT.EXECUTOR.message) }) }
     },
     handler: async (req) => {
       await services.iacExecutorService.uploadPlan(jobToken(req), {
@@ -166,10 +196,10 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     schema: {
       operationId: "reportIacJobResult",
       body: z.object({
-        exitCode: z.number().int().min(-1).max(255),
-        errorMessage: z.string().trim().max(2000).optional()
+        exitCode: z.number().int().min(-1).max(255).describe(IAC_MANAGEMENT.EXECUTOR.exitCode),
+        errorMessage: z.string().trim().max(2000).optional().describe(IAC_MANAGEMENT.EXECUTOR.errorMessage)
       }),
-      response: { 200: z.object({ message: z.string() }) }
+      response: { 200: z.object({ message: z.string().describe(IAC_MANAGEMENT.EXECUTOR.message) }) }
     },
     handler: async (req) => {
       const run = await services.iacExecutorService.reportResult(jobToken(req), req.body);
@@ -198,8 +228,13 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     schema: {
       operationId: "lockIacJobState",
       // The engine's lock info. Only ID is read; the rest is kept to show whoever is refused.
-      body: z.object({ ID: z.string().trim().min(1).max(128) }).passthrough(),
-      response: { 200: z.object({ message: z.string() }), 423: z.record(z.unknown()) }
+      body: z
+        .object({ ID: z.string().trim().min(1).max(128).describe(IAC_MANAGEMENT.EXECUTOR.engineLockId) })
+        .passthrough(),
+      response: {
+        200: z.object({ message: z.string().describe(IAC_MANAGEMENT.EXECUTOR.message) }),
+        423: z.record(z.unknown()).describe(IAC_MANAGEMENT.EXECUTOR.heldEngineLock)
+      }
     },
     handler: async (req, reply) => {
       const conflict = await services.iacExecutorService.lockState(jobToken(req), {
@@ -216,7 +251,10 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     method: "POST",
     url: "/job/state/unlock",
     config: { rateLimit: writeLimit },
-    schema: { operationId: "unlockIacJobState", response: { 200: z.object({ message: z.string() }) } },
+    schema: {
+      operationId: "unlockIacJobState",
+      response: { 200: z.object({ message: z.string().describe(IAC_MANAGEMENT.EXECUTOR.message) }) }
+    },
     handler: async (req) => {
       await services.iacExecutorService.unlockState(jobToken(req));
       return { message: "Unlocked" };
@@ -232,11 +270,11 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
       method: "POST",
       url: "/job/logs",
       bodyLimit: LOG_CHUNK_LIMIT_BYTES,
-      config: { rateLimit: writeLimit },
+      config: { rateLimit: jobProgressLimit },
       schema: {
         operationId: "appendIacJobLogs",
         body: z.instanceof(Buffer),
-        response: { 200: z.object({ cancelRequested: z.boolean() }) }
+        response: { 200: z.object({ cancelRequested: z.boolean().describe(IAC_MANAGEMENT.EXECUTOR.cancelRequested) }) }
       },
       handler: async (req) => services.iacExecutorService.appendLogs(jobToken(req), req.body)
     });
@@ -249,9 +287,11 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
       onRequest: refuseBodyWithoutJob,
       schema: {
         operationId: "writeIacJobState",
-        querystring: z.object({ ID: z.string().trim().min(1).max(128).optional() }),
+        querystring: z.object({
+          ID: z.string().trim().min(1).max(128).optional().describe(IAC_MANAGEMENT.EXECUTOR.writeEngineLockId)
+        }),
         body: z.instanceof(Buffer),
-        response: { 200: z.object({ message: z.string() }) }
+        response: { 200: z.object({ message: z.string().describe(IAC_MANAGEMENT.EXECUTOR.message) }) }
       },
       handler: async (req) => {
         await services.iacExecutorService.writeState(jobToken(req), {
@@ -330,9 +370,9 @@ export const registerIacWebhookRouter = async (server: FastifyZodProvider, servi
       operationId: "receiveIacGitHubWebhook",
       body: z.instanceof(Buffer),
       response: {
-        200: z.object({ runIds: z.string().array() }),
-        411: z.object({ message: z.string() }),
-        503: z.object({ message: z.string() })
+        200: z.object({ runIds: z.string().array().describe(IAC_MANAGEMENT.WEBHOOK.runIds) }),
+        411: z.object({ message: z.string().describe(IAC_MANAGEMENT.WEBHOOK.message) }),
+        503: z.object({ message: z.string().describe(IAC_MANAGEMENT.WEBHOOK.message) })
       }
     },
     handler: async (req) => {

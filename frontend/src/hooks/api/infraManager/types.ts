@@ -62,6 +62,11 @@ export type TInfraRun = {
   executorName: string;
   engineLabel: string;
   resourceChanges: TInfraResourceChange[];
+  // What the plan holds beyond what resourceChanges shows: changes past the review's limit, and whether some
+  // changes are listed without their values. Confirming still applies the whole plan.
+  planOmissions?: { changes: number; values: boolean };
+  // Set while resourceChanges is empty only because the run's plan has not loaded yet.
+  planPending?: boolean;
   // What the plan reported. The run list carries only these; the changes themselves load with the run.
   changeCounts?: { add: number; change: number; destroy: number };
   planLog: string;
@@ -217,6 +222,8 @@ export type TInfraProject = {
   loadMoreStateVersions?: () => void;
   stateVersions: TInfraStateVersion[];
   resources: TInfraResource[];
+  // Every resource in the current state. `resources` can list fewer when the state is very large.
+  resourceCount?: number;
   outputs: TInfraOutput[];
   variables: TInfraVariable[];
   credentials: TInfraDynamicCredential[];

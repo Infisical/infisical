@@ -34,6 +34,7 @@ import { PageTitle } from "@app/components/PageTitle";
 import {
   formatInfraDuration,
   countRunChanges,
+  getInfraPlanOmissionNotice,
   formatInfraRelativeTime,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
@@ -76,7 +77,7 @@ const attributeLine = ({
   return `~ ${key} = ${show(before)} -> ${show(after)}`;
 };
 
-const PlanChanges = ({ run }: { run: TInfraRun }) => {
+const PlanChangeList = ({ run }: { run: TInfraRun }) => {
   if (run.resourceChanges.length === 0)
     return (
       <EmptyState
@@ -112,6 +113,20 @@ const PlanChanges = ({ run }: { run: TInfraRun }) => {
         );
       })}
     </Accordion>
+  );
+};
+
+const PlanChanges = ({ run }: { run: TInfraRun }) => {
+  if (run.planPending) return <Skeleton height={160} />;
+  const notice = getInfraPlanOmissionNotice(run);
+  if (!notice) return <PlanChangeList run={run} />;
+  return (
+    <Stack gap={12}>
+      <Alert tone="warn" title="Not every change is shown">
+        {notice}
+      </Alert>
+      <PlanChangeList run={run} />
+    </Stack>
   );
 };
 
@@ -222,6 +237,7 @@ export const InfraRunDetailPage = () => {
                   <Button
                     variant={isDestroy ? "destructive" : "accent"}
                     icon="check"
+                    disabled={run.planPending}
                     onClick={() => (isDestroy ? setConfirming(true) : confirm())}
                   >
                     {isDestroy ? "Confirm and destroy" : "Confirm and apply"}

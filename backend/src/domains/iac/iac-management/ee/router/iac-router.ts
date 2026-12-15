@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { IAC_MANAGEMENT } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -30,29 +31,33 @@ import { TIacRouterServices } from "./types";
 
 const AUTH = verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]);
 
-const ProjectParams = z.object({ projectId: z.string().trim().min(1).max(64) });
-const RunParams = ProjectParams.extend({ runId: z.string().uuid() });
-const VariableParams = ProjectParams.extend({ variableId: z.string().uuid() });
-const StateVersionParams = ProjectParams.extend({ stateVersionId: z.string().uuid() });
+const ProjectParams = z.object({
+  projectId: z.string().trim().min(1).max(64).describe(IAC_MANAGEMENT.PROJECT.projectId)
+});
+const RunParams = ProjectParams.extend({ runId: z.string().uuid().describe(IAC_MANAGEMENT.RUN.runId) });
+const VariableParams = ProjectParams.extend({
+  variableId: z.string().uuid().describe(IAC_MANAGEMENT.VARIABLE.variableId)
+});
+const StateVersionParams = ProjectParams.extend({
+  stateVersionId: z.string().uuid().describe(IAC_MANAGEMENT.STATE_VERSION.stateVersionId)
+});
 
 const Pagination = z.object({
-  offset: z.coerce.number().int().min(0).max(100_000).default(0).describe("How many items to skip."),
-  limit: z.coerce.number().int().min(1).max(100).default(25).describe("How many items to return, at most 100.")
+  offset: z.coerce.number().int().min(0).max(100_000).default(0).describe(IAC_MANAGEMENT.PAGINATION.offset),
+  limit: z.coerce.number().int().min(1).max(100).default(25).describe(IAC_MANAGEMENT.PAGINATION.limit)
 });
 
 const VariableBody = z.object({
-  key: z.string().trim().min(1).max(255).describe("The variable's name, unique within its category."),
-  category: z
-    .nativeEnum(IacVariableCategory)
-    .describe("Whether runs receive it as an engine input variable or as an environment variable."),
+  key: z.string().trim().min(1).max(255).describe(IAC_MANAGEMENT.VARIABLE.key),
+  category: z.nativeEnum(IacVariableCategory).describe(IAC_MANAGEMENT.VARIABLE.category),
   // Not trimmed: whitespace in a value is the user's.
   value: z
     .string()
     .max(256 * 1024)
-    .describe("The value runs receive."),
-  isSensitive: z.boolean().default(false).describe("Hides the value from API responses and masks it in run logs."),
-  isHcl: z.boolean().default(false).describe("Parses the value as HCL instead of a string."),
-  description: z.string().trim().max(512).default("").describe("A note on what the variable is for.")
+    .describe(IAC_MANAGEMENT.VARIABLE.value),
+  isSensitive: z.boolean().default(false).describe(IAC_MANAGEMENT.VARIABLE.isSensitive),
+  isHcl: z.boolean().default(false).describe(IAC_MANAGEMENT.VARIABLE.isHcl),
+  description: z.string().trim().max(512).default("").describe(IAC_MANAGEMENT.VARIABLE.description)
 });
 
 export const registerIacRouter = async (server: FastifyZodProvider, services: TIacRouterServices) => {
@@ -63,7 +68,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "getIacSettings",
       params: ProjectParams,
-      response: { 200: z.object({ settings: IacSettingsSchema }) }
+      response: { 200: z.object({ settings: IacSettingsSchema.describe(IAC_MANAGEMENT.SETTINGS.settings) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -84,20 +89,37 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       params: ProjectParams,
       body: z
         .object({
-          engine: z.nativeEnum(IacEngine).optional(),
-          engineVersion: z.string().trim().max(32).optional(),
-          customImage: z.string().trim().max(512).nullable().optional(),
-          customCommand: z.string().trim().max(2048).nullable().optional(),
-          workingDirectory: z.string().trim().max(1024).optional(),
-          autoApply: z.boolean().optional(),
+          engine: z.nativeEnum(IacEngine).optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.engine),
+          engineVersion: z.string().trim().max(32).optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.engineVersion),
+          customImage: z
+            .string()
+            .trim()
+            .max(512)
+            .nullable()
+            .optional()
+            .describe(IAC_MANAGEMENT.UPDATE_SETTINGS.customImage),
+          customCommand: z
+            .string()
+            .trim()
+            .max(2048)
+            .nullable()
+            .optional()
+            .describe(IAC_MANAGEMENT.UPDATE_SETTINGS.customCommand),
+          workingDirectory: z
+            .string()
+            .trim()
+            .max(1024)
+            .optional()
+            .describe(IAC_MANAGEMENT.UPDATE_SETTINGS.workingDirectory),
+          autoApply: z.boolean().optional().describe(IAC_MANAGEMENT.SETTINGS.autoApply),
           // Set one and null the other to switch executor.
-          gatewayId: z.string().uuid().nullable().optional(),
-          gatewayPoolId: z.string().uuid().nullable().optional()
+          gatewayId: z.string().uuid().nullable().optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.gatewayId),
+          gatewayPoolId: z.string().uuid().nullable().optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.gatewayPoolId)
         })
         .refine((body) => !(body.gatewayId && body.gatewayPoolId), {
           message: "Choose either a gateway or a gateway pool, not both"
         }),
-      response: { 200: z.object({ settings: IacSettingsSchema }) }
+      response: { 200: z.object({ settings: IacSettingsSchema.describe(IAC_MANAGEMENT.SETTINGS.settings) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -120,7 +142,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "lockIacState",
       params: ProjectParams,
-      body: z.object({ reason: z.string().trim().max(512).default("") }),
+      body: z.object({ reason: z.string().trim().max(512).default("").describe(IAC_MANAGEMENT.LOCK.lockReason) }),
       response: { 200: z.object({ lock: IacStateLockSchema }) }
     },
     onRequest: AUTH,
@@ -141,7 +163,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "unlockIacState",
       params: ProjectParams,
-      body: z.object({ force: z.boolean().default(false) }),
+      body: z.object({ force: z.boolean().default(false).describe(IAC_MANAGEMENT.LOCK.force) }),
       response: { 200: z.object({ lock: IacStateLockSchema }) }
     },
     onRequest: AUTH,
@@ -163,7 +185,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "listIacVariables",
       params: ProjectParams,
-      response: { 200: z.object({ variables: IacVariableSchema.array() }) }
+      response: { 200: z.object({ variables: IacVariableSchema.array().describe(IAC_MANAGEMENT.VARIABLE.variables) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -183,7 +205,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       operationId: "createIacVariable",
       params: ProjectParams,
       body: VariableBody,
-      response: { 200: z.object({ variable: IacVariableSchema }) }
+      response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.createdVariable) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -204,17 +226,18 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       operationId: "updateIacVariable",
       params: VariableParams,
       body: z.object({
-        key: z.string().trim().min(1).max(255).optional(),
-        category: z.nativeEnum(IacVariableCategory).optional(),
+        key: z.string().trim().min(1).max(255).optional().describe(IAC_MANAGEMENT.VARIABLE.key),
+        category: z.nativeEnum(IacVariableCategory).optional().describe(IAC_MANAGEMENT.VARIABLE.category),
         value: z
           .string()
           .max(256 * 1024)
-          .optional(),
-        isSensitive: z.boolean().optional(),
-        isHcl: z.boolean().optional(),
-        description: z.string().trim().max(512).optional()
+          .optional()
+          .describe(IAC_MANAGEMENT.VARIABLE.value),
+        isSensitive: z.boolean().optional().describe(IAC_MANAGEMENT.VARIABLE.isSensitive),
+        isHcl: z.boolean().optional().describe(IAC_MANAGEMENT.VARIABLE.isHcl),
+        description: z.string().trim().max(512).optional().describe(IAC_MANAGEMENT.VARIABLE.description)
       }),
-      response: { 200: z.object({ variable: IacVariableSchema }) }
+      response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.updatedVariable) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -235,7 +258,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "deleteIacVariable",
       params: VariableParams,
-      response: { 200: z.object({ variable: IacVariableSchema }) }
+      response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.deletedVariable) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -257,12 +280,19 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       params: ProjectParams,
       querystring: Pagination.extend({
         // A single ?status=x arrives as a string.
-        status: z.preprocess(
-          (value) => (value === undefined || Array.isArray(value) ? value : [value]),
-          z.nativeEnum(IacRunStatus).array().max(16).optional()
-        )
+        status: z
+          .preprocess(
+            (value) => (value === undefined || Array.isArray(value) ? value : [value]),
+            z.nativeEnum(IacRunStatus).array().max(16).optional()
+          )
+          .describe(IAC_MANAGEMENT.RUN.status)
       }),
-      response: { 200: z.object({ runs: IacRunSchema.array(), totalCount: z.number() }) }
+      response: {
+        200: z.object({
+          runs: IacRunSchema.array().describe(IAC_MANAGEMENT.RUN.runs),
+          totalCount: z.number().describe(IAC_MANAGEMENT.RUN.totalCount)
+        })
+      }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -285,12 +315,11 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       operationId: "createIacRun",
       params: ProjectParams,
       body: z.object({
-        kind: z.nativeEnum(IacRunKind).default(IacRunKind.PlanAndApply),
-        message: z.string().trim().max(512).optional(),
-        // Defaults to the branch the project tracks.
-        branch: z.string().trim().min(1).max(255).optional()
+        kind: z.nativeEnum(IacRunKind).default(IacRunKind.PlanAndApply).describe(IAC_MANAGEMENT.RUN.createKind),
+        message: z.string().trim().max(512).optional().describe(IAC_MANAGEMENT.RUN.createMessage),
+        branch: z.string().trim().min(1).max(255).optional().describe(IAC_MANAGEMENT.RUN.createBranch)
       }),
-      response: { 200: z.object({ run: IacRunSchema }) }
+      response: { 200: z.object({ run: IacRunSchema.describe(IAC_MANAGEMENT.RUN.run) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -310,7 +339,12 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "getIacRun",
       params: RunParams,
-      response: { 200: z.object({ run: IacRunSchema, jobs: IacRunJobSchema.array() }) }
+      response: {
+        200: z.object({
+          run: IacRunSchema.describe(IAC_MANAGEMENT.RUN.run),
+          jobs: IacRunJobSchema.array().describe(IAC_MANAGEMENT.RUN.jobs)
+        })
+      }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -327,7 +361,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       schema: {
         operationId: `${action}IacRun`,
         params: RunParams,
-        response: { 200: z.object({ run: IacRunSchema }) }
+        response: { 200: z.object({ run: IacRunSchema.describe(IAC_MANAGEMENT.RUN.run) }) }
       },
       onRequest: AUTH,
       handler: async (req) => {
@@ -355,9 +389,14 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
           .string()
           .regex(/^\d{1,19}$/)
           .optional()
+          .describe(IAC_MANAGEMENT.RUN_LOGS.cursor)
       }),
       response: {
-        200: z.object({ text: z.string(), nextCursor: z.string().nullable(), isComplete: z.boolean() })
+        200: z.object({
+          text: z.string().describe(IAC_MANAGEMENT.RUN_LOGS.text),
+          nextCursor: z.string().nullable().describe(IAC_MANAGEMENT.RUN_LOGS.nextCursor),
+          isComplete: z.boolean().describe(IAC_MANAGEMENT.RUN_LOGS.isComplete)
+        })
       }
     },
     onRequest: AUTH,
@@ -377,23 +416,22 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
         200: z.object({
           plan: z
             .object({
-              resource_changes: z
-                .unknown()
-                .array()
-                .describe("Each resource the plan would change, including resources that only move to a new address."),
+              resource_changes: z.unknown().array().describe(IAC_MANAGEMENT.PLAN.resourceChanges),
+              resource_changes_omitted: z.number().describe(IAC_MANAGEMENT.PLAN.resourceChangesOmitted),
               output_changes: z
                 .object({
-                  name: z.string(),
-                  actions: z.string().array(),
-                  before: z.unknown(),
-                  after: z.unknown(),
-                  after_unknown: z.boolean().describe("Whether the new value is only known after the apply."),
-                  sensitive: z.boolean()
+                  name: z.string().describe(IAC_MANAGEMENT.PLAN.outputName),
+                  actions: z.string().array().describe(IAC_MANAGEMENT.PLAN.outputActions),
+                  before: z.unknown().describe(IAC_MANAGEMENT.PLAN.outputBefore),
+                  after: z.unknown().describe(IAC_MANAGEMENT.PLAN.outputAfter),
+                  after_unknown: z.boolean().describe(IAC_MANAGEMENT.PLAN.outputAfterUnknown),
+                  sensitive: z.boolean().describe(IAC_MANAGEMENT.PLAN.outputSensitive)
                 })
                 .array()
-                .describe("Each output the plan would change.")
+                .describe(IAC_MANAGEMENT.PLAN.outputChanges)
             })
             .nullable()
+            .describe(IAC_MANAGEMENT.PLAN.plan)
         })
       }
     },
@@ -401,7 +439,13 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     handler: async (req) => {
       const changes = await services.iacRunService.getPlanChanges({ actor: req.actor, ...req.params });
       return {
-        plan: changes ? { resource_changes: changes.resourceChanges, output_changes: changes.outputChanges } : null
+        plan: changes
+          ? {
+              resource_changes: changes.resourceChanges,
+              resource_changes_omitted: changes.resourceChangesOmitted,
+              output_changes: changes.outputChanges
+            }
+          : null
       };
     }
   });
@@ -413,7 +457,9 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "getIacState",
       params: ProjectParams,
-      response: { 200: z.object({ state: IacStateSummarySchema.nullable() }) }
+      response: {
+        200: z.object({ state: IacStateSummarySchema.nullable().describe(IAC_MANAGEMENT.STATE_SUMMARY.currentState) })
+      }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -432,9 +478,9 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       querystring: Pagination,
       response: {
         200: z.object({
-          versions: IacStateVersionSchema.array(),
-          totalCount: z.number(),
-          currentStateVersionId: z.string().nullable()
+          versions: IacStateVersionSchema.array().describe(IAC_MANAGEMENT.STATE_VERSION.versions),
+          totalCount: z.number().describe(IAC_MANAGEMENT.STATE_VERSION.totalCount),
+          currentStateVersionId: z.string().nullable().describe(IAC_MANAGEMENT.STATE_VERSION.currentStateVersionId)
         })
       }
     },
@@ -471,7 +517,11 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
           "Make an existing Terraform or OpenTofu state file the project's current state. Send the file itself as the request body. It is saved as a new state version; earlier versions are kept.",
         params: ProjectParams,
         body: z.instanceof(Buffer),
-        response: { 200: z.object({ stateVersion: IacStateVersionSchema }) }
+        response: {
+          200: z.object({
+            stateVersion: IacStateVersionSchema.describe(IAC_MANAGEMENT.STATE_VERSION.importedStateVersion)
+          })
+        }
       },
       onRequest: AUTH,
       handler: async (req) => {
@@ -509,7 +559,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "getIacStateVersion",
       params: StateVersionParams,
-      response: { 200: z.object({ state: IacStateSummarySchema }) }
+      response: { 200: z.object({ state: IacStateSummarySchema.describe(IAC_MANAGEMENT.STATE_SUMMARY.state) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -543,7 +593,11 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "getIacVcsConnection",
       params: ProjectParams,
-      response: { 200: z.object({ connection: IacVcsConnectionSchema.nullable() }) }
+      response: {
+        200: z.object({
+          connection: IacVcsConnectionSchema.nullable().describe(IAC_MANAGEMENT.VCS_CONNECTION.connection)
+        })
+      }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -563,14 +617,27 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       operationId: "saveIacVcsConnection",
       params: ProjectParams,
       body: z.object({
-        appConnectionId: z.string().uuid(),
-        repository: z.string().trim().min(3).max(255),
-        branch: z.string().trim().min(1).max(255),
-        triggerPaths: z.string().trim().min(1).max(1024).array().max(50).default([]),
-        speculativePlansEnabled: z.boolean().default(true),
-        postPlanComments: z.boolean().default(true)
+        appConnectionId: z.string().uuid().describe(IAC_MANAGEMENT.VCS_CONNECTION.appConnectionId),
+        repository: z.string().trim().min(3).max(255).describe(IAC_MANAGEMENT.VCS_CONNECTION.repository),
+        branch: z.string().trim().min(1).max(255).describe(IAC_MANAGEMENT.VCS_CONNECTION.branch),
+        triggerPaths: z
+          .string()
+          .trim()
+          .min(1)
+          .max(1024)
+          .array()
+          .max(50)
+          .default([])
+          .describe(IAC_MANAGEMENT.VCS_CONNECTION.triggerPaths),
+        speculativePlansEnabled: z
+          .boolean()
+          .default(true)
+          .describe(IAC_MANAGEMENT.VCS_CONNECTION.speculativePlansEnabled),
+        postPlanComments: z.boolean().default(true).describe(IAC_MANAGEMENT.VCS_CONNECTION.postPlanComments)
       }),
-      response: { 200: z.object({ connection: IacVcsConnectionSchema }) }
+      response: {
+        200: z.object({ connection: IacVcsConnectionSchema.describe(IAC_MANAGEMENT.VCS_CONNECTION.savedConnection) })
+      }
     },
     onRequest: AUTH,
     handler: async (req) => {
@@ -590,7 +657,9 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "deleteIacVcsConnection",
       params: ProjectParams,
-      response: { 200: z.object({ connection: IacVcsConnectionSchema }) }
+      response: {
+        200: z.object({ connection: IacVcsConnectionSchema.describe(IAC_MANAGEMENT.VCS_CONNECTION.deletedConnection) })
+      }
     },
     onRequest: AUTH,
     handler: async (req) => {

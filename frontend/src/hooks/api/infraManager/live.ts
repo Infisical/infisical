@@ -113,6 +113,7 @@ type TApiVcsConnection = {
 };
 
 type TPlanJson = {
+  resource_changes_omitted?: number;
   output_changes?: {
     name: string;
     actions: string[];
@@ -125,6 +126,7 @@ type TPlanJson = {
     address: string;
     previous_address?: string;
     importing?: boolean;
+    values_omitted?: boolean;
     type: string;
     provider_name?: string;
     change: {
@@ -290,7 +292,10 @@ export const toInfraResourceChanges = (plan: TPlanJson | null): TInfraResourceCh
 type TRunDetail = {
   run: TApiRun;
   changes: ReturnType<typeof toInfraResourceChanges>;
+  omissions: NonNullable<TInfraRun["planOmissions"]>;
   log: string;
+  // The server has sent every log line of a run that has ended.
+  isLogComplete: boolean;
   logCursor: string | null;
 };
 
@@ -307,21 +312,26 @@ const fetchRunDetail = async (
   ]);
   let text = previous?.log ?? "";
   let cursor: string | null = previous?.logCursor ?? null;
+  let isLogComplete = false;
   // Each page is one chunk the executor uploaded; an absent next cursor means the end was reached.
   for (let page = 0; page < 500; page += 1) {
-    // eslint-disable-next-line no-await-in-loop
-    const { data }: { data: { text: string; nextCursor: string | null } } = await apiRequest.get(
-      `${url}/logs`,
-      { params: cursor ? { cursor } : undefined }
-    );
+    const { data }: { data: { text: string; nextCursor: string | null; isComplete: boolean } } =
+      // eslint-disable-next-line no-await-in-loop
+      await apiRequest.get(`${url}/logs`, { params: cursor ? { cursor } : undefined });
     text += data.text;
+    isLogComplete = data.isComplete;
     if (!data.nextCursor || data.nextCursor === cursor || !data.text) break;
     cursor = data.nextCursor;
   }
   return {
     run: detail.run,
     changes: toInfraResourceChanges(plan.plan),
+    omissions: {
+      changes: plan.plan?.resource_changes_omitted ?? 0,
+      values: (plan.plan?.resource_changes ?? []).some((resource) => resource.values_omitted)
+    },
     log: text,
+    isLogComplete,
     logCursor: cursor
   };
 };
@@ -465,7 +475,9 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
       const status = query.state.data?.run.status;
       if (!status || isInfraRunActive({ status })) return ACTIVE_POLL_MS;
       // Someone else can confirm or discard a run that waits for confirmation.
-      return status === InfraRunStatus.NeedsConfirmation ? IDLE_POLL_MS : false;
+      if (status === InfraRunStatus.NeedsConfirmation) return IDLE_POLL_MS;
+      // A replica can report the run ended before it has the run's last log lines.
+      return query.state.data?.isLogComplete ? false : ACTIVE_POLL_MS;
     }
   });
 
@@ -601,6 +613,7 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
       executorName: executor?.name ?? "",
       engineLabel: getInfraEngineLabel({ ...DEFAULT_SETTINGS, ...run, customImage: "" }),
       resourceChanges: [],
+      planPending: true,
       changeCounts:
         run.resourcesToAdd === null
           ? undefined
@@ -620,6 +633,8 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
       const detailed: TInfraRun = {
         ...toRun(detail.run),
         resourceChanges: detail.changes,
+        planOmissions: detail.omissions,
+        planPending: false,
         planLog,
         applyLog: applyLog === undefined ? undefined : APPLY_LOG_MARKER + applyLog
       };
@@ -661,6 +676,7 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
         ...resource,
         updatedAt: state?.version.createdAt ?? ""
       })),
+      resourceCount: state?.version.resourceCount,
       outputs: state?.outputs ?? [],
       variables: (variablesQuery.data ?? []).map((variable) => ({
         id: variable.id,

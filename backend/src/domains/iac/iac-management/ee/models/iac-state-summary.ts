@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { maskSecretsInValue } from "./helpers/secret-masking";
+import { maskSecretsInText } from "./helpers/secret-masking";
 
 export const IAC_STATE_SUMMARY_MAX_RESOURCES = 10_000;
 export const IAC_STATE_SUMMARY_MAX_OUTPUTS = 500;
@@ -39,7 +39,8 @@ const StoredSummarySchema = z.object({
 // What the State page shows of one state version, built once when the state is written and stored beside it, so a
 // read never parses the state itself. It lists at most IAC_STATE_SUMMARY_MAX_RESOURCES resources, fewer when their text
 // passes IAC_STATE_SUMMARY_RESOURCE_BUDGET_CHARS (the version's resourceCount is the full count), and never holds a
-// sensitive output's value or any attribute but the id.
+// sensitive output's value or any attribute but the id. Sensitive variable values are masked when it is built and
+// again on every read.
 export class IacStateSummary {
   private constructor(private readonly record: { resources: TIacStateResource[]; outputs: TIacStateOutput[] }) {}
 
@@ -54,22 +55,25 @@ export class IacStateSummary {
     return new IacStateSummary(StoredSummarySchema.parse(JSON.parse(raw.toString("utf8"))));
   }
 
-  get resources(): TIacStateResource[] {
-    return this.record.resources;
+  // `secrets` are the project's sensitive variable values. A value injected from a sensitive Infisical variable reaches
+  // an id, a for_each key in an address, or an output the engine never marked sensitive in clear text, so it is masked
+  // by value. The summary was masked when it was built; masking again on read also hides a value whose variable was
+  // marked sensitive after the state was written.
+  listResources(secrets: string[]): TIacStateResource[] {
+    const mask = (text: string) => maskSecretsInText(text, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER);
+    return this.record.resources.map((resource) => ({
+      ...resource,
+      address: mask(resource.address),
+      module: mask(resource.module),
+      attributes: Object.fromEntries(Object.entries(resource.attributes).map(([key, value]) => [key, mask(value)]))
+    }));
   }
 
-  // `secrets` are the project's sensitive variable values. The engine marks an output sensitive only when the
-  // configuration declared it so; a value injected from a sensitive Infisical variable reaches an undeclared output in
-  // clear text, so it is masked by value here. Masking on read, not when the summary is built, also hides a value
-  // whose variable was marked sensitive after the state was written.
   listOutputs(secrets: string[]): TIacStateOutput[] {
     return this.record.outputs.map((output) =>
       output.sensitive
         ? output
-        : {
-            ...output,
-            value: maskSecretsInValue(output.value, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER) as string
-          }
+        : { ...output, value: maskSecretsInText(output.value, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER) }
     );
   }
 

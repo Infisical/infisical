@@ -82,7 +82,8 @@ export class IacStateService implements TIacStateService {
   async importState({ actor, projectId, state }: TProjectInput & { state: Buffer }) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacStateActions.Import, subject: ProjectPermissionSub.IacState });
-    const document = IacStateDocument.readForStorage(state, { importing: true });
+    const secrets = await collectSensitiveVariableValues(this.variableStore, this.cipher, projectId);
+    const document = IacStateDocument.readForStorage(state, { importing: true, secrets });
     const [encryptedState, encryptedSummary] = await Promise.all([
       this.cipher.encrypt(projectId, state),
       this.cipher.encrypt(projectId, document.summary.serialize())
@@ -144,6 +145,10 @@ export class IacStateService implements TIacStateService {
       this.cipher.decrypt(projectId, encryptedSummary).then((raw) => IacStateSummary.parse(raw)),
       collectSensitiveVariableValues(this.variableStore, this.cipher, projectId)
     ]);
-    return { version, resources: summary.resources, outputs: summary.listOutputs(sensitiveValues) };
+    return {
+      version,
+      resources: summary.listResources(sensitiveValues),
+      outputs: summary.listOutputs(sensitiveValues)
+    };
   }
 }

@@ -30,7 +30,9 @@ describe("IacStateDocument", () => {
     const [resource] = state({
       attributes: { id: "s3cr3t-id" },
       sensitive_attributes: [[{ type: "get_attr", value: "id" }]]
-    }).summarize().resources;
+    })
+      .summarize([])
+      .listResources([]);
 
     expect(resource.attributes).toEqual({});
   });
@@ -39,7 +41,9 @@ describe("IacStateDocument", () => {
     const [resource] = state({
       attributes: { id: "none", result: "s3cr3t" },
       sensitive_attributes: [[{ type: "get_attr", value: "result" }]]
-    }).summarize().resources;
+    })
+      .summarize([])
+      .listResources([]);
 
     expect(resource.attributes).toEqual({ id: "none" });
   });
@@ -82,8 +86,8 @@ describe("IacStateDocument", () => {
 
     document.assertImportable();
 
-    const summary = document.summarize();
-    expect(summary.resources).toHaveLength(1);
+    const summary = document.summarize([]);
+    expect(summary.listResources([])).toHaveLength(1);
     expect(summary.listOutputs([])).toEqual([{ name: "url", type: "string", value: '{"a":1}', sensitive: false }]);
   });
 
@@ -103,11 +107,11 @@ describe("IacStateDocument", () => {
     }));
     const stored = IacStateDocument.readForStorage(
       Buffer.from(JSON.stringify({ version: 4, resources: [{ mode: "managed", type: "t", name: "n", instances }] })),
-      { importing: false }
+      { importing: false, secrets: [] }
     );
 
     expect(stored.resourceCount).toBe(IAC_STATE_SUMMARY_MAX_RESOURCES + 5);
-    expect(stored.summary.resources).toHaveLength(IAC_STATE_SUMMARY_MAX_RESOURCES);
+    expect(stored.summary.listResources([])).toHaveLength(IAC_STATE_SUMMARY_MAX_RESOURCES);
   });
 
   test("should refuse importing more resources than a project can hold, and keep the same state from an apply", () => {
@@ -126,11 +130,13 @@ describe("IacStateDocument", () => {
     );
 
     // Action
-    const imported = () => IacStateDocument.readForStorage(raw, { importing: true });
+    const imported = () => IacStateDocument.readForStorage(raw, { importing: true, secrets: [] });
 
     // Assert
     expect(imported).toThrow(/20,001 resources, more than the 20,000 a project can hold/);
-    expect(IacStateDocument.readForStorage(raw, { importing: false }).resourceCount).toBe(IAC_STATE_MAX_RESOURCES + 1);
+    expect(IacStateDocument.readForStorage(raw, { importing: false, secrets: [] }).resourceCount).toBe(
+      IAC_STATE_MAX_RESOURCES + 1
+    );
   });
 
   test("should cut a long name and hide a long id in the summary", () => {
@@ -148,7 +154,9 @@ describe("IacStateDocument", () => {
           ]
         })
       )
-    ).summarize().resources;
+    )
+      .summarize([])
+      .listResources([]);
 
     expect(resource.name).toBe(`${"n".repeat(IAC_STATE_SUMMARY_MAX_FIELD_CHARS)}...`);
     expect(resource.address.length).toBe(IAC_STATE_SUMMARY_MAX_FIELD_CHARS + 3);
@@ -162,16 +170,16 @@ describe("IacStateDocument", () => {
     }));
     const stored = IacStateDocument.readForStorage(
       Buffer.from(JSON.stringify({ version: 4, resources: [{ mode: "managed", type: "t", name: "n", instances }] })),
-      { importing: false }
+      { importing: false, secrets: [] }
     );
 
     expect(stored.resourceCount).toBe(3_000);
-    expect(stored.summary.resources.length).toBeLessThan(3_000);
+    expect(stored.summary.listResources([]).length).toBeLessThan(3_000);
     expect(stored.summary.serialize().length).toBeLessThan(IAC_STATE_SUMMARY_RESOURCE_BUDGET_CHARS + 512 * 1024);
   });
 
   test("should keep no sensitive output value, and show an oversized output as too large instead of cutting it", () => {
-    const summary = state({}).summarize();
+    const summary = state({}).summarize([]);
     const withOutputs = IacStateDocument.parse(
       Buffer.from(
         JSON.stringify({
@@ -182,7 +190,7 @@ describe("IacStateDocument", () => {
           }
         })
       )
-    ).summarize();
+    ).summarize([]);
 
     expect(summary.listOutputs([])).toEqual([]);
     expect(withOutputs.serialize().toString()).not.toContain("s3cr3t-token");
@@ -192,11 +200,57 @@ describe("IacStateDocument", () => {
   test("should mask a sensitive variable's value in an output when the summary is read", () => {
     const summary = IacStateDocument.parse(
       Buffer.from(JSON.stringify({ version: 4, outputs: { conn: { value: "user=app password=hunter2-canary" } } }))
-    ).summarize();
+    ).summarize([]);
 
     expect(summary.listOutputs(["hunter2-canary"])).toEqual([
       { name: "conn", type: "string", value: "user=app password=(sensitive)", sensitive: false }
     ]);
     expect(IacStateSummary.parse(summary.serialize()).listOutputs([])[0].value).toContain("hunter2-canary");
+  });
+
+  test("should mask sensitive variable values in ids, addresses and outputs when the summary is built", () => {
+    const secret = 'line one\nwith "quotes"';
+    const stored = IacStateDocument.readForStorage(
+      Buffer.from(
+        JSON.stringify({
+          version: 4,
+          resources: [
+            {
+              mode: "managed",
+              type: "aws_s3_bucket",
+              name: "b",
+              instances: [{ index_key: "tenant-4829-key", attributes: { id: "bucket-tenant-4829-key" } }]
+            }
+          ],
+          outputs: { config: { value: { password: secret, pin: 4829137 } } }
+        })
+      ),
+      { importing: false, secrets: [secret, "tenant-4829-key", "4829137"] }
+    );
+
+    const serialized = stored.summary.serialize().toString();
+    expect(serialized).not.toMatch(/tenant-4829-key|4829137|line one/);
+    expect(stored.summary.listResources([])[0]).toMatchObject({
+      address: 'aws_s3_bucket.b["(sensitive)"]',
+      attributes: { id: "bucket-(sensitive)" }
+    });
+    expect(JSON.parse(stored.summary.listOutputs([])[0].value)).toEqual({
+      password: "(sensitive)",
+      pin: "(sensitive)"
+    });
+  });
+
+  test("should mask a sensitive variable's value in a resource id when the summary is read", () => {
+    const summary = state({ attributes: { id: "bucket-tenant-4829-key" } }).summarize([]);
+
+    expect(summary.listResources(["tenant-4829-key"])[0].attributes).toEqual({ id: "bucket-(sensitive)" });
+  });
+
+  test("should refuse importing a state whose resources are not a list instead of failing to count them", () => {
+    const raw = Buffer.from(JSON.stringify({ version: 4, serial: 1, lineage: "l", resources: {} }));
+
+    expect(() => IacStateDocument.readForStorage(raw, { importing: true, secrets: [] })).toThrow(
+      /'resources' is missing or malformed/
+    );
   });
 });

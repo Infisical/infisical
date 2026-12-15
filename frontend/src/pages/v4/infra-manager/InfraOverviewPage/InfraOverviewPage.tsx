@@ -107,7 +107,7 @@ export const InfraOverviewPage = () => {
           <StatGroup>
             <StatCard
               label="Resources"
-              value={resources.length}
+              value={infraProject.resourceCount ?? resources.length}
               icon="layers"
               link={go.link(infraHref(orgId, projectId, "/state"))}
             />

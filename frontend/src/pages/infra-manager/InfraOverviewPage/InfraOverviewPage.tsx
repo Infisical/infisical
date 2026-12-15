@@ -138,7 +138,7 @@ export const InfraOverviewPage = () => {
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat
             label="Resources"
-            value={resources.length}
+            value={infraProject.resourceCount ?? resources.length}
             hint={`${new Set(resources.map((resource) => resource.module)).size} modules`}
           />
           <Stat

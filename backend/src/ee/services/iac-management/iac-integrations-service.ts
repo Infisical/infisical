@@ -249,6 +249,10 @@ export const iacIntegrationsServiceFactory = ({
       getBranchHead: async (connection, branch) => {
         const { client } = await loadGitHubClient(connection);
         return client.getBranchHead(connection.repository, branch);
+      },
+      getPullRequestHead: async (connection, pullRequestNumber) => {
+        const { client } = await loadGitHubClient(connection);
+        return client.getPullRequestHead(connection.repository, pullRequestNumber);
       }
     });
     await Promise.all([...started, ...superseded].map((run) => reportRun(run)));
@@ -273,14 +277,32 @@ export const iacIntegrationsServiceFactory = ({
     return { gatewayId: gateway.id, gatewayPoolIds: await gatewayReadService.listPoolIdsForGateway(gateway.id) };
   };
 
+  // A slow "running" report can reach GitHub after the run's final one, which would leave the check pending. Once it
+  // lands, the run is read again and reported once more if it has moved on.
+  const reportClaimedRun = async (run: IacRun) => {
+    await reportRun(run);
+    try {
+      const { projectId, id } = run.toJSON();
+      const latest = await iacRunService.findRunForReport({ projectId, runId: id });
+      if (latest && latest.toJSON().status !== run.toJSON().status) await reportRun(latest);
+    } catch (error) {
+      logger.warn(error, `iac: could not read the run again to report it [runId=${run.toJSON().id}]`);
+    }
+  };
+
   const claimJob: TIacIntegrations["claimJob"] = async (scope) => {
-    const job = await iacExecutorService.claimJob(scope);
+    // A long poll claims with one scope for up to a minute, and a gateway taken out of a pool meanwhile must not
+    // claim that pool's jobs, so its pools are read again for every attempt.
+    const job = await iacExecutorService.claimJob({
+      gatewayId: scope.gatewayId,
+      gatewayPoolIds: await gatewayReadService.listPoolIdsForGateway(scope.gatewayId)
+    });
     if (job) {
       const run = await iacRunService.findRunForReport({ projectId: job.spec.projectId, runId: job.spec.runId });
       // Waiting lets the "running" status reach GitHub before the run's result can. A slow GitHub must not hold
       // the answer past the gateway's 60-second claim timeout: the job is already claimed, and would sit unrun
       // until its lease ran out. The report goes on after the answer is sent.
-      if (run) await waitAtMost(reportRun(run), CLAIM_REPORT_WAIT_MS);
+      if (run) await waitAtMost(reportClaimedRun(run), CLAIM_REPORT_WAIT_MS);
     }
     return job;
   };

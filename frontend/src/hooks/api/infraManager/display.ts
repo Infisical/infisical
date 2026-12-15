@@ -12,6 +12,29 @@ import {
   TInfraSettings
 } from "./types";
 
+// Why the changes shown for a run are not the whole plan, or null when they are.
+export const getInfraPlanOmissionNotice = (
+  run: Pick<TInfraRun, "planOmissions">
+): string | null => {
+  const { changes = 0, values = false } = run.planOmissions ?? {};
+  if (!changes && !values) return null;
+  const parts = [
+    changes
+      ? `${changes.toLocaleString("en-US")} more resource ${changes === 1 ? "change is" : "changes are"} not listed.`
+      : "",
+    values ? "Some changes are listed without their values." : ""
+  ].filter(Boolean);
+  return `${parts.join(" ")} The plan is too large to show in full, and confirming applies all of it. Review the plan log for the rest.`;
+};
+
+// Shown when a state holds more resources than its summary lists, or null when every resource is listed.
+export const getInfraResourceListNotice = (
+  project: Pick<TInfraProject, "resources" | "resourceCount">
+): string | null =>
+  project.resourceCount !== undefined && project.resourceCount > project.resources.length
+    ? `Showing ${project.resources.length.toLocaleString("en-US")} of ${project.resourceCount.toLocaleString("en-US")} resources. The state is too large to list every resource here; download it to see the rest.`
+    : null;
+
 // Matches the server's limit on a state file.
 export const INFRA_STATE_MAX_BYTES = 64 * 1024 * 1024;
 

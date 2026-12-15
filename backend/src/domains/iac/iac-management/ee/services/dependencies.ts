@@ -57,12 +57,16 @@ export type TIacRunStore = {
   save(run: IacRun): Promise<void>;
   savePlan(runId: string, plan: TIacRunPlan): Promise<void>;
   findPlan(runId: string, options?: TReadOptions): Promise<TIacRunPlan | null>;
+  // Only the review, which a run page polls: the binary plan file can be tens of megabytes.
+  findPlanReview(runId: string, options?: TReadOptions): Promise<Buffer | null>;
   hasPlan(runId: string): Promise<boolean>;
 };
 
 export type TIacExecutorScope = { gatewayId: string; gatewayPoolIds: string[] };
 
 export type TIacRunJobStore = {
+  // Locks the row for the rest of the transaction.
+  findByIdForUpdate(id: string): Promise<IacRunJob | null>;
   findById(id: string, options?: TReadOptions): Promise<IacRunJob | null>;
   listByRunId(runId: string, options?: TReadOptions): Promise<IacRunJob[]>;
   // Queued jobs this executor may run and that the project lock does not hold back, speculative plans after the
@@ -129,6 +133,7 @@ export type TIacStores = {
 export type TIacCipher = {
   encrypt(projectId: string, plainText: Buffer): Promise<Buffer>;
   decrypt(projectId: string, cipherText: Buffer): Promise<Buffer>;
+  decryptMany(projectId: string, cipherTexts: Buffer[]): Promise<Buffer[]>;
 };
 
 export type TIacClock = { now(): Date };

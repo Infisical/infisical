@@ -274,6 +274,12 @@ func (a *Account) Seed(raw []byte) error {
 		for path, content := range repo.Files {
 			dst.Files[path] = content
 		}
+		for number, commit := range repo.PullRequests {
+			if dst.PullRequests == nil {
+				dst.PullRequests = map[string]Commit{}
+			}
+			dst.PullRequests[number] = commit
+		}
 	}
 	for key, st := range in.Stores {
 		dst := a.store(key)

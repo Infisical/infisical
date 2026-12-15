@@ -16,10 +16,17 @@ export class KmsIacCipher implements TIacCipher {
   }
 
   async decrypt(projectId: string, cipherText: Buffer): Promise<Buffer> {
+    const [plainText] = await this.decryptMany(projectId, [cipherText]);
+    return plainText;
+  }
+
+  // Opening the data key is a remote call when the project uses an external KMS, so a batch opens it once.
+  async decryptMany(projectId: string, cipherTexts: Buffer[]): Promise<Buffer[]> {
+    if (cipherTexts.length === 0) return [];
     const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
       projectId
     });
-    return decryptor({ cipherTextBlob: cipherText });
+    return cipherTexts.map((cipherTextBlob) => decryptor({ cipherTextBlob }));
   }
 }

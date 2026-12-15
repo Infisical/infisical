@@ -35904,6 +35904,7 @@ type CreateGitHubIacAppConnection200JSONResponseBody_AppConnection struct {
 
 // ListGitHubIacBranchesParams defines parameters for ListGitHubIacBranches.
 type ListGitHubIacBranchesParams struct {
+	// Repository The repository to list branches of, as owner/name.
 	Repository string `form:"repository" json:"repository"`
 }
 
@@ -51886,14 +51887,20 @@ type AppendIacJobLogsJSONBody = interface{}
 
 // UploadIacJobPlanJSONBody defines parameters for UploadIacJobPlan.
 type UploadIacJobPlanJSONBody struct {
+	// PlanFile The base64-encoded plan file the engine saved.
 	PlanFile string `json:"planFile"`
+
+	// PlanJson The base64-encoded `show -json` output for the plan.
 	PlanJson string `json:"planJson"`
 }
 
 // ReportIacJobResultJSONBody defines parameters for ReportIacJobResult.
 type ReportIacJobResultJSONBody struct {
+	// ErrorMessage Why the job failed, shown on the run.
 	ErrorMessage *string `json:"errorMessage,omitempty"`
-	ExitCode     int     `json:"exitCode"`
+
+	// ExitCode The job's exit code: 0 for success, or -1 when the gateway could not start or track the job.
+	ExitCode int `json:"exitCode"`
 }
 
 // WriteIacJobStateJSONBody defines parameters for WriteIacJobState.
@@ -51901,11 +51908,13 @@ type WriteIacJobStateJSONBody = interface{}
 
 // WriteIacJobStateParams defines parameters for WriteIacJobState.
 type WriteIacJobStateParams struct {
+	// ID The ID of the engine's state lock held while writing the state.
 	ID *string `form:"ID,omitempty" json:"ID,omitempty"`
 }
 
 // LockIacJobStateJSONBody defines parameters for LockIacJobState.
 type LockIacJobStateJSONBody struct {
+	// ID The ID of the engine's state lock. The other lock info fields are kept and returned to a caller that is refused.
 	ID                   string                 `json:"ID"`
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
@@ -51925,7 +51934,9 @@ type ListIacRunsParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 
 	// Limit How many items to return, at most 100.
-	Limit  *int                       `form:"limit,omitempty" json:"limit,omitempty"`
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Status Only return runs in these statuses. Repeat the parameter to filter on more than one.
 	Status *[]ListIacRunsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 }
 
@@ -51949,9 +51960,14 @@ type ListIacRuns200JSONResponseBodyRunsVcsProvider string
 
 // CreateIacRunJSONBody defines parameters for CreateIacRun.
 type CreateIacRunJSONBody struct {
-	Branch  *string                   `json:"branch,omitempty"`
-	Kind    *CreateIacRunJSONBodyKind `json:"kind,omitempty"`
-	Message *string                   `json:"message,omitempty"`
+	// Branch The branch to run from. Defaults to the branch the project tracks.
+	Branch *string `json:"branch,omitempty"`
+
+	// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource. Defaults to `plan-and-apply`.
+	Kind *CreateIacRunJSONBodyKind `json:"kind,omitempty"`
+
+	// Message A note on the run. Defaults to the first line of the commit message.
+	Message *string `json:"message,omitempty"`
 }
 
 // CreateIacRunJSONBodyKind defines parameters for CreateIacRun.
@@ -52040,6 +52056,7 @@ type DiscardIacRun200JSONResponseBodyRunVcsProvider string
 
 // GetIacRunLogsParams defines parameters for GetIacRunLogs.
 type GetIacRunLogsParams struct {
+	// Cursor The nextCursor from the previous read. Omit it to read from the start of the log.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
@@ -52063,9 +52080,14 @@ type GetIacSettings200JSONResponseBodySettingsEngine string
 
 // GetIacSettings200JSONResponseBodySettingsLock0 defines parameters for GetIacSettings.
 type GetIacSettings200JSONResponseBodySettingsLock0 struct {
-	Kind     GetIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
-	LockedAt time.Time                                          `json:"lockedAt"`
-	RunId    string                                             `json:"runId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind GetIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
 }
 
 // GetIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for GetIacSettings.
@@ -52073,10 +52095,17 @@ type GetIacSettings200JSONResponseBodySettingsLock0Kind string
 
 // GetIacSettings200JSONResponseBodySettingsLock1 defines parameters for GetIacSettings.
 type GetIacSettings200JSONResponseBodySettingsLock1 struct {
-	Kind     GetIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
-	LockedAt time.Time                                          `json:"lockedAt"`
-	Reason   string                                             `json:"reason"`
-	UserId   string                                             `json:"userId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind GetIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the project.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the project.
+	UserId string `json:"userId"`
 }
 
 // GetIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for GetIacSettings.
@@ -52089,14 +52118,29 @@ type GetIacSettings200JSONResponseBody_Settings_Lock struct {
 
 // UpdateIacSettingsJSONBody defines parameters for UpdateIacSettings.
 type UpdateIacSettingsJSONBody struct {
-	AutoApply        *bool                            `json:"autoApply,omitempty"`
-	CustomCommand    *string                          `json:"customCommand,omitempty"`
-	CustomImage      *string                          `json:"customImage,omitempty"`
-	Engine           *UpdateIacSettingsJSONBodyEngine `json:"engine,omitempty"`
-	EngineVersion    *string                          `json:"engineVersion,omitempty"`
-	GatewayId        *openapi_types.UUID              `json:"gatewayId,omitempty"`
-	GatewayPoolId    *openapi_types.UUID              `json:"gatewayPoolId,omitempty"`
-	WorkingDirectory *string                          `json:"workingDirectory,omitempty"`
+	// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+	AutoApply *bool `json:"autoApply,omitempty"`
+
+	// CustomCommand The shell command runs execute in the custom image. Required for the custom engine.
+	CustomCommand *string `json:"customCommand,omitempty"`
+
+	// CustomImage The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.
+	CustomImage *string `json:"customImage,omitempty"`
+
+	// Engine The engine runs use. Switching engine without an engineVersion selects the new engine's default version.
+	Engine *UpdateIacSettingsJSONBodyEngine `json:"engine,omitempty"`
+
+	// EngineVersion The engine version runs install, such as 1.10.6. Ignored for the custom engine.
+	EngineVersion *string `json:"engineVersion,omitempty"`
+
+	// GatewayId The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
+	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+
+	// WorkingDirectory The directory, relative to the repository root, that holds the configuration.
+	WorkingDirectory *string `json:"workingDirectory,omitempty"`
 }
 
 // UpdateIacSettingsJSONBodyEngine defines parameters for UpdateIacSettings.
@@ -52107,9 +52151,14 @@ type UpdateIacSettings200JSONResponseBodySettingsEngine string
 
 // UpdateIacSettings200JSONResponseBodySettingsLock0 defines parameters for UpdateIacSettings.
 type UpdateIacSettings200JSONResponseBodySettingsLock0 struct {
-	Kind     UpdateIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
-	LockedAt time.Time                                             `json:"lockedAt"`
-	RunId    string                                                `json:"runId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind UpdateIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
 }
 
 // UpdateIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for UpdateIacSettings.
@@ -52117,10 +52166,17 @@ type UpdateIacSettings200JSONResponseBodySettingsLock0Kind string
 
 // UpdateIacSettings200JSONResponseBodySettingsLock1 defines parameters for UpdateIacSettings.
 type UpdateIacSettings200JSONResponseBodySettingsLock1 struct {
-	Kind     UpdateIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
-	LockedAt time.Time                                             `json:"lockedAt"`
-	Reason   string                                                `json:"reason"`
-	UserId   string                                                `json:"userId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind UpdateIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the project.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the project.
+	UserId string `json:"userId"`
 }
 
 // UpdateIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for UpdateIacSettings.
@@ -52145,14 +52201,20 @@ type ImportIacStateJSONBody = interface{}
 
 // LockIacStateJSONBody defines parameters for LockIacState.
 type LockIacStateJSONBody struct {
+	// Reason Why you are locking the project, shown to others while it stays locked.
 	Reason *string `json:"reason,omitempty"`
 }
 
 // LockIacState200JSONResponseBodyLock0 defines parameters for LockIacState.
 type LockIacState200JSONResponseBodyLock0 struct {
-	Kind     LockIacState200JSONResponseBodyLock0Kind `json:"kind"`
-	LockedAt time.Time                                `json:"lockedAt"`
-	RunId    string                                   `json:"runId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind LockIacState200JSONResponseBodyLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
 }
 
 // LockIacState200JSONResponseBodyLock0Kind defines parameters for LockIacState.
@@ -52160,10 +52222,17 @@ type LockIacState200JSONResponseBodyLock0Kind string
 
 // LockIacState200JSONResponseBodyLock1 defines parameters for LockIacState.
 type LockIacState200JSONResponseBodyLock1 struct {
-	Kind     LockIacState200JSONResponseBodyLock1Kind `json:"kind"`
-	LockedAt time.Time                                `json:"lockedAt"`
-	Reason   string                                   `json:"reason"`
-	UserId   string                                   `json:"userId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind LockIacState200JSONResponseBodyLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the project.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the project.
+	UserId string `json:"userId"`
 }
 
 // LockIacState200JSONResponseBodyLock1Kind defines parameters for LockIacState.
@@ -52176,14 +52245,20 @@ type LockIacState200JSONResponseBody_Lock struct {
 
 // UnlockIacStateJSONBody defines parameters for UnlockIacState.
 type UnlockIacStateJSONBody struct {
+	// Force Removes the lock whoever holds it, and ends a run that holds it. Without it, you can only remove a lock you took yourself.
 	Force *bool `json:"force,omitempty"`
 }
 
 // UnlockIacState200JSONResponseBodyLock0 defines parameters for UnlockIacState.
 type UnlockIacState200JSONResponseBodyLock0 struct {
-	Kind     UnlockIacState200JSONResponseBodyLock0Kind `json:"kind"`
-	LockedAt time.Time                                  `json:"lockedAt"`
-	RunId    string                                     `json:"runId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind UnlockIacState200JSONResponseBodyLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
 }
 
 // UnlockIacState200JSONResponseBodyLock0Kind defines parameters for UnlockIacState.
@@ -52191,10 +52266,17 @@ type UnlockIacState200JSONResponseBodyLock0Kind string
 
 // UnlockIacState200JSONResponseBodyLock1 defines parameters for UnlockIacState.
 type UnlockIacState200JSONResponseBodyLock1 struct {
-	Kind     UnlockIacState200JSONResponseBodyLock1Kind `json:"kind"`
-	LockedAt time.Time                                  `json:"lockedAt"`
-	Reason   string                                     `json:"reason"`
-	UserId   string                                     `json:"userId"`
+	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	Kind UnlockIacState200JSONResponseBodyLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the project.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the project.
+	UserId string `json:"userId"`
 }
 
 // UnlockIacState200JSONResponseBodyLock1Kind defines parameters for UnlockIacState.
@@ -52210,7 +52292,7 @@ type ListIacVariables200JSONResponseBodyVariablesCategory string
 
 // CreateIacVariableJSONBody defines parameters for CreateIacVariable.
 type CreateIacVariableJSONBody struct {
-	// Category Whether runs receive it as an engine input variable or as an environment variable.
+	// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
 	Category CreateIacVariableJSONBodyCategory `json:"category"`
 
 	// Description A note on what the variable is for.
@@ -52240,12 +52322,23 @@ type DeleteIacVariable200JSONResponseBodyVariableCategory string
 
 // UpdateIacVariableJSONBody defines parameters for UpdateIacVariable.
 type UpdateIacVariableJSONBody struct {
-	Category    *UpdateIacVariableJSONBodyCategory `json:"category,omitempty"`
-	Description *string                            `json:"description,omitempty"`
-	IsHcl       *bool                              `json:"isHcl,omitempty"`
-	IsSensitive *bool                              `json:"isSensitive,omitempty"`
-	Key         *string                            `json:"key,omitempty"`
-	Value       *string                            `json:"value,omitempty"`
+	// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+	Category *UpdateIacVariableJSONBodyCategory `json:"category,omitempty"`
+
+	// Description A note on what the variable is for.
+	Description *string `json:"description,omitempty"`
+
+	// IsHcl Parses the value as HCL instead of a string.
+	IsHcl *bool `json:"isHcl,omitempty"`
+
+	// IsSensitive Hides the value from API responses and masks it in run logs.
+	IsSensitive *bool `json:"isSensitive,omitempty"`
+
+	// Key The variable's name, unique within its category.
+	Key *string `json:"key,omitempty"`
+
+	// Value The value runs receive.
+	Value *string `json:"value,omitempty"`
 }
 
 // UpdateIacVariableJSONBodyCategory defines parameters for UpdateIacVariable.
@@ -52262,12 +52355,23 @@ type GetIacVcsConnection200JSONResponseBodyConnectionProvider string
 
 // SaveIacVcsConnectionJSONBody defines parameters for SaveIacVcsConnection.
 type SaveIacVcsConnectionJSONBody struct {
-	AppConnectionId         openapi_types.UUID `json:"appConnectionId"`
-	Branch                  string             `json:"branch"`
-	PostPlanComments        *bool              `json:"postPlanComments,omitempty"`
-	Repository              string             `json:"repository"`
-	SpeculativePlansEnabled *bool              `json:"speculativePlansEnabled,omitempty"`
-	TriggerPaths            *[]string          `json:"triggerPaths,omitempty"`
+	// AppConnectionId The ID of the App Connection used to reach the repository.
+	AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+	// Branch The branch the project tracks. Pushes to it start runs.
+	Branch string `json:"branch"`
+
+	// PostPlanComments Whether a speculative plan's result is posted as a comment on its pull request.
+	PostPlanComments *bool `json:"postPlanComments,omitempty"`
+
+	// Repository The repository, as owner/name.
+	Repository string `json:"repository"`
+
+	// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
+	SpeculativePlansEnabled *bool `json:"speculativePlansEnabled,omitempty"`
+
+	// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
+	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
 }
 
 // SaveIacVcsConnection200JSONResponseBodyConnectionProvider defines parameters for SaveIacVcsConnection.
@@ -111159,7 +111263,9 @@ func (c *ClientWithResponses) CreateGitHubIacAppConnectionWithBodyWithResponse(c
 type ListGitHubIacBranchesResponse struct {
 	Response
 	JSON200 *struct {
+		// Branches The repository's branches.
 		Branches []struct {
+			// Name The branch's name.
 			Name string `json:"name"`
 		} `json:"branches"`
 	}
@@ -111180,9 +111286,13 @@ func (c *ClientWithResponses) ListGitHubIacBranchesWithResponse(ctx context.Cont
 type ListGitHubIacRepositoriesResponse struct {
 	Response
 	JSON200 *struct {
+		// Repositories The repositories the connection's GitHub App installation can access.
 		Repositories []struct {
-			Id   float32 `json:"id"`
-			Name string  `json:"name"`
+			// Id The repository's GitHub ID.
+			Id float32 `json:"id"`
+
+			// Name The repository's full name, as owner/name.
+			Name string `json:"name"`
 		} `json:"repositories"`
 	}
 }
@@ -127992,6 +128102,7 @@ func (c *ClientWithResponses) RevokeHoneyTokenWithResponse(ctx context.Context, 
 type HeartbeatIacJobResponse struct {
 	Response
 	JSON200 *struct {
+		// CancelRequested Whether the job was asked to stop. The gateway stops the run when this is true.
 		CancelRequested bool `json:"cancelRequested"`
 	}
 }
@@ -128007,6 +128118,7 @@ func (c *ClientWithResponses) HeartbeatIacJobWithResponse(ctx context.Context, r
 type AppendIacJobLogsResponse struct {
 	Response
 	JSON200 *struct {
+		// CancelRequested Whether the job was asked to stop. The gateway stops the run when this is true.
 		CancelRequested bool `json:"cancelRequested"`
 	}
 }
@@ -128040,6 +128152,7 @@ func (c *ClientWithResponses) DownloadIacJobPlanWithResponse(ctx context.Context
 type UploadIacJobPlanResponse struct {
 	Response
 	JSON200 *struct {
+		// Message A confirmation that the request succeeded.
 		Message string `json:"message"`
 	}
 }
@@ -128061,6 +128174,7 @@ func (c *ClientWithResponses) UploadIacJobPlanWithBodyWithResponse(ctx context.C
 type ReportIacJobResultResponse struct {
 	Response
 	JSON200 *struct {
+		// Message A confirmation that the request succeeded.
 		Message string `json:"message"`
 	}
 }
@@ -128082,6 +128196,7 @@ func (c *ClientWithResponses) ReportIacJobResultWithBodyWithResponse(ctx context
 type GetIacJobSourceResponse struct {
 	Response
 	JSON200 *struct {
+		// Url A URL to download an archive of the run's commit.
 		Url string `json:"url"`
 	}
 }
@@ -128109,6 +128224,7 @@ func (c *ClientWithResponses) GetIacJobStateWithResponse(ctx context.Context, re
 type WriteIacJobStateResponse struct {
 	Response
 	JSON200 *struct {
+		// Message A confirmation that the request succeeded.
 		Message string `json:"message"`
 	}
 }
@@ -128133,6 +128249,7 @@ func (c *ClientWithResponses) WriteIacJobStateWithBodyWithResponse(ctx context.C
 type LockIacJobStateResponse struct {
 	Response
 	JSON200 *struct {
+		// Message A confirmation that the request succeeded.
 		Message string `json:"message"`
 	}
 	JSON423 *map[string]interface{}
@@ -128155,6 +128272,7 @@ func (c *ClientWithResponses) LockIacJobStateWithBodyWithResponse(ctx context.Co
 type UnlockIacJobStateResponse struct {
 	Response
 	JSON200 *struct {
+		// Message A confirmation that the request succeeded.
 		Message string `json:"message"`
 	}
 }
@@ -128170,12 +128288,22 @@ func (c *ClientWithResponses) UnlockIacJobStateWithResponse(ctx context.Context,
 type ListIacJobVariablesResponse struct {
 	Response
 	JSON200 *struct {
+		// Variables The project's variables, with their values, for the job to use.
 		Variables []struct {
-			Category    ListIacJobVariables200JSONResponseBodyVariablesCategory `json:"category"`
-			IsHcl       bool                                                    `json:"isHcl"`
-			IsSensitive bool                                                    `json:"isSensitive"`
-			Key         string                                                  `json:"key"`
-			Value       string                                                  `json:"value"`
+			// Category `terraform` for an engine input variable, or `env` for an environment variable.
+			Category ListIacJobVariables200JSONResponseBodyVariablesCategory `json:"category"`
+
+			// IsHcl Whether the value is HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Whether the value must be masked in the job's output.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name.
+			Key string `json:"key"`
+
+			// Value The variable's value.
+			Value string `json:"value"`
 		} `json:"variables"`
 	}
 }
@@ -128191,22 +128319,51 @@ func (c *ClientWithResponses) ListIacJobVariablesWithResponse(ctx context.Contex
 type ClaimIacJobResponse struct {
 	Response
 	JSON200 *struct {
+		// Job The claimed job, or null when no job became available while the request waited.
 		Job *struct {
+			// Spec What the job runs.
 			Spec struct {
-				CustomCommand      *string                                     `json:"customCommand"`
-				CustomImage        *string                                     `json:"customImage"`
-				Engine             ClaimIacJob200JSONResponseBodyJobSpecEngine `json:"engine"`
-				EngineVersion      string                                      `json:"engineVersion"`
-				IsDestroy          bool                                        `json:"isDestroy"`
-				IsSpeculative      bool                                        `json:"isSpeculative"`
-				JobId              string                                      `json:"jobId"`
-				LeaseSeconds       float32                                     `json:"leaseSeconds"`
-				MaxDurationSeconds float32                                     `json:"maxDurationSeconds"`
-				ProjectId          string                                      `json:"projectId"`
-				RunId              string                                      `json:"runId"`
-				Type               ClaimIacJob200JSONResponseBodyJobSpecType   `json:"type"`
-				WorkingDirectory   string                                      `json:"workingDirectory"`
+				// CustomCommand The shell command to execute in the custom image. Null for other engines.
+				CustomCommand *string `json:"customCommand"`
+
+				// CustomImage The container image to run with the custom engine. Null for other engines.
+				CustomImage *string `json:"customImage"`
+
+				// Engine The engine the job uses.
+				Engine ClaimIacJob200JSONResponseBodyJobSpecEngine `json:"engine"`
+
+				// EngineVersion The engine version to install. Empty for the custom engine.
+				EngineVersion string `json:"engineVersion"`
+
+				// IsDestroy Whether the job plans or applies the removal of every resource.
+				IsDestroy bool `json:"isDestroy"`
+
+				// IsSpeculative Whether the job is a speculative plan, which reads state but never writes it.
+				IsSpeculative bool `json:"isSpeculative"`
+
+				// JobId The ID of the job.
+				JobId string `json:"jobId"`
+
+				// LeaseSeconds How long the job's lease lasts. A heartbeat or log upload renews it.
+				LeaseSeconds float32 `json:"leaseSeconds"`
+
+				// MaxDurationSeconds How long the job may run, counted from when the gateway claimed it.
+				MaxDurationSeconds float32 `json:"maxDurationSeconds"`
+
+				// ProjectId The ID of the project the job belongs to.
+				ProjectId string `json:"projectId"`
+
+				// RunId The ID of the run the job belongs to.
+				RunId string `json:"runId"`
+
+				// Type Whether the job plans or applies.
+				Type ClaimIacJob200JSONResponseBodyJobSpecType `json:"type"`
+
+				// WorkingDirectory The directory, relative to the repository root, to run in.
+				WorkingDirectory string `json:"workingDirectory"`
 			} `json:"spec"`
+
+			// Token The job token. Send it in the x-infisical-iac-job-token header on every request about this job.
 			Token string `json:"token"`
 		} `json:"job"`
 	}
@@ -128223,37 +128380,94 @@ func (c *ClientWithResponses) ClaimIacJobWithResponse(ctx context.Context, reqEd
 type ListIacRunsResponse struct {
 	Response
 	JSON200 *struct {
+		// Runs The runs that match the filter, newest first.
 		Runs []struct {
-			AutoApply         bool                                     `json:"autoApply"`
-			Branch            string                                   `json:"branch"`
-			CommitSha         string                                   `json:"commitSha"`
-			ConfirmedByUserId *string                                  `json:"confirmedByUserId"`
-			CreatedAt         time.Time                                `json:"createdAt"`
-			CreatedByUserId   *string                                  `json:"createdByUserId"`
-			Engine            ListIacRuns200JSONResponseBodyRunsEngine `json:"engine"`
-			EngineVersion     string                                   `json:"engineVersion"`
-			ErrorMessage      *string                                  `json:"errorMessage"`
-			FinishedAt        *time.Time                               `json:"finishedAt"`
-			Id                string                                   `json:"id"`
-			Kind              ListIacRuns200JSONResponseBodyRunsKind   `json:"kind"`
-			Links             *struct {
-				Branch      *string `json:"branch"`
-				Commit      *string `json:"commit"`
+			// AutoApply Whether the run applies its plan without waiting for confirmation.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the run's commit was taken from.
+			Branch string `json:"branch"`
+
+			// CommitSha The SHA of the commit the run executes.
+			CommitSha string `json:"commitSha"`
+
+			// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+			ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+			// CreatedAt When the run was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Engine The engine the run uses.
+			Engine ListIacRuns200JSONResponseBodyRunsEngine `json:"engine"`
+
+			// EngineVersion The engine version the run uses. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// ErrorMessage Why the run failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// FinishedAt When the run ended, or null while it is in progress.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// Id The ID of the run.
+			Id string `json:"id"`
+
+			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+			Kind ListIacRuns200JSONResponseBodyRunsKind `json:"kind"`
+
+			// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+			Links *struct {
+				// Branch A link to the run's branch, or null when it is unknown.
+				Branch *string `json:"branch"`
+
+				// Commit A link to the run's commit, or null when it is unknown.
+				Commit *string `json:"commit"`
+
+				// PullRequest A link to the pull request that started the run, or null when no pull request did.
 				PullRequest *string `json:"pullRequest"`
 			} `json:"links"`
-			Message            string                                         `json:"message"`
-			ProjectId          string                                         `json:"projectId"`
-			PullRequestNumber  *float32                                       `json:"pullRequestNumber"`
-			Repository         *string                                        `json:"repository"`
-			ResourcesToAdd     *float32                                       `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                       `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                       `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                     `json:"startedAt"`
-			Status             ListIacRuns200JSONResponseBodyRunsStatus       `json:"status"`
-			Trigger            ListIacRuns200JSONResponseBodyRunsTrigger      `json:"trigger"`
-			VcsProvider        *ListIacRuns200JSONResponseBodyRunsVcsProvider `json:"vcsProvider"`
-			WorkingDirectory   string                                         `json:"workingDirectory"`
+
+			// Message A note on the run, by default the first line of the commit message.
+			Message string `json:"message"`
+
+			// ProjectId The ID of the project the run belongs to.
+			ProjectId string `json:"projectId"`
+
+			// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+			PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+			// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+			Repository *string `json:"repository"`
+
+			// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+			ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+			// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+			ResourcesToChange *float32 `json:"resourcesToChange"`
+
+			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+			// StartedAt When the run started planning, or null before then.
+			StartedAt *time.Time `json:"startedAt"`
+
+			// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+			Status ListIacRuns200JSONResponseBodyRunsStatus `json:"status"`
+
+			// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+			Trigger ListIacRuns200JSONResponseBodyRunsTrigger `json:"trigger"`
+
+			// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+			VcsProvider *ListIacRuns200JSONResponseBodyRunsVcsProvider `json:"vcsProvider"`
+
+			// WorkingDirectory The directory, relative to the repository root, the run executes in.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"runs"`
+
+		// TotalCount How many runs match the filter in total.
 		TotalCount float32 `json:"totalCount"`
 	}
 }
@@ -128275,36 +128489,91 @@ func (c *ClientWithResponses) ListIacRunsWithResponse(ctx context.Context, proje
 type CreateIacRunResponse struct {
 	Response
 	JSON200 *struct {
+		// Run The run.
 		Run struct {
-			AutoApply         bool                                     `json:"autoApply"`
-			Branch            string                                   `json:"branch"`
-			CommitSha         string                                   `json:"commitSha"`
-			ConfirmedByUserId *string                                  `json:"confirmedByUserId"`
-			CreatedAt         time.Time                                `json:"createdAt"`
-			CreatedByUserId   *string                                  `json:"createdByUserId"`
-			Engine            CreateIacRun200JSONResponseBodyRunEngine `json:"engine"`
-			EngineVersion     string                                   `json:"engineVersion"`
-			ErrorMessage      *string                                  `json:"errorMessage"`
-			FinishedAt        *time.Time                               `json:"finishedAt"`
-			Id                string                                   `json:"id"`
-			Kind              CreateIacRun200JSONResponseBodyRunKind   `json:"kind"`
-			Links             *struct {
-				Branch      *string `json:"branch"`
-				Commit      *string `json:"commit"`
+			// AutoApply Whether the run applies its plan without waiting for confirmation.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the run's commit was taken from.
+			Branch string `json:"branch"`
+
+			// CommitSha The SHA of the commit the run executes.
+			CommitSha string `json:"commitSha"`
+
+			// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+			ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+			// CreatedAt When the run was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Engine The engine the run uses.
+			Engine CreateIacRun200JSONResponseBodyRunEngine `json:"engine"`
+
+			// EngineVersion The engine version the run uses. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// ErrorMessage Why the run failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// FinishedAt When the run ended, or null while it is in progress.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// Id The ID of the run.
+			Id string `json:"id"`
+
+			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+			Kind CreateIacRun200JSONResponseBodyRunKind `json:"kind"`
+
+			// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+			Links *struct {
+				// Branch A link to the run's branch, or null when it is unknown.
+				Branch *string `json:"branch"`
+
+				// Commit A link to the run's commit, or null when it is unknown.
+				Commit *string `json:"commit"`
+
+				// PullRequest A link to the pull request that started the run, or null when no pull request did.
 				PullRequest *string `json:"pullRequest"`
 			} `json:"links"`
-			Message            string                                         `json:"message"`
-			ProjectId          string                                         `json:"projectId"`
-			PullRequestNumber  *float32                                       `json:"pullRequestNumber"`
-			Repository         *string                                        `json:"repository"`
-			ResourcesToAdd     *float32                                       `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                       `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                       `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                     `json:"startedAt"`
-			Status             CreateIacRun200JSONResponseBodyRunStatus       `json:"status"`
-			Trigger            CreateIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
-			VcsProvider        *CreateIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
-			WorkingDirectory   string                                         `json:"workingDirectory"`
+
+			// Message A note on the run, by default the first line of the commit message.
+			Message string `json:"message"`
+
+			// ProjectId The ID of the project the run belongs to.
+			ProjectId string `json:"projectId"`
+
+			// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+			PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+			// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+			Repository *string `json:"repository"`
+
+			// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+			ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+			// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+			ResourcesToChange *float32 `json:"resourcesToChange"`
+
+			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+			// StartedAt When the run started planning, or null before then.
+			StartedAt *time.Time `json:"startedAt"`
+
+			// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+			Status CreateIacRun200JSONResponseBodyRunStatus `json:"status"`
+
+			// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+			Trigger CreateIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+
+			// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+			VcsProvider *CreateIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+
+			// WorkingDirectory The directory, relative to the repository root, the run executes in.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128327,48 +128596,124 @@ func (c *ClientWithResponses) CreateIacRunWithBodyWithResponse(ctx context.Conte
 type GetIacRunResponse struct {
 	Response
 	JSON200 *struct {
+		// Jobs The run's plan and apply jobs.
 		Jobs []struct {
-			CancelRequestedAt *time.Time                             `json:"cancelRequestedAt"`
-			ClaimedAt         *time.Time                             `json:"claimedAt"`
-			CreatedAt         time.Time                              `json:"createdAt"`
-			ErrorMessage      *string                                `json:"errorMessage"`
-			ExitCode          *float32                               `json:"exitCode"`
-			FinishedAt        *time.Time                             `json:"finishedAt"`
-			GatewayId         *string                                `json:"gatewayId"`
-			Id                string                                 `json:"id"`
-			Status            GetIacRun200JSONResponseBodyJobsStatus `json:"status"`
-			Type              GetIacRun200JSONResponseBodyJobsType   `json:"type"`
+			// CancelRequestedAt When the job was asked to stop, or null when it was not.
+			CancelRequestedAt *time.Time `json:"cancelRequestedAt"`
+
+			// ClaimedAt When a gateway claimed the job, or null before then.
+			ClaimedAt *time.Time `json:"claimedAt"`
+
+			// CreatedAt When the job was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// ErrorMessage Why the job failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// ExitCode The exit code the job reported, or null before it ends. -1 means the gateway could not start or track the job.
+			ExitCode *float32 `json:"exitCode"`
+
+			// FinishedAt When the job ended, or null while it is queued or running.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// GatewayId The ID of the gateway that claimed the job, or null before a gateway claims it.
+			GatewayId *string `json:"gatewayId"`
+
+			// Id The ID of the job.
+			Id string `json:"id"`
+
+			// Status Where the job is: `queued`, `running`, `finished`, `failed` or `canceled`.
+			Status GetIacRun200JSONResponseBodyJobsStatus `json:"status"`
+
+			// Type Whether the job plans or applies.
+			Type GetIacRun200JSONResponseBodyJobsType `json:"type"`
 		} `json:"jobs"`
+
+		// Run The run.
 		Run struct {
-			AutoApply         bool                                  `json:"autoApply"`
-			Branch            string                                `json:"branch"`
-			CommitSha         string                                `json:"commitSha"`
-			ConfirmedByUserId *string                               `json:"confirmedByUserId"`
-			CreatedAt         time.Time                             `json:"createdAt"`
-			CreatedByUserId   *string                               `json:"createdByUserId"`
-			Engine            GetIacRun200JSONResponseBodyRunEngine `json:"engine"`
-			EngineVersion     string                                `json:"engineVersion"`
-			ErrorMessage      *string                               `json:"errorMessage"`
-			FinishedAt        *time.Time                            `json:"finishedAt"`
-			Id                string                                `json:"id"`
-			Kind              GetIacRun200JSONResponseBodyRunKind   `json:"kind"`
-			Links             *struct {
-				Branch      *string `json:"branch"`
-				Commit      *string `json:"commit"`
+			// AutoApply Whether the run applies its plan without waiting for confirmation.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the run's commit was taken from.
+			Branch string `json:"branch"`
+
+			// CommitSha The SHA of the commit the run executes.
+			CommitSha string `json:"commitSha"`
+
+			// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+			ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+			// CreatedAt When the run was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Engine The engine the run uses.
+			Engine GetIacRun200JSONResponseBodyRunEngine `json:"engine"`
+
+			// EngineVersion The engine version the run uses. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// ErrorMessage Why the run failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// FinishedAt When the run ended, or null while it is in progress.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// Id The ID of the run.
+			Id string `json:"id"`
+
+			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+			Kind GetIacRun200JSONResponseBodyRunKind `json:"kind"`
+
+			// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+			Links *struct {
+				// Branch A link to the run's branch, or null when it is unknown.
+				Branch *string `json:"branch"`
+
+				// Commit A link to the run's commit, or null when it is unknown.
+				Commit *string `json:"commit"`
+
+				// PullRequest A link to the pull request that started the run, or null when no pull request did.
 				PullRequest *string `json:"pullRequest"`
 			} `json:"links"`
-			Message            string                                      `json:"message"`
-			ProjectId          string                                      `json:"projectId"`
-			PullRequestNumber  *float32                                    `json:"pullRequestNumber"`
-			Repository         *string                                     `json:"repository"`
-			ResourcesToAdd     *float32                                    `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                    `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                    `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                  `json:"startedAt"`
-			Status             GetIacRun200JSONResponseBodyRunStatus       `json:"status"`
-			Trigger            GetIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
-			VcsProvider        *GetIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
-			WorkingDirectory   string                                      `json:"workingDirectory"`
+
+			// Message A note on the run, by default the first line of the commit message.
+			Message string `json:"message"`
+
+			// ProjectId The ID of the project the run belongs to.
+			ProjectId string `json:"projectId"`
+
+			// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+			PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+			// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+			Repository *string `json:"repository"`
+
+			// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+			ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+			// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+			ResourcesToChange *float32 `json:"resourcesToChange"`
+
+			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+			// StartedAt When the run started planning, or null before then.
+			StartedAt *time.Time `json:"startedAt"`
+
+			// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+			Status GetIacRun200JSONResponseBodyRunStatus `json:"status"`
+
+			// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+			Trigger GetIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+
+			// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+			VcsProvider *GetIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+
+			// WorkingDirectory The directory, relative to the repository root, the run executes in.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128386,36 +128731,91 @@ func (c *ClientWithResponses) GetIacRunWithResponse(ctx context.Context, project
 type CancelIacRunResponse struct {
 	Response
 	JSON200 *struct {
+		// Run The run.
 		Run struct {
-			AutoApply         bool                                     `json:"autoApply"`
-			Branch            string                                   `json:"branch"`
-			CommitSha         string                                   `json:"commitSha"`
-			ConfirmedByUserId *string                                  `json:"confirmedByUserId"`
-			CreatedAt         time.Time                                `json:"createdAt"`
-			CreatedByUserId   *string                                  `json:"createdByUserId"`
-			Engine            CancelIacRun200JSONResponseBodyRunEngine `json:"engine"`
-			EngineVersion     string                                   `json:"engineVersion"`
-			ErrorMessage      *string                                  `json:"errorMessage"`
-			FinishedAt        *time.Time                               `json:"finishedAt"`
-			Id                string                                   `json:"id"`
-			Kind              CancelIacRun200JSONResponseBodyRunKind   `json:"kind"`
-			Links             *struct {
-				Branch      *string `json:"branch"`
-				Commit      *string `json:"commit"`
+			// AutoApply Whether the run applies its plan without waiting for confirmation.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the run's commit was taken from.
+			Branch string `json:"branch"`
+
+			// CommitSha The SHA of the commit the run executes.
+			CommitSha string `json:"commitSha"`
+
+			// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+			ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+			// CreatedAt When the run was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Engine The engine the run uses.
+			Engine CancelIacRun200JSONResponseBodyRunEngine `json:"engine"`
+
+			// EngineVersion The engine version the run uses. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// ErrorMessage Why the run failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// FinishedAt When the run ended, or null while it is in progress.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// Id The ID of the run.
+			Id string `json:"id"`
+
+			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+			Kind CancelIacRun200JSONResponseBodyRunKind `json:"kind"`
+
+			// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+			Links *struct {
+				// Branch A link to the run's branch, or null when it is unknown.
+				Branch *string `json:"branch"`
+
+				// Commit A link to the run's commit, or null when it is unknown.
+				Commit *string `json:"commit"`
+
+				// PullRequest A link to the pull request that started the run, or null when no pull request did.
 				PullRequest *string `json:"pullRequest"`
 			} `json:"links"`
-			Message            string                                         `json:"message"`
-			ProjectId          string                                         `json:"projectId"`
-			PullRequestNumber  *float32                                       `json:"pullRequestNumber"`
-			Repository         *string                                        `json:"repository"`
-			ResourcesToAdd     *float32                                       `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                       `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                       `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                     `json:"startedAt"`
-			Status             CancelIacRun200JSONResponseBodyRunStatus       `json:"status"`
-			Trigger            CancelIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
-			VcsProvider        *CancelIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
-			WorkingDirectory   string                                         `json:"workingDirectory"`
+
+			// Message A note on the run, by default the first line of the commit message.
+			Message string `json:"message"`
+
+			// ProjectId The ID of the project the run belongs to.
+			ProjectId string `json:"projectId"`
+
+			// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+			PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+			// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+			Repository *string `json:"repository"`
+
+			// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+			ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+			// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+			ResourcesToChange *float32 `json:"resourcesToChange"`
+
+			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+			// StartedAt When the run started planning, or null before then.
+			StartedAt *time.Time `json:"startedAt"`
+
+			// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+			Status CancelIacRun200JSONResponseBodyRunStatus `json:"status"`
+
+			// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+			Trigger CancelIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+
+			// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+			VcsProvider *CancelIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+
+			// WorkingDirectory The directory, relative to the repository root, the run executes in.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128433,36 +128833,91 @@ func (c *ClientWithResponses) CancelIacRunWithResponse(ctx context.Context, proj
 type ConfirmIacRunResponse struct {
 	Response
 	JSON200 *struct {
+		// Run The run.
 		Run struct {
-			AutoApply         bool                                      `json:"autoApply"`
-			Branch            string                                    `json:"branch"`
-			CommitSha         string                                    `json:"commitSha"`
-			ConfirmedByUserId *string                                   `json:"confirmedByUserId"`
-			CreatedAt         time.Time                                 `json:"createdAt"`
-			CreatedByUserId   *string                                   `json:"createdByUserId"`
-			Engine            ConfirmIacRun200JSONResponseBodyRunEngine `json:"engine"`
-			EngineVersion     string                                    `json:"engineVersion"`
-			ErrorMessage      *string                                   `json:"errorMessage"`
-			FinishedAt        *time.Time                                `json:"finishedAt"`
-			Id                string                                    `json:"id"`
-			Kind              ConfirmIacRun200JSONResponseBodyRunKind   `json:"kind"`
-			Links             *struct {
-				Branch      *string `json:"branch"`
-				Commit      *string `json:"commit"`
+			// AutoApply Whether the run applies its plan without waiting for confirmation.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the run's commit was taken from.
+			Branch string `json:"branch"`
+
+			// CommitSha The SHA of the commit the run executes.
+			CommitSha string `json:"commitSha"`
+
+			// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+			ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+			// CreatedAt When the run was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Engine The engine the run uses.
+			Engine ConfirmIacRun200JSONResponseBodyRunEngine `json:"engine"`
+
+			// EngineVersion The engine version the run uses. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// ErrorMessage Why the run failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// FinishedAt When the run ended, or null while it is in progress.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// Id The ID of the run.
+			Id string `json:"id"`
+
+			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+			Kind ConfirmIacRun200JSONResponseBodyRunKind `json:"kind"`
+
+			// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+			Links *struct {
+				// Branch A link to the run's branch, or null when it is unknown.
+				Branch *string `json:"branch"`
+
+				// Commit A link to the run's commit, or null when it is unknown.
+				Commit *string `json:"commit"`
+
+				// PullRequest A link to the pull request that started the run, or null when no pull request did.
 				PullRequest *string `json:"pullRequest"`
 			} `json:"links"`
-			Message            string                                          `json:"message"`
-			ProjectId          string                                          `json:"projectId"`
-			PullRequestNumber  *float32                                        `json:"pullRequestNumber"`
-			Repository         *string                                         `json:"repository"`
-			ResourcesToAdd     *float32                                        `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                        `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                        `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                      `json:"startedAt"`
-			Status             ConfirmIacRun200JSONResponseBodyRunStatus       `json:"status"`
-			Trigger            ConfirmIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
-			VcsProvider        *ConfirmIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
-			WorkingDirectory   string                                          `json:"workingDirectory"`
+
+			// Message A note on the run, by default the first line of the commit message.
+			Message string `json:"message"`
+
+			// ProjectId The ID of the project the run belongs to.
+			ProjectId string `json:"projectId"`
+
+			// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+			PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+			// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+			Repository *string `json:"repository"`
+
+			// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+			ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+			// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+			ResourcesToChange *float32 `json:"resourcesToChange"`
+
+			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+			// StartedAt When the run started planning, or null before then.
+			StartedAt *time.Time `json:"startedAt"`
+
+			// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+			Status ConfirmIacRun200JSONResponseBodyRunStatus `json:"status"`
+
+			// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+			Trigger ConfirmIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+
+			// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+			VcsProvider *ConfirmIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+
+			// WorkingDirectory The directory, relative to the repository root, the run executes in.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128480,36 +128935,91 @@ func (c *ClientWithResponses) ConfirmIacRunWithResponse(ctx context.Context, pro
 type DiscardIacRunResponse struct {
 	Response
 	JSON200 *struct {
+		// Run The run.
 		Run struct {
-			AutoApply         bool                                      `json:"autoApply"`
-			Branch            string                                    `json:"branch"`
-			CommitSha         string                                    `json:"commitSha"`
-			ConfirmedByUserId *string                                   `json:"confirmedByUserId"`
-			CreatedAt         time.Time                                 `json:"createdAt"`
-			CreatedByUserId   *string                                   `json:"createdByUserId"`
-			Engine            DiscardIacRun200JSONResponseBodyRunEngine `json:"engine"`
-			EngineVersion     string                                    `json:"engineVersion"`
-			ErrorMessage      *string                                   `json:"errorMessage"`
-			FinishedAt        *time.Time                                `json:"finishedAt"`
-			Id                string                                    `json:"id"`
-			Kind              DiscardIacRun200JSONResponseBodyRunKind   `json:"kind"`
-			Links             *struct {
-				Branch      *string `json:"branch"`
-				Commit      *string `json:"commit"`
+			// AutoApply Whether the run applies its plan without waiting for confirmation.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the run's commit was taken from.
+			Branch string `json:"branch"`
+
+			// CommitSha The SHA of the commit the run executes.
+			CommitSha string `json:"commitSha"`
+
+			// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+			ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+			// CreatedAt When the run was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Engine The engine the run uses.
+			Engine DiscardIacRun200JSONResponseBodyRunEngine `json:"engine"`
+
+			// EngineVersion The engine version the run uses. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// ErrorMessage Why the run failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// FinishedAt When the run ended, or null while it is in progress.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// Id The ID of the run.
+			Id string `json:"id"`
+
+			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+			Kind DiscardIacRun200JSONResponseBodyRunKind `json:"kind"`
+
+			// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+			Links *struct {
+				// Branch A link to the run's branch, or null when it is unknown.
+				Branch *string `json:"branch"`
+
+				// Commit A link to the run's commit, or null when it is unknown.
+				Commit *string `json:"commit"`
+
+				// PullRequest A link to the pull request that started the run, or null when no pull request did.
 				PullRequest *string `json:"pullRequest"`
 			} `json:"links"`
-			Message            string                                          `json:"message"`
-			ProjectId          string                                          `json:"projectId"`
-			PullRequestNumber  *float32                                        `json:"pullRequestNumber"`
-			Repository         *string                                         `json:"repository"`
-			ResourcesToAdd     *float32                                        `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                        `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                        `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                      `json:"startedAt"`
-			Status             DiscardIacRun200JSONResponseBodyRunStatus       `json:"status"`
-			Trigger            DiscardIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
-			VcsProvider        *DiscardIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
-			WorkingDirectory   string                                          `json:"workingDirectory"`
+
+			// Message A note on the run, by default the first line of the commit message.
+			Message string `json:"message"`
+
+			// ProjectId The ID of the project the run belongs to.
+			ProjectId string `json:"projectId"`
+
+			// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+			PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+			// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+			Repository *string `json:"repository"`
+
+			// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+			ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+			// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+			ResourcesToChange *float32 `json:"resourcesToChange"`
+
+			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+			// StartedAt When the run started planning, or null before then.
+			StartedAt *time.Time `json:"startedAt"`
+
+			// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+			Status DiscardIacRun200JSONResponseBodyRunStatus `json:"status"`
+
+			// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+			Trigger DiscardIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+
+			// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+			VcsProvider *DiscardIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+
+			// WorkingDirectory The directory, relative to the repository root, the run executes in.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128527,9 +129037,14 @@ func (c *ClientWithResponses) DiscardIacRunWithResponse(ctx context.Context, pro
 type GetIacRunLogsResponse struct {
 	Response
 	JSON200 *struct {
-		IsComplete bool    `json:"isComplete"`
+		// IsComplete Whether the run has ended and all of its output has been returned.
+		IsComplete bool `json:"isComplete"`
+
+		// NextCursor The cursor to send to read the output that follows. Null when the run has no output yet.
 		NextCursor *string `json:"nextCursor"`
-		Text       string  `json:"text"`
+
+		// Text The log output after the cursor.
+		Text string `json:"text"`
 	}
 }
 
@@ -128549,21 +129064,34 @@ func (c *ClientWithResponses) GetIacRunLogsWithResponse(ctx context.Context, pro
 type GetIacRunPlanResponse struct {
 	Response
 	JSON200 *struct {
+		// Plan The plan's changes, shaped like the engine's `show -json` output with sensitive values hidden. Null until the plan finishes.
 		Plan *struct {
 			// OutputChanges Each output the plan would change.
 			OutputChanges []struct {
-				Actions []string    `json:"actions"`
-				After   interface{} `json:"after,omitempty"`
+				// Actions What the plan does to the output, such as `create`, `update` or `delete`.
+				Actions []string `json:"actions"`
+
+				// After The output's value after the change, hidden when the output is sensitive.
+				After interface{} `json:"after,omitempty"`
 
 				// AfterUnknown Whether the new value is only known after the apply.
-				AfterUnknown bool        `json:"after_unknown"`
-				Before       interface{} `json:"before,omitempty"`
-				Name         string      `json:"name"`
-				Sensitive    bool        `json:"sensitive"`
+				AfterUnknown bool `json:"after_unknown"`
+
+				// Before The output's value before the change, hidden when the output is sensitive.
+				Before interface{} `json:"before,omitempty"`
+
+				// Name The output's name.
+				Name string `json:"name"`
+
+				// Sensitive Whether the output is sensitive.
+				Sensitive bool `json:"sensitive"`
 			} `json:"output_changes"`
 
 			// ResourceChanges Each resource the plan would change, including resources that only move to a new address.
 			ResourceChanges []interface{} `json:"resource_changes"`
+
+			// ResourceChangesOmitted How many more resource changes the plan holds than are listed in resource_changes.
+			ResourceChangesOmitted float32 `json:"resource_changes_omitted"`
 		} `json:"plan"`
 	}
 }
@@ -128581,36 +129109,91 @@ func (c *ClientWithResponses) GetIacRunPlanWithResponse(ctx context.Context, pro
 type RetryIacRunResponse struct {
 	Response
 	JSON200 *struct {
+		// Run The run.
 		Run struct {
-			AutoApply         bool                                    `json:"autoApply"`
-			Branch            string                                  `json:"branch"`
-			CommitSha         string                                  `json:"commitSha"`
-			ConfirmedByUserId *string                                 `json:"confirmedByUserId"`
-			CreatedAt         time.Time                               `json:"createdAt"`
-			CreatedByUserId   *string                                 `json:"createdByUserId"`
-			Engine            RetryIacRun200JSONResponseBodyRunEngine `json:"engine"`
-			EngineVersion     string                                  `json:"engineVersion"`
-			ErrorMessage      *string                                 `json:"errorMessage"`
-			FinishedAt        *time.Time                              `json:"finishedAt"`
-			Id                string                                  `json:"id"`
-			Kind              RetryIacRun200JSONResponseBodyRunKind   `json:"kind"`
-			Links             *struct {
-				Branch      *string `json:"branch"`
-				Commit      *string `json:"commit"`
+			// AutoApply Whether the run applies its plan without waiting for confirmation.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the run's commit was taken from.
+			Branch string `json:"branch"`
+
+			// CommitSha The SHA of the commit the run executes.
+			CommitSha string `json:"commitSha"`
+
+			// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+			ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+			// CreatedAt When the run was queued.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Engine The engine the run uses.
+			Engine RetryIacRun200JSONResponseBodyRunEngine `json:"engine"`
+
+			// EngineVersion The engine version the run uses. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// ErrorMessage Why the run failed, or null when it has not failed.
+			ErrorMessage *string `json:"errorMessage"`
+
+			// FinishedAt When the run ended, or null while it is in progress.
+			FinishedAt *time.Time `json:"finishedAt"`
+
+			// Id The ID of the run.
+			Id string `json:"id"`
+
+			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+			Kind RetryIacRun200JSONResponseBodyRunKind `json:"kind"`
+
+			// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+			Links *struct {
+				// Branch A link to the run's branch, or null when it is unknown.
+				Branch *string `json:"branch"`
+
+				// Commit A link to the run's commit, or null when it is unknown.
+				Commit *string `json:"commit"`
+
+				// PullRequest A link to the pull request that started the run, or null when no pull request did.
 				PullRequest *string `json:"pullRequest"`
 			} `json:"links"`
-			Message            string                                        `json:"message"`
-			ProjectId          string                                        `json:"projectId"`
-			PullRequestNumber  *float32                                      `json:"pullRequestNumber"`
-			Repository         *string                                       `json:"repository"`
-			ResourcesToAdd     *float32                                      `json:"resourcesToAdd"`
-			ResourcesToChange  *float32                                      `json:"resourcesToChange"`
-			ResourcesToDestroy *float32                                      `json:"resourcesToDestroy"`
-			StartedAt          *time.Time                                    `json:"startedAt"`
-			Status             RetryIacRun200JSONResponseBodyRunStatus       `json:"status"`
-			Trigger            RetryIacRun200JSONResponseBodyRunTrigger      `json:"trigger"`
-			VcsProvider        *RetryIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
-			WorkingDirectory   string                                        `json:"workingDirectory"`
+
+			// Message A note on the run, by default the first line of the commit message.
+			Message string `json:"message"`
+
+			// ProjectId The ID of the project the run belongs to.
+			ProjectId string `json:"projectId"`
+
+			// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+			PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+			// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+			Repository *string `json:"repository"`
+
+			// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+			ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+			// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+			ResourcesToChange *float32 `json:"resourcesToChange"`
+
+			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+			// StartedAt When the run started planning, or null before then.
+			StartedAt *time.Time `json:"startedAt"`
+
+			// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+			Status RetryIacRun200JSONResponseBodyRunStatus `json:"status"`
+
+			// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+			Trigger RetryIacRun200JSONResponseBodyRunTrigger `json:"trigger"`
+
+			// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+			VcsProvider *RetryIacRun200JSONResponseBodyRunVcsProvider `json:"vcsProvider"`
+
+			// WorkingDirectory The directory, relative to the repository root, the run executes in.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"run"`
 	}
 }
@@ -128628,18 +129211,40 @@ func (c *ClientWithResponses) RetryIacRunWithResponse(ctx context.Context, proje
 type GetIacSettingsResponse struct {
 	Response
 	JSON200 *struct {
+		// Settings The project's Infrastructure Management settings.
 		Settings struct {
-			AutoApply             bool                                             `json:"autoApply"`
-			CurrentStateVersionId *string                                          `json:"currentStateVersionId"`
-			CustomCommand         *string                                          `json:"customCommand"`
-			CustomImage           *string                                          `json:"customImage"`
-			Engine                GetIacSettings200JSONResponseBodySettingsEngine  `json:"engine"`
-			EngineVersion         string                                           `json:"engineVersion"`
-			GatewayId             *string                                          `json:"gatewayId"`
-			GatewayPoolId         *string                                          `json:"gatewayPoolId"`
-			Lock                  *GetIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
-			ProjectId             string                                           `json:"projectId"`
-			WorkingDirectory      string                                           `json:"workingDirectory"`
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the project has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine GetIacSettings200JSONResponseBodySettingsEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
+			GatewayId *string `json:"gatewayId"`
+
+			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
+			GatewayPoolId *string `json:"gatewayPoolId"`
+
+			// Lock Who holds the project's state lock, or null when the project is unlocked.
+			Lock *GetIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
+
+			// ProjectId The ID of the project the settings belong to.
+			ProjectId string `json:"projectId"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"settings"`
 	}
 }
@@ -128656,18 +129261,40 @@ func (c *ClientWithResponses) GetIacSettingsWithResponse(ctx context.Context, pr
 type UpdateIacSettingsResponse struct {
 	Response
 	JSON200 *struct {
+		// Settings The project's Infrastructure Management settings.
 		Settings struct {
-			AutoApply             bool                                                `json:"autoApply"`
-			CurrentStateVersionId *string                                             `json:"currentStateVersionId"`
-			CustomCommand         *string                                             `json:"customCommand"`
-			CustomImage           *string                                             `json:"customImage"`
-			Engine                UpdateIacSettings200JSONResponseBodySettingsEngine  `json:"engine"`
-			EngineVersion         string                                              `json:"engineVersion"`
-			GatewayId             *string                                             `json:"gatewayId"`
-			GatewayPoolId         *string                                             `json:"gatewayPoolId"`
-			Lock                  *UpdateIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
-			ProjectId             string                                              `json:"projectId"`
-			WorkingDirectory      string                                              `json:"workingDirectory"`
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the project has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine UpdateIacSettings200JSONResponseBodySettingsEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
+			GatewayId *string `json:"gatewayId"`
+
+			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
+			GatewayPoolId *string `json:"gatewayPoolId"`
+
+			// Lock Who holds the project's state lock, or null when the project is unlocked.
+			Lock *UpdateIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
+
+			// ProjectId The ID of the project the settings belong to.
+			ProjectId string `json:"projectId"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
 		} `json:"settings"`
 	}
 }
@@ -128690,32 +129317,75 @@ func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.
 type GetIacStateResponse struct {
 	Response
 	JSON200 *struct {
+		// State A summary of the project's current state, or null before the project has state.
 		State *struct {
+			// Outputs The state's outputs.
 			Outputs []struct {
-				Name      string `json:"name"`
-				Sensitive bool   `json:"sensitive"`
-				Type      string `json:"type"`
-				Value     string `json:"value"`
+				// Name The output's name.
+				Name string `json:"name"`
+
+				// Sensitive Whether the output is sensitive.
+				Sensitive bool `json:"sensitive"`
+
+				// Type The output's type.
+				Type string `json:"type"`
+
+				// Value The output's value as text, or (sensitive) for a sensitive output.
+				Value string `json:"value"`
 			} `json:"outputs"`
+
+			// Resources The resources in the state. A very large state lists only some of them; the version's resourceCount is the full count.
 			Resources []struct {
-				Address    string            `json:"address"`
+				// Address The resource's address, such as module.network.aws_vpc.main.
+				Address string `json:"address"`
+
+				// Attributes The resource's attributes included in the summary, which are limited to its id.
 				Attributes map[string]string `json:"attributes"`
-				Module     string            `json:"module"`
-				Name       string            `json:"name"`
-				Provider   string            `json:"provider"`
-				Type       string            `json:"type"`
+
+				// Module The module that holds the resource, or empty for the root module.
+				Module string `json:"module"`
+
+				// Name The resource's name in the configuration.
+				Name string `json:"name"`
+
+				// Provider The provider that manages the resource.
+				Provider string `json:"provider"`
+
+				// Type The resource's type, such as aws_vpc.
+				Type string `json:"type"`
 			} `json:"resources"`
+
+			// Version The state version this summary describes.
 			Version struct {
-				Checksum        string    `json:"checksum"`
-				CreatedAt       time.Time `json:"createdAt"`
-				CreatedByUserId *string   `json:"createdByUserId"`
-				Id              string    `json:"id"`
-				Lineage         string    `json:"lineage"`
-				ProjectId       string    `json:"projectId"`
-				ResourceCount   float32   `json:"resourceCount"`
-				RunId           *string   `json:"runId"`
-				SizeBytes       float32   `json:"sizeBytes"`
-				Version         float32   `json:"version"`
+				// Checksum The SHA-256 checksum of the state file, in hex.
+				Checksum string `json:"checksum"`
+
+				// CreatedAt When the version was saved.
+				CreatedAt time.Time `json:"createdAt"`
+
+				// CreatedByUserId The ID of the user who imported this version. Null for a version a run wrote.
+				CreatedByUserId *string `json:"createdByUserId"`
+
+				// Id The ID of the state version.
+				Id string `json:"id"`
+
+				// Lineage The state's lineage, which the engine keeps the same across every version of one state.
+				Lineage string `json:"lineage"`
+
+				// ProjectId The ID of the project the state version belongs to.
+				ProjectId string `json:"projectId"`
+
+				// ResourceCount The full count of resource instances in this state.
+				ResourceCount float32 `json:"resourceCount"`
+
+				// RunId The ID of the run that wrote this version. Null for an imported state.
+				RunId *string `json:"runId"`
+
+				// SizeBytes The size of the state file in bytes.
+				SizeBytes float32 `json:"sizeBytes"`
+
+				// Version The version's number. Numbers count up from 1 in the order versions were saved.
+				Version float32 `json:"version"`
 			} `json:"version"`
 		} `json:"state"`
 	}
@@ -128733,19 +129403,43 @@ func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, proje
 type ListIacStateVersionsResponse struct {
 	Response
 	JSON200 *struct {
+		// CurrentStateVersionId The ID of the state version runs start from, or null before the project has state.
 		CurrentStateVersionId *string `json:"currentStateVersionId"`
-		TotalCount            float32 `json:"totalCount"`
-		Versions              []struct {
-			Checksum        string    `json:"checksum"`
-			CreatedAt       time.Time `json:"createdAt"`
-			CreatedByUserId *string   `json:"createdByUserId"`
-			Id              string    `json:"id"`
-			Lineage         string    `json:"lineage"`
-			ProjectId       string    `json:"projectId"`
-			ResourceCount   float32   `json:"resourceCount"`
-			RunId           *string   `json:"runId"`
-			SizeBytes       float32   `json:"sizeBytes"`
-			Version         float32   `json:"version"`
+
+		// TotalCount How many state versions the project has.
+		TotalCount float32 `json:"totalCount"`
+
+		// Versions The project's state versions, newest first.
+		Versions []struct {
+			// Checksum The SHA-256 checksum of the state file, in hex.
+			Checksum string `json:"checksum"`
+
+			// CreatedAt When the version was saved.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who imported this version. Null for a version a run wrote.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Id The ID of the state version.
+			Id string `json:"id"`
+
+			// Lineage The state's lineage, which the engine keeps the same across every version of one state.
+			Lineage string `json:"lineage"`
+
+			// ProjectId The ID of the project the state version belongs to.
+			ProjectId string `json:"projectId"`
+
+			// ResourceCount The full count of resource instances in this state.
+			ResourceCount float32 `json:"resourceCount"`
+
+			// RunId The ID of the run that wrote this version. Null for an imported state.
+			RunId *string `json:"runId"`
+
+			// SizeBytes The size of the state file in bytes.
+			SizeBytes float32 `json:"sizeBytes"`
+
+			// Version The version's number. Numbers count up from 1 in the order versions were saved.
+			Version float32 `json:"version"`
 		} `json:"versions"`
 	}
 }
@@ -128766,17 +129460,37 @@ func (c *ClientWithResponses) ListIacStateVersionsWithResponse(ctx context.Conte
 type ImportIacStateResponse struct {
 	Response
 	JSON200 *struct {
+		// StateVersion The state version the imported file was saved as.
 		StateVersion struct {
-			Checksum        string    `json:"checksum"`
-			CreatedAt       time.Time `json:"createdAt"`
-			CreatedByUserId *string   `json:"createdByUserId"`
-			Id              string    `json:"id"`
-			Lineage         string    `json:"lineage"`
-			ProjectId       string    `json:"projectId"`
-			ResourceCount   float32   `json:"resourceCount"`
-			RunId           *string   `json:"runId"`
-			SizeBytes       float32   `json:"sizeBytes"`
-			Version         float32   `json:"version"`
+			// Checksum The SHA-256 checksum of the state file, in hex.
+			Checksum string `json:"checksum"`
+
+			// CreatedAt When the version was saved.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CreatedByUserId The ID of the user who imported this version. Null for a version a run wrote.
+			CreatedByUserId *string `json:"createdByUserId"`
+
+			// Id The ID of the state version.
+			Id string `json:"id"`
+
+			// Lineage The state's lineage, which the engine keeps the same across every version of one state.
+			Lineage string `json:"lineage"`
+
+			// ProjectId The ID of the project the state version belongs to.
+			ProjectId string `json:"projectId"`
+
+			// ResourceCount The full count of resource instances in this state.
+			ResourceCount float32 `json:"resourceCount"`
+
+			// RunId The ID of the run that wrote this version. Null for an imported state.
+			RunId *string `json:"runId"`
+
+			// SizeBytes The size of the state file in bytes.
+			SizeBytes float32 `json:"sizeBytes"`
+
+			// Version The version's number. Numbers count up from 1 in the order versions were saved.
+			Version float32 `json:"version"`
 		} `json:"stateVersion"`
 	}
 }
@@ -128799,32 +129513,75 @@ func (c *ClientWithResponses) ImportIacStateWithBodyWithResponse(ctx context.Con
 type GetIacStateVersionResponse struct {
 	Response
 	JSON200 *struct {
+		// State A summary of the state version.
 		State struct {
+			// Outputs The state's outputs.
 			Outputs []struct {
-				Name      string `json:"name"`
-				Sensitive bool   `json:"sensitive"`
-				Type      string `json:"type"`
-				Value     string `json:"value"`
+				// Name The output's name.
+				Name string `json:"name"`
+
+				// Sensitive Whether the output is sensitive.
+				Sensitive bool `json:"sensitive"`
+
+				// Type The output's type.
+				Type string `json:"type"`
+
+				// Value The output's value as text, or (sensitive) for a sensitive output.
+				Value string `json:"value"`
 			} `json:"outputs"`
+
+			// Resources The resources in the state. A very large state lists only some of them; the version's resourceCount is the full count.
 			Resources []struct {
-				Address    string            `json:"address"`
+				// Address The resource's address, such as module.network.aws_vpc.main.
+				Address string `json:"address"`
+
+				// Attributes The resource's attributes included in the summary, which are limited to its id.
 				Attributes map[string]string `json:"attributes"`
-				Module     string            `json:"module"`
-				Name       string            `json:"name"`
-				Provider   string            `json:"provider"`
-				Type       string            `json:"type"`
+
+				// Module The module that holds the resource, or empty for the root module.
+				Module string `json:"module"`
+
+				// Name The resource's name in the configuration.
+				Name string `json:"name"`
+
+				// Provider The provider that manages the resource.
+				Provider string `json:"provider"`
+
+				// Type The resource's type, such as aws_vpc.
+				Type string `json:"type"`
 			} `json:"resources"`
+
+			// Version The state version this summary describes.
 			Version struct {
-				Checksum        string    `json:"checksum"`
-				CreatedAt       time.Time `json:"createdAt"`
-				CreatedByUserId *string   `json:"createdByUserId"`
-				Id              string    `json:"id"`
-				Lineage         string    `json:"lineage"`
-				ProjectId       string    `json:"projectId"`
-				ResourceCount   float32   `json:"resourceCount"`
-				RunId           *string   `json:"runId"`
-				SizeBytes       float32   `json:"sizeBytes"`
-				Version         float32   `json:"version"`
+				// Checksum The SHA-256 checksum of the state file, in hex.
+				Checksum string `json:"checksum"`
+
+				// CreatedAt When the version was saved.
+				CreatedAt time.Time `json:"createdAt"`
+
+				// CreatedByUserId The ID of the user who imported this version. Null for a version a run wrote.
+				CreatedByUserId *string `json:"createdByUserId"`
+
+				// Id The ID of the state version.
+				Id string `json:"id"`
+
+				// Lineage The state's lineage, which the engine keeps the same across every version of one state.
+				Lineage string `json:"lineage"`
+
+				// ProjectId The ID of the project the state version belongs to.
+				ProjectId string `json:"projectId"`
+
+				// ResourceCount The full count of resource instances in this state.
+				ResourceCount float32 `json:"resourceCount"`
+
+				// RunId The ID of the run that wrote this version. Null for an imported state.
+				RunId *string `json:"runId"`
+
+				// SizeBytes The size of the state file in bytes.
+				SizeBytes float32 `json:"sizeBytes"`
+
+				// Version The version's number. Numbers count up from 1 in the order versions were saved.
+				Version float32 `json:"version"`
 			} `json:"version"`
 		} `json:"state"`
 	}
@@ -128857,6 +129614,7 @@ func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Co
 type LockIacStateResponse struct {
 	Response
 	JSON200 *struct {
+		// Lock Who holds the project's state lock, or null when the project is unlocked.
 		Lock *LockIacState200JSONResponseBody_Lock `json:"lock"`
 	}
 }
@@ -128879,6 +129637,7 @@ func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Conte
 type UnlockIacStateResponse struct {
 	Response
 	JSON200 *struct {
+		// Lock Who holds the project's state lock, or null when the project is unlocked.
 		Lock *UnlockIacState200JSONResponseBody_Lock `json:"lock"`
 	}
 }
@@ -128901,16 +129660,34 @@ func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Con
 type ListIacVariablesResponse struct {
 	Response
 	JSON200 *struct {
+		// Variables The project's variables.
 		Variables []struct {
-			Category    ListIacVariables200JSONResponseBodyVariablesCategory `json:"category"`
-			Description string                                               `json:"description"`
-			Id          string                                               `json:"id"`
-			IsHcl       bool                                                 `json:"isHcl"`
-			IsSensitive bool                                                 `json:"isSensitive"`
-			Key         string                                               `json:"key"`
-			ProjectId   string                                               `json:"projectId"`
-			UpdatedAt   time.Time                                            `json:"updatedAt"`
-			Value       *string                                              `json:"value"`
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category ListIacVariables200JSONResponseBodyVariablesCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
 		} `json:"variables"`
 	}
 }
@@ -128927,16 +129704,34 @@ func (c *ClientWithResponses) ListIacVariablesWithResponse(ctx context.Context, 
 type CreateIacVariableResponse struct {
 	Response
 	JSON200 *struct {
+		// Variable The created variable.
 		Variable struct {
-			Category    CreateIacVariable200JSONResponseBodyVariableCategory `json:"category"`
-			Description string                                               `json:"description"`
-			Id          string                                               `json:"id"`
-			IsHcl       bool                                                 `json:"isHcl"`
-			IsSensitive bool                                                 `json:"isSensitive"`
-			Key         string                                               `json:"key"`
-			ProjectId   string                                               `json:"projectId"`
-			UpdatedAt   time.Time                                            `json:"updatedAt"`
-			Value       *string                                              `json:"value"`
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category CreateIacVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
 		} `json:"variable"`
 	}
 }
@@ -128959,16 +129754,34 @@ func (c *ClientWithResponses) CreateIacVariableWithBodyWithResponse(ctx context.
 type DeleteIacVariableResponse struct {
 	Response
 	JSON200 *struct {
+		// Variable The deleted variable. Its value is always null.
 		Variable struct {
-			Category    DeleteIacVariable200JSONResponseBodyVariableCategory `json:"category"`
-			Description string                                               `json:"description"`
-			Id          string                                               `json:"id"`
-			IsHcl       bool                                                 `json:"isHcl"`
-			IsSensitive bool                                                 `json:"isSensitive"`
-			Key         string                                               `json:"key"`
-			ProjectId   string                                               `json:"projectId"`
-			UpdatedAt   time.Time                                            `json:"updatedAt"`
-			Value       *string                                              `json:"value"`
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category DeleteIacVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
 		} `json:"variable"`
 	}
 }
@@ -128986,16 +129799,34 @@ func (c *ClientWithResponses) DeleteIacVariableWithResponse(ctx context.Context,
 type UpdateIacVariableResponse struct {
 	Response
 	JSON200 *struct {
+		// Variable The updated variable.
 		Variable struct {
-			Category    UpdateIacVariable200JSONResponseBodyVariableCategory `json:"category"`
-			Description string                                               `json:"description"`
-			Id          string                                               `json:"id"`
-			IsHcl       bool                                                 `json:"isHcl"`
-			IsSensitive bool                                                 `json:"isSensitive"`
-			Key         string                                               `json:"key"`
-			ProjectId   string                                               `json:"projectId"`
-			UpdatedAt   time.Time                                            `json:"updatedAt"`
-			Value       *string                                              `json:"value"`
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category UpdateIacVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
 		} `json:"variable"`
 	}
 }
@@ -129019,16 +129850,34 @@ func (c *ClientWithResponses) UpdateIacVariableWithBodyWithResponse(ctx context.
 type DeleteIacVcsConnectionResponse struct {
 	Response
 	JSON200 *struct {
+		// Connection The removed repository connection.
 		Connection struct {
-			AppConnectionId         string                                                      `json:"appConnectionId"`
-			Branch                  string                                                      `json:"branch"`
-			Id                      string                                                      `json:"id"`
-			PostPlanComments        bool                                                        `json:"postPlanComments"`
-			ProjectId               string                                                      `json:"projectId"`
-			Provider                DeleteIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
-			Repository              string                                                      `json:"repository"`
-			SpeculativePlansEnabled bool                                                        `json:"speculativePlansEnabled"`
-			TriggerPaths            []string                                                    `json:"triggerPaths"`
+			// AppConnectionId The ID of the App Connection used to reach the repository.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Branch The branch the project tracks. Pushes to it start runs.
+			Branch string `json:"branch"`
+
+			// Id The ID of the repository connection.
+			Id string `json:"id"`
+
+			// PostPlanComments Whether a speculative plan's result is posted as a comment on its pull request.
+			PostPlanComments bool `json:"postPlanComments"`
+
+			// ProjectId The ID of the project the repository is connected to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The repository host, such as `github`.
+			Provider DeleteIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
+
+			// Repository The repository, as owner/name.
+			Repository string `json:"repository"`
+
+			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
+			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -129045,16 +129894,34 @@ func (c *ClientWithResponses) DeleteIacVcsConnectionWithResponse(ctx context.Con
 type GetIacVcsConnectionResponse struct {
 	Response
 	JSON200 *struct {
+		// Connection The project's repository connection, or null when no repository is connected.
 		Connection *struct {
-			AppConnectionId         string                                                   `json:"appConnectionId"`
-			Branch                  string                                                   `json:"branch"`
-			Id                      string                                                   `json:"id"`
-			PostPlanComments        bool                                                     `json:"postPlanComments"`
-			ProjectId               string                                                   `json:"projectId"`
-			Provider                GetIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
-			Repository              string                                                   `json:"repository"`
-			SpeculativePlansEnabled bool                                                     `json:"speculativePlansEnabled"`
-			TriggerPaths            []string                                                 `json:"triggerPaths"`
+			// AppConnectionId The ID of the App Connection used to reach the repository.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Branch The branch the project tracks. Pushes to it start runs.
+			Branch string `json:"branch"`
+
+			// Id The ID of the repository connection.
+			Id string `json:"id"`
+
+			// PostPlanComments Whether a speculative plan's result is posted as a comment on its pull request.
+			PostPlanComments bool `json:"postPlanComments"`
+
+			// ProjectId The ID of the project the repository is connected to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The repository host, such as `github`.
+			Provider GetIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
+
+			// Repository The repository, as owner/name.
+			Repository string `json:"repository"`
+
+			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
+			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -129071,16 +129938,34 @@ func (c *ClientWithResponses) GetIacVcsConnectionWithResponse(ctx context.Contex
 type SaveIacVcsConnectionResponse struct {
 	Response
 	JSON200 *struct {
+		// Connection The saved repository connection.
 		Connection struct {
-			AppConnectionId         string                                                    `json:"appConnectionId"`
-			Branch                  string                                                    `json:"branch"`
-			Id                      string                                                    `json:"id"`
-			PostPlanComments        bool                                                      `json:"postPlanComments"`
-			ProjectId               string                                                    `json:"projectId"`
-			Provider                SaveIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
-			Repository              string                                                    `json:"repository"`
-			SpeculativePlansEnabled bool                                                      `json:"speculativePlansEnabled"`
-			TriggerPaths            []string                                                  `json:"triggerPaths"`
+			// AppConnectionId The ID of the App Connection used to reach the repository.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Branch The branch the project tracks. Pushes to it start runs.
+			Branch string `json:"branch"`
+
+			// Id The ID of the repository connection.
+			Id string `json:"id"`
+
+			// PostPlanComments Whether a speculative plan's result is posted as a comment on its pull request.
+			PostPlanComments bool `json:"postPlanComments"`
+
+			// ProjectId The ID of the project the repository is connected to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The repository host, such as `github`.
+			Provider SaveIacVcsConnection200JSONResponseBodyConnectionProvider `json:"provider"`
+
+			// Repository The repository, as owner/name.
+			Repository string `json:"repository"`
+
+			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
+			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -129103,12 +129988,15 @@ func (c *ClientWithResponses) SaveIacVcsConnectionWithBodyWithResponse(ctx conte
 type ReceiveIacGitHubWebhookResponse struct {
 	Response
 	JSON200 *struct {
+		// RunIds The IDs of the runs the delivery started.
 		RunIds []string `json:"runIds"`
 	}
 	JSON411 *struct {
+		// Message Why the delivery was refused.
 		Message string `json:"message"`
 	}
 	JSON503 *struct {
+		// Message Why the delivery was refused.
 		Message string `json:"message"`
 	}
 }

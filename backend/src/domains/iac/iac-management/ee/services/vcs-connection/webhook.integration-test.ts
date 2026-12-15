@@ -58,8 +58,9 @@ describe("IaC repository events", () => {
       {
         secret = WEBHOOK_SECRET,
         head = HEAD,
-        configuredSecret = WEBHOOK_SECRET
-      }: Partial<Record<"secret" | "head" | "configuredSecret", string>> = {}
+        configuredSecret = WEBHOOK_SECRET,
+        pullRequestHead
+      }: Partial<Record<"secret" | "head" | "configuredSecret" | "pullRequestHead", string>> = {}
     ) => {
       const rawBody = Buffer.from(
         JSON.stringify({ installation: { id: Number(installationId) }, ...(payload as object) })
@@ -70,7 +71,10 @@ describe("IaC repository events", () => {
         rawBody,
         toEvent: () => toIacVcsEvent(event, rawBody),
         usesInstallation: async (connection, id) => installations.get(connection.appConnectionId) === id,
-        getBranchHead: async () => ({ commitSha: head, message: "head of the branch" })
+        getBranchHead: async () => ({ commitSha: head, message: "head of the branch" }),
+        // The event's own commit unless a test says the pull request has moved on since.
+        getPullRequestHead: async () =>
+          pullRequestHead ?? (payload as { pull_request: { head: { sha: string } } }).pull_request.head.sha
       });
     };
     const deliver = async (...args: Parameters<typeof deliverAll>) => (await deliverAll(...args)).started[0] ?? null;
@@ -186,6 +190,38 @@ describe("IaC repository events", () => {
     // Assert: it stays unfinished until its gateway reports, and is told to stop at its next heartbeat.
     expect(superseded).toHaveLength(0);
     expect(await iac.iacExecutorService.heartbeat(claimed!.token)).toEqual({ cancelRequested: true });
+  });
+
+  test("should drop a late event for a commit that is no longer the pull request's head, and keep the head's plan", async () => {
+    // Setup
+    const { deliverAll, runs } = await setup();
+    const { started: headPlans } = await deliverAll("pull_request", pullRequest(7, sha(2)));
+
+    // Action
+    const late = await deliverAll("pull_request", pullRequest(7, sha(1)), { pullRequestHead: sha(2) });
+
+    // Assert
+    expect(late).toEqual({ started: [], superseded: [] });
+    expect((await runs()).map((run) => [run.id, run.toJSON().status])).toEqual([
+      [headPlans[0].id, IacRunStatus.Pending]
+    ]);
+  });
+
+  test("should queue a newer commit's plan at the pull request limit while the plan it replaces is stopping", async () => {
+    // Setup
+    const { iac, deliver, deliverAll, scope } = await setup();
+    const older = await deliver("pull_request", pullRequest(1, sha(1)));
+    expect((await iac.iacExecutorService.claimJob(scope))?.spec.runId).toBe(older?.id);
+    for (let number = 2; number <= 25; number += 1) {
+      // eslint-disable-next-line no-await-in-loop -- each delivery counts the runs the previous ones queued
+      await deliver("pull_request", pullRequest(number, sha(number)));
+    }
+
+    // Action
+    const { started } = await deliverAll("pull_request", pullRequest(1, sha(100)));
+
+    // Assert
+    expect(started).toHaveLength(1);
   });
 
   test("should count pull request plans apart, so open pull requests never fill the queue other runs need", async () => {

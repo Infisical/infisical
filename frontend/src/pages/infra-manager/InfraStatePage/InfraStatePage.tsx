@@ -66,7 +66,8 @@ import {
   infraManagerActions,
   InfraStateBackendType,
   TInfraResource,
-  useInfraProject
+  useInfraProject,
+  getInfraResourceListNotice
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -210,6 +211,8 @@ export const InfraStatePage = () => {
   const [overwriteFile, setOverwriteFile] = useState<File | null>(null);
   const infraProject = useInfraProject(projectId);
   const { resources, outputs, stateVersions, settings } = infraProject;
+  const resourceCount = infraProject.resourceCount ?? resources.length;
+  const resourceListNotice = getInfraResourceListNotice(infraProject);
   const [search, setSearch] = useState("");
   const [isLockOpen, setIsLockOpen] = useState(false);
   const [resource, setResource] = useState<TInfraResource | null>(null);
@@ -320,7 +323,7 @@ export const InfraStatePage = () => {
           <DetailGroup className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-4">
             <Detail>
               <DetailLabel>Resources</DetailLabel>
-              <DetailValue>{resources.length}</DetailValue>
+              <DetailValue>{resourceCount}</DetailValue>
             </Detail>
             <Detail>
               <DetailLabel>Last Updated</DetailLabel>
@@ -357,6 +360,13 @@ export const InfraStatePage = () => {
               <CardTitle>Resources</CardTitle>
               <CardDescription>Everything recorded in the current state.</CardDescription>
             </CardHeader>
+            {resourceListNotice && (
+              <CardContent>
+                <Alert variant="info">
+                  <AlertDescription>{resourceListNotice}</AlertDescription>
+                </Alert>
+              </CardContent>
+            )}
             {resources.length > 0 && (
               <CardContent>
                 <InputGroup>

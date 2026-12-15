@@ -82,6 +82,14 @@ export const iacGitHubClient = async (
       return { commitSha: data.commit.sha, message: data.commit.commit.message };
     },
 
+    getPullRequestHead: async (repository: string, pullRequestNumber: number) => {
+      const { data } = await request<{ head: { sha: string } }>("read the pull request", {
+        method: "GET",
+        path: `${repo(repository)}/pulls/${pullRequestNumber}`
+      });
+      return data.head.sha;
+    },
+
     // GitHub answers an archive request with a redirect to a download URL that is short-lived for a private
     // repository. The executor fetches it, so the archive never passes through this server.
     getArchiveUrl: async (repository: string, commitSha: string): Promise<string> => {

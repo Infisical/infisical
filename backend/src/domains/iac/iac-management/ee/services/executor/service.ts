@@ -204,15 +204,17 @@ export class IacExecutorService implements TIacExecutorService {
   async getVariables(token: string): Promise<TIacJobVariable[]> {
     const job = await this.authenticate(token);
     const variables = await this.variableStore.listByProjectId(job.projectId, FRESH);
-    return Promise.all(
-      variables.map(async (variable) => ({
-        key: variable.key,
-        value: (await this.cipher.decrypt(job.projectId, variable.encryptedValue)).toString("utf8"),
-        category: variable.category,
-        isSensitive: variable.isSensitive,
-        isHcl: variable.isHcl
-      }))
+    const values = await this.cipher.decryptMany(
+      job.projectId,
+      variables.map((variable) => variable.encryptedValue)
     );
+    return variables.map((variable, index) => ({
+      key: variable.key,
+      value: values[index].toString("utf8"),
+      category: variable.category,
+      isSensitive: variable.isSensitive,
+      isHcl: variable.isHcl
+    }));
   }
 
   async uploadPlan(token: string, { planFile, planJson }: { planFile: Buffer; planJson: Buffer }): Promise<void> {
@@ -260,9 +262,10 @@ export class IacExecutorService implements TIacExecutorService {
   async reportResult(token: string, result: TIacJobResult): Promise<IacRun> {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
-    const plan = peek.type === IacRunJobType.Plan ? await this.runStore.findPlan(peek.runId, FRESH) : null;
-    const planReview = plan
-      ? IacPlanReview.parse(await this.cipher.decrypt(peek.projectId, plan.encryptedPlanReview))
+    const encryptedReview =
+      peek.type === IacRunJobType.Plan ? await this.runStore.findPlanReview(peek.runId, FRESH) : null;
+    const planReview = encryptedReview
+      ? IacPlanReview.parse(await this.cipher.decrypt(peek.projectId, encryptedReview))
       : null;
 
     return this.transactionRunner.run(async ({ stores }) => {
@@ -347,7 +350,8 @@ export class IacExecutorService implements TIacExecutorService {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
     IacExecutorService.assertMayWriteState(peek);
-    const document = IacStateDocument.readForStorage(state, { importing: false });
+    const secrets = await collectSensitiveVariableValues(this.variableStore, this.cipher, peek.projectId, FRESH);
+    const document = IacStateDocument.readForStorage(state, { importing: false, secrets });
     const [encryptedState, encryptedSummary] = await Promise.all([
       this.cipher.encrypt(peek.projectId, state),
       this.cipher.encrypt(peek.projectId, document.summary.serialize())
@@ -415,7 +419,9 @@ export class IacExecutorService implements TIacExecutorService {
       // eslint-disable-next-line no-await-in-loop -- each project is its own short transaction
       const run = await this.transactionRunner.run(async ({ stores }) => {
         const projectSettings = await lockProjectSettings(stores, candidate.projectId);
-        const job = await stores.runJobStore.findById(candidate.id);
+        // The row lock orders this against a heartbeat's conditional renewal: one that lands first is seen here, and one
+        // that waits finds the job no longer running.
+        const job = await stores.runJobStore.findByIdForUpdate(candidate.id);
         const now = this.clock.now();
         // Renewed or finished between the scan and the lock.
         if (!job?.isLeaseExpired(now)) return null;

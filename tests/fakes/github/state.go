@@ -85,9 +85,11 @@ type Repo struct {
 	// Branch name to the commit at its head.
 	Branches map[string]Commit `json:"branches,omitempty"`
 	// The files every commit's archive holds, by path.
-	Files    map[string]string `json:"files,omitempty"`
-	Statuses []CommitStatus    `json:"statuses,omitempty"`
-	Comments []Comment         `json:"comments,omitempty"`
+	Files map[string]string `json:"files,omitempty"`
+	// Pull request number to the commit at its head.
+	PullRequests map[string]Commit `json:"pullRequests,omitempty"`
+	Statuses     []CommitStatus    `json:"statuses,omitempty"`
+	Comments     []Comment         `json:"comments,omitempty"`
 }
 
 type Commit struct {

@@ -1,7 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { assertEngineDocumentDensity } from "./helpers/json-density";
-import { maskSecretsInValue } from "./helpers/secret-masking";
+import { maskSecretsInText, maskSecretsInValue } from "./helpers/secret-masking";
 import {
   IAC_PLAN_REVIEW_MAX_OUTPUT_CHANGES,
   IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES,
@@ -117,11 +117,14 @@ export class IacPlanDocument {
 
   // What a reviewer is shown, with values the engine marked sensitive replaced and, since the engine marks a value only
   // when the configuration declared its variable sensitive, `secrets` (the project's sensitive variable values) masked
-  // wherever they appear, the way the run log is masked on the gateway. Nothing else of the plan is kept. Changes are
-  // listed up to the review's limits, and once their values pass IAC_PLAN_REVIEW_VALUE_BUDGET_CHARS the rest are listed
-  // without values, so the stored review stays small whatever the plan holds.
+  // wherever they appear, keys and addresses included, the way the run log is masked on the gateway. Nothing else of
+  // the plan is kept. Unchanged resources are left out before the review's limit is applied, so a large project's
+  // changes are never pushed out by resources the plan leaves alone; changes past the limit are counted in
+  // `resourceChangesOmitted`, and once their values pass IAC_PLAN_REVIEW_VALUE_BUDGET_CHARS the rest are listed without
+  // values, so the stored review stays small whatever the plan holds.
   review(secrets: string[]): IacPlanReview {
     const mask = (value: unknown) => maskSecretsInValue(value, secrets, IAC_REDACTED_VALUE);
+    const maskText = (text: string) => maskSecretsInText(text, secrets, IAC_REDACTED_VALUE);
     let budget = IAC_PLAN_REVIEW_VALUE_BUDGET_CHARS;
     // Null once the budget is spent, without redacting or masking values that will not be kept.
     const reviewValues = (change: TRawChange) => {
@@ -135,26 +138,37 @@ export class IacPlanDocument {
     };
 
     const resourceChanges: TIacReviewableResourceChange[] = [];
-    for (const resource of (this.plan.resource_changes ?? []).slice(0, IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES)) {
+    let resourceChangesOmitted = 0;
+    for (const resource of this.plan.resource_changes ?? []) {
       const change = resource.change ?? {};
-      const values = reviewValues(change);
-      resourceChanges.push({
-        address: resource.address ?? "",
-        previous_address: resource.previous_address,
-        type: resource.type ?? "",
-        provider_name: resource.provider_name,
-        // Only that it is an import: the import's id can be a credential-bearing address.
-        importing: Boolean(change.importing),
-        ...(values ? {} : { values_omitted: true as const }),
-        change: {
-          actions: change.actions ?? [],
-          before: values?.before ?? null,
-          after: values?.after ?? null,
-          after_unknown: values ? change.after_unknown : null,
-          before_sensitive: values ? change.before_sensitive : null,
-          after_sensitive: values ? change.after_sensitive : null
+      const actions = change.actions ?? [];
+      const isChange =
+        actions.some((action) => action !== "no-op") || Boolean(resource.previous_address) || Boolean(change.importing);
+      if (isChange) {
+        if (resourceChanges.length >= IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES) {
+          resourceChangesOmitted += 1;
+        } else {
+          const values = reviewValues(change);
+          resourceChanges.push({
+            address: maskText(resource.address ?? ""),
+            previous_address: resource.previous_address === undefined ? undefined : maskText(resource.previous_address),
+            type: resource.type ?? "",
+            provider_name: resource.provider_name,
+            // Only that it is an import: the import's id can be a credential-bearing address.
+            importing: Boolean(change.importing),
+            ...(values ? {} : { values_omitted: true as const }),
+            change: {
+              actions,
+              before: values?.before ?? null,
+              after: values?.after ?? null,
+              // The marks mirror the values' keys, so they are masked the same way to keep matching them.
+              after_unknown: values ? mask(change.after_unknown) : null,
+              before_sensitive: values ? mask(change.before_sensitive) : null,
+              after_sensitive: values ? mask(change.after_sensitive) : null
+            }
+          });
         }
-      });
+      }
     }
 
     // Unchanged outputs are left out.
@@ -175,6 +189,12 @@ export class IacPlanDocument {
       }
     }
 
-    return IacPlanReview.create({ changes: this.changes, needsApply: this.needsApply, resourceChanges, outputChanges });
+    return IacPlanReview.create({
+      changes: this.changes,
+      needsApply: this.needsApply,
+      resourceChanges,
+      resourceChangesOmitted,
+      outputChanges
+    });
   }
 }

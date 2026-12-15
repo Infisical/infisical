@@ -12,6 +12,7 @@ func (a *Account) repoRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+repo+"/branches/{branch}", a.branch)
 	mux.HandleFunc("GET "+repo+"/tarball/{ref}", a.tarball)
 	mux.HandleFunc("GET "+repo+"/branches", a.branches)
+	mux.HandleFunc("GET "+repo+"/pulls/{number}", a.pullRequest)
 	mux.HandleFunc("POST "+repo+"/statuses/{sha}", a.setStatus)
 	mux.HandleFunc("POST "+repo+"/issues/{number}/comments", a.comment)
 }
@@ -53,6 +54,24 @@ func (a *Account) branch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name":   r.PathValue("branch"),
 		"commit": map[string]any{"sha": commit.SHA, "commit": map[string]any{"message": commit.Message}},
+	})
+}
+
+func (a *Account) pullRequest(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	repo := a.existing(w, r)
+	if repo == nil {
+		return
+	}
+	commit, ok := repo.PullRequests[r.PathValue("number")]
+	if !ok {
+		writeErr(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"number": r.PathValue("number"),
+		"head":   map[string]any{"sha": commit.SHA},
 	})
 }
 

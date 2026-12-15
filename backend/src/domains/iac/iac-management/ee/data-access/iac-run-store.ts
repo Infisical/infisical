@@ -5,6 +5,7 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { IacEngine } from "../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
+import { IacRunJobStatus } from "../models/iac-run-job";
 import { IacVcsProvider } from "../models/iac-vcs-connection";
 import { TIacRunPlan, TIacRunStore } from "../services/dependencies";
 
@@ -143,8 +144,18 @@ export class IacRunStore implements TIacRunStore {
   async countActive({ projectId, isPullRequest }: { projectId: string; isPullRequest: boolean }): Promise<number> {
     try {
       const query = this.connection.writer()(TableName.IacRun).where({ projectId }).whereIn("status", ACTIVE_STATUSES);
-      if (isPullRequest) void query.where({ trigger: IacRunTrigger.PullRequest });
-      else void query.whereNot({ trigger: IacRunTrigger.PullRequest });
+      if (isPullRequest) {
+        // A plan replaced by a newer commit is stopping, not queued work, so it does not hold up its replacement.
+        const db = this.connection.writer();
+        void query
+          .where({ trigger: IacRunTrigger.PullRequest })
+          .whereNotExists(
+            db(TableName.IacRunJob)
+              .whereRaw("??.?? = ??.??", [TableName.IacRunJob, "runId", TableName.IacRun, "id"])
+              .where({ status: IacRunJobStatus.Running })
+              .whereNotNull("cancelRequestedAt")
+          );
+      } else void query.whereNot({ trigger: IacRunTrigger.PullRequest });
       const [row] = await query.count<{ count: string }[]>("* as count");
       return Number(row.count);
     } catch (error) {
@@ -227,6 +238,18 @@ export class IacRunStore implements TIacRunStore {
       return { encryptedPlanFile: row.encryptedPlanFile, encryptedPlanReview: row.encryptedPlanReview };
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: findPlan" });
+    }
+  }
+
+  async findPlanReview(runId: string, options?: TReadOptions): Promise<Buffer | null> {
+    try {
+      const row = await this.connection
+        .reader(options)(TableName.IacRun)
+        .where({ id: runId })
+        .first("encryptedPlanReview");
+      return row?.encryptedPlanReview ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRun: findPlanReview" });
     }
   }
 

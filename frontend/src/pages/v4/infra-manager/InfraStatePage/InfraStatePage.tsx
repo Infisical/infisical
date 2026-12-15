@@ -51,7 +51,8 @@ import {
   InfraStateBackendType,
   type TInfraOutput,
   type TInfraResource,
-  type TInfraStateVersion
+  type TInfraStateVersion,
+  getInfraResourceListNotice
 } from "@app/hooks/api/infraManager";
 
 import { failed, saved } from "../../access/toast";
@@ -122,6 +123,8 @@ export const InfraStatePage = () => {
   const { useInfraProject, actions } = useV4Adapter("infraManager");
   const infraProject = useInfraProject(projectId);
   const { resources, outputs, stateVersions, settings } = infraProject;
+  const resourceCount = infraProject.resourceCount ?? resources.length;
+  const resourceListNotice = getInfraResourceListNotice(infraProject);
   const { user } = useV4Session();
   const actor = user.name || user.email;
   const [tab, setTab] = useState("resources");
@@ -309,7 +312,7 @@ export const InfraStatePage = () => {
               value={tab}
               onChange={setTab}
               tabs={[
-                { value: "resources", label: "Resources", count: resources.length },
+                { value: "resources", label: "Resources", count: resourceCount },
                 { value: "outputs", label: "Outputs", count: outputs.length },
                 { value: "versions", label: "Versions", count: stateVersions.length }
               ]}
@@ -328,7 +331,7 @@ export const InfraStatePage = () => {
             value={current ? formatInfraRelativeTime(current.createdAt) : <EmptyValue />}
             note={current ? `By ${current.createdBy}` : undefined}
           />
-          <StatCard label="Resources" value={resources.length} />
+          <StatCard label="Resources" value={resourceCount} />
           <StatCard
             label="Size"
             value={current ? formatInfraBytes(current.sizeBytes) : <EmptyValue />}
@@ -347,6 +350,7 @@ export const InfraStatePage = () => {
         </StatGroup>
         {tab === "resources" && (
           <>
+            {resourceListNotice && <Alert tone="info">{resourceListNotice}</Alert>}
             <FilterBar
               label="Resource filters"
               searchValue={search}

@@ -31,6 +31,7 @@ import { useOrganization, useProject } from "@app/context";
 import {
   formatInfraDuration,
   countRunChanges,
+  getInfraPlanOmissionNotice,
   formatInfraRelativeTime,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
@@ -94,7 +95,7 @@ const ResourceChangeDiff = ({ change }: { change: TInfraResourceChange }) => (
   </div>
 );
 
-const PlanChanges = ({ run }: { run: TInfraRun }) =>
+const PlanChangeList = ({ run }: { run: TInfraRun }) =>
   run.resourceChanges.length === 0 ? (
     <Empty className="border">
       <EmptyHeader>
@@ -122,6 +123,21 @@ const PlanChanges = ({ run }: { run: TInfraRun }) =>
       })}
     </Accordion>
   );
+
+const PlanChanges = ({ run }: { run: TInfraRun }) => {
+  if (run.planPending) return <Skeleton className="h-40 w-full" />;
+  const notice = getInfraPlanOmissionNotice(run);
+  if (!notice) return <PlanChangeList run={run} />;
+  return (
+    <div className="flex flex-col gap-3">
+      <Alert variant="warning">
+        <AlertTitle>Not every change is shown</AlertTitle>
+        <AlertDescription>{notice}</AlertDescription>
+      </Alert>
+      <PlanChangeList run={run} />
+    </div>
+  );
+};
 
 export const InfraRunDetailPage = () => {
   const { projectId } = useProject();
@@ -216,6 +232,7 @@ export const InfraRunDetailPage = () => {
                 </Button>
                 <Button
                   variant={isDestroy ? "danger" : "project"}
+                  isDisabled={run.planPending}
                   onClick={() => {
                     if (isDestroy) {
                       setIsConfirmOpen(true);

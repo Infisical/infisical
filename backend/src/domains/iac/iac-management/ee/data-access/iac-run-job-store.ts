@@ -37,6 +37,15 @@ export class IacRunJobStore implements TIacRunJobStore {
     }
   }
 
+  async findByIdForUpdate(id: string): Promise<IacRunJob | null> {
+    try {
+      const row = await this.connection.writer()(TableName.IacRunJob).where({ id }).forUpdate().first();
+      return row ? toModel(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: findByIdForUpdate" });
+    }
+  }
+
   async listByRunId(runId: string, options?: TReadOptions): Promise<IacRunJob[]> {
     try {
       const rows = await this.connection.reader(options)(TableName.IacRunJob).where({ runId }).orderBy("createdAt");

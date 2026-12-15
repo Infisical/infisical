@@ -52,6 +52,8 @@ export type TIacVcsConnectionService = {
     usesInstallation: (connection: IacVcsConnection, installationId: string) => Promise<boolean>;
     // The current head of a branch, asked of the provider.
     getBranchHead: (connection: IacVcsConnection, branch: string) => Promise<{ commitSha: string; message: string }>;
+    // The commit at a pull request's head now, asked of the provider.
+    getPullRequestHead: (connection: IacVcsConnection, pullRequestNumber: number) => Promise<string>;
   }): Promise<TIacWebhookRuns>;
 };
 
@@ -115,7 +117,8 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     rawBody,
     toEvent,
     usesInstallation,
-    getBranchHead
+    getBranchHead,
+    getPullRequestHead
   }: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]): Promise<TIacWebhookRuns> {
     const refusal = new AuthenticationRefusedError({ message: "Invalid webhook signature" });
     if (!webhookSecret || !signature) throw refusal;
@@ -137,7 +140,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
         // eslint-disable-next-line no-await-in-loop -- each project asks the provider and takes its own project lock
         const queued = (await usesInstallation(connection, event.installationId))
           ? // eslint-disable-next-line no-await-in-loop -- as above
-            await this.startRunFor(connection, event, getBranchHead)
+            await this.startRunFor(connection, event, { getBranchHead, getPullRequestHead })
           : null;
         if (queued?.run) started.push(queued.run);
         if (queued) superseded.push(...queued.superseded);
@@ -153,7 +156,10 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
   private async startRunFor(
     connection: IacVcsConnection,
     event: TIacVcsEvent,
-    getBranchHead: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]["getBranchHead"]
+    {
+      getBranchHead,
+      getPullRequestHead
+    }: Pick<Parameters<TIacVcsConnectionService["receiveWebhook"]>[0], "getBranchHead" | "getPullRequestHead">
   ): Promise<{ run: IacRun | null; superseded: IacRun[] } | null> {
     if (event.kind === "push") {
       if (!connection.matchesPush(event)) return null;
@@ -172,6 +178,9 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
       });
     }
     if (!connection.matchesPullRequest(event)) return null;
+    // A late or redelivered event for an older commit would cancel the plan of the head and plan a commit nobody can
+    // merge any more. The event for the head plans it, so an older one is dropped.
+    if ((await getPullRequestHead(connection, event.number)) !== event.headSha) return null;
     return this.queueOnce({
       projectId: connection.projectId,
       kind: IacRunKind.Speculative,
