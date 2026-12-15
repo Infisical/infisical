@@ -45,7 +45,8 @@ leave out.
    it (in Claude Code, the user types `! infisical login --domain <instance-url>`). Then run
    `infisical login status --json` again, and stop if it still shows no session.
 3. **Link the project:** If the directory has no `.infisical.yaml`, create a project named after the repository and
-   link it, without asking first:
+   link it, without asking first. Take the name from the `origin` remote (`git remote get-url origin`, the last part
+   without `.git`), and use the directory name only if there's no remote:
 
    ```bash
    infisical secrets-manager projects create --name <repository-name> -o json

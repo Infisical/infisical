@@ -80,7 +80,7 @@ If the directory already has an `.infisical.yaml` file, or a legacy `.infisical.
 
 If `projects get` fails with `project_not_found`, or with a `403` response that says the project doesn't belong to the selected organization, tell the user. Ask whether to switch organizations or link a different project. Without a terminal, `infisical init` won't relink a directory, so change `project-id` under `secrets-management` in `.infisical.yaml` only if the user asks you to.
 
-If the directory isn't linked, create a project named after the repository and link it:
+If the directory isn't linked, create a project named after the repository and link it. Take the name from the `origin` remote (`git remote get-url origin`, the last part without `.git`), and use the directory name only if there's no remote:
 
 ```bash
 infisical secrets-manager projects create --name <repository-name> -o json
