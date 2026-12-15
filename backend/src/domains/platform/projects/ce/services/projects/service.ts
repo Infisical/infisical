@@ -28,6 +28,8 @@ export type TProjectsService = {
   findNewestProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null>;
   // Names only, for display. Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[]): Promise<TProjectName[]>;
+  // Of these ids, the projects that exist and are not scheduled for deletion, in any org.
+  listLiveProjectIds(projectIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Includes sub-orgs. Pass readFrom primary right after a commit that changed it.
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number>;
   countProjectIdentities(projectType: ProjectType, orgId: string | null): Promise<number>;
@@ -78,6 +80,10 @@ export class ProjectsService implements TProjectsService {
 
   findProjectNames(projectIds: string[]): Promise<TProjectName[]> {
     return this.projectStore.findProjectNames(projectIds);
+  }
+
+  async listLiveProjectIds(projectIds: string[], options?: TReadOptions): Promise<Set<string>> {
+    return new Set((await this.projectStore.findProjectNames(projectIds, options)).map(({ id }) => id));
   }
 
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number> {

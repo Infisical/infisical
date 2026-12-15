@@ -9,6 +9,7 @@ import {
   TSecretScanningResourcesInsert,
   TSecretScanningScans
 } from "@app/db/schemas";
+import { TAlertChannelInput } from "@app/domains/platform/alerting/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -52,7 +53,6 @@ import {
   GitRepositoryScanFindingDetailsSchema,
   SecretScanningFindingLocationSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
-import { TAlertChannelInput } from "@app/services/alert/alert-channel-service-types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 export type TSecretScanningDataSource = TGitHubDataSource | TBitbucketDataSource | TGitLabDataSource;
