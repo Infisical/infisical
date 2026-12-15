@@ -573,7 +573,7 @@ describe("a connection whose credentials go to its gateway", () => {
 describe("a project that does not exist", () => {
   const PROJECT_ID = "9a3e6c1b-7d24-4f8a-b5e0-2c4d8f1a6b37";
 
-  test("createAppConnection refuses it as a bad request", async () => {
+  test("createAppConnection answers not found", async () => {
     const { appConnectionsService } = buildAppConnections({ orgPermission: orgAbility(), projectExists: false });
 
     const result = appConnectionsService.createAppConnection(
@@ -581,17 +581,17 @@ describe("a project that does not exist", () => {
       actor
     );
 
-    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
-    await expect(result).rejects.toThrow(`Could not find project with ID ${PROJECT_ID}`);
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(result).rejects.toThrow(`Project with ID '${PROJECT_ID}' not found`);
   });
 
-  test("listAvailable refuses it as a bad request", async () => {
+  test("listAvailable answers not found", async () => {
     const { connectionAccessService } = buildAppConnections({ orgPermission: orgAbility(), projectExists: false });
 
     const result = connectionAccessService.listAvailable(AppConnectionProvider.AWS, actor, PROJECT_ID);
 
-    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
-    await expect(result).rejects.toThrow(`Could not find project with ID ${PROJECT_ID}`);
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(result).rejects.toThrow(`Project with ID '${PROJECT_ID}' not found`);
   });
 });
 

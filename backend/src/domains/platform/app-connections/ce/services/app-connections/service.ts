@@ -780,7 +780,7 @@ export class AppConnectionsService implements TAppConnectionsService {
 
   private async requireProjectType(projectId: string) {
     const project = await this.projectsService.findProject(projectId);
-    if (!project) throw new RuleViolationError({ message: `Could not find project with ID ${projectId}` });
+    if (!project) throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
     return project.type;
   }
 }

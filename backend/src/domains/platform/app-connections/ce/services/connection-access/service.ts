@@ -256,7 +256,7 @@ export class ConnectionAccessService implements TConnectionAccessService {
     let projectConnections: AppConnection[] = [];
     if (projectId) {
       const project = await this.projectsService.findProject(projectId);
-      if (!project) throw new RuleViolationError({ message: `Could not find project with ID ${projectId}` });
+      if (!project) throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
 
       const projectPermission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
       projectPermission.assert(projectConnectionCheck("Connect"));
