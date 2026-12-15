@@ -1,4 +1,5 @@
 import path from "path";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
@@ -24,7 +25,22 @@ class PathSequencer extends BaseSequencer {
   }
 }
 
+// Vitest loads the test environment (and the server it imports) through a plain Vite module runner that, unlike the
+// one for test files, does not provide CommonJS globals. src/ reads files relative to __dirname at runtime (the
+// OpenAPI spec, the license key, the disposable email list), so define it from import.meta for that environment only:
+// test files already get it, and a second declaration there is a syntax error.
+const environmentCjsDirname = (): Plugin => ({
+  name: "e2e-environment-cjs-dirname",
+  transform(code, id) {
+    if (this.environment.name !== "__vitest__" || id.includes("/node_modules/") || !/\b__dirname\b/.test(code)) {
+      return null;
+    }
+    return { code: `const __dirname = import.meta.dirname; ${code}`, map: null };
+  }
+});
+
 export default defineConfig({
+  plugins: [environmentCjsDirname()],
   test: {
     globals: true,
     env: {
