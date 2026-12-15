@@ -48,10 +48,11 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   </Step>
 
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb`. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads. The following command generates an encryption key and an auth secret, writes them to the file, and makes the file readable only by root:
+    Create the configuration file `/etc/infisical/infisical.rb`. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads. The following command generates an encryption key and an auth secret, and writes them to the file. The file is created readable only by root before any key is written to it:
 
     ```bash
     sudo mkdir -p /etc/infisical
+    sudo install -m 600 /dev/null /etc/infisical/infisical.rb
     sudo tee /etc/infisical/infisical.rb > /dev/null <<EOF
     infisical_core['ENCRYPTION_KEY'] = '$(openssl rand -base64 32)'
     infisical_core['AUTH_SECRET'] = '$(openssl rand -base64 32)'
@@ -59,7 +60,6 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
     infisical_core['DB_CONNECTION_URI'] = 'postgres://<db-username>:<db-password>@<db-host>:<db-port>/<db-name>'
     infisical_core['REDIS_URL'] = 'redis://<redis-host>:<redis-port>'
     EOF
-    sudo chmod 600 /etc/infisical/infisical.rb
     ```
 
     Then open `infisical.rb` and replace the `DB_CONNECTION_URI` and `REDIS_URL` placeholders with your connection strings.
