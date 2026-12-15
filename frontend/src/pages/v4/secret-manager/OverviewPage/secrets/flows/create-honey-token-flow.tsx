@@ -388,7 +388,7 @@ function ProviderSelect({
   );
 }
 
-const DEFAULT_OPENAI_PROJECT_NAME = "Infisical Honey Tokens";
+const DEFAULT_OPENAI_PROJECT_NAME = "decoys";
 
 function CreateOpenAIProjectForm({
   onClose,
@@ -415,7 +415,7 @@ function CreateOpenAIProjectForm({
           else requestDiscard();
         }}
         title="Create OpenAI project"
-        description={`A new project used only for honey tokens. Infisical adds the "Infisical Honey Tokens" prefix to a name without it and sets every rate limit in the project to 0, so decoy keys there can't run models. OpenAI projects can't be deleted, only archived.`}
+        description={`A new project used only for honey tokens. Infisical adds the "[infisical-honey-tokens]" prefix to a name without it and sets every rate limit in the project to 0, so decoy keys there can't run models. OpenAI projects can't be deleted, only archived.`}
         completeLabel="Create project"
         onComplete={async () => {
           try {
@@ -688,8 +688,8 @@ function useOpenAIConfiguration({
         label="OpenAI project"
         description={
           draft.environment
-            ? 'Only projects whose names start with "Infisical Honey Tokens" are listed, since a decoy key can read everything in its project.'
-            : 'Only projects whose names start with "Infisical Honey Tokens" are listed, since a decoy key can read everything in its project. Select an environment to create a project.'
+            ? 'Only projects whose names start with "[infisical-honey-tokens]" are listed, since a decoy key can read everything in its project.'
+            : 'Only projects whose names start with "[infisical-honey-tokens]" are listed, since a decoy key can read everything in its project. Select an environment to create a project.'
         }
         error={errors.openaiProjectId}
       >

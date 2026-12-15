@@ -26,7 +26,7 @@ import { useOrgConnectionCreation } from "@app/pages/organization/AppConnections
 
 import { THoneyTokenForm } from "./schemas";
 
-const DEFAULT_PROJECT_NAME = "Infisical Honey Tokens";
+const DEFAULT_PROJECT_NAME = "decoys";
 
 type TOpenAIHoneyTokenForm = THoneyTokenForm & { type: HoneyTokenType.OpenAI };
 
@@ -56,7 +56,7 @@ const CreateOpenAIProjectForm = ({
             onChange={(event) => setName(event.target.value)}
           />
           <FieldDescription>
-            Infisical adds the &quot;Infisical Honey Tokens&quot; prefix to a name without it,
+            Infisical adds the &quot;[infisical-honey-tokens]&quot; prefix to a name without it,
             creates the project with the selected connection, and sets every rate limit in it to 0,
             so decoy keys there can&apos;t run models. OpenAI projects can&apos;t be deleted, only
             archived.
@@ -227,8 +227,8 @@ export const OpenAIHoneyTokenConfigurationFields = () => {
                 }
               />
               <FieldDescription>
-                Only projects whose names start with &quot;Infisical Honey Tokens&quot; are listed,
-                since a decoy key can read everything in its project.{" "}
+                Only projects whose names start with &quot;[infisical-honey-tokens]&quot; are
+                listed, since a decoy key can read everything in its project.{" "}
                 {!environment?.slug && "Select an environment to create a project."}
               </FieldDescription>
               {error && <FieldError>{error.message}</FieldError>}

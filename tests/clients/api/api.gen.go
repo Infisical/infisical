@@ -51159,7 +51159,7 @@ type CreateHoneyTokenJSONBody1 struct {
 		// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 		ManagedBy *CreateHoneyTokenJSONBody1ConfigManagedBy `json:"managedBy,omitempty"`
 
-		// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "Infisical Honey Tokens", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
+		// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "[infisical-honey-tokens]", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
 		OpenaiProjectId string `json:"openaiProjectId"`
 	} `json:"config"`
 	Description    *string                       `json:"description,omitempty"`
@@ -124497,7 +124497,7 @@ type ListProjectSecretsDetailsResponse struct {
 				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy ListProjectSecretsDetails200JSONResponseBodyHoneyTokensConfigManagedBy `json:"managedBy"`
 
-				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "Infisical Honey Tokens", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "[infisical-honey-tokens]", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
 				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`
@@ -125957,7 +125957,7 @@ type CreateHoneyTokenResponse struct {
 				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
 
-				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "Infisical Honey Tokens", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "[infisical-honey-tokens]", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
 				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time          `json:"createdAt"`
@@ -126050,7 +126050,7 @@ type DeleteHoneyTokenResponse struct {
 				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy DeleteHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
 
-				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "Infisical Honey Tokens", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "[infisical-honey-tokens]", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
 				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time          `json:"createdAt"`
@@ -126090,7 +126090,7 @@ type GetHoneyTokenResponse struct {
 				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy GetHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
 
-				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "Infisical Honey Tokens", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "[infisical-honey-tokens]", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.
 				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`

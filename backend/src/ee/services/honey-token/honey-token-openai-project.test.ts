@@ -21,7 +21,7 @@ const input = {
   environment: "prod",
   secretPath: "/",
   connectionId: CONNECTION_ID,
-  name: "Infisical Honey Tokens"
+  name: "decoys"
 };
 const actor = { org: { id: "org-1" }, principal: { id: "user-1" } } as never;
 
@@ -48,7 +48,7 @@ const buildService = ({ hasHoneyTokens = true, projectScoped = false } = {}) => 
 
 beforeEach(() => {
   createOpenAIProject.mockReset();
-  createOpenAIProject.mockResolvedValue({ id: "proj_new", name: "Infisical Honey Tokens" });
+  createOpenAIProject.mockResolvedValue({ id: "proj_new", name: "[infisical-honey-tokens] decoys" });
 });
 
 describe("OpenAI honey token project create", () => {
@@ -56,11 +56,11 @@ describe("OpenAI honey token project create", () => {
     const { service, assert, queue } = buildService();
 
     await expect(service.createOpenAIProject(input, actor)).resolves.toEqual({
-      project: { id: "proj_new", name: "Infisical Honey Tokens" },
+      project: { id: "proj_new", name: "[infisical-honey-tokens] decoys" },
       connection: { id: CONNECTION_ID, name: "openai-admin" }
     });
     expect(assert).toHaveBeenCalledWith(expect.objectContaining({ fields: { environment: "prod", secretPath: "/" } }));
-    expect(createOpenAIProject).toHaveBeenCalledWith("sk-admin-test", "Infisical Honey Tokens");
+    expect(createOpenAIProject).toHaveBeenCalledWith("sk-admin-test", "[infisical-honey-tokens] decoys");
     expect(queue).toHaveBeenCalledWith(
       QueueName.HoneyTokenOpenAI,
       QueueJobs.HoneyTokenOpenAILockdown,
@@ -90,11 +90,11 @@ describe("OpenAI honey token project create", () => {
 
   test("lists the connection's honey token projects", async () => {
     const { service } = buildService();
-    listOpenAIHoneyTokenProjects.mockResolvedValue([{ id: "proj_new", name: "Infisical Honey Tokens" }]);
+    listOpenAIHoneyTokenProjects.mockResolvedValue([{ id: "proj_new", name: "[infisical-honey-tokens] decoys" }]);
 
     await expect(
       service.listOpenAIProjects({ projectId: "infisical-project-1", connectionId: CONNECTION_ID }, actor)
-    ).resolves.toEqual({ projects: [{ id: "proj_new", name: "Infisical Honey Tokens" }] });
+    ).resolves.toEqual({ projects: [{ id: "proj_new", name: "[infisical-honey-tokens] decoys" }] });
     expect(listOpenAIHoneyTokenProjects).toHaveBeenCalledWith("sk-admin-test");
   });
 });

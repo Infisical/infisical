@@ -351,7 +351,10 @@ const honeyToken = (
   folder: { path }
 });
 
-const DEMO_OPENAI_HONEY_TOKEN_PROJECT = { id: "proj_demo_decoys", name: "Infisical Honey Tokens" };
+const DEMO_OPENAI_HONEY_TOKEN_PROJECT = {
+  id: "proj_demo_decoys",
+  name: "[infisical-honey-tokens] decoys"
+};
 const openaiKeyUsedAt = "2026-11-02T14:37:00Z";
 
 const openaiHoneyToken = (

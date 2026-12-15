@@ -38,7 +38,7 @@ beforeEach(() => {
   queue.mockReset();
   queue.mockResolvedValue(undefined);
   getOpenAIProject.mockReset();
-  getOpenAIProject.mockResolvedValue({ id: PROJECT_ID, name: "Infisical Honey Tokens", status: "active" });
+  getOpenAIProject.mockResolvedValue({ id: PROJECT_ID, name: "[infisical-honey-tokens] decoys", status: "active" });
   createOpenAIHoneyTokenServiceAccount.mockResolvedValue({
     apiKey: "sk-svcacct-decoy",
     keyId: "key_decoy",
