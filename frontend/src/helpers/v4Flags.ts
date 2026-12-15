@@ -3,7 +3,13 @@ import { useSyncExternalStore } from "react";
 import { analytics } from "@app/lib/analytics";
 import { watchServerFeatureFlags } from "@app/lib/analytics/experiments/watchServerFeatureFlags";
 
-import { canPreviewV4States, readV4Flags, V4_FLAGS_CACHE_KEY, type V4Flags } from "./v4AppFlag";
+import {
+  canPreviewV4States,
+  readV4Flags,
+  setV4InternalUser,
+  V4_FLAGS_CACHE_KEY,
+  type V4Flags
+} from "./v4AppFlag";
 
 export const V4_FLAG_KEYS = {
   prominentSwitch: "v4-prominent-switch",
@@ -47,7 +53,10 @@ export const watchV4Flags = () => {
 };
 
 // The cache belongs to the person signed in, so signing out clears it.
-export const clearV4Flags = () => writeV4Flags(null);
+export const clearV4Flags = () => {
+  setV4InternalUser(undefined);
+  writeV4Flags(null);
+};
 
 const subscribe = (onChange: () => void) => {
   watchV4Flags();
