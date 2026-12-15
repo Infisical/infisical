@@ -4,10 +4,21 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacVariableActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IAC_VARIABLE_MAX_VALUE_BYTES, IacVariable, IacVariableCategory } from "../../models/iac-variable";
-import { TIacCipher, TIacClock, TIacStores, TIacVariableStore } from "../dependencies";
+import { iacVariablesLock, TIacCipher, TIacClock, TIacStores, TIacVariableStore } from "../dependencies";
 import { TIacPermissionService } from "../permission/service";
 
 const MAX_VARIABLES_PER_PROJECT = 1000;
+// Every job start decrypts and sends all of a project's values in one answer, and every plan upload decrypts them
+// again, so their total is what one request costs the server. Without it a project could hold 1000 values of 256 KB.
+const MAX_PROJECT_VALUE_BYTES = 4 * 1024 * 1024;
+
+const assertProjectTotal = (totalBytes: number) => {
+  if (totalBytes > MAX_PROJECT_VALUE_BYTES) {
+    throw new QuotaExceededError({
+      message: `This would bring the project's variable values to ${(Math.ceil((totalBytes / (1024 * 1024)) * 10) / 10).toFixed(1)} MB. A project's variable values can total at most ${MAX_PROJECT_VALUE_BYTES / (1024 * 1024)} MB.`
+    });
+  }
+};
 
 // `value` is null for a sensitive variable: once saved, it is only ever handed to a run.
 export type TIacVariableView = { variable: IacVariable; value: string | null };
@@ -76,11 +87,16 @@ export class IacVariableService implements TIacVariableService {
     });
 
     await this.transactionRunner.run(async ({ stores }) => {
+      // Two saves checked at once would otherwise both fit under the limits and together pass them.
+      await stores.locks.acquire(iacVariablesLock(projectId));
       if ((await stores.variableStore.countByProjectId(projectId)) >= MAX_VARIABLES_PER_PROJECT) {
         throw new QuotaExceededError({
           message: `A project can hold at most ${MAX_VARIABLES_PER_PROJECT} variables`
         });
       }
+      assertProjectTotal(
+        (await stores.variableStore.totalValueBytesByProjectId(projectId)) + variable.encryptedValue.length
+      );
       await stores.variableStore.insert(variable);
     });
     return this.view(variable);
@@ -100,8 +116,14 @@ export class IacVariableService implements TIacVariableService {
       value === undefined ? undefined : await this.cipher.encrypt(projectId, Buffer.from(value, "utf8"));
 
     const variable = await this.transactionRunner.run(async ({ stores }) => {
+      if (encryptedValue) await stores.locks.acquire(iacVariablesLock(projectId));
       const found = await stores.variableStore.findById(projectId, variableId);
       if (!found) throw new EntityNotFoundError({ message: `Variable '${variableId}' not found` });
+      if (encryptedValue) {
+        assertProjectTotal(
+          (await stores.variableStore.totalValueBytesByProjectId(projectId, variableId)) + encryptedValue.length
+        );
+      }
       found.update({ ...changes, encryptedValue, now: this.clock.now() });
       await stores.variableStore.save(found);
       return found;

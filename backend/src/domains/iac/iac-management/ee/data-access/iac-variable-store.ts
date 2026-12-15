@@ -63,6 +63,20 @@ export class IacVariableStore implements TIacVariableStore {
     }
   }
 
+  async totalValueBytesByProjectId(projectId: string, exceptId?: string): Promise<number> {
+    try {
+      const query = this.connection
+        .writer()(TableName.IacVariable)
+        .where({ projectId })
+        .sum<{ total: string | null }[]>({ total: this.connection.writer().raw('octet_length("encryptedValue")') });
+      if (exceptId) void query.whereNot({ id: exceptId });
+      const [row] = await query;
+      return Number(row.total ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacVariable: totalValueBytesByProjectId" });
+    }
+  }
+
   async insert(variable: IacVariable): Promise<void> {
     try {
       await this.connection.writer()(TableName.IacVariable).insert(variable.toJSON());

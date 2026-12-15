@@ -11,6 +11,8 @@ import { IacVcsConnection } from "../models/iac-vcs-connection";
 // Every transaction that reads the settings lock or the state pointer in order to change either takes this first,
 // before reading. It is the one lock of the domain, so there is no lock order to get wrong.
 export const iacProjectLock = (projectId: string) => `iac-project:${projectId}`;
+// Separate from the project lock, so saving a variable never waits on a run.
+export const iacVariablesLock = (projectId: string) => `iac-variables:${projectId}`;
 
 export type TIacProjectSettingsStore = {
   findByProjectId(projectId: string, options?: TReadOptions): Promise<IacProjectSettings | null>;
@@ -22,6 +24,8 @@ export type TIacVariableStore = {
   listByProjectId(projectId: string, options?: TReadOptions): Promise<IacVariable[]>;
   findById(projectId: string, id: string, options?: TReadOptions): Promise<IacVariable | null>;
   countByProjectId(projectId: string): Promise<number>;
+  // The stored size of the project's values, which is a little more than their plaintext.
+  totalValueBytesByProjectId(projectId: string, exceptId?: string): Promise<number>;
   // Throws StateConflictError when the project already has a variable with that key and category.
   insert(variable: IacVariable): Promise<void>;
   save(variable: IacVariable): Promise<void>;
