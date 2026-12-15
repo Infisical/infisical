@@ -21,7 +21,7 @@ export type TGcpCasCertificate = {
 
 // What an earlier run saved about the create: nothing, the CA pool it was sent to, or that pool and the certificate
 // Google named.
-export type TGcpCasCertificateOrderResume = { privateKey?: string } & (
+export type TGcpCasCertificateOrderResume = { privateKey?: string; recheckOriginal?: boolean } & (
   | { sentToPool?: undefined; certificateName?: undefined }
   | { sentToPool: string; certificateName?: string }
 );

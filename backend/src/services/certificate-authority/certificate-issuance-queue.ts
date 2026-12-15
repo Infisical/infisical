@@ -1207,7 +1207,12 @@ export const certificateIssuanceQueueFactory = ({
           }),
           // A save with sentToPool marks the claim as this run's. A run releases the claim only while it still holds
           // it, since a run that took it over may have sent the create.
-          onSubmitted: async ({ sentToPool, certificateName, privateKey }: TGcpCasCertificateOrderResume) => {
+          onSubmitted: async ({
+            sentToPool,
+            certificateName,
+            privateKey,
+            recheckOriginal
+          }: TGcpCasCertificateOrderResume) => {
             const gcpCasPatch = (waitStartedAt: string) => ({
               gcpCas: {
                 sentToPool,
@@ -1225,7 +1230,17 @@ export const certificateIssuanceQueueFactory = ({
               });
               return;
             }
-            if (certificateName || gcpCasResume?.sentToPool) {
+            if (certificateName || (gcpCasResume?.sentToPool && !recheckOriginal)) {
+              await saveExternalCaResumeState(gcpCasPatch, privateKey, certificateName);
+              return;
+            }
+            if (recheckOriginal) {
+              const originalCertificate = await findOriginalCertificate();
+              if (originalCertificate) {
+                failureStage = CaOperationFailureStage.Infisical;
+                await assertOriginalUnchangedSinceRequest(originalCertificate);
+                failureStage = CaOperationFailureStage.Ca;
+              }
               await saveExternalCaResumeState(gcpCasPatch, privateKey, certificateName);
               return;
             }

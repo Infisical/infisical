@@ -93,6 +93,7 @@ const PROVIDERS: {
   name: string;
   description: string;
   image?: string;
+  keywords?: string[];
 }[] = [
   {
     type: CaType.ACME,
@@ -127,7 +128,8 @@ const PROVIDERS: {
     type: CaType.GCP_CAS,
     name: "Google Cloud CA Service",
     description: "A CA pool in Google Cloud Certificate Authority Service.",
-    image: "Google Cloud Platform.png"
+    image: "Google Cloud Platform.png",
+    keywords: ["gcp", "cas"]
   },
   {
     type: CaType.DIGICERT,
@@ -1300,18 +1302,10 @@ const ProviderFields = (props: FieldsProps & { csRequiresContact: boolean }) => 
             />
           </Field>
           {draft.gcpCasTier && (
-            <Field
-              label="Tier"
-              description={
-                draft.gcpCasTier === GcpCasTier.DevOps
-                  ? "Certificates from a DevOps tier pool can't be revoked."
-                  : undefined
-              }
-              wide
-            >
+            <Field label="Tier" wide>
               <Input
                 value={GCP_CAS_TIER_NAME_MAP[draft.gcpCasTier]}
-                disabledReason="Read from the CA pool in Google Cloud"
+                disabledReason="Set from the CA pool when this CA was created. You can only move this CA to a pool of the same tier."
               />
             </Field>
           )}
@@ -1435,7 +1429,7 @@ const ProviderPicker = ({
           Enterprise
         </Badge>
       ),
-      keywords: [entry.description]
+      keywords: [entry.description, ...(entry.keywords ?? [])]
     }))}
     onSelect={(type) => onPick(type as ExternalCaType)}
     searchLabel="Search providers"

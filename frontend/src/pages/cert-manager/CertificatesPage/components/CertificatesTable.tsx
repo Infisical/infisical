@@ -1012,7 +1012,7 @@ export const CertificatesTable = ({
                       caSupportsCapability(certificateCaType, CaCapability.REVOKE_CERTIFICATES)) &&
                     !isRevoked &&
                     certificate.source !== CertSource.Discovered &&
-                    (!isDeleted || isRevocableAfterDeletion) &&
+                    (!isDeleted || (isRevocableAfterDeletion && !caRevokeBlockedReason)) &&
                     !(isInventoryView && certificate.applicationId);
                   const canEditPkiSyncs = rowApplicationAccess
                     ? rowApplicationAccess.canManagePkiSyncs

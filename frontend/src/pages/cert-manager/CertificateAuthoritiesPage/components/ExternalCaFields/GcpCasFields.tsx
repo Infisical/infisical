@@ -58,8 +58,8 @@ export const GcpCasFields = ({ control, availableConnections, isPending, tier }:
         <FieldLabel>Tier</FieldLabel>
         <Input value={GCP_CAS_TIER_NAME_MAP[tier]} disabled />
         <FieldDescription>
-          Read from the CA pool in Google Cloud.
-          {tier === GcpCasTier.DevOps && " Certificates from a DevOps tier pool can't be revoked."}
+          Set from the CA pool when this CA was created. You can only move this CA to a pool of the
+          same tier.
         </FieldDescription>
       </Field>
     )}

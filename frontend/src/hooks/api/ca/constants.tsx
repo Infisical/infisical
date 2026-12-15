@@ -136,7 +136,7 @@ export const getCaRevokeBlockedReason = (ca: TUnifiedCertificateAuthority): stri
     return CA_CANNOT_REVOKE_REASON;
   // A DevOps tier CA pool keeps no record of the certificates it issues, so Google can't revoke them
   if (ca.type === CaType.GCP_CAS && ca.configuration.tier === GcpCasTier.DevOps)
-    return "Google Cloud CA Service can't revoke certificates issued from a DevOps tier pool";
+    return "Certificates from a DevOps tier pool can't be revoked";
   return undefined;
 };
 

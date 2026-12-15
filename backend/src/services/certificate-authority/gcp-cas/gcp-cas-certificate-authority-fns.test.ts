@@ -490,16 +490,19 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
       actor
     });
 
-  it("reads the pool once and stores the tier Google reports", async () => {
-    getMock.mockResolvedValue({ data: { name: POOL, tier: "ENTERPRISE" } });
+  it("reads the pool and checks for an enabled CA, then stores the tier Google reports", async () => {
+    getMock
+      .mockResolvedValueOnce({ data: { name: POOL, tier: "ENTERPRISE" } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [{ state: "ENABLED" }] } });
     const { fns, deps } = buildFns();
 
     const ca = await create(fns);
 
-    expect(getMock).toHaveBeenCalledTimes(1);
+    expect(getMock).toHaveBeenCalledTimes(2);
     const [url, config] = getMock.mock.calls[0];
     expect(url).toBe(`https://privateca.googleapis.com/v1/${POOL}`);
     expect((config as { headers: Record<string, string> }).headers.Authorization).toBe("Bearer access-token");
+    expect(getMock.mock.calls[1][0]).toBe(`https://privateca.googleapis.com/v1/${POOL}/certificateAuthorities`);
     expect(postMock).not.toHaveBeenCalled();
     expect(deps.externalCertificateAuthorityDAL.create).toHaveBeenCalledWith(
       {
@@ -513,13 +516,25 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
     expect(ca.configuration).toEqual({ appConnectionId: CONNECTION_ID, caPoolName: POOL, tier: "enterprise" });
   });
 
+  it("refuses a pool with no enabled certificate authorities as a 400", async () => {
+    getMock
+      .mockResolvedValueOnce({ data: { name: POOL, tier: "ENTERPRISE" } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [] } });
+    const { fns, deps } = buildFns();
+
+    await expect(create(fns)).rejects.toThrow(/has no enabled certificate authorities/);
+    expect(deps.certificateAuthorityDAL.create).not.toHaveBeenCalled();
+  });
+
   it("stores devops for a DevOps tier pool", async () => {
-    getMock.mockResolvedValue({ data: { name: POOL, tier: "DEVOPS" } });
+    getMock
+      .mockResolvedValueOnce({ data: { name: POOL, tier: "DEVOPS" } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [{ state: "ENABLED" }] } });
     const { fns, deps } = buildFns();
 
     await create(fns);
 
-    expect(getMock).toHaveBeenCalledTimes(1);
+    expect(getMock).toHaveBeenCalledTimes(2);
     expect(deps.externalCertificateAuthorityDAL.create).toHaveBeenCalledWith(
       expect.objectContaining({ configuration: { caPoolName: POOL, tier: GcpCasPoolTier.DEVOPS } }),
       "tx"
@@ -544,7 +559,9 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
   });
 
   it("refuses a CA name already in use with the duplicate-name message", async () => {
-    getMock.mockResolvedValue({ data: { name: POOL, tier: "ENTERPRISE" } });
+    getMock
+      .mockResolvedValueOnce({ data: { name: POOL, tier: "ENTERPRISE" } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [{ state: "ENABLED" }] } });
     const { fns, deps } = buildFns();
     deps.certificateAuthorityDAL.create.mockRejectedValue(
       new DatabaseError({ name: "Create certificate authority", error: { code: "23505" } })
@@ -594,7 +611,9 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
   const newPool = "projects/my-project/locations/us-east1/caPools/other-pool";
 
   it("checks a new pool with Google and stores it", async () => {
-    getMock.mockResolvedValue({ data: { name: newPool, tier: "ENTERPRISE" } });
+    getMock
+      .mockResolvedValueOnce({ data: { name: newPool, tier: "ENTERPRISE" } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [{ state: "ENABLED" }] } });
     const { fns, deps } = buildFns();
 
     await fns.updateCertificateAuthority({
@@ -615,7 +634,9 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
     ["an Enterprise", GcpCasPoolTier.ENTERPRISE, "DEVOPS", /is a DevOps tier pool.*created on an Enterprise tier pool/],
     ["a DevOps", GcpCasPoolTier.DEVOPS, "ENTERPRISE", /is an Enterprise tier pool.*created on a DevOps tier pool/]
   ])("refuses to move %s tier CA to a pool of the other tier", async (_label, storedTier, reportedTier, message) => {
-    getMock.mockResolvedValue({ data: { name: newPool, tier: reportedTier } });
+    getMock
+      .mockResolvedValueOnce({ data: { name: newPool, tier: reportedTier } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [{ state: "ENABLED" }] } });
     const { fns, deps } = buildFns();
     deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue(storedCa({ tier: storedTier }));
 
@@ -649,7 +670,9 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
   const otherConnectionId = "9b2e4c6a-1d3f-4a5b-8c7d-0e1f2a3b4c5d";
 
   it("checks the pool with Google again when only the connection changes", async () => {
-    getMock.mockResolvedValue({ data: { name: POOL, tier: "ENTERPRISE" } });
+    getMock
+      .mockResolvedValueOnce({ data: { name: POOL, tier: "ENTERPRISE" } })
+      .mockResolvedValueOnce({ data: { certificateAuthorities: [{ state: "ENABLED" }] } });
     const { fns, deps } = buildFns();
 
     await fns.updateCertificateAuthority({
@@ -658,7 +681,7 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
       actor
     });
 
-    expect(getMock).toHaveBeenCalledTimes(1);
+    expect(getMock).toHaveBeenCalledTimes(2);
     expect(getMock).toHaveBeenCalledWith(`https://privateca.googleapis.com/v1/${POOL}`, expect.anything());
     expect(deps.externalCertificateAuthorityDAL.update).toHaveBeenCalledWith(
       { caId: CA_ID, type: CaType.GCP_CAS },
@@ -1112,13 +1135,13 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       }
     });
 
-    expect(postMock).toHaveBeenCalledTimes(2);
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(getMock).toHaveBeenCalledTimes(1);
     expect(result.privateKey).toBe(savedKey);
     expect(Buffer.from(new x509.X509Certificate(result.certificate).publicKey.rawData)).toEqual(
       createPublicKey(savedKey).export({ format: "der", type: "spki" })
     );
-    expect(secondRun, "the second run saves no new key").toEqual([
-      { sentToPool: POOL },
+    expect(secondRun, "the second run reads back and records the certificate name").toEqual([
       { sentToPool: POOL, certificateName }
     ]);
     expect(deps.certificateDAL.create).toHaveBeenCalledTimes(1);
@@ -1370,8 +1393,9 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
   ];
 
   it.each(FAILURES_AFTER_AN_EARLIER_SEND)(
-    "names the certificate an earlier run may have issued when this run's create %s, and keeps the mark",
+    "rechecks original and fails cleanly after a 404 read-back when this run's create %s",
     async (_label, answer, message, retryable) => {
+      getMock.mockRejectedValueOnce(googleError(404, { status: "NOT_FOUND" }));
       answerCreateAttempts(answer);
       const { privateKeyPem } = savedKeyPair();
       const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
@@ -1382,9 +1406,13 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       );
 
       expect(error).toBeInstanceOf(BadRequestError);
-      expect((error as Error).message).toBe(`${message}${earlierSendNote}`);
+      expect((error as Error).message).toBe(
+        _label === "fails TLS verification"
+          ? "Infisical couldn't verify the HTTPS certificate of Google Cloud CA Service (CERT_HAS_EXPIRED), so the certificate request wasn't sent."
+          : message
+      );
       expect(error instanceof RetryableCaError).toBe(retryable);
-      expect(onSubmitted.mock.calls).toEqual([[{ sentToPool: POOL }]]);
+      expect(onSubmitted.mock.calls[0]).toEqual([{ sentToPool: POOL, recheckOriginal: true }]);
       expect(deps.certificateDAL.create).not.toHaveBeenCalled();
     }
   );
@@ -1525,6 +1553,91 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       await expect(order(fns, { onSubmitted })).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
 
       expect(onSubmitted.mock.calls.map(([submission]) => submission.sentToPool)).toEqual([POOL]);
+    });
+  });
+
+  describe("review edge cases", () => {
+    const certificateName = `${POOL}/certificates/infisical-${REQUEST_SEED}`;
+
+    it("throws RetryableCaError on transient token fetch failure before create and ExternalCaPendingError when resuming", async () => {
+      const { getGcpConnectionAuthToken } = await import("@app/services/app-connection/gcp/gcp-connection-fns");
+      const tokenMock = vi.mocked(getGcpConnectionAuthToken);
+      tokenMock.mockRejectedValueOnce(new GatewayTimeoutError({ message: "GCP STS did not respond within 30 seconds" }));
+      const { fns } = buildFns();
+
+      await expect(order(fns)).rejects.toBeInstanceOf(RetryableCaError);
+
+      tokenMock.mockRejectedValueOnce(
+        new BadRequestError({ message: "GCP's IAM Service Account Credentials API could not complete the request" })
+      );
+      await expect(order(fns, { resume: { sentToPool: POOL, certificateName } })).rejects.toBeInstanceOf(
+        ExternalCaPendingError
+      );
+
+      tokenMock.mockRejectedValueOnce(new BadRequestError({ message: "GCP denied the connection access" }));
+      await expect(order(fns)).rejects.toBeInstanceOf(BadRequestError);
+    });
+
+    it("rejects a read-back certificate that was already revoked in Google", async () => {
+      getMock.mockResolvedValueOnce({
+        data: {
+          name: certificateName,
+          pemCertificate: "-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----",
+          revocationDetails: { revocationState: "REVOKED" }
+        }
+      });
+      const { fns } = buildFns();
+
+      await expect(order(fns, { resume: { sentToPool: POOL, certificateName } })).rejects.toThrow(
+        `Google Cloud CA Service issued '${certificateName}', but it was revoked before Infisical saved it. Request the certificate again.`
+      );
+    });
+
+    it("GETs first on Enterprise resume without certificateName: saves if found, rechecks original on 404 before resending", async () => {
+      const { fns } = buildFns();
+      const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
+      const leafKeys = generateKeyPairSync("ec", { namedCurve: "P-256" });
+      const privateKey = leafKeys.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+      const publicKeyBase64 = Buffer.from(leafKeys.publicKey.export({ type: "spki", format: "pem" }).toString()).toString(
+        "base64"
+      );
+
+      // 404 on GET -> calls onSubmitted with recheckOriginal: true, then POSTs
+      getMock.mockRejectedValueOnce(googleError(404, { status: "NOT_FOUND" }));
+      postMock.mockImplementationOnce(async (_url, body) => ({ data: await issueFor(body, certificateName) }));
+
+      await order(fns, { onSubmitted, resume: { sentToPool: POOL, privateKey } });
+
+      expect(getMock).toHaveBeenCalledWith(`https://privateca.googleapis.com/v1/${certificateName}`, expect.anything());
+      expect(onSubmitted).toHaveBeenCalledWith(expect.objectContaining({ sentToPool: POOL, recheckOriginal: true }));
+      expect(postMock).toHaveBeenCalledTimes(1);
+
+      // Found on GET -> saves without POSTing
+      getMock.mockReset();
+      postMock.mockReset();
+      onSubmitted.mockReset();
+      const existingCert = await issueFor(
+        { config: { publicKey: { key: publicKeyBase64 } } },
+        certificateName
+      );
+      getMock.mockResolvedValueOnce({ data: existingCert });
+
+      await order(fns, { onSubmitted, resume: { sentToPool: POOL, privateKey } });
+
+      expect(postMock).not.toHaveBeenCalled();
+      expect(onSubmitted).toHaveBeenCalledWith({ sentToPool: POOL, certificateName });
+    });
+
+    it("rejects an Enterprise response that omits the certificate name", async () => {
+      postMock.mockImplementationOnce(async (_url, body) => {
+        const issued = await issueFor(body, certificateName);
+        return { data: { ...issued, name: undefined } };
+      });
+      const { fns } = buildFns();
+
+      await expect(order(fns)).rejects.toThrow(
+        `Google Cloud CA Service returned no certificate for CA pool '${POOL}'. Request the certificate again.`
+      );
     });
   });
 });

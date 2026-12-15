@@ -1122,7 +1122,11 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
   const activeTypeName = activeType ? CA_TYPE_NAME[activeType] : undefined;
   const activeTypeMedia = activeType ? CA_TYPE_MEDIA[activeType] : undefined;
   const headerTitle = `${isEditMode ? "Edit" : "Create"} ${
-    activeTypeName ? `${activeTypeName} CA` : "External CA"
+    activeTypeName
+      ? activeType === CaType.GCP_CAS
+        ? activeTypeName
+        : `${activeTypeName} CA`
+      : "External CA"
   }`;
 
   const filteredCaOptions = EXTERNAL_CA_OPTIONS.filter((option) => {

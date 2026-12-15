@@ -58,9 +58,6 @@ export const GoDaddyExternalConfigSchema = z.object({});
 
 export const ZeroSslExternalConfigSchema = z.object({});
 
-/**
- * External configuration schema for Google Cloud CA Service Certificate Authority
- */
 export const GcpCasExternalConfigSchema = z.object({});
 
 /**
