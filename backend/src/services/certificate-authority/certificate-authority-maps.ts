@@ -116,6 +116,7 @@ const CA_GENERATES_CSR_WITH_SANS: Record<CaType, boolean> = {
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
   [CaType.GODADDY]: false,
+  [CaType.GCP_CAS]: false,
   [CaType.ZEROSSL]: true
 };
 

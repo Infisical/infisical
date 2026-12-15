@@ -145,6 +145,10 @@ gcloud privateca pools list --project <GCP_PROJECT_ID> --format "table(name, tie
 - Google signs each certificate with the key of a CA in the pool, so the signature algorithm comes from that CA's key, not from the request
 - Infisical stores each certificate as Google issued it, even if Google changed a value from the request (for example, a shorter lifetime than the TTL)
 
+## Issuing CA certificates
+
+To issue a certificate with `CA:TRUE`, set **Basic Constraints** to **Allow CA** on the [certificate policy](/documentation/platform/pki/settings/policies), then select **Issue as Certificate Authority** when requesting one. The path length is optional unless the policy sets a maximum path length.
+
 ## Unsupported features
 
 Infisical doesn't support the following with a Google Cloud CA Service CA:

@@ -513,7 +513,13 @@ export const getCertValidUntilBadgeDetails = (notAfter: string) => {
   return { variant, label };
 };
 
-export const getProviderReference = (metadata?: TCertificateExternalMetadata | null) => {
+export const getProviderReference = (
+  metadata?: TCertificateExternalMetadata | null
+): {
+  caType: TCertificateExternalMetadata["type"];
+  provider: string;
+  references: { label: string; value: string; copyLabel?: string }[];
+} | null => {
   if (!metadata) return null;
 
   switch (metadata.type) {
@@ -545,6 +551,18 @@ export const getProviderReference = (metadata?: TCertificateExternalMetadata | n
         caType: metadata.type,
         provider: "AWS ACM Public CA",
         references: [{ label: "Certificate ARN", value: metadata.arn }]
+      };
+    case CaType.GCP_CAS:
+      return {
+        caType: metadata.type,
+        provider: "Google Cloud CA Service",
+        references: [
+          {
+            label: "Certificate Resource Name",
+            value: metadata.certificateName,
+            copyLabel: "Copy certificate resource name"
+          }
+        ]
       };
     default:
       return null;

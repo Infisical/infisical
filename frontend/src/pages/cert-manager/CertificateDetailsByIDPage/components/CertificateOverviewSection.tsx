@@ -21,10 +21,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
-import {
-  crlReasonCodeToNameMap,
-  getCertificateProviderReference
-} from "@app/hooks/api/certificates/constants";
+import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
 import {
   formatDateUTC,
   UtcDateWithLocalTooltip
@@ -35,6 +32,7 @@ import {
   getCertificateDisplayStatus,
   getCertSourceLabel,
   getCertValidUntilBadgeDetails,
+  getProviderReference,
   getRevokedAtNote
 } from "../../CertificatesPage/components/CertificatesTable.utils";
 import { CertificateMetadataSection } from "./CertificateMetadataSection";
@@ -118,7 +116,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
   const revokedAtNote = getRevokedAtNote(certificate.revokedVia);
 
   const showCaLink = certificate.caId && certificate.caName && certificate.caType === "internal";
-  const providerReference = getCertificateProviderReference(certificate.externalMetadata);
+  const providerReference = getProviderReference(certificate.externalMetadata);
 
   return (
     <div className="flex w-full flex-col gap-5 lg:max-w-[24rem]">

@@ -1587,8 +1587,25 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
         ExternalCaPendingError
       );
 
+      tokenMock.mockRejectedValueOnce(
+        new BadRequestError({ message: "UNAVAILABLE: unable to impersonate: The service is currently unavailable." })
+      );
+      await expect(order(fns)).rejects.toBeInstanceOf(RetryableCaError);
+
       tokenMock.mockRejectedValueOnce(new BadRequestError({ message: "GCP denied the connection access" }));
       await expect(order(fns)).rejects.toBeInstanceOf(BadRequestError);
+    });
+
+    it("uses probe wording (not 'already issued') when GET-first probe fails transiently", async () => {
+      getMock.mockRejectedValueOnce(googleError(503, { status: "UNAVAILABLE" }));
+      const { fns } = buildFns();
+
+      const error = await order(fns, { resume: { sentToPool: POOL } }).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ExternalCaPendingError);
+      expect((error as ExternalCaPendingError).timeoutMessage).toContain(
+        `Infisical couldn't check within 15 minutes whether Google Cloud CA Service already issued certificate '${edgeCertName}'`
+      );
     });
 
     it("rejects a read-back certificate that was already revoked in Google", async () => {

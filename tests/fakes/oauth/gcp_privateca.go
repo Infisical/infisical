@@ -494,7 +494,7 @@ func (c *CAService) listCertificateAuthorities(w http.ResponseWriter, r *http.Re
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	p := c.pathOf(r)
-	if e := c.access(p, GCPPermCaPoolsGet, p.poolName()); e != nil {
+	if e := c.access(p, GCPPermCertificateAuthoritiesList, p.poolName()); e != nil {
 		writeJSON(w, e.httpStatus, e.body())
 		return
 	}

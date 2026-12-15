@@ -42865,13 +42865,13 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 struct {
 	Configuration struct {
-		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 		CaPoolName string `json:"caPoolName"`
 
-		// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a devops pool can't be revoked, because Google Cloud CA Service revokes only in Enterprise tier pools.
+		// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
 		Tier ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier `json:"tier"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                                `json:"enableDirectIssuance,omitempty"`
@@ -43367,10 +43367,10 @@ type ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType string
 type CreateGcpCasCertificateAuthorityV1JSONBody struct {
 	// Configuration Settings for a certificate authority of type Google Cloud CA Service.
 	Configuration struct {
-		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 		CaPoolName string `json:"caPoolName"`
 	} `json:"configuration"`
 
@@ -43419,10 +43419,10 @@ type GetGcpCasCertificateAuthorityV1200JSONResponseBodyType string
 type UpdateGcpCasCertificateAuthorityV1JSONBody struct {
 	// Configuration Settings to change on a certificate authority of type Google Cloud CA Service. Send the full configuration object.
 	Configuration *struct {
-		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 		CaPoolName string `json:"caPoolName"`
 	} `json:"configuration,omitempty"`
 
@@ -119595,13 +119595,13 @@ type ListGcpCasCertificateAuthoritiesV1Response struct {
 	Response
 	JSON200 *[]struct {
 		Configuration struct {
-			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 			CaPoolName string `json:"caPoolName"`
 
-			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a devops pool can't be revoked, because Google Cloud CA Service revokes only in Enterprise tier pools.
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
 			Tier ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier `json:"tier"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
@@ -119629,13 +119629,13 @@ type CreateGcpCasCertificateAuthorityV1Response struct {
 	Response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 			CaPoolName string `json:"caPoolName"`
 
-			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a devops pool can't be revoked, because Google Cloud CA Service revokes only in Enterprise tier pools.
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
 			Tier CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
@@ -119666,13 +119666,13 @@ type DeleteGcpCasCertificateAuthorityV1Response struct {
 	Response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 			CaPoolName string `json:"caPoolName"`
 
-			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a devops pool can't be revoked, because Google Cloud CA Service revokes only in Enterprise tier pools.
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
 			Tier DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
@@ -119698,13 +119698,13 @@ type GetGcpCasCertificateAuthorityV1Response struct {
 	Response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 			CaPoolName string `json:"caPoolName"`
 
-			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a devops pool can't be revoked, because Google Cloud CA Service revokes only in Enterprise tier pools.
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
 			Tier GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                    `json:"enableDirectIssuance,omitempty"`
@@ -119730,13 +119730,13 @@ type UpdateGcpCasCertificateAuthorityV1Response struct {
 	Response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
 			CaPoolName string `json:"caPoolName"`
 
-			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a devops pool can't be revoked, because Google Cloud CA Service revokes only in Enterprise tier pools.
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
 			Tier UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`

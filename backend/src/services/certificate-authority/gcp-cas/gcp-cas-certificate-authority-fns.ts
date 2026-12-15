@@ -384,23 +384,37 @@ const GCP_CAS_READ_BACK_OUTCOME: Record<TGcpCasFailureKind, TGcpCasReadBackOutco
   refused: "refuse"
 };
 
-const toGcpCasReadBackError = (error: unknown, certificateName: string): Error => {
+const toGcpCasReadBackError = (
+  error: unknown,
+  certificateName: string,
+  mode: "readBack" | "probe" = "readBack"
+): Error => {
   const outcome = GCP_CAS_READ_BACK_OUTCOME[classifyGcpCasFailure(error)];
   const reason = describeGcpCasFailure(error);
+  const waitMinutes = GCP_CAS_READ_BACK_WAIT_LIMIT_MS / 60_000;
   switch (outcome) {
     case "wait":
       logger.warn(
-        { certificateName, reason },
-        `Google Cloud CA Service certificate read back failed, waiting [certificateName=${certificateName}]`
+        { certificateName, reason, mode },
+        `Google Cloud CA Service certificate ${mode === "probe" ? "existence check" : "read back"} failed, waiting [certificateName=${certificateName}]`
       );
       return new ExternalCaPendingError({
-        message: `Waiting to read certificate '${certificateName}' back from Google Cloud CA Service (${reason})`,
-        timeoutMessage: `Google Cloud CA Service issued certificate '${certificateName}', but Infisical couldn't read it back within ${GCP_CAS_READ_BACK_WAIT_LIMIT_MS / 60_000} minutes (${reason}). Revoke it in Google Cloud CA Service if you won't use it, then request the certificate again.`,
+        message:
+          mode === "probe"
+            ? `Waiting to check whether Google Cloud CA Service already issued certificate '${certificateName}' (${reason})`
+            : `Waiting to read certificate '${certificateName}' back from Google Cloud CA Service (${reason})`,
+        timeoutMessage:
+          mode === "probe"
+            ? `Infisical couldn't check within ${waitMinutes} minutes whether Google Cloud CA Service already issued certificate '${certificateName}' (${reason}). If it exists in Google Cloud CA Service and you won't use it, revoke it, then request the certificate again.`
+            : `Google Cloud CA Service issued certificate '${certificateName}', but Infisical couldn't read it back within ${waitMinutes} minutes (${reason}). Revoke it in Google Cloud CA Service if you won't use it, then request the certificate again.`,
         waitLimitMs: GCP_CAS_READ_BACK_WAIT_LIMIT_MS
       });
     case "tlsError":
       return new BadRequestError({
-        message: `Google Cloud CA Service issued certificate '${certificateName}', but Infisical couldn't verify the HTTPS certificate of Google Cloud CA Service (${reason}) to read it back. Revoke it in Google Cloud CA Service if you won't use it, then request the certificate again.`
+        message:
+          mode === "probe"
+            ? `Infisical couldn't verify the HTTPS certificate of Google Cloud CA Service (${reason}) to check whether certificate '${certificateName}' was already issued. If it exists in Google Cloud CA Service and you won't use it, revoke it, then request the certificate again.`
+            : `Google Cloud CA Service issued certificate '${certificateName}', but Infisical couldn't verify the HTTPS certificate of Google Cloud CA Service (${reason}) to read it back. Revoke it in Google Cloud CA Service if you won't use it, then request the certificate again.`
       });
     case "refuse":
       return toGcpCasError(error, "readCertificate", certificateName);
@@ -911,6 +925,15 @@ export const GcpCasCertificateAuthorityFns = ({
     return cas.map(castDbEntryToGcpCasCertificateAuthority);
   };
 
+  const assertNotRevokedOnReadBack = (issued: TGcpCasCertificate, certificateName: string): TGcpCasCertificate => {
+    if (issued.revocationDetails) {
+      throw new BadRequestError({
+        message: `Google Cloud CA Service issued '${certificateName}', but it was revoked before Infisical saved it. Request the certificate again.`
+      });
+    }
+    return issued;
+  };
+
   const readIssuedCertificate = async (accessToken: string, certificateName: string) => {
     let issued: TGcpCasCertificate;
     try {
@@ -918,14 +941,7 @@ export const GcpCasCertificateAuthorityFns = ({
     } catch (error) {
       throw toGcpCasReadBackError(error, certificateName);
     }
-
-    if (issued.revocationDetails) {
-      throw new BadRequestError({
-        message: `Google Cloud CA Service issued '${certificateName}', but it was revoked before Infisical saved it. Request the certificate again.`
-      });
-    }
-
-    return issued;
+    return assertNotRevokedOnReadBack(issued, certificateName);
   };
 
   const tryReadExistingEnterpriseCertificate = async (accessToken: string, certificateName: string) => {
@@ -936,26 +952,19 @@ export const GcpCasCertificateAuthorityFns = ({
       if (isAxiosError(error) && error.response?.status === 404) {
         return undefined;
       }
-      throw toGcpCasReadBackError(error, certificateName);
+      throw toGcpCasReadBackError(error, certificateName, "probe");
     }
-
-    if (issued.revocationDetails) {
-      throw new BadRequestError({
-        message: `Google Cloud CA Service issued '${certificateName}', but it was revoked before Infisical saved it. Request the certificate again.`
-      });
-    }
-
-    return issued;
+    return assertNotRevokedOnReadBack(issued, certificateName);
   };
 
   const isTransientGcpTokenError = (error: unknown): boolean => {
-    if (error instanceof GatewayTimeoutError || error instanceof InternalServerError) return true;
+    if (error instanceof GatewayTimeoutError) return true;
     if (isAxiosError(error)) {
       const kind = classifyGcpCasFailure(error);
       return kind === "neverSent" || kind === "throttled" || kind === "unanswered";
     }
     if (error instanceof BadRequestError) {
-      return /could not complete the request|Unable to validate connection|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|socket hang up|\b(429|500|502|503|504)\b/i.test(
+      return /could not complete the request|Unable to validate connection|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|socket hang up|\b(429|500|502|503|504|UNAVAILABLE|RESOURCE_EXHAUSTED|INTERNAL|DEADLINE_EXCEEDED)\b/i.test(
         error.message
       );
     }

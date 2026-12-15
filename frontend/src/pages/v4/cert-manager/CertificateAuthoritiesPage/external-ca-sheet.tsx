@@ -1438,7 +1438,7 @@ const ProviderPicker = ({
           Enterprise
         </Badge>
       ),
-      keywords: [entry.description, ...(entry.keywords ?? [])]
+      keywords: [entry.description, ...entry.keywords]
     }))}
     onSelect={(type) => onPick(type as ExternalCaType)}
     searchLabel="Search providers"
