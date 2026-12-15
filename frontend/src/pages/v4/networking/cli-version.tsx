@@ -73,9 +73,6 @@ export const GatewayCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
         <SmallText muted>
           {`Update this gateway to Infisical CLI ${formatGatewayCliVersion(gateway.recommendedCliVersion)}.`}
         </SmallText>
-        {gateway.cliVersion && gateway.cliVersionReportedAt && (
-          <SmallText muted>{reportedAtText(gateway.cliVersionReportedAt)}</SmallText>
-        )}
       </Stack>
     </HintCard>
   );
