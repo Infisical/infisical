@@ -132,7 +132,7 @@ export const unownedAdminReason = (
   isImplicitAdmin?: boolean
 ): string =>
   isImplicitAdmin
-    ? `Add yourself as an Admin to change this ${RESOURCE_LABEL[resourceType]}.`
+    ? `Get admin access to change this ${RESOURCE_LABEL[resourceType]}.`
     : `You need Admin or Operator access on this ${RESOURCE_LABEL[resourceType]}.`;
 
 export const fullAccessRequiredReason = (
@@ -140,7 +140,7 @@ export const fullAccessRequiredReason = (
   isImplicitAdmin?: boolean
 ): string =>
   isImplicitAdmin
-    ? `Add yourself as an Admin to perform this action on this ${RESOURCE_LABEL[resourceType]}.`
+    ? `Get admin access to perform this action on this ${RESOURCE_LABEL[resourceType]}.`
     : `You need Admin access on this ${RESOURCE_LABEL[resourceType]}.`;
 
 const ManageResourceAccessSheet = ({
@@ -533,13 +533,13 @@ export const PkiResourceRoleCell = ({
               actorId: user.id,
               role: PkiResourceRole.Admin
             });
-            saved("Joined as admin");
+            saved("Admin access granted");
           } catch (error) {
-            failed(error, "Could not join as admin");
+            failed(error, "Could not grant admin access");
           }
         }}
       >
-        Join as admin
+        Get admin access
       </Button>
     );
   }
@@ -578,9 +578,9 @@ export const PkiResourceAccessCard = ({
         actorId: user.id,
         role: PkiResourceRole.Admin
       });
-      saved("Added as Admin");
+      saved("Admin access granted");
     } catch (error) {
-      failed(error, "Could not add yourself as Admin");
+      failed(error, "Could not grant admin access");
     }
   };
 
@@ -609,7 +609,7 @@ export const PkiResourceAccessCard = ({
                 disabled={grantMutation.isPending}
                 onClick={handleAddMyselfAsAdmin}
               >
-                Add myself as admin
+                Get admin access
               </Button>
             </Inline>
           )}
