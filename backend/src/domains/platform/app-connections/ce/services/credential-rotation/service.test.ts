@@ -28,7 +28,6 @@ import {
 } from "../helpers/credential-rotation-changes";
 
 const provider = {
-  validateConnectionMethod: vi.fn(),
   issueInitialCredentials: vi.fn(),
   createCredential: vi.fn(),
   mergeCredentials: vi.fn(),

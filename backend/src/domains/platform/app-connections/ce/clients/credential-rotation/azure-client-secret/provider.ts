@@ -11,14 +11,12 @@ import {
   TAzureClientSecretGeneratedCredential,
   TAzureClientSecretStrategyConfig
 } from "../../../models/credential-rotation/azure-client-secret-credential-rotation-types";
-import { AzureKeyVaultConnectionMethod } from "../../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
 import {
   TCredentialRotationCreateCredential,
   TCredentialRotationIssueInitialCredentials,
   TCredentialRotationMergeCredentials,
   TCredentialRotationProviderFactory,
-  TCredentialRotationRevokeCredential,
-  TCredentialRotationValidateMethod
+  TCredentialRotationRevokeCredential
 } from "../../../services/dependencies";
 import { AzureTokenClient } from "../../shared-azure/client";
 import { AzureGraphClient } from "../../shared-azure/graph-client";
@@ -279,14 +277,6 @@ export const azureClientSecretRotationProviderFactory: TCredentialRotationProvid
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   _services
 ) => {
-  const validateConnectionMethod: TCredentialRotationValidateMethod = (method) => {
-    if (method !== AzureKeyVaultConnectionMethod.ClientSecret) {
-      throw new RuleViolationError({
-        message: "Credential rotation is only supported for Client Secret auth method"
-      });
-    }
-  };
-
   const issueInitialCredentials: TCredentialRotationIssueInitialCredentials<
     TAzureClientSecretStrategyConfig,
     TAzureClientSecretGeneratedCredential
@@ -398,7 +388,6 @@ export const azureClientSecretRotationProviderFactory: TCredentialRotationProvid
   };
 
   return {
-    validateConnectionMethod,
     issueInitialCredentials,
     createCredential,
     mergeCredentials,

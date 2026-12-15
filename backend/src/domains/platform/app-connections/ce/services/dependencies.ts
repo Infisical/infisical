@@ -181,9 +181,6 @@ export type TConnectionProviderRegistry = {
   withFederatedCredential(connection: TAppConnection): TAppConnectionWithFederatedCredential;
 };
 
-// We might need to update this in the future to do more in-depth validation if need be
-export type TCredentialRotationValidateMethod = (method: string) => void;
-
 export type TCredentialRotationIssueInitialCredentials<
   S extends TAppConnectionCredentialRotationStrategyConfig,
   C extends TAppConnectionCredentialRotationGeneratedCredential
@@ -230,7 +227,6 @@ export type TCredentialRotationProviderFactory<
   connection: TAppConnectionRaw,
   services: TCredentialRotationProviderServices
 ) => {
-  validateConnectionMethod: TCredentialRotationValidateMethod;
   issueInitialCredentials: TCredentialRotationIssueInitialCredentials<S, C>;
   createCredential: TCredentialRotationCreateCredential<S, C>;
   mergeCredentials: TCredentialRotationMergeCredentials<C>;

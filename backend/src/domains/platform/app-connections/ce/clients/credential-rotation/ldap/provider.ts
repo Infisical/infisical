@@ -17,8 +17,7 @@ import {
   TCredentialRotationMergeCredentials,
   TCredentialRotationProviderFactory,
   TCredentialRotationProviderServices,
-  TCredentialRotationRevokeCredential,
-  TCredentialRotationValidateMethod
+  TCredentialRotationRevokeCredential
 } from "../../../services/dependencies";
 import { activeDirectoryPasswordChange, LdapClient } from "../../ldap/client";
 
@@ -111,14 +110,6 @@ export const ldapCredentialRotationProviderFactory: TCredentialRotationProviderF
     orgId: connection.orgId
   });
 
-  const validateConnectionMethod: TCredentialRotationValidateMethod = (method) => {
-    if (method !== LdapConnectionMethod.SimpleBind) {
-      throw new RuleViolationError({
-        message: "Credential rotation is only supported for Simple Bind auth method"
-      });
-    }
-  };
-
   // Sets a new password, then binds with it. If that bind fails, sets the old password back so the connection keeps
   // working.
   const rotatePassword = async (ldapCredentials: TLdapCredentialRotationCredentials, successMessage: string) => {
@@ -210,7 +201,6 @@ export const ldapCredentialRotationProviderFactory: TCredentialRotationProviderF
   };
 
   return {
-    validateConnectionMethod,
     issueInitialCredentials,
     createCredential,
     mergeCredentials,

@@ -90,7 +90,6 @@ export const createCredentialRotation = async (
   }
 
   const provider = deps.rotationProviders[strategy](connection, deps.providerServices);
-  provider.validateConnectionMethod(connection.method);
 
   if (await stores.credentialRotationStore.findByConnectionId(connectionId)) {
     throw new RuleViolationError({ message: "Credential rotation is already configured for this connection" });
