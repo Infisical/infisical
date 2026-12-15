@@ -16,11 +16,11 @@ import { ArrowRightIcon } from "lucide-react";
 import type { TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { isPreviewProduct, PreviewBadge } from "../../shell/preview-badge";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, v4Path } from "../../links";
 import { productHome, productOf, products, projectBase } from "../../shell/navigation";
+import { isPreviewProduct, PreviewBadge } from "../../shell/preview-badge";
 import { useBlockedProducts } from "../../shell/product-access";
 
 import styles from "./ProjectsPage.module.css";

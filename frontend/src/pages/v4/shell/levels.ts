@@ -4,7 +4,6 @@ import type { LinkOptions } from "@tanstack/react-router";
 
 import type { ProjectType } from "@app/hooks/api/projects/types";
 
-import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import type { ShellLocation } from "./location";
 import {
   ORG_HUE,
@@ -15,6 +14,7 @@ import {
   type ShellNavItem,
   type ShellNavSection
 } from "./navigation";
+import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 
 export type V4ShellLevel = {
   id: string;

@@ -21,7 +21,6 @@ import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { AccessRestricted, labelledPermission } from "../access/ui";
-import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
   useCertManagerAdminAccess,
@@ -52,6 +51,7 @@ import {
   projectHome
 } from "./navigation";
 import { NotificationInbox, useNotificationInbox } from "./notifications";
+import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useBlockedProducts } from "./product-access";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";

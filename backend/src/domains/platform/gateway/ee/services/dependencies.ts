@@ -120,6 +120,7 @@ export type TGatewayPoolStore = {
     >[]
   >;
   listHealthyMembers(poolId: string, options?: TReadOptions): Promise<TGatewayRecord[]>;
+  listPoolIdsForGateway(gatewayId: string, options?: TReadOptions): Promise<string[]>;
   // Refuses a duplicate name with RuleViolationError
   // `A gateway pool named "${name}" already exists in this organization.`
   insert(pool: GatewayPool): Promise<void>;

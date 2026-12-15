@@ -26,6 +26,9 @@ export type TGatewayReadService = {
   // Legacy getGatewayById: throws EntityNotFoundError `Gateway ${gatewayId} not found`. No org scope.
   getGatewayById(gatewayId: string): Promise<TGatewayWithOrgName>;
   findPoolById(input: { poolId: string; orgId?: string }): Promise<TGatewayPoolRecord | null>;
+  // A legacy gateway is bound to the machine identity it signs in as.
+  findGatewayByIdentity(input: { identityId: string; orgId: string }): Promise<TGatewayRecord | null>;
+  listPoolIdsForGateway(gatewayId: string): Promise<string[]>;
   // Reads on the primary: an empty result is terminal for an alert event.
   listGatewayNamesForAlert(input: { orgId: string; gatewayIds: string[] }): Promise<{ id: string; name: string }[]>;
   // For the token check in the auth plugin. Replica reads, as the legacy plugin did: a revoke can be missed until the
