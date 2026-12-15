@@ -1117,9 +1117,6 @@ export function ImportRow({
   const pendingRequestsText = requests
     ? `There ${requests.count === 1 ? "is 1 change request" : `are ${requests.count} change requests`} pending for this import.`
     : "";
-  const pendingRequestsLabel = requests
-    ? `${requests.count} change request${requests.count === 1 ? "" : "s"} pending approval`
-    : "";
   const isWaitingOnApproval =
     Boolean(requests) && keys.length === 0 && source.state(first) === "loaded";
   const emptyMessage =
@@ -1165,13 +1162,6 @@ export function ImportRow({
                 <ResourceKindIcon kind="import" />
               </span>
               {label}
-              {requests && (
-                <Tooltip content={pendingRequestsLabel}>
-                  <span className={styles.hint} data-tone="info">
-                    <Icon icon={ClockIcon} label={pendingRequestsLabel} />
-                  </span>
-                </Tooltip>
-              )}
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
               {ctx.single && first.revoked && (
                 <span className={styles.push}>

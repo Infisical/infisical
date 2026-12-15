@@ -336,7 +336,6 @@ export const SecretImportTableRow = ({
     pendingRequestCount === 1
       ? "There is 1 change request pending for this import."
       : `There are ${pendingRequestCount} change requests pending for this import.`;
-  const pendingRequestsLabel = `${pendingRequestCount} change request${pendingRequestCount === 1 ? "" : "s"} pending approval`;
 
   const renderReviewRequestsLink = () => (
     <Link
@@ -909,17 +908,6 @@ export const SecretImportTableRow = ({
               </Badge>
               <FolderIcon className="size-3.5 shrink-0 text-folder" />
               <span className="truncate">{importPath}</span>
-              {hasPendingRequests && (
-                <Tooltip>
-                  <TooltipTrigger>
-                    <ClockIcon
-                      aria-label={pendingRequestsLabel}
-                      className="size-3.5 shrink-0 text-info"
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent>{pendingRequestsLabel}</TooltipContent>
-                </Tooltip>
-              )}
             </div>
             {isAccessRevoked && (
               <div
