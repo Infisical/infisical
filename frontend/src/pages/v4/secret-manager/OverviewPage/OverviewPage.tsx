@@ -2820,7 +2820,6 @@ const OverviewPageContent = () => {
             >
               <FloatingActionBar
                 label="Pending change actions"
-                clearLabel="Discard changes"
                 count={selected.length || unsavedReviewOpen ? 0 : unsavedCount}
                 noun={unsavedCount === 1 ? "pending change" : "pending changes"}
                 clearLabel="Discard changes"
@@ -2867,7 +2866,6 @@ const OverviewPageContent = () => {
               {pendingHere.length ? (
                 <FloatingActionBar
                   label="Pending change actions"
-                  clearLabel="Discard changes"
                   count={reviewOpen ? 0 : pendingHere.length}
                   noun={pendingHere.length === 1 ? "pending change" : "pending changes"}
                   clearLabel="Discard changes"
