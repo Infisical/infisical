@@ -7,7 +7,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, InternalCaType } from "../certificate-authority-enums";
@@ -1000,6 +1000,51 @@ describe("composite key algorithm guards", () => {
 
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow("composite");
+    });
+  });
+
+  describe("per-resource access on generateIntermediateCaCertificate", () => {
+    test("refuses with an actionable error naming the parent CA when caller lacks Edit on parent CA", async () => {
+      const parentId = "parent-ca-1";
+      const interId = "inter-ca-1";
+      const { service } = buildService({
+        extraDeps: {
+          certificateAuthorityDAL: {
+            findByIdWithAssociatedCa: vi.fn(async (id: string) =>
+              id === interId
+                ? { id: interId, projectId: "project-1", name: "team-inter-ca", internalCa: { id: "ica-1" } }
+                : { id: parentId, projectId: "project-1", name: "corp-root-ca", internalCa: { id: "ica-2" } }
+            )
+          },
+          projectDAL: { findById: vi.fn(async () => ({ id: "project-1", orgId: "org-1" })) },
+          pkiResourcePermissionService: {
+            getResourcePermission: vi.fn(async ({ resourceId }: { resourceId: string }) => ({
+              can: () => resourceId === interId,
+              assert: vi.fn()
+            }))
+          }
+        }
+      });
+
+      await expect(
+        service.generateIntermediateCaCertificate({
+          caId: interId,
+          parentCaId: parentId,
+          notBefore: "2026-01-01",
+          notAfter: "2030-01-01",
+          actor: { org: { id: "org-1" }, principal: { type: "user", id: "u1" } } as never
+        })
+      ).rejects.toThrow(ForbiddenRequestError);
+
+      await expect(
+        service.generateIntermediateCaCertificate({
+          caId: interId,
+          parentCaId: parentId,
+          notBefore: "2026-01-01",
+          notAfter: "2030-01-01",
+          actor: { org: { id: "org-1" }, principal: { type: "user", id: "u1" } } as never
+        })
+      ).rejects.toThrow("corp-root-ca");
     });
   });
 });
