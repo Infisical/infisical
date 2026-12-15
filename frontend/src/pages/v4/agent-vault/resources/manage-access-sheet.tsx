@@ -67,15 +67,10 @@ type TActor = TAgentVaultGrantMember | TAgentVaultGrantCandidate;
 
 const memberKey = (member: TActor) => `${member.type}:${member.id}`;
 
-const MemberCell = ({ member }: { member: TActor }) => (
-  <Inline gap={8} align="center" wrap={false}>
-    <Icon icon={MEMBER_KIND[member.type].icon} />
-    <Stack gap={0} align="start" style={{ minWidth: 0 }}>
-      <span title={memberDisplayName(member)}>{memberDisplayName(member)}</span>
-      <Meta mono={false}>{memberSubtitle(member)}</Meta>
-    </Stack>
-  </Inline>
-);
+const memberCell = {
+  media: (member: TActor) => <Icon icon={MEMBER_KIND[member.type].icon} />,
+  secondary: memberSubtitle
+};
 
 const pendingInvitation = (member: TActor) =>
   member.type === AgentVaultMemberType.User && member.isOrgMembershipPending ? (
@@ -276,7 +271,7 @@ const ManageAccessContent = ({
       header: "Member",
       grow: true,
       text: memberDisplayName,
-      render: (member) => <MemberCell member={member} />,
+      ...memberCell,
       badges: pendingInvitation
     },
     otherAccessColumn,
@@ -294,7 +289,7 @@ const ManageAccessContent = ({
       header: "Member",
       grow: true,
       text: memberDisplayName,
-      render: (member) => <MemberCell member={member} />,
+      ...memberCell,
       badges: pendingInvitation
     },
     otherAccessColumn,

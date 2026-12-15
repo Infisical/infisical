@@ -55,5 +55,9 @@
     "src/pages/v4/secret-sharing/secret-sharing.module.css": 2,
     "src/pages/v4/secret-sharing/settings.module.css": 2,
     "src/pages/v4/shell/corner.module.css": 2
+  },
+  "table-row-lines": {
+    "src/pages/v4/pam/PamAccountsPage/folder-approvals.tsx": 1,
+    "src/pages/v4/secret-manager/InsightsPage/unused-access-card.tsx": 1
   }
 }

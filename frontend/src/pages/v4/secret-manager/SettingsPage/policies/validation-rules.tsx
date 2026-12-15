@@ -483,18 +483,16 @@ export const ValidationRulesSection = ({
       grow: true,
       text: (rule) => rule.name,
       render: (rule) => (
-        <Stack gap={0} align="start">
-          <Button
-            variant="link"
-            underline="hover"
-            disabledReason={permissions.canEdit ? undefined : RESTRICTED}
-            onClick={() => openEdit(rule)}
-          >
-            {rule.name}
-          </Button>
-          {rule.description && <span className={styles.secondary}>{rule.description}</span>}
-        </Stack>
-      )
+        <Button
+          variant="link"
+          underline="hover"
+          disabledReason={permissions.canEdit ? undefined : RESTRICTED}
+          onClick={() => openEdit(rule)}
+        >
+          {rule.name}
+        </Button>
+      ),
+      secondary: (rule) => rule.description
     },
     {
       id: "type",

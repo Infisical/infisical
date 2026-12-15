@@ -888,6 +888,54 @@ export const handBuiltDocsLinks = (text: string) => {
   return [...links, ...calls, ...labels];
 };
 
+/** The text of the expression that starts at start, up to the comma or bracket that closes it. */
+const expressionAt = (text: string, start: number) => {
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "(" || char === "{" || char === "[") depth += 1;
+    else if (char === ")" || char === "}" || char === "]") {
+      if (depth === 0) return text.slice(start, index);
+      depth -= 1;
+    } else if (char === "," && depth === 0) return text.slice(start, index);
+  }
+  return text.slice(start);
+};
+
+/** Blanks tooltip and hover card content, which is not part of the cell's own layout. */
+const withoutOverlays = (cell: string) => {
+  let out = cell.replace(/<HoverCardContent\b[\s\S]*?<\/HoverCardContent>/g, (found) =>
+    " ".repeat(found.length)
+  );
+  for (const match of cell.matchAll(/\bcontent=\{/g)) {
+    const start = (match.index ?? 0) + match[0].length;
+    const { length } = expressionAt(cell, start);
+    out = out.slice(0, start) + " ".repeat(length) + out.slice(start + length);
+  }
+  return out;
+};
+
+/** The JSX opening tag that holds the attribute at index. */
+const tagAround = (text: string, index: number) => {
+  const open = text.lastIndexOf("<DataTable", index);
+  if (open < 0) return "";
+  const close = text.indexOf("\n", text.indexOf(">\n", index));
+  return text.slice(open, close < 0 ? undefined : close);
+};
+
+const stackedTableCells = (text: string) => {
+  if (!text.includes("DataTable")) return [];
+  const stacks = [...text.matchAll(/\brender:\s*/g)].flatMap((match) => {
+    const start = (match.index ?? 0) + match[0].length;
+    const stack = withoutOverlays(expressionAt(text, start)).match(/<Stack\b|\bflex-col\b/);
+    return stack ? [{ index: start + (stack.index ?? 0), text: stack[0] }] : [];
+  });
+  const heights = [...text.matchAll(/\browHeight=\{[^}]*\}/g)]
+    .filter((match) => !/\bvirtual\b(?!=\{false\})/.test(tagAround(text, match.index ?? 0)))
+    .map((match) => ({ index: match.index ?? 0, text: match[0] }));
+  return [...stacks, ...heights];
+};
+
 export const v4Checks: readonly V4Check[] = [
   {
     id: "has-selector",
@@ -1269,6 +1317,14 @@ export const v4Checks: readonly V4Check[] = [
     message: `A Select holds at most ${SELECT_OPTION_LIMIT} options written out in source. Past that, or when the options come from data (an API response, props, a spec), use Combobox so people can search. A shared field renderer that receives options picks with OptionSelect (pages/v4/components/option-select.tsx). A list built from data that can never pass the limit takes v4-check-ignore select-option-count with the reason.`,
     appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
     source: selectsOverLimit
+  },
+  {
+    id: "table-row-lines",
+    rule: "table-row-heights",
+    message:
+      "A table row is one line (40px) or a value over one secondary line (53px), the same for every row of the table. Do not stack lines inside a column's render or set rowHeight to make room: give the column secondary for the second line and media for a leading icon. rowHeight belongs only to a virtual table whose scroll math needs the number.",
+    appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
+    source: stackedTableCells
   }
 ];
 

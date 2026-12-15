@@ -24,7 +24,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import {
@@ -300,6 +300,12 @@ const MissingTemplatesAlert = ({
   );
 };
 
+const typeMedia =
+  (typeMap: Map<string, { icon: string; name: string }>) => (row: TPamAccountTemplateWithCount) => {
+    const meta = typeMap.get(row.type);
+    return meta ? <ProviderIcon icon={meta.icon} alt={meta.name} size="sm" /> : null;
+  };
+
 export const PamTemplatesPage = () => {
   const pam = useV4Adapter("pam");
   const [search, setSearch] = useState("");
@@ -335,22 +341,17 @@ export const PamTemplatesPage = () => {
       primary: true,
       grow: true,
       text: (row) => row.name,
-      render: (row) => {
-        const meta = typeMap.get(row.type);
-        return (
-          <Inline gap={8} align="center" wrap={false}>
-            {meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="sm" />}
-            <Button
-              variant="link"
-              underline="hover"
-              title={row.name}
-              onClick={() => sheet.openSheet(row.id)}
-            >
-              {row.name}
-            </Button>
-          </Inline>
-        );
-      },
+      media: typeMedia(typeMap),
+      render: (row) => (
+        <Button
+          variant="link"
+          underline="hover"
+          title={row.name}
+          onClick={() => sheet.openSheet(row.id)}
+        >
+          {row.name}
+        </Button>
+      ),
       secondary: (row) => row.description ?? typeMap.get(row.type)?.name ?? row.type
     },
     {

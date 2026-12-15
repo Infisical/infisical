@@ -20,14 +20,6 @@
   white-space: nowrap;
 }
 
-/* Lines a table row's description up with a name that follows a ServiceIcon. */
-.afterServiceIcon {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding-inline-start: calc(var(--cipher-size-icon) + 8px);
-}
-
 .linkWrap {
   display: flex;
   flex: 0 1 auto;
