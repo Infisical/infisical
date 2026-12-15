@@ -413,7 +413,7 @@ const ManageResourceAccessSheet = ({
                       label={grantTitle(grant)}
                       media={
                         <Icon
-                          name={grant.actorType === PkiResourceMemberKind.User ? "user" : "bot"}
+                          name={grant.actorType === PkiResourceMemberKind.User ? "user" : "key"}
                         />
                       }
                       title={grantTitle(grant)}
@@ -471,7 +471,7 @@ const ManageResourceAccessSheet = ({
                                 disabledReason={soleReason}
                                 onSelect={() => handleRevoke(grant)}
                               >
-                                <Icon name="rotate-ccw" />
+                                <Icon name="undo" />
                                 Revert to Read
                               </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -520,7 +520,7 @@ export const PkiResourceAccessCard = ({
       <Card
         variant="framed"
         title="Access"
-        actions={
+        action={
           <Button variant="outline" size="sm" icon="users" onClick={() => setOpen(true)}>
             Manage access
           </Button>
