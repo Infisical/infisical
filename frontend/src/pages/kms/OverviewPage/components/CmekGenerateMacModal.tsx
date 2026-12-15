@@ -5,7 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Button,
   Dialog,
@@ -77,9 +77,8 @@ const GenerateMacForm = ({ cmek, cmekGenerateMac }: FormProps) => {
 
   const mac = cmekGenerateMac.data?.mac;
 
-  const handleCopyToClipboard = () => {
-    navigator.clipboard.writeText(mac ?? "");
-
+  const handleCopyToClipboard = async () => {
+    if (!(await copyToClipboardOrNotify(mac ?? ""))) return;
     setCopyMac("Copied to Clipboard");
   };
 

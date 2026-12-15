@@ -63,7 +63,7 @@ import {
   UpgradeIntent,
   useUpgradeGate
 } from "@app/components/license/UpgradeGate";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -4746,8 +4746,8 @@ const OverviewPageContent = () => {
                                   </DropdownMenuSub>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(slug);
+                                    onClick={async () => {
+                                      if (!(await copyToClipboardOrNotify(slug))) return;
                                       createNotification({
                                         type: "info",
                                         text: "Environment slug copied to clipboard"

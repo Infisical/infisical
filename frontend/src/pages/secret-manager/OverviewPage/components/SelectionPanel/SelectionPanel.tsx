@@ -29,6 +29,7 @@ import {
   useSubscription
 } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { usePopUp } from "@app/hooks";
 import { useDeleteSecretBatch } from "@app/hooks/api";
 import { fetchDashboardProjectSecretsByKeys } from "@app/hooks/api/dashboard/queries";
@@ -544,7 +545,7 @@ export const SelectionPanel = ({
           return copiedLines.join("\n");
         })
       );
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await copyToClipboard(lines.join("\n"));
       attempt.flow({ ...flow, phase: "clipboard-written", provenance: "committed" });
       createNotification({ type: "success", text: "Selected secrets copied to clipboard" });
     } catch {
