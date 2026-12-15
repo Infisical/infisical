@@ -158,7 +158,7 @@ export type THostScanType = {
 const connectionKindOf = (app: AppConnectionProvider) => APP_CONNECTION_NAME_MAP[app];
 
 const selectScanGateway = async (
-  connection: NonNullable<TAppConnectionRow>,
+  connection: { name: string; gatewayId?: string | null; gatewayPoolId?: string | null },
   type: THostScanType,
   deps: THostScanDeps
 ): Promise<TScanGateway> => {
@@ -191,22 +191,19 @@ export const resolveScanConnection = async <TCredentials>(
   type: THostScanType,
   deps: THostScanDeps
 ) => {
-  if (!connection || connection.orgId !== orgId || connection.app !== type.app) {
+  // Route and credentials come from one read: the scan's cached row can name a gateway the credentials weren't set for.
+  const revealed = connection ? await deps.connectionAccessService.reveal(connection.id) : null;
+  if (!revealed || revealed.orgId !== orgId || revealed.app !== type.app) {
     throw new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
   }
-  if (!connection.gatewayId && !connection.gatewayPoolId) {
-    throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, connection.name) });
+  if (!revealed.gatewayId && !revealed.gatewayPoolId) {
+    throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, revealed.name) });
   }
 
-  const revealed = await deps.connectionAccessService.reveal(connection.id);
-  if (!revealed) {
-    throw new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
-  }
   const credentials = revealed.credentials as unknown as TCredentials;
+  const gateway = await selectScanGateway(revealed, type, deps);
 
-  const gateway = await selectScanGateway(connection, type, deps);
-
-  return { connection, credentials, gateway };
+  return { connection: revealed, credentials, gateway };
 };
 
 export const resolveHostConnection = async <TCredentials extends { host: string }>(

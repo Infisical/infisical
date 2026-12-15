@@ -2,11 +2,14 @@ import * as x509 from "@peculiar/x509";
 import { webcrypto } from "crypto";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
+  HostScanCapability,
   importCertificateChains,
+  resolveScanConnection,
   scanHost,
   THostScanDeps,
   toHostScanErrorMessage,
@@ -16,6 +19,7 @@ import {
 import {
   HostCertificateChainKind,
   HostCertificateFileStatus,
+  PkiDiscoveryType,
   PkiInstallationLocationType
 } from "./pki-discovery-types";
 
@@ -70,6 +74,45 @@ describe("scanHost", () => {
     const { connectionAccessService, deps } = scanDeps(true);
     await expect(scanHost(host, request, deps)).rejects.toBeInstanceOf(NotFoundError);
     expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("resolveScanConnection", () => {
+  test("routes through the gateway of the same read its credentials come from", async () => {
+    const orgId = "a0f1e2d3-c4b5-4a69-8778-695a4b3c2d1e";
+    const cached = {
+      id: host.connectionId,
+      orgId,
+      app: AppConnectionProvider.Kubernetes,
+      name: "cluster",
+      gatewayId: "gateway-a",
+      gatewayPoolId: null
+    };
+    const revealed = { ...cached, gatewayId: "gateway-b", credentials: { token: "token-for-b" } };
+    const findGatewayById = vi.fn(({ gatewayId }: { gatewayId: string }) =>
+      Promise.resolve({ id: gatewayId, name: gatewayId, capabilities: { kubernetesCertificateScan: true } })
+    );
+    const deps = {
+      connectionAccessService: { reveal: vi.fn().mockResolvedValue(revealed) },
+      gatewayReadService: { findGatewayById }
+    } as unknown as THostScanDeps;
+
+    const resolved = await resolveScanConnection<{ token: string }>(
+      cached as unknown as Parameters<typeof resolveScanConnection>[0],
+      orgId,
+      {
+        discoveryType: PkiDiscoveryType.Kubernetes,
+        label: "Kubernetes",
+        app: AppConnectionProvider.Kubernetes,
+        capability: HostScanCapability.KubernetesCertificateScan
+      },
+      deps
+    );
+
+    expect(resolved.credentials).toEqual({ token: "token-for-b" });
+    expect(resolved.gateway.gatewayId).toBe("gateway-b");
+    expect(resolved.connection.gatewayId).toBe("gateway-b");
+    expect(findGatewayById).toHaveBeenCalledWith({ gatewayId: "gateway-b" });
   });
 });
 
