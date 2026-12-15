@@ -213,6 +213,14 @@ export const alertChannelTestServiceFactory = ({
       if (deliveredTo === 0) {
         return { success: false, error: results.find((result) => result.error)?.error ?? "Delivery failed" };
       }
+      const recipientCount = batches.reduce((total, batch) => total + batch.length, 0);
+      if (deliveredTo < recipientCount) {
+        return {
+          success: true,
+          deliveredTo,
+          error: `${recipientCount - deliveredTo} of ${recipientCount} recipients didn't receive the test`
+        };
+      }
       return { success: true, deliveredTo };
     } catch (err) {
       const error = $toError(err);

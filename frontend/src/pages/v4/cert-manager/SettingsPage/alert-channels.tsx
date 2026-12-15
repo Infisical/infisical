@@ -47,7 +47,7 @@ import {
 } from "@app/hooks/api/workflowIntegrations/types";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
-import { failed, saved } from "../../access/toast";
+import { failed, saved, warned } from "../../access/toast";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -784,7 +784,9 @@ const ChannelCard = ({
         recipients,
         description: alertDescription?.trim()
       });
-      if (result.success) {
+      if (result.success && result.error) {
+        warned(`Test ${label} alert only partly sent`, result.error);
+      } else if (result.success) {
         saved(
           `Test ${label} alert sent${
             result.deliveredTo && result.deliveredTo > 1

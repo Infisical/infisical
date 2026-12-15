@@ -805,7 +805,7 @@ describe("alertChannelTestService", () => {
           config: { sendOneEmailToAllRecipients: true },
           recipients: [{ principalType: "user" as never, principalId: "user-1" }]
         })
-      ).resolves.toMatchObject({ success: true, deliveredTo: 2 });
+      ).resolves.toMatchObject({ success: true, deliveredTo: 2, error: "1 of 3 recipients didn't receive the test" });
     } finally {
       restore();
     }
