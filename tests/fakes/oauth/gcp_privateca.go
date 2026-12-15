@@ -47,10 +47,11 @@ const (
 
 // IAM permissions each call checks, for DenyGCPPermissions.
 const (
-	GCPPermCaPoolsGet         = "privateca.caPools.get"
-	GCPPermCertificatesCreate = "privateca.certificates.create"
-	GCPPermCertificatesGet    = "privateca.certificates.get"
-	GCPPermCertificatesUpdate = "privateca.certificates.update"
+	GCPPermCaPoolsGet                 = "privateca.caPools.get"
+	GCPPermCertificateAuthoritiesList = "privateca.certificateAuthorities.list"
+	GCPPermCertificatesCreate         = "privateca.certificates.create"
+	GCPPermCertificatesGet            = "privateca.certificates.get"
+	GCPPermCertificatesUpdate         = "privateca.certificates.update"
 )
 
 // CAService is the CA pools one service account can reach, by full resource name

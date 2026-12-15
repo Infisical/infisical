@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { CaType } from "../ca/enums";
 import { getProviderReference } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
+
+import { CaType } from "../ca/enums";
 
 describe("getProviderReference", () => {
   it("shows a Google Cloud CA Service certificate's resource name exactly as stored, with copy", () => {
@@ -27,21 +28,21 @@ describe("getProviderReference", () => {
   });
 
   it("keeps the DigiCert, GoDaddy and AWS ACM references without copy", () => {
-    expect(
-      getCertificateProviderReference({ type: CaType.DIGICERT, orderId: 12, certificateId: 34 })
-    ).toEqual({
-      provider: "DigiCert CertCentral",
-      references: [
-        { label: "Order ID", value: "12" },
-        { label: "DigiCert Certificate ID", value: "34" }
-      ]
-    });
-    expect(
-      getCertificateProviderReference({ type: CaType.DIGICERT, orderId: 12 })?.references
-    ).toEqual([{ label: "Order ID", value: "12" }]);
-    expect(
-      getCertificateProviderReference({ type: CaType.GODADDY, certificateId: "gd-1" })
-    ).toEqual({
+    expect(getProviderReference({ type: CaType.DIGICERT, orderId: 12, certificateId: 34 })).toEqual(
+      {
+        caType: CaType.DIGICERT,
+        provider: "DigiCert CertCentral",
+        references: [
+          { label: "DigiCert Order ID", value: "12" },
+          { label: "DigiCert Certificate ID", value: "34" }
+        ]
+      }
+    );
+    expect(getProviderReference({ type: CaType.DIGICERT, orderId: 12 })?.references).toEqual([
+      { label: "DigiCert Order ID", value: "12" }
+    ]);
+    expect(getProviderReference({ type: CaType.GODADDY, certificateId: "gd-1" })).toEqual({
+      caType: CaType.GODADDY,
       provider: "GoDaddy",
       references: [{ label: "Certificate ID", value: "gd-1" }]
     });
