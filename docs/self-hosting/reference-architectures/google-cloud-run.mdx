@@ -67,6 +67,8 @@ regional VPC Connectors, and database replicas for read-heavy workloads.
 
     <Warning>
       The encryption key protects every secret in Infisical. Back it up somewhere outside Google Cloud, because without it you can't decrypt your data, even from a database backup. To read the key, run `gcloud secrets versions access latest --secret=infisical-encryption-key`.
+
+      After you first start Infisical, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
     </Warning>
   </Step>
   <Step>
