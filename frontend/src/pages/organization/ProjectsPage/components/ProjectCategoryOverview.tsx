@@ -5,6 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { createNotification } from "@app/components/notifications";
 import { CertManagerNotConfiguredModal } from "@app/components/projects/CertManagerNotConfiguredModal";
 import { CertManagerSelectInstanceModal } from "@app/components/projects/CertManagerSelectInstanceModal";
+import { PreviewBadge } from "@app/components/projects/PreviewBadge";
 import { RequestProjectAccessModal } from "@app/components/projects/RequestProjectAccessModal";
 import {
   Card,
@@ -555,6 +556,7 @@ export const ProjectCategoryOverview = () => {
                       ) : (
                         <span className={titleClassName}>{getProjectTitle(type)}</span>
                       )}
+                      <PreviewBadge type={type} />
                     </CardTitle>
                     <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-accent">
                       {getProjectDescription(type)}

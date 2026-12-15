@@ -33,6 +33,7 @@ export type ShellNavSection = {
 
 export type ShellProductNavItem = {
   id: string;
+  type: ProjectType;
   label: string;
   icon: IconName;
   hue: number;
@@ -118,7 +119,7 @@ export const products = [
     sidebarLabel: "Infrastructure (IaC)",
     icon: "layers",
     folder: "folder",
-    blurb: "Plan and apply IaC with managed state and your own runners.",
+    blurb: "Provision and manage infrastructure as code",
     hue: 295
   }
 ] as const satisfies readonly {
@@ -315,6 +316,7 @@ export const productNavItems = (blocked: ReadonlySet<ProjectType>): ShellProduct
       const pages = productSections(product)[0].items;
       return {
         id: product.slug,
+        type: product.type,
         label: product.sidebarLabel,
         icon: product.icon,
         hue: product.hue,

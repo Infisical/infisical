@@ -279,8 +279,7 @@ export const getProjectDescription = (type: ProjectType) => {
       "Connect to databases and servers securely with session brokering, recording, and credential vaulting.",
     [ProjectType.AgentVault]:
       "Run AI agents with the access, context, and capabilities they need to do work, wherever they operate.",
-    [ProjectType.InfraManager]:
-      "Plan and apply IaC from version control with managed state and your own runners."
+    [ProjectType.InfraManager]: "Provision and manage infrastructure as code"
   };
   return descriptions[type] ?? "";
 };

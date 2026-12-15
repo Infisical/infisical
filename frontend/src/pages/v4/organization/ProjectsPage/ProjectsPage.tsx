@@ -16,6 +16,7 @@ import { ArrowRightIcon } from "lucide-react";
 import type { TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { isPreviewProduct, PreviewBadge } from "../../shell/preview-badge";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, v4Path } from "../../links";
@@ -139,9 +140,12 @@ export const ProjectsPage = () => {
                 title={
                   <Stack gap={12} className={styles.productTitle}>
                     <Icon name={product.icon} size={40} motion="draw" />
-                    <CardLink disabled={blocked.has(product.type)} link={link}>
-                      {product.label}
-                    </CardLink>
+                    <Inline gap={8} align="center">
+                      <CardLink disabled={blocked.has(product.type)} link={link}>
+                        {product.label}
+                      </CardLink>
+                      {isPreviewProduct(product.type) && <PreviewBadge type={product.type} />}
+                    </Inline>
                   </Stack>
                 }
                 footer={

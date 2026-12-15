@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-route
 import { Check } from "lucide-react";
 
 import { CertManagerNotConfiguredModal } from "@app/components/projects/CertManagerNotConfiguredModal";
+import { PreviewBadge } from "@app/components/projects/PreviewBadge";
 import {
   Command,
   CommandGroup,
@@ -176,6 +177,7 @@ const TypeSelectInner = ({
             {pillContent}
           </button>
         )}
+        <PreviewBadge type={currentType} />
         <NavbarSwitcherTrigger aria-label="switch-product-type" />
         <NavbarSwitcherContent className="w-80">
           <Command value={selectedValue} onValueChange={setSelectedValue}>
