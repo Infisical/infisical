@@ -9,6 +9,7 @@ import { toast } from "@infisical/cipher/ui/sonner";
 import { Text } from "@infisical/cipher/ui/text";
 import QRCode from "qrcode";
 
+import type { TMfaEnrollResult } from "@app/components/mfa/setup/types";
 import { getMfaStepUpChallenge, TMfaStepUpChallenge } from "@app/helpers/mfaSession";
 import { MfaMethod } from "@app/hooks/api/auth/types";
 import { useEnrollMfa, useGetUserTotpRegistration } from "@app/hooks/api/users";
@@ -26,12 +27,18 @@ const liveEnrollment: MfaEnrollmentAdapter = {
   useRegisterPasskey
 };
 
-type VerifyProps = { onVerified: () => void | Promise<void>; api?: MfaEnrollmentAdapter };
+type VerifyProps = {
+  onVerified: (result: TMfaEnrollResult) => void | Promise<void>;
+  api?: MfaEnrollmentAdapter;
+};
 
 export const EnrollmentStepUp = ({
   challenge,
   onVerified
-}: VerifyProps & { challenge: TMfaStepUpChallenge }) => (
+}: {
+  challenge: TMfaStepUpChallenge;
+  onVerified: () => void | Promise<void>;
+}) => (
   <Stack gap={16}>
     <Text muted>
       Verify with your existing two-factor method before adding a new one.{" "}
@@ -75,9 +82,10 @@ export const TotpVerify = ({ onVerified, api = liveEnrollment }: VerifyProps) =>
   const handleVerify = async () => {
     setVerificationError(undefined);
     try {
-      await enrollMfa({ method: MfaMethod.TOTP, totp: totp.trim() });
+      const code = totp.trim();
+      const { activationMfaSessionId } = await enrollMfa({ method: MfaMethod.TOTP, totp: code });
       toast.success("Authenticator app configured");
-      await onVerified();
+      await onVerified({ method: MfaMethod.TOTP, activationMfaSessionId, totp: code });
     } catch (error) {
       const challenge = getMfaStepUpChallenge(error);
       if (challenge) {
@@ -144,10 +152,15 @@ export const WebAuthnVerify = ({ onVerified, api = liveEnrollment }: VerifyProps
   const [name, setName] = useState("");
 
   const handleRegister = async () => {
+    let activationMfaSessionId = "";
     const ok = await registerPasskey(name, async (registrationResponse, resolvedName) => {
-      await enrollMfa({ method: MfaMethod.WEBAUTHN, registrationResponse, name: resolvedName });
+      ({ activationMfaSessionId } = await enrollMfa({
+        method: MfaMethod.WEBAUTHN,
+        registrationResponse,
+        name: resolvedName
+      }));
     });
-    if (ok) await onVerified();
+    if (ok) await onVerified({ method: MfaMethod.WEBAUTHN, activationMfaSessionId });
   };
 
   if (stepUpChallenge) {

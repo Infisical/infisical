@@ -3,6 +3,7 @@ import { ProgressSteps } from "@infisical/cipher/ui/progress";
 import { toast } from "@infisical/cipher/ui/sonner";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { resolveMfaSetupOffer } from "@app/components/auth/signupMfaSetup";
 import { getSignupProduct, SignupProductType } from "@app/components/auth/signupProducts";
 import {
   bindSignupTrialIntent,
@@ -21,6 +22,7 @@ import { useAuthPreview } from "../preview";
 import { CompleteStep } from "./CompleteStep";
 import { EmailStep } from "./EmailStep";
 import { InviteStep } from "./InviteStep";
+import { MfaSetupStep } from "./MfaSetupStep";
 import { ProductsStep } from "./ProductsStep";
 import { UserInfoStep } from "./UserInfoStep";
 import { VerifyCodeStep } from "./VerifyCodeStep";
@@ -31,6 +33,7 @@ enum SignupSection {
   UserInfo = "details",
   ProductSelect = "products",
   InviteTeam = "invite",
+  MfaSetup = "mfa",
   Complete = "complete"
 }
 
@@ -39,6 +42,7 @@ const SECTIONS = Object.values(SignupSection) as string[];
 const STEP_LABELS: Partial<Record<SignupSection, string>> = {
   [SignupSection.ProductSelect]: "Products",
   [SignupSection.InviteTeam]: "Team",
+  [SignupSection.MfaSetup]: "Security",
   [SignupSection.Complete]: "Done"
 };
 
@@ -61,6 +65,7 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     return isInvite ? SignupSection.UserInfo : SignupSection.Email;
   });
   const [orgId, setOrgId] = useState("");
+  const [offerMfaSetup, setOfferMfaSetup] = useState(isPreview);
   const [inviteDraft, setInviteDraft] = useState("");
   const projectCache = useRef<Partial<Record<SignupProductType, Project>>>({});
   const [selectedProducts, setSelectedProducts] = useState<SignupProductType[]>(() => {
@@ -117,6 +122,11 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
         navigate({ to: v4Path("/login/select-organization"), search: { org_id: inviteOrgId } });
         return;
       }
+      if (await resolveMfaSetupOffer(inviteOrgId)) {
+        setOrgId(inviteOrgId);
+        setSection(SignupSection.MfaSetup);
+        return;
+      }
       navigate({ to: v4Path("/organizations/$orgId/projects"), params: { orgId: inviteOrgId } });
       return;
     }
@@ -137,12 +147,22 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     }
 
     if (newOrgId) setOrgId(newOrgId);
+    // Resolved in the background: the products and invite steps give it time, and the progress
+    // indicator gains the extra step once it lands.
+    if (!isPreview) resolveMfaSetupOffer(newOrgId).then(setOfferMfaSetup);
     setSection(SignupSection.ProductSelect);
   };
 
-  const postAuthSteps = isEmailConfigured
-    ? [SignupSection.ProductSelect, SignupSection.InviteTeam, SignupSection.Complete]
-    : [SignupSection.ProductSelect, SignupSection.Complete];
+  const finishWorkspaceSetup = () => {
+    setSection(offerMfaSetup ? SignupSection.MfaSetup : SignupSection.Complete);
+  };
+
+  const postAuthSteps = [
+    SignupSection.ProductSelect,
+    ...(isEmailConfigured ? [SignupSection.InviteTeam] : []),
+    ...(offerMfaSetup ? [SignupSection.MfaSetup] : []),
+    SignupSection.Complete
+  ];
   const progress =
     !isInvite && postAuthSteps.includes(section) ? (
       <ProgressSteps
@@ -192,9 +212,8 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
           onComplete={(products, projects) => {
             setSelectedProducts(products);
             setCreatedProjects(projects);
-            setSection(
-              serverDetails?.emailConfigured ? SignupSection.InviteTeam : SignupSection.Complete
-            );
+            if (serverDetails?.emailConfigured) setSection(SignupSection.InviteTeam);
+            else finishWorkspaceSetup();
           }}
         />
       );
@@ -211,9 +230,25 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
             project ? [project.id] : []
           )}
           grantPamAccess={selectedProducts.includes(ProjectType.PAM)}
-          onComplete={() => setSection(SignupSection.Complete)}
+          onComplete={finishWorkspaceSetup}
           progress={progress}
           isPreview={isPreview}
+        />
+      );
+    case SignupSection.MfaSetup:
+      return (
+        <MfaSetupStep
+          orgId={orgId || (localStorage.getItem("orgData.id") ?? "")}
+          entry={isInvite ? "joined-org" : "org-created"}
+          progress={progress}
+          isPreview={isPreview}
+          onComplete={() => {
+            if (isInvite && !isPreview) {
+              navigate({ to: v4Path("/organizations/$orgId/projects"), params: { orgId } });
+              return;
+            }
+            setSection(SignupSection.Complete);
+          }}
         />
       );
     case SignupSection.Complete:

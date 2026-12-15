@@ -6,6 +6,8 @@ import { jwtDecode } from "jwt-decode";
 import { captureSignupCompleted } from "@app/components/analytics/experiments/signupFlow/signupExperiment";
 import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { AuthPagePanel } from "@app/components/auth/AuthPagePanel";
+import MfaSetupPromptStep from "@app/components/auth/MfaSetupPromptStep";
+import { resolveMfaSetupOffer } from "@app/components/auth/signupMfaSetup";
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import SecurityClient from "@app/components/utilities/SecurityClient";
@@ -35,6 +37,7 @@ export const SignupSsoPage = () => {
   const callbackPort = search.callback_port;
 
   const [code, setCode] = useState("");
+  const [mfaSetupOrgId, setMfaSetupOrgId] = useState<string | null>(null);
 
   const completeAccountSignup = useCompleteAccountSignup();
 
@@ -87,6 +90,10 @@ export const SignupSsoPage = () => {
           search: { org_id: organizationId, callback_port: callbackPort }
         });
       } else if (organizationId) {
+        if (await resolveMfaSetupOffer(organizationId)) {
+          setMfaSetupOrgId(organizationId);
+          return;
+        }
         navigate({
           to: "/organizations/$orgId/projects",
           params: { orgId: organizationId }
@@ -121,6 +128,21 @@ export const SignupSsoPage = () => {
       });
     }
   };
+
+  if (mfaSetupOrgId) {
+    return (
+      <AuthPageLayout variant="focused" showFooter={false} contentClassName="max-w-3xl">
+        <PageTitle title={t("signup.title")} />
+        <MfaSetupPromptStep
+          orgId={mfaSetupOrgId}
+          entry="joined-org"
+          onComplete={() =>
+            navigate({ to: "/organizations/$orgId/projects", params: { orgId: mfaSetupOrgId } })
+          }
+        />
+      </AuthPageLayout>
+    );
+  }
 
   return (
     <AuthPageLayout

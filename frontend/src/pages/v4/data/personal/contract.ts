@@ -32,7 +32,7 @@ export type MfaEnrollDTO =
 
 export type MfaEnrollmentAdapter = {
   useTotpRegistration: (options: { enabled: boolean }) => Refetchable<{ otpUrl: string }>;
-  useEnrollMfa: V4Mutation<MfaEnrollDTO>;
+  useEnrollMfa: V4Mutation<MfaEnrollDTO, { activationMfaSessionId: string }>;
   useRegisterPasskey: (options: { onStepUpRequired: (challenge: TMfaStepUpChallenge) => void }) => {
     registerPasskey: (
       name?: string,

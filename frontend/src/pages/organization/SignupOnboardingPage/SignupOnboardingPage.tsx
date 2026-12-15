@@ -4,11 +4,13 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { AuthTermsNotice } from "@app/components/auth/AuthTermsNotice";
+import MfaSetupPromptStep from "@app/components/auth/MfaSetupPromptStep";
 import { OnboardingProgress } from "@app/components/auth/OnboardingPageLayout";
 import { OnboardingStepTransition } from "@app/components/auth/OnboardingStepTransition";
 import OrgNameStep from "@app/components/auth/OrgNameStep";
 import ProductSelectionStep from "@app/components/auth/ProductSelectionStep";
 import SignupCompleteStep from "@app/components/auth/SignupCompleteStep";
+import { resolveMfaSetupOffer } from "@app/components/auth/signupMfaSetup";
 import { getSignupProduct, SignupProductType } from "@app/components/auth/signupProducts";
 import {
   bindSignupTrialIntent,
@@ -29,6 +31,7 @@ enum OnboardingSection {
   OrgName = "org-name",
   ProductSelect = "product-select",
   InviteTeam = "invite-team",
+  MfaSetup = "mfa-setup",
   Complete = "complete"
 }
 
@@ -47,6 +50,7 @@ export const SignupOnboardingPage = () => {
 
   const [section, setSection] = useState<OnboardingSection>(OnboardingSection.Loading);
   const [orgId, setOrgId] = useState("");
+  const [offerMfaSetup, setOfferMfaSetup] = useState(false);
   const [inviteEmails, setInviteEmails] = useState<string[]>([]);
   const projectCache = useRef<Partial<Record<SignupProductType, Project>>>({});
   // An empty selection means "just exploring".
@@ -97,6 +101,7 @@ export const SignupOnboardingPage = () => {
         }
         localStorage.setItem("orgData.id", existingOrgId);
         setOrgId(existingOrgId);
+        resolveMfaSetupOffer(existingOrgId).then(setOfferMfaSetup);
         setSection(OnboardingSection.ProductSelect);
       } catch {
         navigate({ to: "/login/select-organization" });
@@ -114,7 +119,12 @@ export const SignupOnboardingPage = () => {
     }
 
     setOrgId(newOrgId);
+    resolveMfaSetupOffer(newOrgId).then(setOfferMfaSetup);
     setSection(OnboardingSection.ProductSelect);
+  };
+
+  const finishWorkspaceSetup = () => {
+    setSection(offerMfaSetup ? OnboardingSection.MfaSetup : OnboardingSection.Complete);
   };
 
   const handleProductSelectComplete = (
@@ -123,10 +133,12 @@ export const SignupOnboardingPage = () => {
   ) => {
     setSelectedProducts(products);
     setCreatedProjects(projects);
-    // The invite step needs a working email service; skip straight to the summary without one.
-    setSection(
-      serverDetails?.emailConfigured ? OnboardingSection.InviteTeam : OnboardingSection.Complete
-    );
+    // The invite step needs a working email service; skip straight past it without one.
+    if (serverDetails?.emailConfigured) {
+      setSection(OnboardingSection.InviteTeam);
+      return;
+    }
+    finishWorkspaceSetup();
   };
 
   const renderView = () => {
@@ -156,6 +168,14 @@ export const SignupOnboardingPage = () => {
               project ? [project.id] : []
             )}
             grantPamAccess={selectedProducts.includes(ProjectType.PAM)}
+            onComplete={finishWorkspaceSetup}
+          />
+        );
+      case OnboardingSection.MfaSetup:
+        return (
+          <MfaSetupPromptStep
+            orgId={orgId}
+            entry="org-created"
             onComplete={() => setSection(OnboardingSection.Complete)}
           />
         );
@@ -175,11 +195,15 @@ export const SignupOnboardingPage = () => {
   const isWorkspaceSetup =
     section === OnboardingSection.ProductSelect ||
     section === OnboardingSection.InviteTeam ||
+    section === OnboardingSection.MfaSetup ||
     section === OnboardingSection.Complete;
 
-  const postAuthSteps = serverDetails?.emailConfigured
-    ? [OnboardingSection.ProductSelect, OnboardingSection.InviteTeam, OnboardingSection.Complete]
-    : [OnboardingSection.ProductSelect, OnboardingSection.Complete];
+  const postAuthSteps = [
+    OnboardingSection.ProductSelect,
+    ...(serverDetails?.emailConfigured ? [OnboardingSection.InviteTeam] : []),
+    ...(offerMfaSetup ? [OnboardingSection.MfaSetup] : []),
+    OnboardingSection.Complete
+  ];
   const stepIndicator = isWorkspaceSetup ? (
     <OnboardingProgress
       currentStep={postAuthSteps.indexOf(section) + 1}

@@ -31,6 +31,14 @@ export type TMfaSessionService = {
     initiatingTokenVersionId?: string;
     allowCliHandoff?: boolean;
   }): Promise<string>;
+  // A session that is already verified, for a factor the caller has just proven by other means (enrolling it). It
+  // carries the same binding as one verified through a challenge: user, resource, method and login session.
+  issueVerifiedMfaSession(input: {
+    userId: string;
+    resourceId: string;
+    mfaMethod: MfaMethod;
+    initiatingTokenVersionId: string;
+  }): Promise<string>;
   getMfaSession(mfaSessionId: string): Promise<MfaSession | null>;
   deleteMfaSession(mfaSessionId: string): Promise<void>;
   // Throttled per user, so re-hitting a step-up gated endpoint cannot flood the inbox.
@@ -123,6 +131,22 @@ export class MfaSessionService implements TMfaSessionService {
     allowCliHandoff?: boolean;
   }): Promise<string> {
     const session = MfaSession.create({ userId, resourceId, mfaMethod, initiatingTokenVersionId, allowCliHandoff });
+    await this.mfaSessionCache.put(session, KeyStoreTtls.MfaSessionInSeconds);
+    return session.id;
+  }
+
+  async issueVerifiedMfaSession({
+    userId,
+    resourceId,
+    mfaMethod,
+    initiatingTokenVersionId
+  }: {
+    userId: string;
+    resourceId: string;
+    mfaMethod: MfaMethod;
+    initiatingTokenVersionId: string;
+  }): Promise<string> {
+    const session = MfaSession.create({ userId, resourceId, mfaMethod, initiatingTokenVersionId }).activate();
     await this.mfaSessionCache.put(session, KeyStoreTtls.MfaSessionInSeconds);
     return session.id;
   }

@@ -5,11 +5,11 @@ import { Button } from "@app/components/v3";
 import { MfaMethod } from "@app/hooks/api/auth/types";
 import { getMfaTempToken } from "@app/hooks/api/reactQuery";
 
-import { MFA_METHOD_ICONS, MFA_METHOD_LABELS, VerifyStep } from "./setup";
+import { MFA_METHOD_ICONS, MFA_METHOD_LABELS, TMfaEnrollResult, VerifyStep } from "./setup";
 
 type Props = {
   methods: MfaMethod[];
-  onComplete: () => void | Promise<void>;
+  onComplete: (result: TMfaEnrollResult) => void | Promise<void>;
   onUseRecoveryCode?: () => void;
 };
 
@@ -31,9 +31,9 @@ export const MfaEnrollment = ({ methods, onComplete, onUseRecoveryCode }: Props)
     SecurityClient.setMfaToken("");
   }, []);
 
-  const handleVerified = async () => {
+  const handleVerified = async (result: TMfaEnrollResult) => {
     SecurityClient.setMfaToken(getMfaTempToken());
-    await onComplete();
+    await onComplete(result);
   };
 
   const linkClassName =

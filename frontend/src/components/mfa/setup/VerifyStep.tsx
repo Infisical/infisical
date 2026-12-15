@@ -18,10 +18,11 @@ import { useEnrollMfa, useGetUserTotpRegistration } from "@app/hooks/api/users";
 import { useRegisterPasskey } from "@app/hooks/api/webauthn";
 
 import { EnrollmentStepUp } from "./EnrollmentStepUp";
+import type { TMfaEnrollResult } from "./types";
 
 type Props = {
   method: MfaMethod;
-  onVerified: () => void | Promise<void>;
+  onVerified: (result: TMfaEnrollResult) => void | Promise<void>;
   variant?: React.ComponentProps<typeof Button>["variant"];
 };
 
@@ -60,9 +61,10 @@ const TotpVerify = ({
   const handleVerify = async () => {
     setVerificationError(undefined);
     try {
-      await enrollMfa({ method: MfaMethod.TOTP, totp: totp.trim() });
+      const code = totp.trim();
+      const { activationMfaSessionId } = await enrollMfa({ method: MfaMethod.TOTP, totp: code });
       createNotification({ text: "Authenticator app configured", type: "success" });
-      await onVerified();
+      await onVerified({ method: MfaMethod.TOTP, activationMfaSessionId, totp: code });
     } catch (error) {
       const challenge = getMfaStepUpChallenge(error);
       if (challenge) {
@@ -148,15 +150,16 @@ const WebAuthnVerify = ({
   const [name, setName] = useState("");
 
   const handleRegister = async () => {
+    let activationMfaSessionId = "";
     const ok = await registerPasskey(name, async (registrationResponse, resolvedName) => {
-      await enrollMfa({
+      ({ activationMfaSessionId } = await enrollMfa({
         method: MfaMethod.WEBAUTHN,
         registrationResponse,
         name: resolvedName
-      });
+      }));
     });
     if (ok) {
-      await onVerified();
+      await onVerified({ method: MfaMethod.WEBAUTHN, activationMfaSessionId });
     }
   };
 

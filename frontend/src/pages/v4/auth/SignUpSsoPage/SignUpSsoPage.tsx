@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { jwtDecode } from "jwt-decode";
 
 import { captureSignupCompleted } from "@app/components/analytics/experiments/signupFlow/signupExperiment";
+import { resolveMfaSetupOffer } from "@app/components/auth/signupMfaSetup";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 import { isInfisicalCloud } from "@app/helpers/platform";
@@ -17,6 +18,7 @@ import { v4Path } from "../../links";
 import { AuthPage } from "../components/AuthPage";
 import { CodeForm } from "../components/CodeForm";
 import { useAuthPreview } from "../preview";
+import { MfaSetupStep } from "../SignUpPage/MfaSetupStep";
 
 import styles from "../auth.module.css";
 
@@ -36,6 +38,7 @@ export const SignUpSsoPage = () => {
   const { token, callback_port: callbackPort } = useSearch({ from: "/v4/_v4-auth/signup/sso" });
   const email = preview ? "ada@acme.dev" : decodeEmail(token);
   const [code, setCode] = useState("");
+  const [mfaSetupOrgId, setMfaSetupOrgId] = useState<string | null>(null);
   const [resendDelayEnd, setResendDelayEnd] = useState(
     () => Date.now() + CLIENT_RESEND_DELAY_SECONDS * 1000
   );
@@ -83,6 +86,10 @@ export const SignUpSsoPage = () => {
           search: { org_id: organizationId, callback_port: callbackPort }
         });
       } else if (organizationId) {
+        if (await resolveMfaSetupOffer(organizationId)) {
+          setMfaSetupOrgId(organizationId);
+          return;
+        }
         navigate({
           to: v4Path("/organizations/$orgId/projects"),
           params: { orgId: organizationId }
@@ -116,6 +123,21 @@ export const SignUpSsoPage = () => {
   let resendLabel = "Resend code";
   if (isResending) resendLabel = "Resending";
   else if (remainingSeconds > 0) resendLabel = `Resend code in ${remainingSeconds}s`;
+
+  if (mfaSetupOrgId) {
+    return (
+      <MfaSetupStep
+        orgId={mfaSetupOrgId}
+        entry="joined-org"
+        onComplete={() =>
+          navigate({
+            to: v4Path("/organizations/$orgId/projects"),
+            params: { orgId: mfaSetupOrgId }
+          })
+        }
+      />
+    );
+  }
 
   return (
     <AuthPage

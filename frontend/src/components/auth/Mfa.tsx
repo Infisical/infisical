@@ -105,11 +105,13 @@ export const Mfa = ({
       setEnrollableMethods(methods.enrollableMethods);
       if (methods.usableMethods.length) {
         setActiveMethod(methods.challengeMethod);
-        return;
+        return methods;
       }
       if (methods.enrollableMethods.length) setShowEnrollment(true);
+      return methods;
     } catch {
       // Keep the method select-organization returned; the user can still verify it or use a recovery code.
+      return undefined;
     }
   };
 
@@ -215,6 +217,29 @@ export const Mfa = ({
     }
 
     await completeLogin();
+  };
+
+  // Confirming a new authenticator doesn't spend its code, so the same code answers the challenge
+  // the re-run org selection raises and the user isn't asked for a second one. When it no longer
+  // verifies (its time window passed) the code entry is left for a fresh code, without counting
+  // it as a failed attempt.
+  const verifyWithEnrollmentCode = async (code: string) => {
+    setIsLoading(true);
+    try {
+      let sessionToken: string;
+      try {
+        ({ token: sessionToken } = await verifyMfaToken({
+          email,
+          mfaCode: code,
+          mfaMethod: MfaMethod.TOTP
+        }));
+      } catch {
+        return;
+      }
+      await finalizeAfterMfaVerification(sessionToken, MfaMethod.TOTP, false);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const verifyMfa = async () => {
@@ -414,10 +439,13 @@ export const Mfa = ({
       <AuthPageLayout variant="focused" showFooter={false} contentClassName="max-w-xl">
         <MfaEnrollment
           methods={enrollableMethods.length ? enrollableMethods : [activeMethod]}
-          onComplete={async () => {
+          onComplete={async ({ totp }) => {
             setShowEnrollment(false);
             await successCallback();
-            await loadMethods();
+            const methods = await loadMethods();
+            if (totp && methods?.challengeMethod === MfaMethod.TOTP) {
+              await verifyWithEnrollmentCode(totp);
+            }
           }}
           onUseRecoveryCode={hasRecoveryCodes ? switchToRecoveryCode : undefined}
         />
