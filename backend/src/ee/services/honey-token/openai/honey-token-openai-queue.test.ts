@@ -184,6 +184,19 @@ describe("OpenAI honey token poll", () => {
     );
   });
 
+  test("a poll that fails after a token triggered leaves that token's check result alone", async () => {
+    listOpenAIProjectApiKeys.mockResolvedValue([
+      { id: "key_a", last_used_at: 1797260940 },
+      { id: "key_b", last_used_at: 1797260940 }
+    ]);
+    const harness = buildQueue([honeyToken("tok-a", "key_a"), honeyToken("tok-b", "key_b")]);
+    harness.recordTrigger.mockResolvedValueOnce({ triggered: true }).mockRejectedValueOnce(new Error("outbox down"));
+
+    await expect(harness.poll()).rejects.toThrow("outbox down");
+
+    expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-b"], expect.stringContaining("unexpected error"));
+  });
+
   test("an unexpected poll failure records a generic reason, not the internal error", async () => {
     listOpenAIProjectApiKeys.mockRejectedValue(new Error("relation does not exist"));
     const harness = buildQueue([honeyToken("tok-a", "key_a")]);

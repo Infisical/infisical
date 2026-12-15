@@ -61,10 +61,12 @@ export const honeyTokenOpenAIQueueFactory = ({
     connectionId,
     projectId,
     honeyTokens,
-    honeyTokenIds
+    honeyTokenIds,
+    finishedHoneyTokenIds
   }: TPollInput & {
     honeyTokens: Awaited<ReturnType<THoneyTokenDALFactory["findPollableOpenAITokens"]>>;
     honeyTokenIds: string[];
+    finishedHoneyTokenIds: Set<string>;
   }) => {
     const appConnection = await loadOpenAIHoneyTokenConnection({ connectionId, appConnectionDAL, kmsDataKeyService });
     if (!appConnection || appConnection.orgId !== orgId) {
@@ -128,11 +130,13 @@ export const honeyTokenOpenAIQueueFactory = ({
           },
           telemetryProperties: { managedBy: HoneyTokenManagedBy.Organization }
         });
+        finishedHoneyTokenIds.add(honeyToken.id);
       }
     }
 
     if (goneHoneyTokenIds.length) {
       const marked = await honeyTokenDAL.markUnavailable(goneHoneyTokenIds, KEY_GONE_REASON);
+      goneHoneyTokenIds.forEach((id) => finishedHoneyTokenIds.add(id));
       logger.info(
         `honey-token-openai: marked honey tokens whose OpenAI key no longer exists as unavailable [orgId=${orgId}] [projectId=${projectId}] [count=${marked.length}]`
       );
@@ -152,13 +156,16 @@ export const honeyTokenOpenAIQueueFactory = ({
     if (!honeyTokens.length) return;
     const honeyTokenIds = honeyTokens.map((honeyToken) => honeyToken.id);
 
+    // Tokens this poll already triggered or marked unavailable leave the polling set, so a later failure in the same
+    // poll must not write an error onto them that no future poll would clear.
+    const finishedHoneyTokenIds = new Set<string>();
     try {
-      await $checkTokens({ orgId, connectionId, projectId, honeyTokens, honeyTokenIds });
+      await $checkTokens({ orgId, connectionId, projectId, honeyTokens, honeyTokenIds, finishedHoneyTokenIds });
     } catch (error) {
       // A poll that fails before recording its result would leave the previous result showing as current.
       await honeyTokenDAL
         .setLastCheckError(
-          honeyTokenIds,
+          honeyTokenIds.filter((id) => !finishedHoneyTokenIds.has(id)),
           error instanceof AxiosError
             ? `Infisical could not check this honey token in OpenAI: ${getOpenAIErrorMessage(error)}`
             : UNEXPECTED_CHECK_FAILURE_REASON
