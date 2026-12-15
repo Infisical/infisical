@@ -10,7 +10,6 @@ import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/modul
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
-import { getConfig } from "@app/lib/config/env";
 import { CronJobName } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 
@@ -18,6 +17,7 @@ import { ConnectionProviderRegistry } from "./clients/connection-provider-regist
 import { CREDENTIAL_ROTATION_PROVIDERS } from "./clients/credential-rotation/credential-rotation-providers";
 import { buildProviderLookups, TProviderLookups } from "./clients/provider-lookups";
 import { AppConnectionStore } from "./data-access/app-connection-store";
+import { ConnectionJobSlotCache } from "./data-access/connection-job-slot-cache";
 import { ConnectionUsageStore } from "./data-access/connection-usage-store";
 import { CredentialRotationStore } from "./data-access/credential-rotation-store";
 import { AppConnectionsService, TAppConnectionsService } from "./services/app-connections/service";
@@ -594,7 +594,6 @@ export * from "./clients/zabbix/client";
 export * from "./clients/zabbix/lookups";
 export * from "./clients/zerossl/errors";
 export * from "./clients/zerossl/client";
-export * from "./services/app-connections/app-connection-concurrency-fns";
 export * from "./services/app-connections/service";
 export * from "./services/connection-access/service";
 export * from "./services/credential-rotation/service";
@@ -603,7 +602,6 @@ export type {
   TAppConnectionCredentialRotationRotateJobPayload,
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "./services/scheduled-rotation/service";
-export * from "./services/helpers/enterprise-app-check";
 export * from "./router/app-connection-router";
 export * from "./router/index";
 
@@ -621,6 +619,14 @@ export type TAppConnectionsDeps = {
   licenseService: TLicenseService;
   inAppNotificationService: TInAppNotificationService;
   gateway: TGatewayServices;
+  config: TAppConnectionsConfig;
+};
+
+export type TAppConnectionsConfig = {
+  // Runs rotations minutes apart instead of days, so they can be watched.
+  isRotationDevelopmentMode: boolean;
+  isTestMode: boolean;
+  siteUrl?: string;
 };
 
 const QUEUE_ROTATIONS_CRON = CronJobName.AppConnectionCredentialRotationQueueRotations;
@@ -641,7 +647,8 @@ export class AppConnectionsModule {
   private readonly dependents = new AppConnectionsDependents();
 
   constructor(private readonly deps: TAppConnectionsDeps) {
-    const { db } = deps;
+    const { db, config } = deps;
+    const rotationTiming = { isDevelopmentMode: config.isRotationDevelopmentMode, isTestMode: config.isTestMode };
     const stores = {
       appConnectionStore: new AppConnectionStore(poolStoreConnection(db)),
       connectionUsageStore: new ConnectionUsageStore(poolStoreConnection(db)),
@@ -661,7 +668,8 @@ export class AppConnectionsModule {
       deps.keyStore,
       deps.queueService,
       deps.gateway,
-      CREDENTIAL_ROTATION_PROVIDERS
+      CREDENTIAL_ROTATION_PROVIDERS,
+      rotationTiming
     );
     this.providerRegistry = new ConnectionProviderRegistry({
       instanceConfigService: deps.instanceConfigService,
@@ -679,7 +687,8 @@ export class AppConnectionsModule {
       deps.projectsService,
       deps.kmsDataKeyService,
       deps.licenseService,
-      connectionPermissions
+      connectionPermissions,
+      new ConnectionJobSlotCache(deps.keyStore)
     );
     this.appConnectionsService = new AppConnectionsService(
       stores,
@@ -695,7 +704,8 @@ export class AppConnectionsModule {
       deps.gateway,
       this.legacyPorts,
       this.dependents,
-      connectionPermissions
+      connectionPermissions,
+      rotationTiming
     );
     this.providerLookups = buildProviderLookups({
       connect: (provider, connectionId, actor) => this.connectionAccessService.connect(provider, connectionId, actor),
@@ -713,7 +723,9 @@ export class AppConnectionsModule {
       deps.queueService,
       deps.mailer,
       deps.inAppNotificationService,
-      this.legacyPorts
+      this.legacyPorts,
+      rotationTiming,
+      config.siteUrl
     );
   }
 
@@ -731,10 +743,9 @@ export class AppConnectionsModule {
   start(): void {
     this.legacyPorts.assertRegistered();
     this.dependents.assertRegistered();
-    const { queueService, cronJob } = this.deps;
-    const appCfg = getConfig();
+    const { queueService, cronJob, config } = this.deps;
 
-    if (appCfg.isRotationDevelopmentMode) {
+    if (config.isRotationDevelopmentMode) {
       logger.warn("App Connection Credential Rotation is in development mode.");
     }
 
@@ -752,7 +763,7 @@ export class AppConnectionsModule {
 
     cronJob.register({
       name: QUEUE_ROTATIONS_CRON,
-      pattern: appCfg.isRotationDevelopmentMode ? "* * * * *" : "0 0 * * *",
+      pattern: config.isRotationDevelopmentMode ? "* * * * *" : "0 0 * * *",
       runHashTtlS: 3 * 24 * 60 * 60,
       handler: async () => {
         await queueService.queue(

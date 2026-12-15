@@ -1,6 +1,7 @@
 /* eslint-disable max-classes-per-file */
 import { randomUUID } from "node:crypto";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { TSnapshotState } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
@@ -135,8 +136,23 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
       });
   }
 
+  // Names are unique per project, and among an organization's own connections, as the table's indexes make them.
+  private assertNameFree(record: TAppConnectionRecord) {
+    const taken = this.all().some(
+      (other) =>
+        other.id !== record.id &&
+        other.name === record.name &&
+        other.orgId === record.orgId &&
+        other.projectId === record.projectId
+    );
+    if (taken) {
+      throw new RuleViolationError({ message: `An App Connection with the name "${record.name}" already exists` });
+    }
+  }
+
   async insert(connection: AppConnection) {
     const record = connection.toJSON();
+    this.assertNameFree(record);
     this.state.calls.push("insert");
     this.state.connections.set(record.id, record);
     return AppConnection.restore({ ...record });
@@ -147,6 +163,7 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
     if (!stored) return null;
     if (condition.ifCredentials && !stored.encryptedCredentials.equals(condition.ifCredentials)) return null;
     const saved = { ...stored, ...connection.pendingChanges(), updatedAt: new Date() };
+    this.assertNameFree(saved);
     this.state.calls.push("save");
     this.state.connections.set(saved.id, saved);
     return AppConnection.restore({ ...saved });

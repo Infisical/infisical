@@ -19,6 +19,7 @@ import {
 import { AzureClientSecretCredentialRotationCredentialsSchema } from "../../models/credential-rotation/azure-client-secret-credential-rotation-types";
 import { CredentialRotation } from "../../models/credential-rotation/credential-rotation";
 import { LdapCredentialRotationCredentialsSchema } from "../../models/credential-rotation/ldap-credential-rotation-types";
+import { TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
 import {
   TAppConnectionsStores,
   TCredentialRotationProviders,
@@ -27,7 +28,7 @@ import {
 } from "../dependencies";
 import { decryptJson, encryptJson, encryptText } from "../helpers/connection-cipher";
 import { storeConnectionCredentials } from "../helpers/credential-rotation-changes";
-import { parseRotationErrorMessage, rotationTiming } from "./app-connection-credential-rotation-fns";
+import { parseRotationErrorMessage } from "./app-connection-credential-rotation-fns";
 
 export type TTriggerAppConnectionCredentialRotationDTO = {
   connectionId: string;
@@ -74,7 +75,8 @@ export class CredentialRotationService implements TCredentialRotationService {
     private readonly keyStore: TDomainKeyStore,
     private readonly queueService: TDomainQueue,
     private readonly gateway: TGatewayServices,
-    private readonly rotationProviders: TCredentialRotationProviders
+    private readonly rotationProviders: TCredentialRotationProviders,
+    private readonly rotationTiming: TRotationTiming
   ) {}
 
   private providerServices(): TCredentialRotationProviderServices {
@@ -137,7 +139,7 @@ export class CredentialRotationService implements TCredentialRotationService {
       jobId: options.jobId,
       isAutoRotationEnabled,
       isManualRotation: options.isManualRotation ?? false,
-      timing: rotationTiming()
+      timing: this.rotationTiming
     };
 
     let connection: TAppConnectionRecord | undefined;

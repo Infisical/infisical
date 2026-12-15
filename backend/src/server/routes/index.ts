@@ -3111,7 +3111,6 @@ export const registerRoutes = async (
     delegatedApprovalRequestDAL,
     approvalPolicyDAL,
     connectionAccessService,
-    licenseService,
     eventEmitter
   });
 
@@ -4630,7 +4629,6 @@ export const registerRoutes = async (
     queueService,
     cronJob,
     telemetryService,
-    keyStore,
     gatewayConnectionService,
     gatewayReadService,
     gatewayRoutingService,

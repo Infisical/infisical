@@ -1,8 +1,4 @@
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency,
-  TConnectionAccessService
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -73,11 +69,11 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
     | "recordHealthCheckOutcome"
     | "findById"
   >;
-  keyStore: Pick<
-    TKeyStoreFactory,
-    "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   projectDAL: TProjectDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -191,7 +187,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
 
     let admittedSlot = false;
     try {
-      admittedSlot = await tryAdmitAppConnectionConcurrency(keyStore, connectionId, targetHost);
+      admittedSlot = await connectionAccessService.tryClaimJobSlot(connectionId, targetHost);
       if (!admittedSlot) {
         throw new HealthCheckBusyError("This connection is at its concurrency limit.");
       }
@@ -199,7 +195,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
       return await run();
     } finally {
       await Promise.allSettled([
-        admittedSlot ? releaseAppConnectionConcurrency(keyStore, connectionId, targetHost) : undefined,
+        admittedSlot ? connectionAccessService.releaseJobSlot(connectionId, targetHost) : undefined,
         connectionLock.release()
       ]);
     }

@@ -3,14 +3,10 @@ import { randomUUID } from "node:crypto";
 import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { NotificationType, TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 
-import { RotationSchedule } from "../../models/credential-rotation/rotation-schedule";
-import {
-  getCredentialRotationJobOptions,
-  rotationTiming
-} from "../credential-rotation/app-connection-credential-rotation-fns";
+import { RotationSchedule, TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
+import { getCredentialRotationJobOptions } from "../credential-rotation/app-connection-credential-rotation-fns";
 import { CredentialRotationQueues, TCredentialRotationService } from "../credential-rotation/service";
 import { TCredentialRotationStore } from "../dependencies";
 import { LegacyPorts } from "../helpers/legacy-ports";
@@ -52,7 +48,9 @@ export class ScheduledRotationService implements TScheduledRotationService {
     private readonly queueService: TDomainQueue,
     private readonly mailer: TDomainMailer,
     private readonly inAppNotificationService: TInAppNotificationService,
-    private readonly legacyPorts: LegacyPorts
+    private readonly legacyPorts: LegacyPorts,
+    private readonly rotationTiming: TRotationTiming,
+    private readonly siteUrl: string | undefined
   ) {}
 
   async rotate(job: TRotateJob) {
@@ -94,9 +92,8 @@ export class ScheduledRotationService implements TScheduledRotationService {
   }
 
   async queueDueRotations() {
-    const appCfg = getConfig();
     try {
-      const rotateBy = RotationSchedule.nextSlot(new Date(), rotationTiming());
+      const rotateBy = RotationSchedule.nextSlot(new Date(), this.rotationTiming);
       const currentTime = new Date();
       const rotations = await this.credentialRotationStore.listDue(rotateBy);
 
@@ -117,7 +114,7 @@ export class ScheduledRotationService implements TScheduledRotationService {
           queuedAt: currentTime
         };
 
-        if (appCfg.isTestMode) {
+        if (this.rotationTiming.isTestMode) {
           logger.warn("credentialRotationQueue: Manually rotating for test mode");
           await this.credentialRotationService.rotateCredentials(rotation.id, {
             jobId: randomUUID(),
@@ -130,7 +127,7 @@ export class ScheduledRotationService implements TScheduledRotationService {
             CredentialRotationQueues.rotate,
             CredentialRotationQueues.rotateJob,
             data,
-            getCredentialRotationJobOptions(rotation)
+            getCredentialRotationJobOptions(rotation, this.rotationTiming)
           );
         }
       }
@@ -141,15 +138,14 @@ export class ScheduledRotationService implements TScheduledRotationService {
   }
 
   async sendFailureNotification(payload: TAppConnectionCredentialRotationSendNotificationJobPayload) {
-    const appCfg = getConfig();
     try {
       logger.info(`credentialRotationQueue: Sending Failure Notification [connectionId=${payload.connectionId}]`);
 
       const recipients = await this.legacyPorts.get().findRotationFailureRecipients(payload);
       const rotationUrl = encodeURI(
         payload.projectId
-          ? `${appCfg.SITE_URL}/organizations/${payload.orgId}/projects/secret-management/${payload.projectId}/app-connections`
-          : `${appCfg.SITE_URL}/organizations/${payload.orgId}/app-connections`
+          ? `${this.siteUrl}/organizations/${payload.orgId}/projects/secret-management/${payload.projectId}/app-connections`
+          : `${this.siteUrl}/organizations/${payload.orgId}/app-connections`
       );
       const rotationType = payload.strategy;
 

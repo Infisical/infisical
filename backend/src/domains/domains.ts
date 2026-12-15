@@ -82,6 +82,7 @@ export type TDomainDeps = {
     | "isSmtpConfigured"
     | "isProductionMode"
     | "isTestMode"
+    | "isRotationDevelopmentMode"
     | "isSecondaryInstance"
     | "isGeneralWorkerRunModeEnabled"
     | "OTEL_TELEMETRY_COLLECTION_ENABLED"
@@ -521,6 +522,11 @@ export const createDomains = async (deps: TDomainDeps) => {
       gatewayReadService: gatewayEe.gatewayReadService,
       gatewayRoutingService: gatewayEe.gatewayRoutingService,
       gatewayAttachService: gatewayEe.gatewayAttachService
+    },
+    config: {
+      isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
+      isTestMode: deps.envConfig.isTestMode,
+      siteUrl: deps.envConfig.SITE_URL
     }
   });
 

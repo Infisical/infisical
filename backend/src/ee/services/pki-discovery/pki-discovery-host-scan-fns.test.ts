@@ -46,30 +46,30 @@ const request = {
 };
 
 const scanDeps = (admitted: boolean) => {
-  const keyStore = {
-    incrementByAndRefreshExpiryIfUnderLimit: vi.fn().mockResolvedValue(admitted ? 1 : -1),
-    decrementByOrDelete: vi.fn().mockResolvedValue(0)
+  const connectionAccessService = {
+    tryClaimJobSlot: vi.fn().mockResolvedValue(admitted),
+    releaseJobSlot: vi.fn().mockResolvedValue(undefined)
   };
   const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn().mockResolvedValue(null) };
   return {
-    keyStore,
+    connectionAccessService,
     gatewayConnectionService,
-    deps: { keyStore, gatewayConnectionService } as unknown as THostScanDeps
+    deps: { connectionAccessService, gatewayConnectionService } as unknown as THostScanDeps
   };
 };
 
 describe("scanHost", () => {
   test("gives up on a busy connection without reaching the gateway", async () => {
-    const { keyStore, gatewayConnectionService, deps } = scanDeps(false);
+    const { connectionAccessService, gatewayConnectionService, deps } = scanDeps(false);
     await expect(scanHost(host, request, deps)).rejects.toThrow("The SSH connection is busy");
     expect(gatewayConnectionService.getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
-    expect(keyStore.decrementByOrDelete).not.toHaveBeenCalled();
+    expect(connectionAccessService.releaseJobSlot).not.toHaveBeenCalled();
   });
 
   test("releases the connection slot when the scan fails", async () => {
-    const { keyStore, deps } = scanDeps(true);
+    const { connectionAccessService, deps } = scanDeps(true);
     await expect(scanHost(host, request, deps)).rejects.toBeInstanceOf(NotFoundError);
-    expect(keyStore.decrementByOrDelete).toHaveBeenCalledTimes(1);
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
   });
 });
 

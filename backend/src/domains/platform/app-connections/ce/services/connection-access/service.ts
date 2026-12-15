@@ -17,6 +17,7 @@ import {
   TAppConnectionStore,
   TAppConnectionSummary,
   TCipherPairSource,
+  TConnectionJobSlotCache,
   TGatewayConnectionSummary,
   TPlaintextCredentials,
   TRefreshedCredentialsCondition,
@@ -99,6 +100,11 @@ export type TConnectionAccessService = {
     projectId?: string
   ): Promise<TAppConnectionSummary[]>;
   within(tx: TTransaction): TConnectionAccessTransaction;
+  // Refuses with `refusal` when the provider needs a plan with enterprise app connections and the org's lacks it.
+  assertProviderOnPlan(provider: AppConnectionProvider, orgId: string, refusal: string): Promise<void>;
+  // False when the connection, or the host it targets, already runs as many jobs as it may. Release every claim.
+  tryClaimJobSlot(connectionId: string, targetHost?: string): Promise<boolean>;
+  releaseJobSlot(connectionId: string, targetHost?: string): Promise<void>;
 };
 
 const summarize = (connection: AppConnection): TAppConnectionSummary => {
@@ -137,7 +143,8 @@ export class ConnectionAccessService implements TConnectionAccessService {
     private readonly projectsService: TProjectsService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly licenseService: TLicenseService,
-    private readonly connectionPermissions: ConnectionPermissions
+    private readonly connectionPermissions: ConnectionPermissions,
+    private readonly connectionJobSlotCache: TConnectionJobSlotCache
   ) {}
 
   async findById(id: string, options?: TReadOptions) {
@@ -264,6 +271,18 @@ export class ConnectionAccessService implements TConnectionAccessService {
     );
 
     return [...orgConnections, ...projectConnections].map(summarize).sort(byName);
+  }
+
+  assertProviderOnPlan(provider: AppConnectionProvider, orgId: string, refusal: string) {
+    return enterpriseAppCheck(this.licenseService, provider, orgId, refusal);
+  }
+
+  tryClaimJobSlot(connectionId: string, targetHost?: string) {
+    return this.connectionJobSlotCache.tryClaim(connectionId, targetHost);
+  }
+
+  releaseJobSlot(connectionId: string, targetHost?: string) {
+    return this.connectionJobSlotCache.release(connectionId, targetHost);
   }
 
   within(tx: TTransaction): TConnectionAccessTransaction {

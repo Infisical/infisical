@@ -6,8 +6,6 @@ import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
 import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency,
   TConnectionAccessService,
   AppConnectionProvider,
   APP_CONNECTION_NAME_MAP,
@@ -24,7 +22,6 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { delay } from "@app/lib/delay";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
@@ -95,7 +92,7 @@ export type THostScanDeps = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials"
+    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
@@ -103,7 +100,6 @@ export type THostScanDeps = {
   >;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">;
-  keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
@@ -305,7 +301,7 @@ const admitConnectionScanSlot = async (connectionId: string, deps: THostScanDeps
     // eslint-disable-next-line no-await-in-loop
     if (attempt > 0) await delay(retryDelay + Math.random() * retryJitter);
     // eslint-disable-next-line no-await-in-loop
-    if (await tryAdmitAppConnectionConcurrency(deps.keyStore, connectionId)) return true;
+    if (await deps.connectionAccessService.tryClaimJobSlot(connectionId)) return true;
   }
   return false;
 };
@@ -404,9 +400,11 @@ export const withConnectionScanSlot = async <T>(
   try {
     return await fn();
   } finally {
-    await releaseAppConnectionConcurrency(deps.keyStore, connectionId).catch((error: unknown) =>
-      logger.error(error, `Failed to release the connection scan slot [connectionId=${connectionId}]`)
-    );
+    await deps.connectionAccessService
+      .releaseJobSlot(connectionId)
+      .catch((error: unknown) =>
+        logger.error(error, `Failed to release the connection scan slot [connectionId=${connectionId}]`)
+      );
   }
 };
 

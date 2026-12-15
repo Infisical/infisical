@@ -61,6 +61,34 @@ export const describeAppConnectionStoreContract = (name: string, setup: () => Pr
       expect(await store.findByName({ name: "shared-name", orgId: await newOrg() })).toBeNull();
     });
 
+    test("refuses a second connection with a name its organization or project already uses", async () => {
+      const { store, newOrg, newProject } = await setup();
+      const orgId = await newOrg();
+      const projectId = await newProject(orgId);
+      await store.insert(connectionIn({ orgId }, { name: "taken" }));
+      await store.insert(connectionIn({ orgId, projectId }, { name: "taken" }));
+
+      await expect(store.insert(connectionIn({ orgId }, { name: "taken" }))).rejects.toThrow(
+        'An App Connection with the name "taken" already exists'
+      );
+      await expect(store.insert(connectionIn({ orgId, projectId }, { name: "taken" }))).rejects.toThrow(
+        'An App Connection with the name "taken" already exists'
+      );
+      expect((await store.listByProvider({ provider: AppConnectionProvider.AWS, orgId })).length).toBe(1);
+    });
+
+    test("refuses a rename to a name another connection in the scope uses", async () => {
+      const { store, newOrg } = await setup();
+      const orgId = await newOrg();
+      await store.insert(connectionIn({ orgId }, { name: "taken" }));
+      const other = await store.insert(connectionIn({ orgId }, { name: "free" }));
+
+      other.describe({ name: "taken" });
+
+      await expect(store.save(other)).rejects.toThrow('An App Connection with the name "taken" already exists');
+      expect((await store.findById(other.id))?.name).toBe("free");
+    });
+
     test("filters a lookup by ID to one organization and provider", async () => {
       const { store, newOrg } = await setup();
       const orgId = await newOrg();

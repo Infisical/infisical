@@ -7,10 +7,8 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
-  enterpriseAppCheck,
   APP_CONNECTION_NAME_MAP
 } from "@app/domains/platform/app-connections/ce/module";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -38,8 +36,10 @@ type TDelegatedApprovalServiceFactoryDep = {
   delegatedApprovalPolicyDAL: TDelegatedApprovalPolicyDALFactory;
   delegatedApprovalRequestDAL: TDelegatedApprovalRequestDALFactory;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
-  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connectForProject" | "within">;
-  licenseService: TLicenseService;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connectForProject" | "within" | "assertProviderOnPlan"
+  >;
   eventEmitter: TEventEmitter;
 };
 
@@ -58,7 +58,6 @@ export const delegatedApprovalServiceFactory = ({
   delegatedApprovalRequestDAL,
   approvalPolicyDAL,
   connectionAccessService,
-  licenseService,
   eventEmitter
 }: TDelegatedApprovalServiceFactoryDep) => {
   const $assertConnectionMatches = async (
@@ -99,8 +98,7 @@ export const delegatedApprovalServiceFactory = ({
   };
 
   const assertPlanAllowsPolicyEdit = async (type: DelegatedApprovalPolicyType, orgId: string) => {
-    await enterpriseAppCheck(
-      licenseService,
+    await connectionAccessService.assertProviderOnPlan(
       DELEGATED_APPROVAL_CONNECTION_MAP[type],
       orgId,
       `Failed to update policy: ${DELEGATED_APPROVAL_NAME_MAP[type]} delegated approval is only available on plans with enterprise app connections. Upgrade your plan, or remove the delegated approver to edit this policy.`

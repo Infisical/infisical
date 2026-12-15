@@ -6,7 +6,6 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue/queue-service";
@@ -40,7 +39,7 @@ type TPkiDiscoveryQueueFactoryDep = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials"
+    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
@@ -51,7 +50,6 @@ type TPkiDiscoveryQueueFactoryDep = {
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
-  keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
@@ -78,7 +76,6 @@ export const pkiDiscoveryQueueFactory = ({
   gatewayReadService,
   gatewayRoutingService,
   telemetryService,
-  keyStore,
   auditLogService
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
@@ -97,7 +94,6 @@ export const pkiDiscoveryQueueFactory = ({
     gatewayReadService,
     gatewayRoutingService,
     telemetryService,
-    keyStore,
     auditLogService
   };
 

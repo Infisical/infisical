@@ -35,7 +35,6 @@ const provider = {
   revokeCredential: vi.fn()
 };
 
-vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isRotationDevelopmentMode: false }) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 vi.mock("../../clients/credential-rotation/ldap/provider", async (importOriginal) => ({
@@ -44,6 +43,7 @@ vi.mock("../../clients/credential-rotation/ldap/provider", async (importOriginal
 }));
 
 const NOW = new Date("2026-12-14T10:00:00.000Z");
+const ROTATION_TIMING = { isDevelopmentMode: false, isTestMode: false };
 const STORED_CREDENTIALS = {
   provider: LdapProvider.ActiveDirectory,
   url: "ldaps://example.com",
@@ -115,7 +115,8 @@ const build = ({
     stores,
     dataKeyService: built.kmsDataKeyService.within(tx),
     rotationProviders: CREDENTIAL_ROTATION_PROVIDERS,
-    providerServices: { gatewayConnectionService: {} as never, gatewayRoutingService: {} as never }
+    providerServices: { gatewayConnectionService: {} as never, gatewayRoutingService: {} as never },
+    timing: ROTATION_TIMING
   });
   const createRotation = (rotationInterval = 30, rotateAtUtc = { hours: 0, minutes: 0 }) =>
     built.transactionRunner.run(({ stores, tx }) =>
@@ -123,7 +124,7 @@ const build = ({
     );
   const updateRotation = (change: Omit<TUpdateAppConnectionCredentialRotationDTO, "connectionId">) =>
     built.transactionRunner.run(({ stores }) =>
-      updateCredentialRotation(stores, { connectionId: connection.id, ...change })
+      updateCredentialRotation(stores, { connectionId: connection.id, ...change }, ROTATION_TIMING)
     );
   const rotate = (
     options: { shouldSendNotification?: boolean; isFinalAttempt?: boolean; isManualRotation?: boolean } = {}

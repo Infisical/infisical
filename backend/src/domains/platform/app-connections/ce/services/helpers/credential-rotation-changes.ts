@@ -3,7 +3,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { TAppConnection } from "../../models/app-connection-types";
 import { ConnectionMethod } from "../../models/connection-method";
 import { CredentialRotation } from "../../models/credential-rotation/credential-rotation";
-import { rotationTiming } from "../credential-rotation/app-connection-credential-rotation-fns";
+import { TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
 import {
   TAppConnectionsStores,
   TCipherPairSource,
@@ -33,6 +33,7 @@ export type TCredentialRotationChangeDeps = {
   dataKeyService: TCipherPairSource;
   rotationProviders: TCredentialRotationProviders;
   providerServices: TCredentialRotationProviderServices;
+  timing: TRotationTiming;
 };
 
 const findRotation = async (stores: Pick<TRotationStores, "credentialRotationStore">, connectionId: string) => {
@@ -112,7 +113,7 @@ export const createCredentialRotation = async (
     rotationInterval,
     rotateAtUtc,
     now: new Date(),
-    timing: rotationTiming()
+    timing: deps.timing
   });
 
   stored.replaceCredentials(await encryptJson(dataKeyService, connection, updatedCredentials));
@@ -125,11 +126,11 @@ export const createCredentialRotation = async (
 /** Pauses, resumes or reschedules a rotation. Database writes only, so it is safe in the caller's transaction. */
 export const updateCredentialRotation = async (
   stores: TRotationStores,
-  { connectionId, rotationInterval, rotateAtUtc, isAutoRotationEnabled }: TUpdateAppConnectionCredentialRotationDTO
+  { connectionId, rotationInterval, rotateAtUtc, isAutoRotationEnabled }: TUpdateAppConnectionCredentialRotationDTO,
+  timing: TRotationTiming
 ) => {
   const rotation = await findRotation(stores, connectionId);
   const now = new Date();
-  const timing = rotationTiming();
 
   if (isAutoRotationEnabled === false) {
     rotation.pause();

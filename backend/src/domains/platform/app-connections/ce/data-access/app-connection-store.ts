@@ -5,7 +5,10 @@ import {
   TAppConnections
 } from "@app/db/schemas";
 import { inList, TReadOptions, toCount, TStoreConnection } from "@app/domains/lib/data-access";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { selectAllTableCols } from "@app/lib/knex";
 
 import { AppConnection } from "../models/app-connection";
@@ -23,6 +26,36 @@ import { connectionFromRow, rotationFromRow } from "./row-mappers";
 
 const ROTATION_PREFIX = "rotation_";
 const ROTATION_COLUMNS = Object.keys(AppConnectionCredentialRotationsSchema.shape);
+
+const AUTO_APPROVAL_BLOCKER =
+  "Cannot delete this App Connection because one or more approval policies use it in their auto-approval rules. Remove it from those rules first.";
+
+// FKs that block a delete, and what the admin has to change to unblock it.
+const DELETE_BLOCKERS: Record<string, string> = {
+  approval_policy_auto_approval_inputs_connectionid_foreign: AUTO_APPROVAL_BLOCKER,
+  approval_policy_auto_approval_conditions_connectionid_foreign: AUTO_APPROVAL_BLOCKER,
+  auto_approval_condition_contexts_connectionid_foreign: AUTO_APPROVAL_BLOCKER,
+  organizations_aiconnectionid_foreign:
+    "Cannot delete this App Connection because the organization's AI features use it. Change the connection under Organization Settings > General > Model Selection first.",
+  certificate_authority_secret_appconnectionid_foreign:
+    "Cannot delete this App Connection because a certificate authority signs with an AWS KMS key reached through it. Delete that certificate authority first.",
+  pki_microsoft_autoenrollment_configs_appconnectionid_foreign:
+    "Cannot delete this App Connection because Microsoft Autoenrollment on an application's certificate profile looks up computers through it. Turn off Microsoft Autoenrollment there, or pick another LDAP connection, first."
+};
+
+const IN_USE_MESSAGE =
+  "Cannot delete App Connection with existing connections. Remove all existing connections and try again.";
+
+// These answer 400, as the API always has; StateConflictError would change them to 409.
+const nameTaken = (name: string) =>
+  new RuleViolationError({ message: `An App Connection with the name "${name}" already exists` });
+
+const inUse = (error: unknown) => {
+  const constraint = Object.keys(DELETE_BLOCKERS).find((name) =>
+    hasPostgresConstraintViolation(error, DatabaseErrorCode.ForeignKeyViolation, name)
+  );
+  return new RuleViolationError({ message: constraint ? DELETE_BLOCKERS[constraint] : IN_USE_MESSAGE, cause: error });
+};
 
 export class AppConnectionStore implements TAppConnectionStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -147,6 +180,7 @@ export class AppConnectionStore implements TAppConnectionStore {
       const [row] = await this.connection.writer()(TableName.AppConnection).insert(columns).returning("*");
       return connectionFromRow(row);
     } catch (error) {
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw nameTaken(connection.name);
       throw new DatabaseError({ error, name: "AppConnection: insert" });
     }
   }
@@ -159,6 +193,7 @@ export class AppConnectionStore implements TAppConnectionStore {
       const [row] = await query.update({ orgId: connection.orgId, ...connection.pendingChanges() }).returning("*");
       return row ? connectionFromRow(row) : null;
     } catch (error) {
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw nameTaken(connection.name);
       throw new DatabaseError({ error, name: "AppConnection: save" });
     }
   }
@@ -171,6 +206,7 @@ export class AppConnectionStore implements TAppConnectionStore {
       const [row] = await knex(TableName.AppConnection).where({ id: connection.id }).delete().returning("*");
       return row ? connectionFromRow(row) : null;
     } catch (error) {
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.ForeignKeyViolation)) throw inUse(error);
       throw new DatabaseError({ error, name: "AppConnection: delete" });
     }
   }
@@ -251,6 +287,13 @@ export class AppConnectionStore implements TAppConnectionStore {
         .onConflict("appConnectionId")
         .merge();
     } catch (error) {
+      // The app was deleted after the request checked it.
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.ForeignKeyViolation)) {
+        throw new RuleViolationError({
+          message: "The selected GitHub App no longer exists. Please try again.",
+          cause: error
+        });
+      }
       throw new DatabaseError({ error, name: "AppConnection: linkGitHubApp" });
     }
   }

@@ -122,6 +122,12 @@ export type TCredentialRotationStore = {
   save(rotation: CredentialRotation): Promise<void>;
 };
 
+// Caps the jobs running against one connection, and against each host it reaches. Claims expire on their own.
+export type TConnectionJobSlotCache = {
+  tryClaim(connectionId: string, targetHost?: string): Promise<boolean>;
+  release(connectionId: string, targetHost?: string): Promise<void>;
+};
+
 export type TAppConnectionsStores = {
   appConnectionStore: TAppConnectionStore;
   connectionUsageStore: TConnectionUsageStore;

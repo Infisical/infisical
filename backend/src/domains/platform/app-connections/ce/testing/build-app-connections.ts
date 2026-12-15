@@ -9,6 +9,8 @@ import { TProjectPermissionService, TProjectsService } from "@app/domains/platfo
 
 import { ConnectionProviderRegistry } from "../clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "../clients/credential-rotation/credential-rotation-providers";
+import { ConnectionJobSlotCache } from "../data-access/connection-job-slot-cache";
+import { TRotationTiming } from "../models/credential-rotation/rotation-schedule";
 import { AppConnectionsService } from "../services/app-connections/service";
 import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
@@ -36,6 +38,7 @@ type TBuildOptions = {
   projectExists?: boolean;
   keyStore?: Partial<TDomainKeyStore>;
   queueService?: TDomainQueue;
+  rotationTiming?: TRotationTiming;
 };
 
 const unused = <T extends object>(name: string, overrides: Partial<T> = {}) =>
@@ -56,7 +59,8 @@ export const buildAppConnections = ({
   providers,
   projectExists = true,
   keyStore: keyStoreOverrides,
-  queueService = unused<TDomainQueue>("queueService")
+  queueService = unused<TDomainQueue>("queueService"),
+  rotationTiming = { isDevelopmentMode: false, isTestMode: false }
 }: TBuildOptions = {}) => {
   const state = new InMemoryAppConnectionsState();
   const stores = {
@@ -117,7 +121,8 @@ export const buildAppConnections = ({
     keyStore,
     queueService,
     gatewayServices,
-    CREDENTIAL_ROTATION_PROVIDERS
+    CREDENTIAL_ROTATION_PROVIDERS,
+    rotationTiming
   );
   const registry = new ConnectionProviderRegistry({
     instanceConfigService: unused<TInstanceConfigService>("instanceConfigService"),
@@ -144,7 +149,8 @@ export const buildAppConnections = ({
     projectsService,
     kmsDataKeyService,
     licenseService,
-    connectionPermissions
+    connectionPermissions,
+    new ConnectionJobSlotCache(keyStore)
   );
   const appConnectionsService = new AppConnectionsService(
     stores,
@@ -160,7 +166,8 @@ export const buildAppConnections = ({
     gatewayServices,
     legacyPorts,
     dependents,
-    connectionPermissions
+    connectionPermissions,
+    rotationTiming
   );
 
   return {

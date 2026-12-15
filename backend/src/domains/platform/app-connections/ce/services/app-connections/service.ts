@@ -11,8 +11,6 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
-import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { DatabaseError } from "@app/lib/errors";
 
 import { AppConnection } from "../../models/app-connection";
 import { VALIDATE_APP_CONNECTION_CREDENTIALS_SCHEMA_MAP } from "../../models/app-connection-credential-schema-map";
@@ -29,7 +27,7 @@ import {
 } from "../../models/app-connection-types";
 import { ConnectionMethod } from "../../models/connection-method";
 import { ConnectionScope } from "../../models/connection-scope";
-import { TRotateAtUtc } from "../../models/credential-rotation/rotation-schedule";
+import { TRotateAtUtc, TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
 import { GatewayRoute } from "../../models/gateway-route";
 import { TCredentialRotationService } from "../credential-rotation/service";
 import {
@@ -89,27 +87,8 @@ const PENDING_DCV_REQUESTS_SHOWN = 3;
 const GATEWAY_PLAN_MESSAGE =
   "Your current plan does not support gateway usage with app connections. Please upgrade your plan or contact Infisical Sales for assistance.";
 
-const isDatabaseError = (error: unknown, code: DatabaseErrorCode): error is DatabaseError =>
-  error instanceof DatabaseError && (error.error as { code?: string })?.code === code;
-
 const notFound = (connectionId: string) =>
   new EntityNotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
-
-// FKs that block a delete, and what the admin has to change to unblock it.
-const DELETE_BLOCKERS: Record<string, string> = {
-  approval_policy_auto_approval_inputs_connectionid_foreign:
-    "Cannot delete this App Connection because one or more approval policies use it in their auto-approval rules. Remove it from those rules first.",
-  approval_policy_auto_approval_conditions_connectionid_foreign:
-    "Cannot delete this App Connection because one or more approval policies use it in their auto-approval rules. Remove it from those rules first.",
-  auto_approval_condition_contexts_connectionid_foreign:
-    "Cannot delete this App Connection because one or more approval policies use it in their auto-approval rules. Remove it from those rules first.",
-  organizations_aiconnectionid_foreign:
-    "Cannot delete this App Connection because the organization's AI features use it. Change the connection under Organization Settings > General > Model Selection first.",
-  certificate_authority_secret_appconnectionid_foreign:
-    "Cannot delete this App Connection because a certificate authority signs with an AWS KMS key reached through it. Delete that certificate authority first.",
-  pki_microsoft_autoenrollment_configs_appconnectionid_foreign:
-    "Cannot delete this App Connection because Microsoft Autoenrollment on an application's certificate profile looks up computers through it. Turn off Microsoft Autoenrollment there, or pick another LDAP connection, first."
-};
 
 export type TAppConnectionsService = {
   listAppConnections(
@@ -171,7 +150,8 @@ export class AppConnectionsService implements TAppConnectionsService {
     private readonly gateway: TGatewayServices,
     private readonly legacyPorts: LegacyPorts,
     private readonly dependents: AppConnectionsDependents,
-    private readonly connectionPermissions: ConnectionPermissions
+    private readonly connectionPermissions: ConnectionPermissions,
+    private readonly rotationTiming: TRotationTiming
   ) {}
 
   private rotationChangeDeps(stores: TAppConnectionsStores, tx: TTransaction): TCredentialRotationChangeDeps {
@@ -180,7 +160,8 @@ export class AppConnectionsService implements TAppConnectionsService {
       stores,
       dataKeyService: this.kmsDataKeyService.within(tx),
       rotationProviders: this.rotationProviders,
-      providerServices: { gatewayConnectionService, gatewayRoutingService }
+      providerServices: { gatewayConnectionService, gatewayRoutingService },
+      timing: this.rotationTiming
     };
   }
 
@@ -328,75 +309,69 @@ export class AppConnectionsService implements TAppConnectionsService {
       await prepareDataKey(this.kmsDataKeyService, scope);
     }
 
-    try {
-      const createConnection = (connectionCredentials: TAppConnection["credentials"]) =>
-        this.transactionRunner.run(async ({ stores, tx }) => {
-          const txDataKeyService = this.kmsDataKeyService.within(tx);
+    const createConnection = (connectionCredentials: TAppConnection["credentials"]) =>
+      this.transactionRunner.run(async ({ stores, tx }) => {
+        const txDataKeyService = this.kmsDataKeyService.within(tx);
 
-          const encryptedCredentials = await encryptJson(txDataKeyService, scope, connectionCredentials);
-          const encryptedConfiguration = configuration
-            ? await encryptJson(txDataKeyService, scope, configuration)
-            : null;
+        const encryptedCredentials = await encryptJson(txDataKeyService, scope, connectionCredentials);
+        const encryptedConfiguration = configuration ? await encryptJson(txDataKeyService, scope, configuration) : null;
 
-          const created = await stores.appConnectionStore.insert(
-            AppConnection.create({
-              ...params,
-              provider: app,
-              method,
-              scope,
-              route: GatewayRoute.of({ gatewayId, gatewayPoolId }),
-              encryptedCredentials,
-              encryptedConfiguration,
-              isAutoRotationEnabled
-            })
-          );
-
-          if (isAutoRotationEnabled && rotation) {
-            const createdRotation = await createCredentialRotation(this.rotationChangeDeps(stores, tx), {
-              connectionId: created.id,
-              ...rotation
-            });
-            revokeReplacedCredential = createdRotation.postCommitCallback;
-          }
-
-          if (usesGitHubApp) {
-            await stores.appConnectionStore.linkGitHubApp(
-              created.id,
-              connectionMethod.gitHubAppIdIn(connectionCredentials) ?? null
-            );
-          }
-
-          return created.toJSON();
-        });
-
-      let connection: TAppConnectionRaw;
-
-      if (params.isPlatformManagedCredentials) {
-        connection = await this.providers.transitionCredentialsToPlatform(
-          {
-            app,
-            orgId: actor.org.id,
-            credentials: validatedCredentials,
+        const created = await stores.appConnectionStore.insert(
+          AppConnection.create({
+            ...params,
+            provider: app,
             method,
-            gatewayId: validationGatewayId
-          } as TAppConnectionConfig,
-          (platformCredentials) => createConnection(platformCredentials)
+            scope,
+            route: GatewayRoute.of({ gatewayId, gatewayPoolId }),
+            encryptedCredentials,
+            encryptedConfiguration,
+            isAutoRotationEnabled
+          })
         );
-      } else {
-        connection = await createConnection(validatedCredentials);
-      }
 
-      if (revokeReplacedCredential) await revokeReplacedCredential();
+        if (isAutoRotationEnabled && rotation) {
+          const createdRotation = await createCredentialRotation(this.rotationChangeDeps(stores, tx), {
+            connectionId: created.id,
+            ...rotation
+          });
+          revokeReplacedCredential = createdRotation.postCommitCallback;
+        }
 
-      return this.providers.withFederatedCredential({
-        ...connection,
-        credentialsHash: hashEncryptedCredentials(connection.encryptedCredentials),
-        credentials: validatedCredentials,
-        configuration
-      } as TAppConnection);
-    } catch (error) {
-      throw this.explainWriteFailure(error, params.name);
+        if (usesGitHubApp) {
+          await stores.appConnectionStore.linkGitHubApp(
+            created.id,
+            connectionMethod.gitHubAppIdIn(connectionCredentials) ?? null
+          );
+        }
+
+        return created.toJSON();
+      });
+
+    let connection: TAppConnectionRaw;
+
+    if (params.isPlatformManagedCredentials) {
+      connection = await this.providers.transitionCredentialsToPlatform(
+        {
+          app,
+          orgId: actor.org.id,
+          credentials: validatedCredentials,
+          method,
+          gatewayId: validationGatewayId
+        } as TAppConnectionConfig,
+        (platformCredentials) => createConnection(platformCredentials)
+      );
+    } else {
+      connection = await createConnection(validatedCredentials);
     }
+
+    if (revokeReplacedCredential) await revokeReplacedCredential();
+
+    return this.providers.withFederatedCredential({
+      ...connection,
+      credentialsHash: hashEncryptedCredentials(connection.encryptedCredentials),
+      credentials: validatedCredentials,
+      configuration
+    } as TAppConnection);
   }
 
   async updateAppConnection(
@@ -523,101 +498,97 @@ export class AppConnectionsService implements TAppConnectionsService {
       }
     }
 
-    try {
-      // Revokes what the new rotation replaced. Run only after commit.
-      let revokeReplacedCredential: (() => Promise<void>) | undefined;
+    // Revokes what the new rotation replaced. Run only after commit.
+    let revokeReplacedCredential: (() => Promise<void>) | undefined;
 
-      const existingRotation = await this.stores.credentialRotationStore.findByConnectionId(connectionId);
+    const existingRotation = await this.stores.credentialRotationStore.findByConnectionId(connectionId);
 
-      // Going platform managed needs the creds re-confirmed in the same request.
-      if (params.isPlatformManagedCredentials && !updatedCredentials) {
-        throw new RuleViolationError({
-          message: "Credentials required to transition to platform managed credentials"
-        });
+    // Going platform managed needs the creds re-confirmed in the same request.
+    if (params.isPlatformManagedCredentials && !updatedCredentials) {
+      throw new RuleViolationError({
+        message: "Credentials required to transition to platform managed credentials"
+      });
+    }
+
+    const updatedConnection = await this.transactionRunner.run(async ({ stores, tx }) => {
+      const txDataKeyService = this.kmsDataKeyService.within(tx);
+      const encryptCredentials = (connectionCredentials: TAppConnection["credentials"]) =>
+        encryptJson(txDataKeyService, connection, connectionCredentials);
+
+      const saveConnection = async (
+        connectionCredentials: TAppConnection["credentials"] | undefined,
+        { platformManaged }: { platformManaged: boolean }
+      ) => {
+        if (connectionCredentials && platformManaged) {
+          connection.handCredentialsToPlatform(await encryptCredentials(connectionCredentials));
+        } else if (connectionCredentials) {
+          connection.replaceCredentials(await encryptCredentials(connectionCredentials));
+        }
+
+        if (configuration !== undefined) {
+          connection.replaceConfiguration(
+            configuration ? await encryptJson(txDataKeyService, connection, configuration) : null
+          );
+        }
+
+        connection.reroute({ gatewayId, gatewayPoolId });
+        connection.describe({ name: params.name, description: params.description });
+        if (params.isPlatformManagedCredentials === false) connection.keepCredentialsUserManaged();
+
+        const saved = await stores.appConnectionStore.save(connection);
+        if (!saved) throw notFound(connectionId);
+        return saved.toJSON();
+      };
+
+      if (handsCredentialsToGateway) {
+        await stores.appConnectionStore.lockForUpdate(connectionId);
+        const current = await stores.appConnectionStore.findById(connectionId);
+        if (!current) throw notFound(connectionId);
+        connection.assertRouteUnchangedIn(current);
       }
 
-      const updatedConnection = await this.transactionRunner.run(async ({ stores, tx }) => {
-        const txDataKeyService = this.kmsDataKeyService.within(tx);
-        const encryptCredentials = (connectionCredentials: TAppConnection["credentials"]) =>
-          encryptJson(txDataKeyService, connection, connectionCredentials);
+      // New creds end the rotation that issued the old ones, before we replace them.
+      if (credentials && existingRotation) {
+        await updateCredentialRotation(stores, { connectionId, isAutoRotationEnabled: false }, this.rotationTiming);
+      }
 
-        const saveConnection = async (
-          connectionCredentials: TAppConnection["credentials"] | undefined,
-          { platformManaged }: { platformManaged: boolean }
-        ) => {
-          if (connectionCredentials && platformManaged) {
-            connection.handCredentialsToPlatform(await encryptCredentials(connectionCredentials));
-          } else if (connectionCredentials) {
-            connection.replaceCredentials(await encryptCredentials(connectionCredentials));
-          }
-
-          if (configuration !== undefined) {
-            connection.replaceConfiguration(
-              configuration ? await encryptJson(txDataKeyService, connection, configuration) : null
-            );
-          }
-
-          connection.reroute({ gatewayId, gatewayPoolId });
-          connection.describe({ name: params.name, description: params.description });
-          if (params.isPlatformManagedCredentials === false) connection.keepCredentialsUserManaged();
-
-          const saved = await stores.appConnectionStore.save(connection);
-          if (!saved) throw notFound(connectionId);
-          return saved.toJSON();
-        };
-
-        if (handsCredentialsToGateway) {
-          await stores.appConnectionStore.lockForUpdate(connectionId);
-          const current = await stores.appConnectionStore.findById(connectionId);
-          if (!current) throw notFound(connectionId);
-          connection.assertRouteUnchangedIn(current);
-        }
-
-        // New creds end the rotation that issued the old ones, before we replace them.
-        if (credentials && existingRotation) {
-          await updateCredentialRotation(stores, { connectionId, isAutoRotationEnabled: false });
-        }
-
-        let saved: TAppConnectionRaw;
-        if (params.isPlatformManagedCredentials) {
-          saved = await this.providers.transitionCredentialsToPlatform(
-            {
-              app,
-              orgId: actor.org.id,
-              credentials: updatedCredentials,
-              method,
-              gatewayId: validationGatewayId
-            } as TAppConnectionConfig,
-            (platformCredentials) => saveConnection(platformCredentials, { platformManaged: true })
-          );
-        } else {
-          saved = await saveConnection(updatedCredentials, { platformManaged: false });
-        }
-
-        if (updatedCredentials && usesGitHubApp) {
-          await stores.appConnectionStore.linkGitHubApp(
-            connectionId,
-            connectionMethod.gitHubAppIdIn(updatedCredentials) ?? null
-          );
-        }
-
-        revokeReplacedCredential = await this.applyRotationChange(
-          { connectionId, hasNewCredentials: Boolean(credentials), isAutoRotationEnabled, rotation, existingRotation },
-          stores,
-          tx
+      let saved: TAppConnectionRaw;
+      if (params.isPlatformManagedCredentials) {
+        saved = await this.providers.transitionCredentialsToPlatform(
+          {
+            app,
+            orgId: actor.org.id,
+            credentials: updatedCredentials,
+            method,
+            gatewayId: validationGatewayId
+          } as TAppConnectionConfig,
+          (platformCredentials) => saveConnection(platformCredentials, { platformManaged: true })
         );
+      } else {
+        saved = await saveConnection(updatedCredentials, { platformManaged: false });
+      }
 
-        return saved;
-      });
+      if (updatedCredentials && usesGitHubApp) {
+        await stores.appConnectionStore.linkGitHubApp(
+          connectionId,
+          connectionMethod.gitHubAppIdIn(updatedCredentials) ?? null
+        );
+      }
 
-      if (revokeReplacedCredential) await revokeReplacedCredential();
-
-      return this.providers.withFederatedCredential(
-        await decryptAppConnection(updatedConnection, this.kmsDataKeyService)
+      revokeReplacedCredential = await this.applyRotationChange(
+        { connectionId, hasNewCredentials: Boolean(credentials), isAutoRotationEnabled, rotation, existingRotation },
+        stores,
+        tx
       );
-    } catch (error) {
-      throw this.explainWriteFailure(error, params.name);
-    }
+
+      return saved;
+    });
+
+    if (revokeReplacedCredential) await revokeReplacedCredential();
+
+    return this.providers.withFederatedCredential(
+      await decryptAppConnection(updatedConnection, this.kmsDataKeyService)
+    );
   }
 
   async deleteAppConnection(
@@ -631,54 +602,42 @@ export class AppConnectionsService implements TAppConnectionsService {
     connection.assertProvider(provider);
 
     // Leave the installation and GitHub App alone: other connections reuse them and they're managed elsewhere.
-    try {
-      const deleted = await this.transactionRunner.run(async ({ stores }) => {
-        await stores.appConnectionStore.lockForUpdate(connectionId);
+    const deleted = await this.transactionRunner.run(async ({ stores }) => {
+      await stores.appConnectionStore.lockForUpdate(connectionId);
 
-        if (provider === AppConnectionProvider.SentinelOne) {
-          const templateNames = await stores.connectionUsageStore.findDevicePostureTemplateNames(connectionId);
-          if (templateNames.length) {
-            throw new RuleViolationError({
-              message: `Cannot delete this App Connection because the PAM account template${templateNames.length === 1 ? "" : "s"} ${templateNames.join(", ")} check devices with it. Remove it from their Require Device Posture settings first.`
-            });
-          }
-        }
-
-        // Use the stored ID, not the request's spelling: these match it as text inside JSON.
-        if (await stores.connectionUsageStore.hasExternalCaValidatingThrough(connection.id)) {
+      if (provider === AppConnectionProvider.SentinelOne) {
+        const templateNames = await stores.connectionUsageStore.findDevicePostureTemplateNames(connectionId);
+        if (templateNames.length) {
           throw new RuleViolationError({
-            message:
-              "Cannot delete this App Connection because one or more external certificate authorities validate domains in DNS zones linked through it. Remove those DNS zones from the certificate authorities first."
+            message: `Cannot delete this App Connection because the PAM account template${templateNames.length === 1 ? "" : "s"} ${templateNames.join(", ")} check devices with it. Remove it from their Require Device Posture settings first.`
           });
         }
+      }
 
-        const pendingRequestIds = await stores.connectionUsageStore.findPendingCertificateRequestIdsValidatingThrough(
-          connection.id,
-          PENDING_DCV_REQUESTS_SHOWN + 1
-        );
-        if (pendingRequestIds.length) {
-          const shownIds = pendingRequestIds.slice(0, PENDING_DCV_REQUESTS_SHOWN).join(", ");
-          throw new RuleViolationError({
-            message: `Cannot delete this App Connection because ${pendingRequestIds.length === 1 ? "a pending certificate request still has" : "pending certificate requests still have"} DNS validation records created through it (${shownIds}${pendingRequestIds.length > PENDING_DCV_REQUESTS_SHOWN ? ", and more" : ""}). Wait for them to be issued or fail, or cancel them, then try again.`
-          });
-        }
-
-        return stores.appConnectionStore.delete(connection);
-      });
-
-      if (!deleted) throw notFound(connectionId);
-      return await this.reveal(deleted);
-    } catch (error) {
-      if (isDatabaseError(error, DatabaseErrorCode.ForeignKeyViolation)) {
-        const { constraint } = error.error as { constraint?: string };
+      // Use the stored ID, not the request's spelling: these match it as text inside JSON.
+      if (await stores.connectionUsageStore.hasExternalCaValidatingThrough(connection.id)) {
         throw new RuleViolationError({
           message:
-            (constraint && DELETE_BLOCKERS[constraint]) ||
-            "Cannot delete App Connection with existing connections. Remove all existing connections and try again."
+            "Cannot delete this App Connection because one or more external certificate authorities validate domains in DNS zones linked through it. Remove those DNS zones from the certificate authorities first."
         });
       }
-      throw error;
-    }
+
+      const pendingRequestIds = await stores.connectionUsageStore.findPendingCertificateRequestIdsValidatingThrough(
+        connection.id,
+        PENDING_DCV_REQUESTS_SHOWN + 1
+      );
+      if (pendingRequestIds.length) {
+        const shownIds = pendingRequestIds.slice(0, PENDING_DCV_REQUESTS_SHOWN).join(", ");
+        throw new RuleViolationError({
+          message: `Cannot delete this App Connection because ${pendingRequestIds.length === 1 ? "a pending certificate request still has" : "pending certificate requests still have"} DNS validation records created through it (${shownIds}${pendingRequestIds.length > PENDING_DCV_REQUESTS_SHOWN ? ", and more" : ""}). Wait for them to be issued or fail, or cancel them, then try again.`
+        });
+      }
+
+      return stores.appConnectionStore.delete(connection);
+    });
+
+    if (!deleted) throw notFound(connectionId);
+    return await this.reveal(deleted);
   }
 
   async findAppConnectionUsageById(provider: AppConnectionProvider, connectionId: string, actor: TActorContext) {
@@ -778,24 +737,32 @@ export class AppConnectionsService implements TAppConnectionsService {
     if (isAutoRotationEnabled === false) {
       // Keep the schedule, just stop running it. New creds already stopped it.
       if (!hasNewCredentials && existingRotation) {
-        await updateCredentialRotation(stores, { connectionId, isAutoRotationEnabled: false });
+        await updateCredentialRotation(stores, { connectionId, isAutoRotationEnabled: false }, this.rotationTiming);
       }
       return undefined;
     }
 
     // New creds tore the rotation down before the save, so restart it on the requested or previous schedule.
     if (hasNewCredentials && existingRotation) {
-      await updateCredentialRotation(stores, {
-        connectionId,
-        isAutoRotationEnabled: true,
-        rotationInterval: rotation?.rotationInterval ?? existingRotation.rotationInterval,
-        rotateAtUtc: rotation?.rotateAtUtc ?? existingRotation.rotateAtUtc
-      });
+      await updateCredentialRotation(
+        stores,
+        {
+          connectionId,
+          isAutoRotationEnabled: true,
+          rotationInterval: rotation?.rotationInterval ?? existingRotation.rotationInterval,
+          rotateAtUtc: rotation?.rotateAtUtc ?? existingRotation.rotateAtUtc
+        },
+        this.rotationTiming
+      );
       return undefined;
     }
 
     if (existingRotation && isAutoRotationEnabled === true) {
-      await updateCredentialRotation(stores, { connectionId, isAutoRotationEnabled: true, ...rotation });
+      await updateCredentialRotation(
+        stores,
+        { connectionId, isAutoRotationEnabled: true, ...rotation },
+        this.rotationTiming
+      );
       return undefined;
     }
 
@@ -813,7 +780,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     }
 
     if (existingRotation && rotation) {
-      await updateCredentialRotation(stores, { connectionId, ...rotation });
+      await updateCredentialRotation(stores, { connectionId, ...rotation }, this.rotationTiming);
     }
     return undefined;
   }
@@ -836,17 +803,5 @@ export class AppConnectionsService implements TAppConnectionsService {
     const project = await this.projectsService.findProject(projectId);
     if (!project) throw new RuleViolationError({ message: `Could not find project with ID ${projectId}` });
     return project.type;
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  private explainWriteFailure(error: unknown, name?: string) {
-    if (isDatabaseError(error, DatabaseErrorCode.UniqueViolation)) {
-      return new RuleViolationError({ message: `An App Connection with the name "${name}" already exists` });
-    }
-    // The only FK a write can break is the GitHub App link, if the app got deleted meanwhile.
-    if (isDatabaseError(error, DatabaseErrorCode.ForeignKeyViolation)) {
-      return new RuleViolationError({ message: "The selected GitHub App no longer exists. Please try again." });
-    }
-    return error;
   }
 }

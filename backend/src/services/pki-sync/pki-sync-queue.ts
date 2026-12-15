@@ -3,11 +3,7 @@ import { AxiosError } from "axios";
 import { Job } from "bullmq";
 import { randomUUID } from "crypto";
 
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency,
-  TConnectionAccessService
-} from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -85,12 +81,9 @@ type TPkiSyncQueueFactoryDep = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
-  keyStore: Pick<
-    TKeyStoreFactory,
-    "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
-  >;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   pkiSyncDAL: Pick<
     TPkiSyncDALFactory,
     | "findById"
@@ -181,12 +174,6 @@ export const pkiSyncQueueFactory = ({
     description: "PKI Sync - remove certificates errors",
     unit: "1"
   });
-
-  const $tryAdmitConnectionConcurrency = (connectionId: string, targetHost?: string) =>
-    tryAdmitAppConnectionConcurrency(keyStore, connectionId, targetHost);
-
-  const $releaseConnectionConcurrency = (connectionId: string, targetHost?: string) =>
-    releaseAppConnectionConcurrency(keyStore, connectionId, targetHost);
 
   const $certificatesForSync = (pkiSync: TPkiSyncRaw) =>
     buildCertificateMap(pkiSync, {
@@ -918,7 +905,7 @@ export const pkiSyncQueueFactory = ({
       }
     }
 
-    if (needsConnectionSlot && !(await $tryAdmitConnectionConcurrency(connectionId, targetHost))) {
+    if (needsConnectionSlot && !(await connectionAccessService.tryClaimJobSlot(connectionId, targetHost))) {
       await connectionLock?.release();
       await $handleAcquireLockFailure(job as PkiSyncActionJob);
 
@@ -934,7 +921,7 @@ export const pkiSyncQueueFactory = ({
         PKI_SYNC_LOCK_TTL_MS
       );
     } catch (e) {
-      if (needsConnectionSlot) await $releaseConnectionConcurrency(connectionId, targetHost);
+      if (needsConnectionSlot) await connectionAccessService.releaseJobSlot(connectionId, targetHost);
       await connectionLock?.release();
       await $handleAcquireLockFailure(job as PkiSyncActionJob);
 
@@ -962,7 +949,7 @@ export const pkiSyncQueueFactory = ({
       }
     } finally {
       keepAlive?.stop();
-      if (needsConnectionSlot) await $releaseConnectionConcurrency(connectionId, targetHost);
+      if (needsConnectionSlot) await connectionAccessService.releaseJobSlot(connectionId, targetHost);
 
       await Promise.allSettled([lock.release(), connectionLock?.release()]);
     }

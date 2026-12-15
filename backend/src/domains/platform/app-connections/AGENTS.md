@@ -17,6 +17,9 @@ and the code that talks to each provider.
   - `saveRefreshedCredentials(id, credentials, { ifCurrentHash })` takes plaintext and encrypts it. Pass the
     `credentialsHash` you revealed so you don't clobber a concurrent refresh.
   - Never query `app_connections` or touch its encrypted columns yourself.
+  - A job that calls a provider claims a slot with `tryClaimJobSlot(id, targetHost?)` and frees it with
+    `releaseJobSlot`, so one connection never runs more jobs at once than the provider tolerates.
+  - Gate a feature on an enterprise provider with `assertProviderOnPlan(provider, orgId, refusal)`.
 - To share a tx, use `connectionAccessService.within(sealKnexTransaction(tx))`. You get `findById`, `reveal`,
   `saveRefreshedCredentials` and `lockExistingForKeyShare`, nothing else.
 - Everything here throws domain errors (`RuleViolationError`, `EntityNotFoundError`, `PermissionDeniedError`,
@@ -55,7 +58,10 @@ and the code that talks to each provider.
   - All encryption goes through `helpers/connection-cipher.ts` (project key, else org key) and all permission checks
     through `ConnectionPermissions` (`helpers/connection-permissions.ts`), which picks org vs project from the
     connection.
-- `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, `ConnectionUsageStore`. Each has a contract suite
+- `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, `ConnectionUsageStore`, and
+  `ConnectionJobSlotCache` (Redis counters behind the job slots). `AppConnectionStore` turns a name collision, a
+  deleted GitHub App and a foreign key blocking a delete into `RuleViolationError`s, so services never read Postgres
+  error codes. Each has a contract suite
   in `testing/` that runs on the in-memory double and on Postgres. Seed the doubles like the tables
   (`InMemoryConnectionUsageStore.usageRows`) so they filter the way the queries do. Stores return models (mapped in
   `data-access/row-mappers.ts`); only `listByGateway` and `ConnectionUsageStore` return read-only projections.
@@ -118,7 +124,7 @@ exception is gone.
   commit together.
 - **`ce/` imports the three `ee/` providers** in the type union, credential schema map, provider registry,
   `provider-lookups.ts` and `router/index.ts`, because the API lists every provider regardless of license and the
-  license check runs per request (`enterpriseAppCheck`).
+  license check runs per request (`enterpriseAppCheck` in `services/helpers/`).
 - **Legacy DALs query `app_connections`.** Secret syncs, PKI syncs, secret rotations and scanning data sources join
   it and pass the row (ciphertext included) to their services, which decrypt via
   `connectionAccessService.revealStored(row)`. PAM accounts read a recording connection's provider, GitHub Apps
