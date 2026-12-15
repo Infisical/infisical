@@ -123,12 +123,16 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
           (!filter.provider || record.app === filter.provider) &&
           ("projectId" in filter ? record.projectId === filter.projectId : record.orgId === filter.orgId)
       )
-      .map((record) => ({
-        ...record,
-        project: record.projectId
-          ? { id: record.projectId, name: "project", type: "secret-manager", slug: "project" }
-          : null
-      }));
+      .map((record) => {
+        const rotation = [...this.state.rotations.values()].find((row) => row.connectionId === record.id);
+        return {
+          connection: AppConnection.restore({ ...record }),
+          rotation: rotation ? CredentialRotation.restore(rotation) : null,
+          project: record.projectId
+            ? { id: record.projectId, name: "project", type: "secret-manager", slug: "project" }
+            : null
+        };
+      });
   }
 
   async insert(connection: AppConnection) {
@@ -242,11 +246,7 @@ export class InMemoryCredentialRotationStore implements TCredentialRotationStore
     if (!row || !connection) return null;
     return {
       rotation: CredentialRotation.restore(row),
-      connection: {
-        orgId: connection.orgId,
-        name: connection.name,
-        isAutoRotationEnabled: connection.isAutoRotationEnabled
-      }
+      connection: AppConnection.restore({ ...connection })
     };
   }
 

@@ -88,12 +88,20 @@ export const describeCredentialRotationStoreContract = (
       const found = await harness.store.findByIdWithConnection(rotation.id);
 
       expect(found?.rotation.id).toBe(rotation.id);
-      expect(found?.connection).toEqual({
-        orgId: connection.orgId,
-        name: connection.name,
-        isAutoRotationEnabled: false
-      });
+      expect(found?.connection.toJSON()).toEqual((await harness.connectionStore.findById(connection.id))?.toJSON());
+      expect(found?.connection.isAutoRotationEnabled).toBe(false);
       expect(await harness.store.findByIdWithConnection(randomUUID())).toBeNull();
+    });
+
+    test("lists a connection with its rotation", async () => {
+      const harness = await setup();
+      const connection = await newConnection(harness);
+      const rotation = await harness.store.insert(rotationFor(connection.id));
+
+      const [listed] = await harness.connectionStore.listWithDetails({ orgId: connection.orgId });
+
+      expect(listed.connection.toJSON()).toEqual(connection);
+      expect(listed.rotation?.toJSON()).toEqual(rotation.toJSON());
     });
 
     test("saves a schedule change and leaves the other fields alone", async () => {

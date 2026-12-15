@@ -82,11 +82,12 @@ export const describeAppConnectionStoreContract = (name: string, setup: () => Pr
       const projectLevel = await store.insert(connectionIn({ orgId, projectId }));
 
       const inProject = await store.listWithDetails({ projectId });
-      expect(inProject.map((c) => c.id)).toEqual([projectLevel.id]);
+      expect(inProject.map((c) => c.connection.id)).toEqual([projectLevel.id]);
       expect(inProject[0].project).toMatchObject({ id: projectId });
+      expect(inProject[0].rotation).toBeNull();
 
       const inOrg = await store.listWithDetails({ orgId, provider: AppConnectionProvider.AWS });
-      expect(inOrg.map((c) => c.id).sort()).toEqual([orgLevel.id, projectLevel.id].sort());
+      expect(inOrg.map((c) => c.connection.id).sort()).toEqual([orgLevel.id, projectLevel.id].sort());
       expect(await store.listWithDetails({ orgId, provider: AppConnectionProvider.GCP })).toEqual([]);
     });
 

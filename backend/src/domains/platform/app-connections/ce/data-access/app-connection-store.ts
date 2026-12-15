@@ -1,11 +1,15 @@
-import { TableName, TAppConnections } from "@app/db/schemas";
+import {
+  AppConnectionCredentialRotationsSchema,
+  TableName,
+  TAppConnectionCredentialRotations,
+  TAppConnections
+} from "@app/db/schemas";
 import { inList, TReadOptions, toCount, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
 
-import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
+import { AppConnection } from "../models/app-connection";
 import { AppConnectionProvider } from "../models/app-connection-enums";
-import { AppConnectionCredentialRotationStatus } from "../models/credential-rotation/app-connection-credential-rotation-enums";
 import { AppConnectionCredentialRotationRotateAtUtcSchema } from "../models/credential-rotation/app-connection-credential-rotation-schemas";
 import {
   TAppConnectionListing,
@@ -14,27 +18,11 @@ import {
   TGatewayConnectionSummary,
   TSaveCondition
 } from "../services/dependencies";
+import { selectJoinedColumns, splitJoinedRow } from "./joined-columns";
+import { connectionFromRow, rotationFromRow } from "./row-mappers";
 
-const toRecord = (row: TAppConnections): TAppConnectionRecord => ({
-  id: row.id,
-  name: row.name,
-  description: row.description ?? null,
-  app: row.app as AppConnectionProvider,
-  method: row.method,
-  encryptedCredentials: row.encryptedCredentials,
-  encryptedConfiguration: row.encryptedConfiguration ?? null,
-  version: row.version,
-  orgId: row.orgId,
-  projectId: row.projectId ?? null,
-  gatewayId: row.gatewayId ?? null,
-  gatewayPoolId: row.gatewayPoolId ?? null,
-  isPlatformManagedCredentials: row.isPlatformManagedCredentials ?? null,
-  isAutoRotationEnabled: row.isAutoRotationEnabled,
-  createdAt: row.createdAt,
-  updatedAt: row.updatedAt
-});
-
-const toModel = (row: TAppConnections) => AppConnection.restore(toRecord(row));
+const ROTATION_PREFIX = "rotation_";
+const ROTATION_COLUMNS = Object.keys(AppConnectionCredentialRotationsSchema.shape);
 
 export class AppConnectionStore implements TAppConnectionStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -42,7 +30,7 @@ export class AppConnectionStore implements TAppConnectionStore {
   async findById(id: string, options?: TReadOptions): Promise<AppConnection | null> {
     try {
       const row = await this.connection.reader(options)(TableName.AppConnection).where({ id }).first();
-      return row ? toModel(row) : null;
+      return row ? connectionFromRow(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: findById" });
     }
@@ -59,7 +47,7 @@ export class AppConnectionStore implements TAppConnectionStore {
       const query = knex(TableName.AppConnection).where(inList(knex, `${TableName.AppConnection}.id`, ids, "uuid"));
       if (filter.orgId) void query.where({ orgId: filter.orgId });
       if (filter.provider) void query.where({ app: filter.provider });
-      return (await query).map(toModel);
+      return (await query).map(connectionFromRow);
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: findByIds" });
     }
@@ -74,7 +62,7 @@ export class AppConnectionStore implements TAppConnectionStore {
         .reader(options)(TableName.AppConnection)
         .where(projectId ? { name, projectId } : { name, orgId, projectId: null })
         .first();
-      return row ? toModel(row) : null;
+      return row ? connectionFromRow(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: findByName" });
     }
@@ -92,7 +80,7 @@ export class AppConnectionStore implements TAppConnectionStore {
             ? { app: filter.provider, projectId: filter.projectId }
             : { app: filter.provider, orgId: filter.orgId, projectId: null }
         );
-      return rows.map(toModel);
+      return rows.map(connectionFromRow);
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: listByProvider" });
     }
@@ -115,55 +103,38 @@ export class AppConnectionStore implements TAppConnectionStore {
         )
         .select(selectAllTableCols(TableName.AppConnection))
         .select(
-          knex.ref("rotationInterval").withSchema(TableName.AppConnectionCredentialRotation).as("rotationInterval"),
-          knex.ref("rotateAtUtc").withSchema(TableName.AppConnectionCredentialRotation).as("rotateAtUtc"),
-          knex.ref("rotationStatus").withSchema(TableName.AppConnectionCredentialRotation).as("rotationStatus"),
-          knex
-            .ref("encryptedLastRotationMessage")
-            .withSchema(TableName.AppConnectionCredentialRotation)
-            .as("encryptedLastRotationMessage"),
-          knex.ref("nextRotationAt").withSchema(TableName.AppConnectionCredentialRotation).as("nextRotationAt"),
+          ...selectJoinedColumns(knex, TableName.AppConnectionCredentialRotation, ROTATION_COLUMNS, ROTATION_PREFIX),
           knex.ref("name").withSchema(TableName.Project).as("projectName"),
           knex.ref("type").withSchema(TableName.Project).as("projectType"),
           knex.ref("slug").withSchema(TableName.Project).as("projectSlug")
         );
       if (filter.provider) void query.where(`${TableName.AppConnection}.app`, filter.provider);
 
-      const rows = await query;
+      const rows = (await query) as Record<string, unknown>[];
 
-      return rows.map(
-        ({
-          projectName,
-          projectSlug,
-          projectType,
-          rotationInterval,
-          rotateAtUtc,
-          rotationStatus,
-          encryptedLastRotationMessage,
-          nextRotationAt,
-          ...row
-        }) => {
-          const schedule = rotateAtUtc
-            ? AppConnectionCredentialRotationRotateAtUtcSchema.safeParse(rotateAtUtc)
-            : undefined;
+      return rows.map((row) => {
+        const { main, joined } = splitJoinedRow(row, ROTATION_PREFIX);
+        const { projectName, projectSlug, projectType, ...connectionRow } = main as TAppConnections & {
+          projectName: string;
+          projectSlug: string;
+          projectType: string;
+        };
+        // A rotation whose stored schedule doesn't parse is left out of the listing.
+        const schedule = joined?.rotateAtUtc
+          ? AppConnectionCredentialRotationRotateAtUtcSchema.safeParse(joined.rotateAtUtc)
+          : undefined;
 
-          return {
-            ...toRecord(row),
-            rotation: schedule?.success
-              ? {
-                  rotationInterval,
-                  nextRotationAt,
-                  encryptedLastRotationMessage,
-                  rotationStatus: rotationStatus as AppConnectionCredentialRotationStatus,
-                  rotateAtUtc: schedule.data
-                }
-              : undefined,
-            project: row.projectId
-              ? { id: row.projectId, name: projectName, type: projectType, slug: projectSlug }
-              : null
-          };
-        }
-      );
+        return {
+          connection: connectionFromRow(connectionRow),
+          rotation:
+            joined && schedule?.success
+              ? rotationFromRow({ ...(joined as TAppConnectionCredentialRotations), rotateAtUtc: schedule.data })
+              : null,
+          project: connectionRow.projectId
+            ? { id: connectionRow.projectId, name: projectName, type: projectType, slug: projectSlug }
+            : null
+        };
+      });
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: listWithDetails" });
     }
@@ -174,7 +145,7 @@ export class AppConnectionStore implements TAppConnectionStore {
       // DB sets the timestamps so they follow its clock, not the pod's.
       const { createdAt, updatedAt, ...columns } = connection.toJSON();
       const [row] = await this.connection.writer()(TableName.AppConnection).insert(columns).returning("*");
-      return toModel(row);
+      return connectionFromRow(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: insert" });
     }
@@ -186,7 +157,7 @@ export class AppConnectionStore implements TAppConnectionStore {
       if (condition.ifCredentials) void query.where({ encryptedCredentials: condition.ifCredentials });
       // Always write orgId so even a no-op save bumps updatedAt.
       const [row] = await query.update({ orgId: connection.orgId, ...connection.pendingChanges() }).returning("*");
-      return row ? toModel(row) : null;
+      return row ? connectionFromRow(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: save" });
     }
@@ -198,7 +169,7 @@ export class AppConnectionStore implements TAppConnectionStore {
       // Check deferred FKs now, so an in-use connection fails here and the caller can say what's using it.
       await knex.raw("SET CONSTRAINTS ALL IMMEDIATE");
       const [row] = await knex(TableName.AppConnection).where({ id: connection.id }).delete().returning("*");
-      return row ? toModel(row) : null;
+      return row ? connectionFromRow(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: delete" });
     }

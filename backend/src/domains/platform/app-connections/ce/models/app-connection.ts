@@ -74,7 +74,7 @@ export class AppConnection {
     private gatewayId: string | null,
     private gatewayPoolId: string | null,
     private isPlatformManagedCredentials: boolean | null,
-    private isAutoRotationEnabled: boolean,
+    private autoRotationEnabled: boolean,
     private readonly createdAt: Date,
     private readonly updatedAt: Date
   ) {}
@@ -125,6 +125,10 @@ export class AppConnection {
 
   get name() {
     return this.connectionName;
+  }
+
+  get isAutoRotationEnabled() {
+    return this.autoRotationEnabled;
   }
 
   get encryptedCredentials() {
@@ -243,12 +247,12 @@ export class AppConnection {
 
   // The rotation schedule lives on its own row; this is whether it runs.
   enableAutoRotation() {
-    this.isAutoRotationEnabled = true;
+    this.autoRotationEnabled = true;
     this.mark("isAutoRotationEnabled");
   }
 
   disableAutoRotation() {
-    this.isAutoRotationEnabled = false;
+    this.autoRotationEnabled = false;
     this.mark("isAutoRotationEnabled");
   }
 
@@ -296,7 +300,7 @@ export class AppConnection {
       gatewayId: this.gatewayId,
       gatewayPoolId: this.gatewayPoolId,
       isPlatformManagedCredentials: this.isPlatformManagedCredentials,
-      isAutoRotationEnabled: this.isAutoRotationEnabled,
+      isAutoRotationEnabled: this.autoRotationEnabled,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt
     };

@@ -1,32 +1,20 @@
-import { TableName, TAppConnectionCredentialRotations } from "@app/db/schemas";
+import { AppConnectionsSchema, TableName, TAppConnectionCredentialRotations, TAppConnections } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
 
-import {
-  AppConnectionCredentialRotationStatus,
-  AppConnectionCredentialRotationStrategy
-} from "../models/credential-rotation/app-connection-credential-rotation-enums";
+import { AppConnection } from "../models/app-connection";
 import {
   CredentialRotation,
   TCredentialRotationChanges,
   TCredentialRotationRecord
 } from "../models/credential-rotation/credential-rotation";
-import { TRotateAtUtc } from "../models/credential-rotation/rotation-schedule";
-import { TCredentialRotationStore, TRotationConnectionSummary } from "../services/dependencies";
+import { TCredentialRotationStore } from "../services/dependencies";
+import { selectJoinedColumns, splitJoinedRow } from "./joined-columns";
+import { connectionFromRow, rotationFromRow } from "./row-mappers";
 
-const toModel = (row: TAppConnectionCredentialRotations) =>
-  CredentialRotation.restore({
-    ...row,
-    strategy: row.strategy as AppConnectionCredentialRotationStrategy,
-    rotateAtUtc: row.rotateAtUtc as TRotateAtUtc,
-    rotationStatus: row.rotationStatus as AppConnectionCredentialRotationStatus,
-    lastRotationAttemptedAt: row.lastRotationAttemptedAt ?? null,
-    lastRotatedAt: row.lastRotatedAt ?? null,
-    encryptedLastRotationMessage: row.encryptedLastRotationMessage ?? null,
-    lastRotationJobId: row.lastRotationJobId ?? null,
-    nextRotationAt: row.nextRotationAt ?? null
-  });
+const CONNECTION_PREFIX = "connection_";
+const CONNECTION_COLUMNS = Object.keys(AppConnectionsSchema.shape);
 
 // The schedule is a jsonb column, which takes a JSON string.
 const toColumns = <T extends Partial<TCredentialRotationRecord>>({ rotateAtUtc, ...fields }: T) => ({
@@ -43,7 +31,7 @@ export class CredentialRotationStore implements TCredentialRotationStore {
         .reader(options)(TableName.AppConnectionCredentialRotation)
         .where(`${TableName.AppConnectionCredentialRotation}.connectionId`, connectionId)
         .first();
-      return row ? toModel(row) : null;
+      return row ? rotationFromRow(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "CredentialRotation: findByConnectionId" });
     }
@@ -52,7 +40,7 @@ export class CredentialRotationStore implements TCredentialRotationStore {
   async findByIdWithConnection(
     id: string,
     options?: TReadOptions
-  ): Promise<{ rotation: CredentialRotation; connection: TRotationConnectionSummary } | null> {
+  ): Promise<{ rotation: CredentialRotation; connection: AppConnection } | null> {
     try {
       const knex = this.connection.reader(options);
       const row = (await knex(TableName.AppConnectionCredentialRotation)
@@ -64,21 +52,17 @@ export class CredentialRotationStore implements TCredentialRotationStore {
         )
         .select(
           selectAllTableCols(TableName.AppConnectionCredentialRotation),
-          knex.ref("orgId").withSchema(TableName.AppConnection),
-          knex.ref("name").withSchema(TableName.AppConnection).as("connectionName"),
-          knex.ref("isAutoRotationEnabled").withSchema(TableName.AppConnection)
+          ...selectJoinedColumns(knex, TableName.AppConnection, CONNECTION_COLUMNS, CONNECTION_PREFIX)
         )
-        .first()) as
-        | (TAppConnectionCredentialRotations & {
-            orgId: string;
-            connectionName: string;
-            isAutoRotationEnabled: boolean;
-          })
-        | undefined;
+        .first()) as Record<string, unknown> | undefined;
       if (!row) return null;
 
-      const { orgId, connectionName, isAutoRotationEnabled, ...rotation } = row;
-      return { rotation: toModel(rotation), connection: { orgId, name: connectionName, isAutoRotationEnabled } };
+      const { main, joined } = splitJoinedRow(row, CONNECTION_PREFIX);
+      if (!joined) return null;
+      return {
+        rotation: rotationFromRow(main as TAppConnectionCredentialRotations),
+        connection: connectionFromRow(joined as TAppConnections)
+      };
     } catch (error) {
       throw new DatabaseError({ error, name: "CredentialRotation: findByIdWithConnection" });
     }
@@ -96,7 +80,7 @@ export class CredentialRotationStore implements TCredentialRotationStore {
         .where(`${TableName.AppConnection}.isAutoRotationEnabled`, true)
         .where(`${TableName.AppConnectionCredentialRotation}.nextRotationAt`, "<=", rotateBy)
         .select(selectAllTableCols(TableName.AppConnectionCredentialRotation));
-      return (rows as TAppConnectionCredentialRotations[]).map(toModel);
+      return (rows as TAppConnectionCredentialRotations[]).map(rotationFromRow);
     } catch (error) {
       throw new DatabaseError({ error, name: "CredentialRotation: listDue" });
     }
@@ -110,7 +94,7 @@ export class CredentialRotationStore implements TCredentialRotationStore {
         .writer()(TableName.AppConnectionCredentialRotation)
         .insert(toColumns(record))
         .returning("*");
-      return toModel(row);
+      return rotationFromRow(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "CredentialRotation: insert" });
     }

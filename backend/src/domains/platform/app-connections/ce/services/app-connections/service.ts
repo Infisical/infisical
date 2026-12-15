@@ -46,7 +46,7 @@ import {
   TCredentialRotationChangeDeps,
   updateCredentialRotation
 } from "../helpers/credential-rotation-changes";
-import { decryptAppConnection } from "../helpers/decrypt-app-connection";
+import { decryptAppConnection, decryptListedConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 import { LegacyPorts } from "../helpers/legacy-ports";
 import { groupConnectionUsageByProject, TConnectionProjectUsage } from "./connection-usage";
@@ -198,8 +198,8 @@ export class AppConnectionsService implements TAppConnectionsService {
 
     const decrypted = await Promise.all(
       listings
-        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-        .map((listing) => decryptAppConnection(listing, this.kmsDataKeyService))
+        .sort((a, b) => a.connection.name.toLowerCase().localeCompare(b.connection.name.toLowerCase()))
+        .map((listing) => decryptListedConnection(listing, this.kmsDataKeyService))
     );
 
     return decrypted.map((connection) => this.providers.withFederatedCredential(connection));
@@ -720,7 +720,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     permission.assert(projectConnectionCheck("Read"));
 
     return (await this.stores.appConnectionStore.listWithDetails({ projectId, provider })).filter((listing) =>
-      permission.can(projectConnectionCheck("Read", listing.id))
+      permission.can(projectConnectionCheck("Read", listing.connection.id))
     );
   }
 
@@ -729,7 +729,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     permission.assert(orgConnectionCheck("Read"));
 
     return (await this.stores.appConnectionStore.listWithDetails({ orgId: actor.org.id, provider })).filter((listing) =>
-      permission.can(orgConnectionCheck("Read", listing.id))
+      permission.can(orgConnectionCheck("Read", listing.connection.id))
     );
   }
 

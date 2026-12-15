@@ -60,6 +60,8 @@ catalog, and the code that talks to each provider.
 - `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, and `ConnectionUsageStore`, each with a contract
   suite in `testing/` that runs on its in-memory double and on Postgres. Seed the in-memory doubles like the tables
   (`InMemoryConnectionUsageStore.usageRows`), so they filter by connection the way the queries do.
+  Stores return `AppConnection` and `CredentialRotation` (rows become models in `data-access/row-mappers.ts`); only
+  `listByGateway` and `ConnectionUsageStore` return read-only projections, for what other products hold.
   `AppConnectionStore.save` writes only what the model changed; `ifCredentials` makes it a compare-and-set on the
   credentials the caller read, for refreshes that race a rotation.
 - `clients/<provider>/`: the calls to each external service. `<provider>-connection-service.ts` is a class
