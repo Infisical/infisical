@@ -47,6 +47,58 @@ describe("maskSecretsInText", () => {
   test("should mask secrets with special characters literally", () => {
     expect(maskSecretsInText("p=a.*b$1 q=aXXb", ["a.*b$1"], R)).toBe(`p=${R} q=aXXb`);
   });
+
+  test("should mask exactly what a check at every position would", () => {
+    let seed = 7;
+    const random = (limit: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % limit;
+    };
+    const word = (length: number) => Array.from({ length }, () => "ab"[random(2)]).join("");
+    // Overlapping matches are hidden as one; matches that only touch are hidden separately.
+    const bruteForce = (text: string, secrets: string[]) => {
+      const ranges: [number, number][] = [];
+      for (const secret of secrets) {
+        for (let at = 0; at + secret.length <= text.length; at += 1) {
+          if (text.startsWith(secret, at)) ranges.push([at, at + secret.length]);
+        }
+      }
+      ranges.sort((a, b) => a[0] - b[0]);
+      let masked = "";
+      let cursor = 0;
+      let open: [number, number] | undefined;
+      for (const range of [...ranges, [Infinity, Infinity] as [number, number]]) {
+        if (open && range[0] < open[1]) open[1] = Math.max(open[1], range[1]);
+        else {
+          if (open) {
+            masked += text.slice(cursor, open[0]) + R;
+            [, cursor] = open;
+          }
+          open = [...range];
+        }
+      }
+      return masked + text.slice(cursor);
+    };
+
+    for (let round = 0; round < 2000; round += 1) {
+      const text = word(1 + random(24));
+      const secrets = [word(1 + random(5)), word(1 + random(5))];
+
+      expect(maskSecretsInText(text, secrets, R)).toBe(bruteForce(text, secrets));
+    }
+  });
+
+  test.each([
+    ["a run of one character", "a".repeat(256 * 1024), "a".repeat(512 * 1024)],
+    ["a repeated pair", "ab".repeat(128 * 1024), "ab".repeat(256 * 1024)],
+    ["a near match at every position", `${"a".repeat(256 * 1024 - 1)}b`, `${"a".repeat(512 * 1024)}b`]
+  ])("should stay linear on %s", (_name, secret, text) => {
+    const started = performance.now();
+    const masked = maskSecretsInText(text, [secret], R);
+
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(masked.startsWith(R) || masked.endsWith(R)).toBe(true);
+  });
 });
 
 describe("createEscapedTextMasker", () => {
@@ -139,6 +191,20 @@ describe("maskSecretsInValue", () => {
     const masked = maskSecretsInValue({ hunter22: 1, s3cret11: 2, [`${R} (2)`]: 3 }, ["hunter22", "s3cret11"], R);
 
     expect(Object.values(masked as object).sort()).toEqual([1, 2, 3]);
+  });
+
+  test("should stay linear when thousands of keys mask to the same text", () => {
+    const value: Record<string, number> = {};
+    for (let index = 0; index < 8192; index += 1) {
+      const key = index.toString(2).padStart(13, "0").replace(/0/g, "aaaa-").replace(/1/g, "bbbb-");
+      value[key] = index;
+    }
+
+    const started = performance.now();
+    const masked = maskSecretsInValue(value, ["aaaa", "bbbb"], R) as Record<string, number>;
+
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(Object.values(masked).sort((a, b) => a - b)).toEqual(Object.values(value));
   });
 
   test("should keep a __proto__ key as an entry instead of setting the result's prototype", () => {

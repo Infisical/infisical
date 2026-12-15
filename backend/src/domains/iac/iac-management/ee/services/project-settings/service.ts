@@ -9,8 +9,8 @@ import {
 
 import { IacProjectSettings, TIacExecutionSettings } from "../../models/iac-project-settings";
 import { IacRun } from "../../models/iac-run";
-import { iacProjectLock, TIacClock, TIacStores, TIacProjectSettingsStore } from "../dependencies";
-import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
+import { TIacClock, TIacStores, TIacProjectSettingsStore } from "../dependencies";
+import { endRun, findRunOrThrow, lockOrCreateProjectSettings } from "../helpers/run-lifecycle";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
 type TProjectInput = { actor: TActorContext; projectId: string };
@@ -37,21 +37,13 @@ export class IacProjectSettingsService implements TIacProjectSettingsService {
     private readonly clock: TIacClock
   ) {}
 
-  // A project gets its settings the first time anyone opens it, so creating a project needs no IaC step.
+  // A project with no stored settings reads as the defaults; the first write stores them.
   async getProjectSettings({ actor, projectId }: TProjectInput): Promise<IacProjectSettings> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacSettingsActions.Read, subject: ProjectPermissionSub.IacSettings });
 
     const existing = await this.projectSettingsStore.findByProjectId(projectId);
-    if (existing) return existing;
-    return this.transactionRunner.run(async ({ stores }) => {
-      await stores.locks.acquire(iacProjectLock(projectId));
-      const raced = await stores.projectSettingsStore.findByProjectId(projectId);
-      if (raced) return raced;
-      const projectSettings = IacProjectSettings.create({ projectId, orgId: permission.project.orgId });
-      await stores.projectSettingsStore.insert(projectSettings);
-      return projectSettings;
-    });
+    return existing ?? IacProjectSettings.create({ projectId, orgId: permission.project.orgId });
   }
 
   async updateProjectSettings({
@@ -63,10 +55,9 @@ export class IacProjectSettingsService implements TIacProjectSettingsService {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacSettingsActions.Edit, subject: ProjectPermissionSub.IacSettings });
     if (!settings && !executor) throw new RuleViolationError({ message: "Nothing to update" });
-    await this.getProjectSettings({ actor, projectId });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, projectId);
+      const projectSettings = await lockOrCreateProjectSettings(stores, { projectId, orgId: permission.project.orgId });
       if (settings) projectSettings.configure(settings);
       if (executor) projectSettings.setExecutor(executor);
       await stores.projectSettingsStore.save(projectSettings);
@@ -81,7 +72,7 @@ export class IacProjectSettingsService implements TIacProjectSettingsService {
     if (!userId) throw new RuleViolationError({ message: "Only a user can lock a project" });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, projectId);
+      const projectSettings = await lockOrCreateProjectSettings(stores, { projectId, orgId: permission.project.orgId });
       projectSettings.lockByUser(userId, reason, this.clock.now());
       await stores.projectSettingsStore.save(projectSettings);
       return projectSettings;
@@ -95,7 +86,7 @@ export class IacProjectSettingsService implements TIacProjectSettingsService {
     if (!userId) throw new RuleViolationError({ message: "Only a user can unlock a project" });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, projectId);
+      const projectSettings = await lockOrCreateProjectSettings(stores, { projectId, orgId: permission.project.orgId });
       projectSettings.unlockByUser(userId);
       await stores.projectSettingsStore.save(projectSettings);
       return projectSettings;
@@ -110,7 +101,7 @@ export class IacProjectSettingsService implements TIacProjectSettingsService {
     permission.assert({ action: ProjectPermissionIacStateActions.ForceUnlock, subject: ProjectPermissionSub.IacState });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, projectId);
+      const projectSettings = await lockOrCreateProjectSettings(stores, { projectId, orgId: permission.project.orgId });
       const now = this.clock.now();
       const { runId } = projectSettings.forceUnlock();
       await stores.projectSettingsStore.save(projectSettings);

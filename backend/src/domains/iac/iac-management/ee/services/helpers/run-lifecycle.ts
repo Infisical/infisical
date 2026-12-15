@@ -13,6 +13,20 @@ export const lockProjectSettings = async (stores: TIacStores, projectId: string)
   return projectSettings;
 };
 
+// For a write made by a person: a project has no settings row until the first one, so that reading the settings never
+// writes. Runs and jobs keep using lockProjectSettings, since a project that never saved settings has no executor.
+export const lockOrCreateProjectSettings = async (
+  stores: TIacStores,
+  { projectId, orgId }: { projectId: string; orgId: string }
+): Promise<IacProjectSettings> => {
+  await stores.locks.acquire(iacProjectLock(projectId));
+  const existing = await stores.projectSettingsStore.findByProjectId(projectId);
+  if (existing) return existing;
+  const projectSettings = IacProjectSettings.create({ projectId, orgId });
+  await stores.projectSettingsStore.insert(projectSettings);
+  return projectSettings;
+};
+
 export const findRunOrThrow = async (stores: TIacStores, projectId: string, runId: string): Promise<IacRun> => {
   const run = await stores.runStore.findById(projectId, runId);
   if (!run) throw new EntityNotFoundError({ message: `Run '${runId}' not found` });

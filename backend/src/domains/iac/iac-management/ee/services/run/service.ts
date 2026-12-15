@@ -15,7 +15,7 @@ import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
 import { IacVcsProvider } from "../../models/iac-vcs-connection";
-import { TIacClock, TIacRunJobStore, TIacRunLogStore, TIacRunStore, TIacStores } from "../dependencies";
+import { iacProjectLock, TIacClock, TIacRunJobStore, TIacRunLogStore, TIacRunStore, TIacStores } from "../dependencies";
 import { decryptManyWithProjectKey, decryptWithProjectKey } from "../helpers/project-cipher";
 import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
 import { TIacPermissionService, userIdOf } from "../permission/service";
@@ -192,14 +192,16 @@ export class IacRunService implements TIacRunService {
   ): Promise<{ run: IacRun | null; superseded: IacRun[] }> {
     return this.transactionRunner.run(async ({ stores }) => {
       // The lock makes the count and the insert one step, and reads the settings the run is created with.
-      const projectSettings = await lockProjectSettings(stores, input.projectId);
+      await stores.locks.acquire(iacProjectLock(input.projectId));
+      const projectSettings = await stores.projectSettingsStore.findByProjectId(input.projectId);
       if (fromWebhook && (await stores.runStore.findActiveForCommit(input))) return { run: null, superseded: [] };
-      assertAllowed?.(projectSettings.executionSettings);
-      if (!projectSettings.hasExecutor) {
+      // A project that never saved settings has no executor, so it gets the same answer.
+      if (!projectSettings?.hasExecutor) {
         throw new RuleViolationError({
           message: "Choose a gateway or gateway pool in the project's execution settings before starting a run"
         });
       }
+      assertAllowed?.(projectSettings.executionSettings);
       const now = this.clock.now();
       const isPullRequest = input.trigger === IacRunTrigger.PullRequest;
       const superseded =

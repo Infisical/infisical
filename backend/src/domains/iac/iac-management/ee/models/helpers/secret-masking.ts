@@ -1,3 +1,39 @@
+// The longest proper prefix of each prefix of `secret` that is also its suffix (the Knuth-Morris-Pratt table).
+const borderTable = (secret: string): Int32Array => {
+  const borders = new Int32Array(secret.length);
+  for (let index = 1, length = 0; index < secret.length;) {
+    if (secret[index] === secret[length]) {
+      length += 1;
+      borders[index] = length;
+      index += 1;
+    } else if (length > 0) length = borders[length - 1];
+    else index += 1;
+  }
+  return borders;
+};
+
+// Every match of `secret` in `text`, overlapping ones included, in one pass. Restarting `indexOf` one character past
+// each match would compare the whole secret again at every position of a repetitive one (a long run of `a` in both),
+// so the native search only finds the first match and the table is built only for text that has one.
+const matchesOf = (text: string, secret: string): number[] => {
+  const first = text.indexOf(secret);
+  if (first === -1) return [];
+  const matches = [first];
+  const borders = borderTable(secret);
+  for (let index = first + secret.length, matched = borders[secret.length - 1]; index < text.length;) {
+    if (text[index] === secret[matched]) {
+      matched += 1;
+      index += 1;
+      if (matched === secret.length) {
+        matches.push(index - matched);
+        matched = borders[matched - 1];
+      }
+    } else if (matched > 0) matched = borders[matched - 1];
+    else index += 1;
+  }
+  return matches;
+};
+
 // Every occurrence of every secret is found in the original text first, and overlapping ones are replaced as one, so a
 // secret that overlaps another is hidden whole instead of left partly showing once the other is replaced. An empty
 // secret would match between every character, so it is skipped.
@@ -6,7 +42,7 @@ export const maskSecretsInText = (text: string, secrets: string[], replacement: 
   for (const secret of secrets) {
     if (secret.length === 0) continue;
     let last: [number, number] | undefined;
-    for (let at = text.indexOf(secret); at !== -1; at = text.indexOf(secret, at + 1)) {
+    for (const at of matchesOf(text, secret)) {
       if (last && at < last[1]) last[1] = at + secret.length;
       else {
         last = [at, at + secret.length];
@@ -58,12 +94,16 @@ export const maskSecretsInValue = (value: unknown, secrets: string[], replacemen
   if (value && typeof value === "object") {
     // No prototype, so a `__proto__` key in the document stays an entry instead of setting the object's prototype.
     const masked = Object.create(null) as Record<string, unknown>;
+    const nextSuffix = new Map<string, number>();
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       const base = maskSecretsInText(key, secrets, replacement);
       // A key masked to the same text as another, including a key that already reads as the replacement, would
       // otherwise overwrite that entry and drop it from what a reviewer sees.
+      // Each base resumes from its last suffix, since restarting at 2 would recheck every earlier one per key.
       let maskedKey = base;
-      for (let suffix = 2; Object.hasOwn(masked, maskedKey); suffix += 1) maskedKey = `${base} (${suffix})`;
+      let suffix = nextSuffix.get(base) ?? 2;
+      for (; Object.hasOwn(masked, maskedKey); suffix += 1) maskedKey = `${base} (${suffix})`;
+      if (maskedKey !== base) nextSuffix.set(base, suffix);
       masked[maskedKey] = maskSecretsInValue(item, secrets, replacement);
     }
     return masked;

@@ -11,7 +11,7 @@ import {
   CommandItemLink,
   CommandList
 } from "@app/components/v3";
-import { useOrganization } from "@app/context";
+import { useOrganization, useServerConfig } from "@app/context";
 import {
   resolveCertManagerProjectId,
   setCertManagerActiveProjectCookie
@@ -46,7 +46,8 @@ const PRODUCT_TYPES: ProjectType[] = [
   ProjectType.KMS,
   ProjectType.SecretScanning,
   ProjectType.PAM,
-  ProjectType.AgentVault
+  ProjectType.AgentVault,
+  ProjectType.InfraManager
 ];
 
 const ORG_PRODUCT_PAGE_PATH_RE = /^\/organizations\/[^/]+\/projects\/([^/]+)\//;
@@ -65,9 +66,13 @@ const TypeSelectInner = ({
   const [selectedValue, setSelectedValue] = useState("");
   const navigate = useNavigate();
   const { currentOrg } = useOrganization();
+  const { config } = useServerConfig();
   const { data: projects = [] } = useGetUserProjects();
   const { data: certManagerInstance, isPending: isCertManagerInstancePending } =
     useCertManagerInstanceState();
+  const productTypes = PRODUCT_TYPES.filter(
+    (type) => type !== ProjectType.InfraManager || config.isInfraManagementEnabled
+  );
 
   const projectCountsByType = useMemo(
     () =>
@@ -183,7 +188,7 @@ const TypeSelectInner = ({
           <Command value={selectedValue} onValueChange={setSelectedValue}>
             <CommandList>
               <CommandGroup heading="Products">
-                {PRODUCT_TYPES.map((type) => {
+                {productTypes.map((type) => {
                   const isCertManager = type === ProjectType.CertificateManager;
                   const count = projectCountsByType[type] || 0;
                   const ItemIcon = getProjectLucideIcon(type);

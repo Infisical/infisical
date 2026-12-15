@@ -4,12 +4,10 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ProjectPermissionIacStateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
-import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacStateDocument } from "../../models/iac-state-document";
 import { IacStateSummary, TIacStateOutput, TIacStateResource } from "../../models/iac-state-summary";
 import { IacStateVersion } from "../../models/iac-state-version";
 import {
-  iacProjectLock,
   TIacClock,
   TIacStateVersionStore,
   TIacStores,
@@ -17,6 +15,7 @@ import {
   TIacProjectSettingsStore
 } from "../dependencies";
 import { decryptWithProjectKey, encryptWithProjectKey } from "../helpers/project-cipher";
+import { lockOrCreateProjectSettings } from "../helpers/run-lifecycle";
 import { collectSensitiveVariableValues } from "../helpers/sensitive-values";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
@@ -91,13 +90,7 @@ export class IacStateService implements TIacStateService {
     ]);
 
     return this.transactionRunner.run(async ({ stores }) => {
-      await stores.locks.acquire(iacProjectLock(projectId));
-      let projectSettings = await stores.projectSettingsStore.findByProjectId(projectId);
-      // Settings are created the first time someone opens the project, which a migration script may never do.
-      if (!projectSettings) {
-        projectSettings = IacProjectSettings.create({ projectId, orgId: permission.project.orgId });
-        await stores.projectSettingsStore.insert(projectSettings);
-      }
+      const projectSettings = await lockOrCreateProjectSettings(stores, { projectId, orgId: permission.project.orgId });
       const currentId = projectSettings.currentStateVersionId;
       const current = currentId ? await stores.stateVersionStore.findById(projectId, currentId) : null;
       if (current?.checksum === document.checksum) {
