@@ -2808,6 +2808,7 @@ export const OverviewPage = () => {
                 label="Pending change actions"
                 count={selected.length || unsavedReviewOpen ? 0 : unsavedCount}
                 noun={unsavedCount === 1 ? "pending change" : "pending changes"}
+                clearLabel="Discard changes"
                 onClear={() => {
                   if (!unsavedEdits.committing) setDiscardingUnsaved(true);
                 }}
@@ -2853,6 +2854,7 @@ export const OverviewPage = () => {
                   label="Pending change actions"
                   count={reviewOpen ? 0 : pendingHere.length}
                   noun={pendingHere.length === 1 ? "pending change" : "pending changes"}
+                  clearLabel="Discard changes"
                   onClear={() => setDiscardingPending(true)}
                   actions={[
                     { label: "Review", icon: "eye", onClick: () => setReviewOpen(true) },
