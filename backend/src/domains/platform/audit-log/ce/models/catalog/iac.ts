@@ -7,6 +7,7 @@ export interface IacStateImportEvent {
     version: number;
     // Null when the project had no state before the import.
     replacedStateVersionId: string | null;
+    replacedVersion: number | null;
     lineage: string;
     resourceCount: number;
     sizeBytes: number;

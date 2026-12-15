@@ -261,18 +261,45 @@ export const demoInfraManagerActions = {
       settings: { ...infraProject.settings, lock: null }
     })),
   importState: async (projectId: string, file: File, importedBy: string) => {
-    let resources: { instances?: unknown[] }[];
+    type TRawResource = {
+      type?: string;
+      name?: string;
+      provider?: string;
+      module?: string;
+      instances?: unknown[];
+    };
+    let state: {
+      resources?: TRawResource[];
+      outputs?: Record<string, { value?: unknown; sensitive?: boolean }>;
+    };
     try {
-      resources = JSON.parse(await file.text()).resources ?? [];
+      state = JSON.parse(await file.text());
     } catch {
       throw new Error("The state is not valid JSON");
     }
+    const now = new Date().toISOString();
+    const resources = state.resources ?? [];
     update(projectId, (infraProject) => ({
       ...infraProject,
+      resources: resources.map(({ type = "", name = "", provider = "", module = "" }) => ({
+        address: [module, type, name].filter(Boolean).join("."),
+        type,
+        name,
+        provider,
+        module,
+        updatedAt: now,
+        attributes: {}
+      })),
+      outputs: Object.entries(state.outputs ?? {}).map(([name, output]) => ({
+        name,
+        type: typeof output.value,
+        value: output.sensitive ? "(sensitive)" : String(output.value),
+        sensitive: Boolean(output.sensitive)
+      })),
       stateVersions: [
         {
           id: id("sv"),
-          createdAt: new Date().toISOString(),
+          createdAt: now,
           createdBy: importedBy,
           resourceCount: resources.reduce((sum, r) => sum + (r.instances?.length ?? 0), 0),
           sizeBytes: file.size

@@ -56,6 +56,27 @@ func TestIacState_Import(t *testing.T) {
 		require.Nil(t, audited["replacedStateVersionId"])
 	})
 
+	t.Run("should import into a project nobody has opened yet", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		project := fixture.NewProject(t, tn, fixture.WithProjectType("infra-management"))
+
+		// Action
+		imported, err := tn.Admin.API.ImportIacStateWithBodyWithResponse(t.Context(), project.ID, "application/json",
+			bytes.NewReader(stateDocument(t, 3)))
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, imported.JSON200, "importing returned %d: %s", imported.StatusCode(), apierr.Body(imported.Body))
+		current, err := tn.Admin.API.GetIacStateWithResponse(t.Context(), project.ID)
+		require.NoError(t, err)
+		require.NotNil(t, current.JSON200)
+		require.NotNil(t, current.JSON200.State)
+		require.Equal(t, imported.JSON200.StateVersion.Id, current.JSON200.State.Version.Id)
+	})
+
 	t.Run("should keep the earlier version when an admin imports over existing state", func(t *testing.T) {
 		t.Parallel()
 
@@ -84,6 +105,7 @@ func TestIacState_Import(t *testing.T) {
 		require.JSONEq(t, string(stateDocument(t, 1)), string(first.Body))
 		audited := fixture.RequireAuditedBy(t, tn, tn.Admin, "iac-state-import", "stateVersionId", imported.JSON200.StateVersion.Id)
 		require.Equal(t, firstID.String(), audited["replacedStateVersionId"])
+		require.EqualValues(t, 1, audited["replacedVersion"])
 	})
 
 	t.Run("should store a multi-megabyte state file unchanged", func(t *testing.T) {

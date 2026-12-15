@@ -148,7 +148,8 @@ export const InfraStatePage = () => {
       failed(INFRA_STATE_IMPORT_COPY.failure, new Error(INFRA_STATE_IMPORT_COPY.tooLarge));
       return;
     }
-    if (current) setOverwriteFile(file);
+    // Until the versions have loaded, an existing state can't be ruled out, so the import is confirmed as a replacement.
+    if (current || infraProject.isPending || infraProject.loadError) setOverwriteFile(file);
     else importState(file);
   };
   const lockAction = settings.lock ? (

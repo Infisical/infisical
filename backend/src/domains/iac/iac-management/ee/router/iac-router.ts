@@ -475,7 +475,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       },
       onRequest: AUTH,
       handler: async (req) => {
-        const { version, replacedStateVersionId } = await services.iacStateService.importState({
+        const { version, replacedStateVersionId, replacedVersion } = await services.iacStateService.importState({
           actor: req.actor,
           projectId: req.params.projectId,
           state: req.body
@@ -489,6 +489,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
               stateVersionId: stateVersion.id,
               version: stateVersion.version,
               replacedStateVersionId,
+              replacedVersion,
               lineage: stateVersion.lineage,
               resourceCount: stateVersion.resourceCount,
               sizeBytes: stateVersion.sizeBytes,

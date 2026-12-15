@@ -247,7 +247,8 @@ export const InfraStatePage = () => {
       });
       return;
     }
-    if (current) setOverwriteFile(file);
+    // Until the versions have loaded, an existing state can't be ruled out, so the import is confirmed as a replacement.
+    if (current || infraProject.isPending || infraProject.loadError) setOverwriteFile(file);
     else importState(file);
   };
   const term = search.trim().toLowerCase();

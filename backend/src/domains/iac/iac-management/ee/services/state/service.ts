@@ -3,10 +3,17 @@ import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacStateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
+import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacStateDocument, TIacStateOutput, TIacStateResource } from "../../models/iac-state-document";
 import { IacStateVersion } from "../../models/iac-state-version";
-import { TIacCipher, TIacClock, TIacStateVersionStore, TIacStores, TIacProjectSettingsStore } from "../dependencies";
-import { lockProjectSettings } from "../helpers/run-lifecycle";
+import {
+  iacProjectLock,
+  TIacCipher,
+  TIacClock,
+  TIacStateVersionStore,
+  TIacStores,
+  TIacProjectSettingsStore
+} from "../dependencies";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
 type TProjectInput = { actor: TActorContext; projectId: string };
@@ -29,7 +36,7 @@ export type TIacStateService = {
   // Makes an uploaded state file the project's current state, as a new version. Earlier versions are kept.
   importState(
     input: TProjectInput & { state: Buffer }
-  ): Promise<{ version: IacStateVersion; replacedStateVersionId: string | null }>;
+  ): Promise<{ version: IacStateVersion; replacedStateVersionId: string | null; replacedVersion: number | null }>;
 };
 
 export class IacStateService implements TIacStateService {
@@ -69,13 +76,20 @@ export class IacStateService implements TIacStateService {
   }
 
   async importState({ actor, projectId, state }: TProjectInput & { state: Buffer }) {
-    await this.assertCan(actor, projectId, ProjectPermissionIacStateActions.Import);
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacStateActions.Import, subject: ProjectPermissionSub.IacState });
     const document = IacStateDocument.parse(state);
     document.assertImportable();
     const encryptedState = await this.cipher.encrypt(projectId, state);
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, projectId);
+      await stores.locks.acquire(iacProjectLock(projectId));
+      let projectSettings = await stores.projectSettingsStore.findByProjectId(projectId);
+      // Settings are created the first time someone opens the project, which a migration script may never do.
+      if (!projectSettings) {
+        projectSettings = IacProjectSettings.create({ projectId, orgId: permission.project.orgId });
+        await stores.projectSettingsStore.insert(projectSettings);
+      }
       const currentId = projectSettings.currentStateVersionId;
       const current = currentId ? await stores.stateVersionStore.findById(projectId, currentId) : null;
       if (current?.checksum === document.checksum) {
@@ -96,7 +110,7 @@ export class IacStateService implements TIacStateService {
       projectSettings.recordImportedState({ userId, stateVersionId: version.id });
       await stores.stateVersionStore.insert(version, encryptedState);
       await stores.projectSettingsStore.save(projectSettings);
-      return { version, replacedStateVersionId: currentId };
+      return { version, replacedStateVersionId: currentId, replacedVersion: current?.version ?? null };
     });
   }
 
