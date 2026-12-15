@@ -297,6 +297,13 @@ export class GatewayService implements TGatewayService {
       });
     }
 
+    const iacProjects = await this.gatewayUsageReader.listKindForGateway(GatewayUsageKind.IacProjects, gateway.id);
+    if (iacProjects.length) {
+      throw new RuleViolationError({
+        message: `Gateway '${gateway.name}' runs infrastructure for project(s) ${iacProjects.map((project) => `'${project.name}'`).join(", ")}. Choose a different gateway or pool in those projects' Infrastructure Management settings before deleting it.`
+      });
+    }
+
     const deleted = await this.gatewayStore.delete(gateway.id);
     if (!deleted) throw new EntityNotFoundError({ message: `Gateway ${id} not found` });
     return deleted.toJSON();

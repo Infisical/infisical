@@ -12,9 +12,11 @@ import { IacManagementEeModule } from "../module";
 
 export const buildIacManagement = async (db: TDbClient) => {
   const kmsCore = await buildPostgresKmsCore(db);
+  const projects = buildProjectsModule(db, { projectRoles: [iacProjectRoles] });
   return new IacManagementEeModule({
     db,
-    projectPermissionService: buildProjectsModule(db, { projectRoles: [iacProjectRoles] }).projectPermissionService,
+    projectPermissionService: projects.projectPermissionService,
+    projectsService: projects.projectsService,
     kmsDataKeyService: kmsCore.kmsDataKeyService
   });
 };

@@ -1,10 +1,10 @@
 import { TableName } from "@app/db/schemas";
 import { TIacProjectSettings } from "@app/db/schemas/iac-project-settings";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { IacEngine, IacProjectSettings, TIacEngineLock } from "../models/iac-project-settings";
-import { TIacProjectSettingsStore } from "../services/dependencies";
+import { TIacExecutorAssignment, TIacProjectSettingsStore } from "../services/dependencies";
 
 const toModel = (row: TIacProjectSettings) =>
   IacProjectSettings.restore({
@@ -42,6 +42,21 @@ export class IacProjectSettingsStore implements TIacProjectSettingsStore {
       return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "IacProjectSettings: findByProjectId" });
+    }
+  }
+
+  async listByExecutors(
+    { column, ids }: { column: "gatewayId" | "gatewayPoolId"; ids: string[] },
+    options?: TReadOptions
+  ): Promise<TIacExecutorAssignment[]> {
+    if (!ids.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.IacProjectSettings)
+        .where(inList(knex, column, ids, "uuid"))
+        .select("projectId", "orgId", `${column} as executorId`)) as TIacExecutorAssignment[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacProjectSettings: listByExecutors" });
     }
   }
 

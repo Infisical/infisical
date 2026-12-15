@@ -127456,6 +127456,10 @@ type GetGatewayPoolConnectedResourcesResponse struct {
 			ProjectName     string `json:"projectName"`
 			Type            string `json:"type"`
 		} `json:"dynamicSecrets"`
+		IacProjects []struct {
+			Id   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"iacProjects"`
 		KubernetesAuths []struct {
 			Id           string  `json:"id"`
 			IdentityId   string  `json:"identityId"`
@@ -147423,6 +147427,10 @@ type GetGatewayConnectedResourcesResponse struct {
 			ProjectId       string `json:"projectId"`
 			ProjectName     string `json:"projectName"`
 		} `json:"dynamicSecrets"`
+		IacProjects []struct {
+			Id   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"iacProjects"`
 		KubernetesAuths []struct {
 			Id           string `json:"id"`
 			IdentityId   string `json:"identityId"`

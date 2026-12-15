@@ -14,8 +14,15 @@ export const iacProjectLock = (projectId: string) => `iac-project:${projectId}`;
 // Separate from the project lock, so saving a variable never waits on a run.
 export const iacVariablesLock = (projectId: string) => `iac-variables:${projectId}`;
 
+export type TIacExecutorAssignment = { projectId: string; orgId: string; executorId: string };
+
 export type TIacProjectSettingsStore = {
   findByProjectId(projectId: string, options?: TReadOptions): Promise<IacProjectSettings | null>;
+  // The projects whose runs execute on one of the gateways, or one of the pools; executorId is the matching one.
+  listByExecutors(
+    input: { column: "gatewayId" | "gatewayPoolId"; ids: string[] },
+    options?: TReadOptions
+  ): Promise<TIacExecutorAssignment[]>;
   insert(projectSettings: IacProjectSettings): Promise<void>;
   save(projectSettings: IacProjectSettings): Promise<void>;
 };

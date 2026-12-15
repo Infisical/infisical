@@ -345,6 +345,12 @@ export const registerGatewayV2Router = async (
               name: z.string(),
               type: z.string()
             })
+          ),
+          iacProjects: z.array(
+            z.object({
+              id: z.string(),
+              name: z.string()
+            })
           )
         })
       }

@@ -572,8 +572,10 @@ export const createDomains = async (deps: TDomainDeps) => {
   const iacManagement = new IacManagementEeModule({
     db: deps.db,
     projectPermissionService,
+    projectsService,
     kmsDataKeyService: kmsCore.kmsDataKeyService
   });
+  gatewayEe.registerUsageProvider(iacManagement.gatewayUsageProvider);
 
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({

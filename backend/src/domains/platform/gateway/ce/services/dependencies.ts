@@ -260,6 +260,12 @@ export type TGatewayConnectedPamAccountTemplate = {
   type: string;
 };
 
+// An Infrastructure Management project whose runs execute on the gateway or pool: id and name are the project's.
+export type TGatewayConnectedIacProject = {
+  id: string;
+  name: string;
+};
+
 // A consumer that stores gatewayId / gatewayPoolId registers one of these so delete guards and the "connected
 // resources" views can list it. Items keep the legacy response shapes.
 export type TGatewayUsageItems = {
@@ -269,6 +275,7 @@ export type TGatewayUsageItems = {
   [GatewayUsageKind.PkiDiscoveryConfigs]: TGatewayConnectedPkiDiscoveryConfig;
   [GatewayUsageKind.PamAccounts]: TGatewayConnectedPamAccount;
   [GatewayUsageKind.PamAccountTemplates]: TGatewayConnectedPamAccountTemplate;
+  [GatewayUsageKind.IacProjects]: TGatewayConnectedIacProject;
 };
 
 // The pool view also lists each dynamic secret's type.
@@ -348,7 +355,8 @@ export enum GatewayUsageKind {
   KubernetesAuths = "kubernetesAuths",
   PkiDiscoveryConfigs = "pkiDiscoveryConfigs",
   PamAccounts = "pamAccounts",
-  PamAccountTemplates = "pamAccountTemplates"
+  PamAccountTemplates = "pamAccountTemplates",
+  IacProjects = "iacProjects"
 }
 
 // Kinds that can bind to a pool; the pool "connected resources" response has exactly these keys.
@@ -356,7 +364,8 @@ export const POOL_USAGE_KINDS = [
   GatewayUsageKind.KubernetesAuths,
   GatewayUsageKind.PkiDiscoveryConfigs,
   GatewayUsageKind.AppConnections,
-  GatewayUsageKind.DynamicSecrets
+  GatewayUsageKind.DynamicSecrets,
+  GatewayUsageKind.IacProjects
 ] as const;
 
 export type TPoolUsageKind = (typeof POOL_USAGE_KINDS)[number];

@@ -2,7 +2,7 @@ import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { IacProjectSettingsStore } from "./data-access/iac-project-settings-store";
 import { IacRunJobStore } from "./data-access/iac-run-job-store";
@@ -14,6 +14,7 @@ import { IacVcsConnectionStore } from "./data-access/iac-vcs-connection-store";
 import { KmsIacCipher } from "./data-access/kms-iac-cipher";
 import { TIacStores } from "./services/dependencies";
 import { IacExecutorService, TIacExecutorService } from "./services/executor/service";
+import { IacGatewayUsageProvider } from "./services/gateway-usage/provider";
 import { IacPermissionService, TIacPermissionService } from "./services/permission/service";
 import { IacProjectSettingsService, TIacProjectSettingsService } from "./services/project-settings/service";
 import { IacRunService, TIacRunService } from "./services/run/service";
@@ -49,6 +50,7 @@ export type { TIacProjectSettingsService } from "./services/project-settings/ser
 export type TIacManagementDeps = {
   db: TDbClient;
   projectPermissionService: TProjectPermissionService;
+  projectsService: Pick<TProjectsService, "listProjectsByIds">;
   kmsDataKeyService: TKmsDataKeyService;
 };
 
@@ -67,7 +69,11 @@ export class IacManagementEeModule {
 
   readonly iacVcsConnectionService: TIacVcsConnectionService;
 
-  constructor({ db, projectPermissionService, kmsDataKeyService }: TIacManagementDeps) {
+  // For domains.ts to register on the Gateway usage registry, so a gateway or pool that runs a project's
+  // infrastructure lists it and cannot be deleted from under it.
+  readonly gatewayUsageProvider: IacGatewayUsageProvider;
+
+  constructor({ db, projectPermissionService, projectsService, kmsDataKeyService }: TIacManagementDeps) {
     const pool = poolStoreConnection(db);
     const projectSettingsStore = new IacProjectSettingsStore(pool);
     const variableStore = new IacVariableStore(pool);
@@ -134,6 +140,7 @@ export class IacManagementEeModule {
       cipher,
       clock
     );
+    this.gatewayUsageProvider = new IacGatewayUsageProvider(projectSettingsStore, projectsService);
     this.iacVcsConnectionService = new IacVcsConnectionService(
       vcsConnectionStore,
       runStore,
