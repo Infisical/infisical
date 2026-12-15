@@ -379,9 +379,9 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
       type,
       eventName,
       sourceIp,
-      awsRegion
+      awsRegion,
+      details = []
     } = event.payload;
-    const isAwsHoneyToken = honeyTokenType === "aws";
 
     switch (type) {
       case WebhookType.SLACK:
@@ -416,31 +416,12 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
                   value: secretPath,
                   short: false
                 },
-                ...(isAwsHoneyToken
-                  ? [
-                      {
-                        title: "AWS Event",
-                        value: eventName,
-                        short: false
-                      },
-                      {
-                        title: "Source IP",
-                        value: sourceIp || "Unknown",
-                        short: false
-                      },
-                      {
-                        title: "AWS Region",
-                        value: awsRegion,
-                        short: false
-                      }
-                    ]
-                  : [
-                      {
-                        title: "Action",
-                        value: eventName,
-                        short: false
-                      }
-                    ])
+                {
+                  title: "Action",
+                  value: eventName,
+                  short: false
+                },
+                ...details.map(({ label, value }) => ({ title: label, value, short: false }))
               ]
             }
           ]
@@ -469,13 +450,8 @@ export const getWebhookPayload = (event: TWebhookPayloads) => {
                       { title: "Environment", value: environment },
                       { title: "Environment Name", value: environmentName || "" },
                       { title: "Secret Path", value: secretPath || "" },
-                      ...(isAwsHoneyToken
-                        ? [
-                            { title: "AWS Event", value: eventName || "" },
-                            { title: "Source IP", value: sourceIp || "Unknown" },
-                            { title: "AWS Region", value: awsRegion || "" }
-                          ]
-                        : [{ title: "Action", value: eventName || "" }])
+                      { title: "Action", value: eventName || "" },
+                      ...details.map(({ label, value }) => ({ title: label, value }))
                     ]
                   }
                 ]

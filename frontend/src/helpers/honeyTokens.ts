@@ -1,5 +1,24 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
+import { HoneyTokenManagedBy, HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
+import type { TCreateHoneyTokenDTO, THoneyTokenEvent } from "@app/hooks/api/honeyTokens/types";
+
+export type THoneyTokenEventColumnDisplay =
+  | "text"
+  | "ipAddress"
+  | "identifier"
+  | "userAgent"
+  | "relativeTime";
+
+export type THoneyTokenEventColumn = {
+  key: string;
+  label: string;
+  v3Label: string;
+  display: THoneyTokenEventColumnDisplay;
+  value: (event: THoneyTokenEvent) => string | undefined;
+};
+
+type THoneyTokenConfig = TCreateHoneyTokenDTO["config"];
+type THoneyTokenConfigField = Exclude<keyof THoneyTokenConfig, "managedBy">;
 
 export const HONEY_TOKEN_MAP: Record<
   HoneyTokenType,
@@ -10,6 +29,13 @@ export const HONEY_TOKEN_MAP: Record<
     description: string;
     // A token that reports only its first use can't be reset: after a trigger it never reports again.
     supportsReset: boolean;
+    eventColumns: THoneyTokenEventColumn[];
+    fixedManagedBy?: HoneyTokenManagedBy;
+    configFields: THoneyTokenConfigField[];
+    credentialNoun: string;
+    revokedNotice: string;
+    revokeDescription: string;
+    revokedDescription: string;
   }
 > = {
   [HoneyTokenType.AWS]: {
@@ -17,16 +43,86 @@ export const HONEY_TOKEN_MAP: Record<
     image: "Amazon Web Services.png",
     size: 50,
     description: "Decoy IAM access keys that alert on every API call made with them.",
-    supportsReset: true
+    supportsReset: true,
+    eventColumns: [
+      {
+        key: "region",
+        label: "Region",
+        v3Label: "Region",
+        display: "text",
+        value: (event) => event.metadata?.awsRegion
+      },
+      {
+        key: "sourceIp",
+        label: "IP address",
+        v3Label: "IP Address",
+        display: "ipAddress",
+        value: (event) => event.metadata?.sourceIp
+      },
+      {
+        key: "userAgent",
+        label: "User agent",
+        v3Label: "User Agent",
+        display: "userAgent",
+        value: (event) => event.metadata?.userAgent
+      }
+    ],
+    configFields: [],
+    credentialNoun: "AWS IAM credentials",
+    revokedNotice: "The AWS IAM credentials have been revoked and the decoy secrets removed.",
+    revokeDescription:
+      "Revokes the AWS IAM credentials and removes the decoy secrets from this environment.",
+    revokedDescription:
+      "The AWS IAM credentials are revoked and the decoy secrets removed. The record and its events are kept for audit."
   },
   [HoneyTokenType.OpenAI]: {
     name: "OpenAI",
     image: "OpenAI.png",
     size: 50,
     description: "A decoy OpenAI API key that alerts the first time anyone uses it.",
-    supportsReset: false
+    supportsReset: false,
+    // OpenAI reports only when a key was last used, with no request details.
+    eventColumns: [
+      {
+        key: "keyId",
+        label: "Key ID",
+        v3Label: "Key ID",
+        display: "identifier",
+        value: (event) => event.metadata?.keyId
+      },
+      {
+        key: "detectedAt",
+        label: "Detected",
+        v3Label: "Detected",
+        display: "relativeTime",
+        value: (event) => event.metadata?.detectedAt ?? event.createdAt
+      }
+    ],
+    fixedManagedBy: HoneyTokenManagedBy.Organization,
+    configFields: ["connectionId", "openaiProjectId"],
+    credentialNoun: "decoy OpenAI API key",
+    revokedNotice: "The decoy OpenAI API key has been revoked and the decoy secrets removed.",
+    revokeDescription:
+      "Deletes the decoy OpenAI API key and removes the decoy secret from this environment.",
+    revokedDescription:
+      "The decoy OpenAI API key is deleted and the decoy secret removed. The record and its events are kept for audit."
   }
 };
+
+export const pickHoneyTokenConfigFields = (
+  type: HoneyTokenType,
+  values: Partial<THoneyTokenConfig>
+): Partial<Pick<THoneyTokenConfig, THoneyTokenConfigField>> =>
+  Object.fromEntries(HONEY_TOKEN_MAP[type].configFields.map((field) => [field, values[field]]));
+
+export const buildHoneyTokenConfig = (
+  type: HoneyTokenType,
+  values: Partial<THoneyTokenConfig>
+): THoneyTokenConfig => ({
+  managedBy:
+    HONEY_TOKEN_MAP[type].fixedManagedBy ?? values.managedBy ?? HoneyTokenManagedBy.Organization,
+  ...pickHoneyTokenConfigFields(type, values)
+});
 
 export const HONEY_TOKEN_CONNECTION_MAP: Record<HoneyTokenType, AppConnection> = {
   [HoneyTokenType.AWS]: AppConnection.AWS,

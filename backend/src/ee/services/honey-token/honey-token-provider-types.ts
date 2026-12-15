@@ -48,6 +48,12 @@ export type THoneyTokenConfigByType = {
 
 export type THoneyTokenConfigType = keyof THoneyTokenConfigByType;
 
+// The provider's own fields on a trigger's audit log event, besides the ones every honey token has.
+export type THoneyTokenTriggerAuditFieldsByType = {
+  [HoneyTokenType.AWS]: { sourceIp: string; awsRegion: string };
+  [HoneyTokenType.OpenAI]: Record<string, never>;
+};
+
 export type THoneyTokenDisplayCredentialsByType = {
   [HoneyTokenType.AWS]: TAwsHoneyTokenCredentials;
   [HoneyTokenType.OpenAI]: TOpenAIHoneyTokenCredentials;

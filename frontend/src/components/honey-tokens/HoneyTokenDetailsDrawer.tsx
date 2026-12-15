@@ -55,9 +55,17 @@ import {
   useGetHoneyTokenById,
   useGetHoneyTokenCredentials
 } from "@app/hooks/api/honeyTokens/queries";
+import { THoneyTokenDetails } from "@app/hooks/api/honeyTokens/types";
 
 import { HoneyTokenEventsSection } from "./HoneyTokenEventsSection";
 import { CredentialField } from "./ViewHoneyTokenCredentials/CredentialField";
+
+const DEPLOYMENT_LABELS: Record<HoneyTokenType, (config: THoneyTokenDetails["config"]) => string> =
+  {
+    [HoneyTokenType.AWS]: ({ managedBy }) =>
+      managedBy === HoneyTokenManagedBy.Instance ? "Infisical Managed" : "Self hosted",
+    [HoneyTokenType.OpenAI]: ({ openaiProjectId }) => `OpenAI project ${openaiProjectId ?? ""}`
+  };
 
 type Props = {
   projectId: string;
@@ -125,10 +133,8 @@ const HoneyTokenDetailsContent = ({
   const isTriggered = honeyToken.status === HoneyTokenStatus.Triggered;
   const isRevoked = honeyToken.status === HoneyTokenStatus.Revoked;
   const isUnavailable = honeyToken.status === HoneyTokenStatus.Unavailable;
-  const isOpenAI = honeyToken.type === HoneyTokenType.OpenAI;
   const tokenInfo = HONEY_TOKEN_MAP[honeyToken.type as HoneyTokenType];
   const canReset = tokenInfo?.supportsReset ?? false;
-  const credentialNoun = isOpenAI ? "decoy OpenAI API key" : "AWS IAM credentials";
 
   let statusBadgeVariant: "danger" | "neutral" | "success" | "warning" = "success";
   let statusLabel = "Active";
@@ -213,12 +219,7 @@ const HoneyTokenDetailsContent = ({
             )}
             <Badge variant="shaded" iconPosition="left">
               <CloudIcon size={13} />
-              {/* eslint-disable-next-line no-nested-ternary */}
-              {isOpenAI
-                ? `OpenAI project ${honeyToken.config.openaiProjectId ?? ""}`
-                : honeyToken.config.managedBy === HoneyTokenManagedBy.Instance
-                  ? "Infisical Managed"
-                  : "Self hosted"}
+              {DEPLOYMENT_LABELS[honeyToken.type as HoneyTokenType]?.(honeyToken.config)}
             </Badge>
             <Badge variant="shaded" iconPosition="left">
               <HexagonIcon size={13} />
@@ -235,8 +236,8 @@ const HoneyTokenDetailsContent = ({
               <BanIcon />
               <AlertTitle>Honey token revoked</AlertTitle>
               <AlertDescription>
-                The {credentialNoun} {isOpenAI ? "has" : "have"} been revoked and the decoy secrets
-                removed. The honey token record and its events are preserved for audit purposes.
+                {tokenInfo?.revokedNotice} The honey token record and its events are preserved for
+                audit purposes.
               </AlertDescription>
             </Alert>
           )}
@@ -397,9 +398,9 @@ const HoneyTokenDetailsContent = ({
             <AlertDialogDescription asChild>
               <Alert variant="danger" appearance="borderless">
                 <AlertDescription>
-                  This will revoke the {credentialNoun} and remove the associated decoy secrets from
-                  this environment. The honey token record and its events will be preserved for
-                  audit purposes.
+                  This will revoke the {tokenInfo?.credentialNoun} and remove the associated decoy
+                  secrets from this environment. The honey token record and its events will be
+                  preserved for audit purposes.
                 </AlertDescription>
               </Alert>
             </AlertDialogDescription>

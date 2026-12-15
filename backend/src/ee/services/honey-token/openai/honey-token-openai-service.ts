@@ -4,7 +4,6 @@ import { logger } from "@app/lib/logger";
 
 import { HoneyTokenManagedBy } from "../honey-token-enums";
 import { THoneyTokenProviderHooks, THoneyTokenProviderHooksDep } from "../honey-token-service-types";
-import { getHoneyTokenConfig } from "../honey-token-types";
 import {
   createOpenAIHoneyTokenServiceAccount,
   deleteOpenAIHoneyTokenServiceAccount,
@@ -19,7 +18,8 @@ import {
 import { getOpenAIHoneyTokenAdminApiKey, queueOpenAIHoneyTokenProjectLockdown } from "./honey-token-openai-shared-fns";
 import {
   OpenAIHoneyTokenCreateConfigSchema,
-  OpenAIHoneyTokenDecryptedCredentialsSchema
+  OpenAIHoneyTokenDecryptedCredentialsSchema,
+  OpenAIHoneyTokenRowConfigSchema
 } from "./honey-token-openai-types";
 
 const parseCredentials = (value: unknown) => {
@@ -81,21 +81,17 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
   },
   // Revokes through the connection and project the token was created in.
   getRevokeTarget: async ({ honeyToken, getAppConnection }) => {
-    const { connectionId } = getHoneyTokenConfig(honeyToken);
-    if (!connectionId) {
-      throw new BadRequestError({
-        message: "This OpenAI honey token does not record the connection it was created with"
-      });
-    }
+    const { connectionId } = OpenAIHoneyTokenRowConfigSchema.parse(honeyToken.config);
 
     return { managedBy: HoneyTokenManagedBy.Organization, appConnection: await getAppConnection(connectionId) };
   },
   // The project's lockdown is queued rather than awaited: until it finishes, the key's $1 monthly spend limit is
   // what stops it from running models.
-  createCredentials: async (target, config) => {
-    if (target.managedBy !== HoneyTokenManagedBy.Organization || !config.openaiProjectId || !config.connectionId) {
+  createCredentials: async (target, rowConfig) => {
+    if (target.managedBy !== HoneyTokenManagedBy.Organization) {
       throw new BadRequestError({ message: "OpenAI honey tokens need an organization-level OpenAI connection" });
     }
+    const config = OpenAIHoneyTokenRowConfigSchema.parse(rowConfig);
 
     const adminApiKey = getOpenAIHoneyTokenAdminApiKey(target.appConnection);
     await $assertProjectHoldsOnlyHoneyTokenKeys(adminApiKey, config.openaiProjectId);
@@ -116,10 +112,11 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
 
     return { credentials, tokenIdentifier: credentials.keyId };
   },
-  revokeCredentials: async ({ target, credentials, config }) => {
-    if (target.managedBy !== HoneyTokenManagedBy.Organization || !config.openaiProjectId) {
-      throw new BadRequestError({ message: "This OpenAI honey token does not record the project it was created in" });
+  revokeCredentials: async ({ target, credentials, config: rowConfig }) => {
+    if (target.managedBy !== HoneyTokenManagedBy.Organization) {
+      throw new BadRequestError({ message: "OpenAI honey tokens need an organization-level OpenAI connection" });
     }
+    const config = OpenAIHoneyTokenRowConfigSchema.parse(rowConfig);
 
     const { serviceAccountId } = parseCredentials(credentials);
     await deleteOpenAIHoneyTokenServiceAccount(

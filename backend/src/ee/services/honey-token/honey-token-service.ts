@@ -3,6 +3,7 @@ import { THoneyTokens } from "@app/db/schemas/honey-tokens";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -59,7 +60,11 @@ import {
   THoneyTokenListInput,
   THoneyTokenUpdateInput
 } from "./honey-token-provider-types";
-import { THoneyTokenDeploymentStatus, THoneyTokenTriggerSignal } from "./honey-token-service-types";
+import {
+  THoneyTokenDeploymentStatus,
+  THoneyTokenTriggerDescription,
+  THoneyTokenTriggerSignal
+} from "./honey-token-service-types";
 import { getHoneyTokenConfig, THoneyTokenEventsInput, THoneyTokenWebhookPayload } from "./honey-token-types";
 import {
   createOpenAIProject as createOpenAIProjectWithAdminKey,
@@ -159,6 +164,7 @@ type TSendTriggerNotificationInput = {
   orgId: string;
   honeyToken: TTriggeredHoneyToken;
   signal: THoneyTokenTriggerSignal;
+  description: THoneyTokenTriggerDescription;
 };
 
 type THandleTriggerInput = {
@@ -298,7 +304,10 @@ export const honeyTokenServiceFactory = ({
       orgId: actor.org.id,
       getAppConnection: $getOrgAppConnection({ type: providerType, projectId, actor })
     });
-    const config = { managedBy: target.managedBy, ...providerConfig };
+    const config = getHoneyTokenProviderDefinition(providerType).rowConfigSchema.parse({
+      managedBy: target.managedBy,
+      ...providerConfig
+    });
 
     const existingHoneyToken = await honeyTokenDAL.findOne({ name, folderId: folder.id });
 
@@ -1027,7 +1036,12 @@ export const honeyTokenServiceFactory = ({
     };
   };
 
-  const $triggerWebhookNotification = async ({ orgId, honeyToken, signal }: TSendTriggerNotificationInput) => {
+  const $triggerWebhookNotification = async ({
+    orgId,
+    honeyToken,
+    signal,
+    description
+  }: TSendTriggerNotificationInput) => {
     try {
       const [project, folderInfo] = await Promise.all([
         projectDAL.findById(honeyToken.projectId),
@@ -1062,7 +1076,8 @@ export const honeyTokenServiceFactory = ({
             secretPath: folderInfo.path || "/",
             eventName: signal.eventName,
             sourceIp: signal.sourceIp ?? "Unknown",
-            awsRegion: signal.region ?? ""
+            awsRegion: signal.region ?? "",
+            details: description.details
           }
         }
       });
@@ -1074,7 +1089,7 @@ export const honeyTokenServiceFactory = ({
     }
   };
 
-  const $sendInAppTriggerNotification = async ({ orgId, honeyToken, signal }: TSendTriggerNotificationInput) => {
+  const $sendInAppTriggerNotification = async ({ orgId, honeyToken, description }: TSendTriggerNotificationInput) => {
     try {
       const [adminUserIds, [folderInfo]] = await Promise.all([
         findProjectAdminUserIds({ projectMembershipDAL, orgDAL, userDAL }, { orgId, projectId: honeyToken.projectId }),
@@ -1086,19 +1101,13 @@ export const honeyTokenServiceFactory = ({
 
       const query = new URLSearchParams({ honeyTokenId: honeyToken.id, secretPath: folderInfo?.path || "/" });
       const link = `/organizations/${orgId}/projects/secret-management/${honeyToken.projectId}/overview?${query.toString()}`;
-      const body = getHoneyTokenProviderDefinition(honeyToken.type).describeTrigger({
-        honeyTokenName: honeyToken.name,
-        eventName: signal.eventName,
-        sourceIp: signal.sourceIp
-      });
-
       await inAppNotificationService.createUserNotifications(
         [...adminUserIds].map((userId) => ({
           userId,
           orgId,
           type: NotificationType.HONEY_TOKEN_TRIGGERED,
           title: "Honey Token Triggered",
-          body,
+          body: description.message,
           link
         }))
       );
@@ -1162,8 +1171,14 @@ export const honeyTokenServiceFactory = ({
       .catch(() => {});
     if (!updatedToken) return { triggered: false };
 
-    void $triggerWebhookNotification({ orgId: honeyToken.orgId, honeyToken, signal });
-    void $sendInAppTriggerNotification({ orgId: honeyToken.orgId, honeyToken, signal });
+    const description = getHoneyTokenProviderDefinition(honeyToken.type).describeTrigger({
+      honeyTokenName: honeyToken.name,
+      eventName: signal.eventName,
+      sourceIp: signal.sourceIp,
+      region: signal.region
+    });
+    void $triggerWebhookNotification({ orgId: honeyToken.orgId, honeyToken, signal, description });
+    void $sendInAppTriggerNotification({ orgId: honeyToken.orgId, honeyToken, signal, description });
 
     const project = await projectDAL.findById(honeyToken.projectId);
     const auditMetadata = {
@@ -1183,15 +1198,13 @@ export const honeyTokenServiceFactory = ({
       projectId: honeyToken.projectId,
       event: {
         type: EventType.TRIGGER_HONEY_TOKEN,
-        metadata:
-          honeyToken.type === HoneyTokenType.AWS
-            ? {
-                ...auditMetadata,
-                type: HoneyTokenType.AWS,
-                sourceIp: signal.sourceIp ?? "Unknown",
-                awsRegion: signal.region ?? ""
-              }
-            : { ...auditMetadata, type: HoneyTokenType.OpenAI }
+        // The provider's fields match its own variant of the event, which TypeScript can't relate to the token's
+        // type at runtime.
+        metadata: {
+          ...auditMetadata,
+          type: honeyToken.type,
+          ...description.auditFields
+        } as Extract<TAuditLogEvent, { type: EventType.TRIGGER_HONEY_TOKEN }>["metadata"]
       }
     });
 

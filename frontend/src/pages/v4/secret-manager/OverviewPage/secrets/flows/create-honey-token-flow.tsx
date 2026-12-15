@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  Fragment,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState
+} from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { FieldMapping, FieldMappingRow } from "@infisical/cipher/patterns/field-mapping";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
@@ -26,7 +34,11 @@ import {
   ProjectPermissionHoneyTokenActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { HONEY_TOKEN_DEFAULT_SECRET_NAMES, HONEY_TOKEN_MAP } from "@app/helpers/honeyTokens";
+import {
+  buildHoneyTokenConfig,
+  HONEY_TOKEN_DEFAULT_SECRET_NAMES,
+  HONEY_TOKEN_MAP
+} from "@app/helpers/honeyTokens";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import type { TChannelForm } from "@app/hooks/api/alerts/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -118,23 +130,26 @@ export const mappingOf = (type: HoneyTokenType, keys: string[]) => {
 export const mappedKeysOf = (type: HoneyTokenType, mapping: Record<string, string>) =>
   MAPPING_ITEMS[type].map((item) => (mapping[item.field] ?? "").trim());
 
+const CONFIGURATION_SCHEMAS: Record<HoneyTokenType, z.ZodRawShape> = {
+  [HoneyTokenType.AWS]: {
+    managedBy: z.nativeEnum(HoneyTokenManagedBy, { required_error: "Select an AWS account" })
+  },
+  [HoneyTokenType.OpenAI]: {
+    connectionId: z
+      .string({ required_error: "Select an OpenAI connection" })
+      .min(1, "Select an OpenAI connection"),
+    openaiProjectId: z
+      .string({ required_error: "Select an OpenAI project" })
+      .min(1, "Select an OpenAI project")
+  }
+};
+
 export const honeyTokenSchema = (type: HoneyTokenType) =>
   z.object({
     name: slugSchema({ field: "Name" }),
     description: z.string().trim().max(256, "Cannot exceed 256 characters").nullish(),
     environment: z.string({ required_error: "Required" }).min(1, "Required"),
-    ...(type === HoneyTokenType.OpenAI
-      ? {
-          connectionId: z
-            .string({ required_error: "Select an OpenAI connection" })
-            .min(1, "Select an OpenAI connection"),
-          openaiProjectId: z
-            .string({ required_error: "Select an OpenAI project" })
-            .min(1, "Select an OpenAI project")
-        }
-      : {
-          managedBy: z.nativeEnum(HoneyTokenManagedBy, { required_error: "Select an AWS account" })
-        }),
+    ...CONFIGURATION_SCHEMAS[type],
     secretsMapping: z.object(
       Object.fromEntries(
         MAPPING_ITEMS[type].map((item) => [
@@ -447,81 +462,41 @@ type Draft = {
   description: string;
 };
 
-export function CreateHoneyTokenFlow({
-  open,
-  onOpenChange,
-  scope,
-  resources,
-  onCreate
-}: AddFlowProps) {
-  const [type, setType] = useState<HoneyTokenType | null>(null);
-  const [draft, setDraft] = useState<Draft>({
-    environment: "",
-    connectionId: "",
-    openaiProjectId: "",
-    secretsMapping: {},
-    name: "",
-    description: ""
-  });
-  const [step, setStep] = useState(0);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState(false);
+type ConfigurationArgs = {
+  active: boolean;
+  scope: AddFlowProps["scope"];
+  draft: Draft;
+  setDraft: Dispatch<SetStateAction<Draft>>;
+  patch: (value: Partial<Draft>) => void;
+  errors: Record<string, string>;
+  setErrors: (errors: Record<string, string>) => void;
+  environmentField: ReactNode;
+};
+
+type HoneyTokenConfiguration = {
+  content: ReactNode;
+  overlays?: ReactNode;
+  validate: () => Record<string, string>;
+};
+
+function useAwsConfiguration({
+  draft,
+  setDraft,
+  patch,
+  errors,
+  setErrors,
+  environmentField
+}: ConfigurationArgs): HoneyTokenConfiguration {
   const [accountChosen, setAccountChosen] = useState(false);
-  const closing = useRef(false);
-  const created = useRef(false);
-  const patch = (value: Partial<Draft>) => {
-    setDraft((current) => ({ ...current, ...value }));
-    setDirty(true);
-  };
   const orgId = useOrgId();
   const { permission } = useOrgPermission();
-  const createBlock = useCreateBlock(
-    scope.project,
-    ProjectPermissionSub.HoneyTokens,
-    ProjectPermissionHoneyTokenActions.Create,
-    draft.environment ? [draft.environment] : scope.environments.map((entry) => entry.value),
-    scope.path,
-    "create honey tokens here"
-  );
   const canSetUpAccount = permission.can(
     OrgPermissionHoneyTokenActions.Setup,
     OrgPermissionSubjects.HoneyTokens
   );
-  const alert = useHoneyTokenAlert({
-    projectId: scope.project,
-    environment: draft.environment || undefined,
-    secretPath: scope.path,
-    enabledByDefault: true
-  });
   const deployment = useV4Adapter("secrets").useHoneyTokenDeploymentOptions({
     refetchOnWindowFocus: "always"
   });
-  const isOpenAI = type === HoneyTokenType.OpenAI;
-  const availableConnections = useV4Adapter("secrets").useAvailableConnections(
-    isOpenAI ? [AppConnection.OpenAI] : [],
-    scope.project
-  );
-  const createConnection = useOrgConnectionCreateAction({
-    app: isOpenAI ? AppConnection.OpenAI : undefined,
-    onCreated: (connection) => {
-      patch({ connectionId: connection.id, openaiProjectId: "" });
-      setErrors({});
-    }
-  });
-  // The backend only accepts organization connections for honey tokens.
-  const openaiConnections = [...availableConnections.connections, ...createConnection.created]
-    .filter((connection) => !connection.projectId)
-    .filter(
-      (connection, index, all) => all.findIndex((entry) => entry.id === connection.id) === index
-    );
-  const openaiProjectsQuery = useV4Adapter("secrets").useOpenAIHoneyTokenProjects({
-    projectId: scope.project,
-    connectionId: draft.connectionId,
-    enabled: isOpenAI && Boolean(draft.connectionId)
-  });
-  const openaiProjects = openaiProjectsQuery.data ?? [];
-  const createOpenAIProject = useV4Adapter("secrets").useCreateOpenAIHoneyTokenProject();
-  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const optionFor = (managedBy: HoneyTokenManagedBy) =>
     deployment.data?.find((option) => option.managedBy === managedBy);
   const isAvailable = (managedBy: HoneyTokenManagedBy) => {
@@ -580,138 +555,6 @@ export function CreateHoneyTokenFlow({
         : "Finish connecting your AWS account to create a honey token.";
     return undefined;
   };
-  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: dirty || alert.isDirty,
-    onDiscard: () => onOpenChange(false)
-  });
-  const suggestedName =
-    type && draft.environment
-      ? slugify(`${HONEY_TOKEN_MAP[type].name} honey token ${draft.environment}`, {
-          lowercase: true,
-          decamelize: false
-        })
-          .slice(0, 64)
-          .replace(/-+$/, "")
-      : "";
-  const select = (next: HoneyTokenType) => {
-    if (next !== type)
-      setDraft((current) => ({
-        ...current,
-        connectionId: "",
-        openaiProjectId: "",
-        secretsMapping: defaultMapping(next)
-      }));
-    setType(next);
-    setErrors({});
-    setStep(1);
-  };
-
-  const validate = (formType: HoneyTokenType, index: number) => {
-    const parsed = honeyTokenSchema(formType).safeParse(draft);
-    const issues: Record<string, string> = {};
-    if (!parsed.success)
-      parsed.error.issues.forEach((issue) => {
-        const key = issue.path.join(".");
-        if (HONEY_TOKEN_STEP_FIELDS[index].includes(String(issue.path[0])) && !issues[key])
-          issues[key] = issue.message;
-      });
-    setErrors(issues);
-    return Object.keys(issues).length === 0;
-  };
-  const checkMapping = () => {
-    const values = Object.values(draft.secretsMapping).map((value) => value.trim());
-    if (new Set(values).size !== values.length) {
-      setErrors({ secretsMapping: "Secret mapping names must be unique." });
-      return false;
-    }
-    const existing = new Set(
-      secretsAt(resources, scope.project, draft.environment, scope.path).map(
-        (secret) => secret.name
-      )
-    );
-    const conflicts = values.filter((value) => existing.has(value));
-    if (conflicts.length) {
-      setErrors({
-        secretsMapping: `The following secrets already exist in this path: ${conflicts.join(", ")}`
-      });
-      return false;
-    }
-    return true;
-  };
-  const submit = (formType: HoneyTokenType) => {
-    created.current = true;
-    const name = draft.name.trim();
-    const mapped = mappedKeysOf(formType, draft.secretsMapping);
-    const at = { project: scope.project, environment: draft.environment, path: scope.path };
-    const providerName = HONEY_TOKEN_MAP[formType].name;
-    onCreate(
-      [
-        {
-          ...at,
-          kind: "honey",
-          name,
-          provider: providerName,
-          type: formType,
-          ...(formType === HoneyTokenType.OpenAI
-            ? {
-                managedBy: HoneyTokenManagedBy.Organization,
-                connectionId: draft.connectionId,
-                openaiProjectId: draft.openaiProjectId
-              }
-            : { managedBy: draft.managedBy }),
-          status: "active",
-          description: draft.description.trim(),
-          mappedKeys: mapped,
-          triggerAlertChannels:
-            alert.canManage && alert.draft.enabled ? alert.draft.channels : undefined
-        },
-        ...mapped.map((key) => ({
-          ...at,
-          kind: "secret" as const,
-          name: key,
-          value: {
-            status: "present" as const,
-            value: `fake-decoy-${key.toLowerCase().replace(/_/g, "-")}`
-          },
-          comment: "",
-          tags: [],
-          metadata: [],
-          version: 1,
-          honeyToken: true
-        }))
-      ],
-      {
-        title: `Successfully created ${providerName} Honey Token`
-      }
-    );
-  };
-  const validateStep = (formType: HoneyTokenType, index: number) => {
-    if (!validate(formType, index)) return false;
-    if (index === 0 && formType === HoneyTokenType.AWS) {
-      const message = accountError();
-      if (message) {
-        setErrors({ managedBy: message });
-        return false;
-      }
-    }
-    return index !== 1 || checkMapping();
-  };
-
-  const environmentField = (
-    <Field label="Environment" error={errors.environment}>
-      <Combobox
-        label="Environment"
-        options={environmentOptions(scope.environments)}
-        value={draft.environment}
-        placeholder="Select an environment..."
-        invalid={Boolean(errors.environment)}
-        onValueChange={(environment) => {
-          patch({ environment });
-          setErrors({});
-        }}
-      />
-    </Field>
-  );
   const awsConfiguration = (
     <>
       {environmentField}
@@ -765,6 +608,49 @@ export function CreateHoneyTokenFlow({
       </Stack>
     </>
   );
+  return {
+    content: awsConfiguration,
+    validate: (): Record<string, string> => {
+      const message = accountError();
+      return message ? { managedBy: message } : {};
+    }
+  };
+}
+
+function useOpenAIConfiguration({
+  active,
+  scope,
+  draft,
+  patch,
+  errors,
+  setErrors,
+  environmentField
+}: ConfigurationArgs): HoneyTokenConfiguration {
+  const availableConnections = useV4Adapter("secrets").useAvailableConnections(
+    active ? [AppConnection.OpenAI] : [],
+    scope.project
+  );
+  const createConnection = useOrgConnectionCreateAction({
+    app: active ? AppConnection.OpenAI : undefined,
+    onCreated: (connection) => {
+      patch({ connectionId: connection.id, openaiProjectId: "" });
+      setErrors({});
+    }
+  });
+  // The backend only accepts organization connections for honey tokens.
+  const openaiConnections = [...availableConnections.connections, ...createConnection.created]
+    .filter((connection) => !connection.projectId)
+    .filter(
+      (connection, index, all) => all.findIndex((entry) => entry.id === connection.id) === index
+    );
+  const openaiProjectsQuery = useV4Adapter("secrets").useOpenAIHoneyTokenProjects({
+    projectId: scope.project,
+    connectionId: draft.connectionId,
+    enabled: active && Boolean(draft.connectionId)
+  });
+  const openaiProjects = openaiProjectsQuery.data ?? [];
+  const createOpenAIProject = useV4Adapter("secrets").useCreateOpenAIHoneyTokenProject();
+  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const openaiConfiguration = (
     <>
       {environmentField}
@@ -838,13 +724,224 @@ export function CreateHoneyTokenFlow({
       </Field>
     </>
   );
+  return {
+    content: openaiConfiguration,
+    overlays: (
+      <>
+        {createConnection.sheet}
+        {isCreateProjectOpen && (
+          <CreateOpenAIProjectForm
+            onClose={() => setIsCreateProjectOpen(false)}
+            onCreate={async (name) => {
+              const { project } = await createOpenAIProject.mutateAsync({
+                projectId: scope.project,
+                environment: draft.environment,
+                secretPath: scope.path,
+                connectionId: draft.connectionId,
+                name
+              });
+              patch({ openaiProjectId: project.id });
+              setErrors({});
+            }}
+          />
+        )}
+      </>
+    ),
+    validate: () => ({})
+  };
+}
+
+export function CreateHoneyTokenFlow({
+  open,
+  onOpenChange,
+  scope,
+  resources,
+  onCreate
+}: AddFlowProps) {
+  const [type, setType] = useState<HoneyTokenType | null>(null);
+  const [draft, setDraft] = useState<Draft>({
+    environment: "",
+    connectionId: "",
+    openaiProjectId: "",
+    secretsMapping: {},
+    name: "",
+    description: ""
+  });
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [dirty, setDirty] = useState(false);
+  const closing = useRef(false);
+  const created = useRef(false);
+  const patch = (value: Partial<Draft>) => {
+    setDraft((current) => ({ ...current, ...value }));
+    setDirty(true);
+  };
+  const createBlock = useCreateBlock(
+    scope.project,
+    ProjectPermissionSub.HoneyTokens,
+    ProjectPermissionHoneyTokenActions.Create,
+    draft.environment ? [draft.environment] : scope.environments.map((entry) => entry.value),
+    scope.path,
+    "create honey tokens here"
+  );
+  const alert = useHoneyTokenAlert({
+    projectId: scope.project,
+    environment: draft.environment || undefined,
+    secretPath: scope.path,
+    enabledByDefault: true
+  });
+  const environmentField = (
+    <Field label="Environment" error={errors.environment}>
+      <Combobox
+        label="Environment"
+        options={environmentOptions(scope.environments)}
+        value={draft.environment}
+        placeholder="Select an environment..."
+        invalid={Boolean(errors.environment)}
+        onValueChange={(environment) => {
+          patch({ environment });
+          setErrors({});
+        }}
+      />
+    </Field>
+  );
+  const configurationArgs = {
+    scope,
+    draft,
+    setDraft,
+    patch,
+    errors,
+    setErrors,
+    environmentField
+  };
+  const configurations: Record<HoneyTokenType, HoneyTokenConfiguration> = {
+    [HoneyTokenType.AWS]: useAwsConfiguration({
+      ...configurationArgs,
+      active: type === HoneyTokenType.AWS
+    }),
+    [HoneyTokenType.OpenAI]: useOpenAIConfiguration({
+      ...configurationArgs,
+      active: type === HoneyTokenType.OpenAI
+    })
+  };
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: dirty || alert.isDirty,
+    onDiscard: () => onOpenChange(false)
+  });
+  const suggestedName =
+    type && draft.environment
+      ? slugify(`${HONEY_TOKEN_MAP[type].name} honey token ${draft.environment}`, {
+          lowercase: true,
+          decamelize: false
+        })
+          .slice(0, 64)
+          .replace(/-+$/, "")
+      : "";
+  const select = (next: HoneyTokenType) => {
+    if (next !== type)
+      setDraft((current) => ({
+        ...current,
+        connectionId: "",
+        openaiProjectId: "",
+        secretsMapping: defaultMapping(next)
+      }));
+    setType(next);
+    setErrors({});
+    setStep(1);
+  };
+
+  const validate = (formType: HoneyTokenType, index: number) => {
+    const parsed = honeyTokenSchema(formType).safeParse(draft);
+    const issues: Record<string, string> = {};
+    if (!parsed.success)
+      parsed.error.issues.forEach((issue) => {
+        const key = issue.path.join(".");
+        if (HONEY_TOKEN_STEP_FIELDS[index].includes(String(issue.path[0])) && !issues[key])
+          issues[key] = issue.message;
+      });
+    setErrors(issues);
+    return Object.keys(issues).length === 0;
+  };
+  const checkMapping = () => {
+    const values = Object.values(draft.secretsMapping).map((value) => value.trim());
+    if (new Set(values).size !== values.length) {
+      setErrors({ secretsMapping: "Secret mapping names must be unique." });
+      return false;
+    }
+    const existing = new Set(
+      secretsAt(resources, scope.project, draft.environment, scope.path).map(
+        (secret) => secret.name
+      )
+    );
+    const conflicts = values.filter((value) => existing.has(value));
+    if (conflicts.length) {
+      setErrors({
+        secretsMapping: `The following secrets already exist in this path: ${conflicts.join(", ")}`
+      });
+      return false;
+    }
+    return true;
+  };
+  const submit = (formType: HoneyTokenType) => {
+    created.current = true;
+    const name = draft.name.trim();
+    const mapped = mappedKeysOf(formType, draft.secretsMapping);
+    const at = { project: scope.project, environment: draft.environment, path: scope.path };
+    const providerName = HONEY_TOKEN_MAP[formType].name;
+    onCreate(
+      [
+        {
+          ...at,
+          kind: "honey",
+          name,
+          provider: providerName,
+          type: formType,
+          ...buildHoneyTokenConfig(formType, draft),
+          status: "active",
+          description: draft.description.trim(),
+          mappedKeys: mapped,
+          triggerAlertChannels:
+            alert.canManage && alert.draft.enabled ? alert.draft.channels : undefined
+        },
+        ...mapped.map((key) => ({
+          ...at,
+          kind: "secret" as const,
+          name: key,
+          value: {
+            status: "present" as const,
+            value: `fake-decoy-${key.toLowerCase().replace(/_/g, "-")}`
+          },
+          comment: "",
+          tags: [],
+          metadata: [],
+          version: 1,
+          honeyToken: true
+        }))
+      ],
+      {
+        title: `Successfully created ${providerName} Honey Token`
+      }
+    );
+  };
+  const validateStep = (formType: HoneyTokenType, index: number) => {
+    if (!validate(formType, index)) return false;
+    if (index === 0) {
+      const providerErrors = configurations[formType].validate();
+      if (Object.keys(providerErrors).length) {
+        setErrors(providerErrors);
+        return false;
+      }
+    }
+    return index !== 1 || checkMapping();
+  };
+
   const formSteps = type
     ? [
         {
           title: HONEY_TOKEN_STEPS[0].name,
           heading: HONEY_TOKEN_STEPS[0].title,
           validate: () => validateStep(type, 0),
-          content: isOpenAI ? openaiConfiguration : awsConfiguration
+          content: configurations[type].content
         },
         {
           title: HONEY_TOKEN_STEPS[1].name,
@@ -934,23 +1031,9 @@ export function CreateHoneyTokenFlow({
           ...formSteps
         ]}
       />
-      {createConnection.sheet}
-      {isCreateProjectOpen && (
-        <CreateOpenAIProjectForm
-          onClose={() => setIsCreateProjectOpen(false)}
-          onCreate={async (name) => {
-            const { project } = await createOpenAIProject.mutateAsync({
-              projectId: scope.project,
-              environment: draft.environment,
-              secretPath: scope.path,
-              connectionId: draft.connectionId,
-              name
-            });
-            patch({ openaiProjectId: project.id });
-            setErrors({});
-          }}
-        />
-      )}
+      {Object.entries(configurations).map(([key, configuration]) => (
+        <Fragment key={key}>{configuration.overlays}</Fragment>
+      ))}
       <DiscardChangesAlertDialog {...discardDialogProps} />
     </>
   );

@@ -22,6 +22,12 @@ export const OpenAIHoneyTokenCreateConfigSchema = z.object({
 
 export type TOpenAIHoneyTokenCreateConfig = z.infer<typeof OpenAIHoneyTokenCreateConfigSchema>;
 
+export const OpenAIHoneyTokenRowConfigSchema = z.object({
+  managedBy: z.literal(HoneyTokenManagedBy.Organization),
+  connectionId: z.string().uuid(),
+  openaiProjectId: z.string()
+});
+
 export const OpenAIHoneyTokenCredentialsSchema = z.object({
   apiKey: z.string()
 });

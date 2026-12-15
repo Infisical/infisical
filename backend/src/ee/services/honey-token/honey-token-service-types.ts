@@ -15,7 +15,8 @@ import {
   THoneyTokenConfigByType,
   THoneyTokenConfigType,
   THoneyTokenCreateInput,
-  THoneyTokenDisplayCredentialsByType
+  THoneyTokenDisplayCredentialsByType,
+  THoneyTokenTriggerAuditFieldsByType
 } from "./honey-token-provider-types";
 import type { THoneyTokenServiceFactoryDep } from "./honey-token-service";
 import type { THoneyTokenRowConfig } from "./honey-token-types";
@@ -106,10 +107,19 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<Record<string, string>>;
 };
 
-export type THoneyTokenTriggerDescription = {
+export type THoneyTokenTriggerFacts = {
   honeyTokenName: string;
   eventName: string;
   sourceIp?: string | null;
+  region?: string | null;
+};
+
+// How a trigger reads in the in-app notification, alerts, Slack and Teams, and the audit log. details holds only
+// the provider's own fields; the honey token, location, action and times are added by the caller.
+export type THoneyTokenTriggerDescription<T extends HoneyTokenType = HoneyTokenType> = {
+  message: string;
+  details: { label: string; value: string }[];
+  auditFields: THoneyTokenTriggerAuditFieldsByType[T];
 };
 
 export type THoneyTokenProviderDefinition<T extends HoneyTokenType = HoneyTokenType> = {
@@ -120,7 +130,9 @@ export type THoneyTokenProviderDefinition<T extends HoneyTokenType = HoneyTokenT
   supportsReset: boolean;
   // When set, secretsMapping may only name these credential fields, so internal ones never become secrets.
   mappableCredentialFields?: string[];
-  describeTrigger: (input: THoneyTokenTriggerDescription) => string;
+  describeTrigger: (facts: THoneyTokenTriggerFacts) => THoneyTokenTriggerDescription<T>;
+  // What a token of this type stores in its config column, checked when the token is written.
+  rowConfigSchema: z.ZodType<THoneyTokenRowConfig>;
   configSchema?: T extends THoneyTokenConfigType ? z.ZodType<THoneyTokenConfigByType[T], z.ZodTypeDef, unknown> : never;
   credentialsResponseSchema: z.ZodType<{
     type: T;

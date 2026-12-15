@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import {
@@ -49,7 +49,11 @@ import {
   ProjectPermissionHoneyTokenActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { HONEY_TOKEN_CREDENTIAL_FIELDS, HONEY_TOKEN_MAP } from "@app/helpers/honeyTokens";
+import {
+  HONEY_TOKEN_CREDENTIAL_FIELDS,
+  HONEY_TOKEN_MAP,
+  type THoneyTokenEventColumnDisplay
+} from "@app/helpers/honeyTokens";
 import { AlertResourceType } from "@app/hooks/api/alerts/types";
 import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
 import type { THoneyTokenEvent } from "@app/hooks/api/honeyTokens/types";
@@ -97,12 +101,6 @@ const STATUS: Record<HoneyToken["status"], { label: string; tone: BadgeTone }> =
   triggered: { label: "Triggered", tone: "bad" },
   revoked: { label: "Revoked", tone: "soft" },
   unavailable: { label: "Unavailable", tone: "warn" }
-};
-const REVOKE_DESCRIPTIONS: Record<HoneyTokenType, string> = {
-  [HoneyTokenType.AWS]:
-    "Revokes the AWS IAM credentials and removes the decoy secrets from this environment.",
-  [HoneyTokenType.OpenAI]:
-    "Deletes the decoy OpenAI API key and removes the decoy secret from this environment."
 };
 
 const typeOf = (token: HoneyToken) => token.type ?? HoneyTokenType.AWS;
@@ -295,7 +293,7 @@ function RevokeHoneyTokenDialog({
           <AlertDialogDescription asChild>
             <Alert tone="bad">
               <AlertDescription>
-                {`${REVOKE_DESCRIPTIONS[typeOf(token)]} The record and its events are kept for audit.`}
+                {`${HONEY_TOKEN_MAP[typeOf(token)].revokeDescription} The record and its events are kept for audit.`}
               </AlertDescription>
             </Alert>
           </AlertDialogDescription>
@@ -353,6 +351,47 @@ const NONE = <span className={styles.muted}>None</span>;
 
 const EVENTS_PAGE_SIZE = 20;
 
+const relativeTime = (value: string) => {
+  const date = new Date(value);
+  return (
+    <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
+      <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
+    </Tooltip>
+  );
+};
+
+const EVENT_CELLS: Record<THoneyTokenEventColumnDisplay, (value?: string) => ReactNode> = {
+  text: (value) => <TableCell className={styles.nowrap}>{value ?? NONE}</TableCell>,
+  ipAddress: (value) => <TableCell className={styles.mono}>{value ?? NONE}</TableCell>,
+  identifier: (value) => <TableCell className={styles.mono}>{value ?? NONE}</TableCell>,
+  userAgent: (value) => (
+    <TableCell>
+      {value ? (
+        <span className={styles.agent} title={value}>
+          {value}
+        </span>
+      ) : (
+        NONE
+      )}
+    </TableCell>
+  ),
+  relativeTime: (value) => (
+    <TableCell className={styles.nowrap}>{value ? relativeTime(value) : NONE}</TableCell>
+  )
+};
+
+const PROVIDER_BADGES: Record<HoneyTokenType, (token: HoneyToken) => ReactNode> = {
+  [HoneyTokenType.AWS]: () => null,
+  [HoneyTokenType.OpenAI]: (token) =>
+    token.openaiProjectId && (
+      <Badge tone="soft">
+        <Icon icon={CloudIcon} />
+        Project
+        <span className={styles.mono}>{token.openaiProjectId}</span>
+      </Badge>
+    )
+};
+
 function HoneyTokenEvents({
   type,
   events,
@@ -370,67 +409,34 @@ function HoneyTokenEvents({
   page: number;
   onPageChange: (page: number) => void;
 }) {
-  // A first-use token learns only that its key was used, never where from.
-  const isPerUse = HONEY_TOKEN_MAP[type].supportsReset;
+  const { eventColumns } = HONEY_TOKEN_MAP[type];
   let content = (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Timestamp</TableHead>
           <TableHead>Action</TableHead>
-          {isPerUse ? (
-            <>
-              <TableHead>Region</TableHead>
-              <TableHead>IP address</TableHead>
-              <TableHead>User agent</TableHead>
-            </>
-          ) : (
-            <>
-              <TableHead>Key ID</TableHead>
-              <TableHead>Detected</TableHead>
-            </>
-          )}
+          {eventColumns.map((column) => (
+            <TableHead key={column.key}>{column.label}</TableHead>
+          ))}
         </TableRow>
       </TableHeader>
       <TableBody>
         {events.map((event) => {
           const meta = event.metadata;
-          const date = new Date(meta?.eventTime ?? event.createdAt);
-          const detected = new Date(meta?.detectedAt ?? event.createdAt);
           return (
             <TableRow key={event.id}>
               <TableCell className={styles.nowrap}>
-                <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
-                  <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
-                </Tooltip>
+                {relativeTime(meta?.eventTime ?? event.createdAt)}
               </TableCell>
               <TableCell>
                 {meta?.eventName ? <Badge tone="outline">{meta.eventName}</Badge> : NONE}
               </TableCell>
-              {isPerUse ? (
-                <>
-                  <TableCell className={styles.nowrap}>{meta?.awsRegion ?? NONE}</TableCell>
-                  <TableCell className={styles.mono}>{meta?.sourceIp ?? NONE}</TableCell>
-                  <TableCell>
-                    {meta?.userAgent ? (
-                      <span className={styles.agent} title={meta.userAgent}>
-                        {meta.userAgent}
-                      </span>
-                    ) : (
-                      NONE
-                    )}
-                  </TableCell>
-                </>
-              ) : (
-                <>
-                  <TableCell className={styles.mono}>{meta?.keyId ?? NONE}</TableCell>
-                  <TableCell className={styles.nowrap}>
-                    <Tooltip content={format(detected, "MMMM do, yyyy 'at' h:mm:ss a")}>
-                      <span>{formatDistanceToNow(detected, { addSuffix: true })}</span>
-                    </Tooltip>
-                  </TableCell>
-                </>
-              )}
+              {eventColumns.map((column) => (
+                <Fragment key={column.key}>
+                  {EVENT_CELLS[column.display](column.value(event))}
+                </Fragment>
+              ))}
             </TableRow>
           );
         })}
@@ -539,13 +545,7 @@ function HoneyTokenDetailsSheet({
                     {environmentLabel(token.environment)}
                     {token.path !== "/" && <span className={styles.mono}>{token.path}</span>}
                   </Badge>
-                  {type === HoneyTokenType.OpenAI && token.openaiProjectId && (
-                    <Badge tone="soft">
-                      <Icon icon={CloudIcon} />
-                      Project
-                      <span className={styles.mono}>{token.openaiProjectId}</span>
-                    </Badge>
-                  )}
+                  {PROVIDER_BADGES[type](token)}
                   {eventsQuery.data && (
                     <Badge tone="soft">
                       <Icon name="honey" />
@@ -559,9 +559,7 @@ function HoneyTokenDetailsSheet({
                 </div>
                 {isRevoked && (
                   <Alert tone="info" title="Honey token revoked">
-                    {type === HoneyTokenType.OpenAI
-                      ? "The decoy OpenAI API key is deleted and the decoy secret removed. The record and its events are kept for audit."
-                      : "The AWS IAM credentials are revoked and the decoy secrets removed. The record and its events are kept for audit."}
+                    {HONEY_TOKEN_MAP[type].revokedDescription}
                   </Alert>
                 )}
                 {token.status === "unavailable" && (

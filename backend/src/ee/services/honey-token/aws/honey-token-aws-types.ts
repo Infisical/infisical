@@ -17,6 +17,8 @@ export const AwsHoneyTokenCreateConfigSchema = z
 
 export type TAwsHoneyTokenCreateConfig = z.infer<typeof AwsHoneyTokenCreateConfigSchema>;
 
+export const AwsHoneyTokenRowConfigSchema = z.object({ managedBy: z.nativeEnum(HoneyTokenManagedBy) });
+
 export const AwsHoneyTokenCredentialsSchema = z.object({
   accessKeyId: z.string(),
   secretAccessKey: z.string()
