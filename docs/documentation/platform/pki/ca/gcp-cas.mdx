@@ -150,7 +150,6 @@ gcloud privateca pools list --project <GCP_PROJECT_ID> --format "table(name, tie
 Infisical doesn't support the following with a Google Cloud CA Service CA:
 
 - Subject alternative names of the UPN type (DNS names, IP addresses, email addresses, and URIs work)
-- CA certificates, including requests with the **Certificate Sign** key usage
 - Custom extensions
 - [Code signing signers](/documentation/platform/pki/code-signing/signers)
 - [EST](/documentation/platform/pki/applications/enrollment-methods/est) and [Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment), which issue only from internal CAs

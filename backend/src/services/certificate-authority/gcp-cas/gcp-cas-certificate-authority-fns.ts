@@ -544,14 +544,14 @@ export const buildGcpCasKeyUsage = ({
   return Object.keys(keyUsage).length > 0 ? keyUsage : undefined;
 };
 
-export const buildGcpCasCaOptions = (basicConstraints?: { isCA: boolean } | null) => {
-  if (basicConstraints?.isCA) {
-    throw new BadRequestError({
-      message:
-        "Google Cloud CA Service certificate authorities issue only end-entity certificates. Remove the CA basic constraint from the request."
-    });
+export const buildGcpCasCaOptions = (basicConstraints?: { isCA: boolean; pathLength?: number | null } | null) => {
+  if (!basicConstraints?.isCA) {
+    return { isCa: false };
   }
-  return { isCa: false };
+  return {
+    isCa: true,
+    ...(basicConstraints.pathLength != null && { maxIssuerPathLength: basicConstraints.pathLength })
+  };
 };
 
 export const buildGcpCasPublicKey = (spkiPem: string) => ({
@@ -581,7 +581,7 @@ export const buildGcpCasCertificateRequestBody = ({
   altNames: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
   keyUsages: string[];
   extendedKeyUsages: string[];
-  basicConstraints?: { isCA: boolean } | null;
+  basicConstraints?: { isCA: boolean; pathLength?: number | null } | null;
   publicKeyPem: string;
 }) => {
   const subjectAltName = buildGcpCasSubjectAltNames(altNames);

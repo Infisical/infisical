@@ -204,18 +204,29 @@ describe("Google Cloud CA Service request builder", () => {
     });
   });
 
-  it("refuses a CA certificate request", () => {
-    expect(() =>
-      buildGcpCasCertificateRequestBody({
-        ttl: "30d",
-        subject: { commonName: "sub-ca" },
-        altNames: [],
-        keyUsages: [],
-        extendedKeyUsages: [],
-        basicConstraints: { isCA: true },
-        publicKeyPem: "pem"
-      })
-    ).toThrow(/issue only end-entity certificates/);
+  it("maps CA certificate basicConstraints including pathLength 0", () => {
+    const base = {
+      ttl: "30d",
+      subject: { commonName: "sub-ca" },
+      altNames: [],
+      keyUsages: ["keyCertSign", "cRLSign"],
+      extendedKeyUsages: [],
+      publicKeyPem: "pem"
+    };
+
+    expect(
+      buildGcpCasCertificateRequestBody({ ...base, basicConstraints: { isCA: true, pathLength: 0 } }).config.x509Config
+        .caOptions
+    ).toEqual({ isCa: true, maxIssuerPathLength: 0 });
+
+    expect(
+      buildGcpCasCertificateRequestBody({ ...base, basicConstraints: { isCA: true, pathLength: 2 } }).config.x509Config
+        .caOptions
+    ).toEqual({ isCa: true, maxIssuerPathLength: 2 });
+
+    expect(
+      buildGcpCasCertificateRequestBody({ ...base, basicConstraints: { isCA: true } }).config.x509Config.caOptions
+    ).toEqual({ isCa: true });
   });
 });
 
