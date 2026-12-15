@@ -54,7 +54,6 @@ import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-con
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { findUsersWithOrgAccess } from "../alert/alert-principal-scope-fns";
 import {
   TApprovalPolicyDALFactory,
   TApprovalPolicyStepApproversDALFactory,
@@ -112,6 +111,7 @@ import { CertExtendedKeyUsage, CertKeyAlgorithm, CertStatus, CrlReason } from ".
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
+import { findUsersWithOrgAccess } from "../membership/org-access-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { isBuiltInSignerRole, unknownSignerRoleMessage } from "../signer-membership/signer-membership-service";
 import { TUserDALFactory } from "../user/user-dal";

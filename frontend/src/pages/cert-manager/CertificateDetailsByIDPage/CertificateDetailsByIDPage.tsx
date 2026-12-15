@@ -457,7 +457,9 @@ const Page = () => {
                     onClick={() =>
                       handlePopUpOpen("certificateExport", {
                         certificateId: certificate.id,
-                        serialNumber: certificate.serialNumber
+                        serialNumber: certificate.serialNumber,
+                        keyAlgorithm: certificate.keyAlgorithm,
+                        signatureAlgorithm: certificate.signatureAlgorithm
                       })
                     }
                   >
@@ -575,7 +577,8 @@ const Page = () => {
                         onClick={() =>
                           handlePopUpOpen("managePkiSyncs", {
                             certificateId: certificate.id,
-                            commonName: displayName
+                            commonName: displayName,
+                            keyAlgorithm: certificate.keyAlgorithm
                           })
                         }
                       >

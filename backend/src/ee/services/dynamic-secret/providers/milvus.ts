@@ -5,29 +5,30 @@ import { customAlphabet } from "nanoid";
 import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator/safe-request";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator/validate-url";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
-import { TGatewayPoolServiceFactory } from "../../gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { DynamicSecretMilvusSchema, TDynamicProviderCreateMetadata, TDynamicProviderFns } from "./models";
 import { generateUsername } from "./templateUtils";
 
 type TMilvusProviderInputs = z.infer<typeof DynamicSecretMilvusSchema>;
 
 type TMilvusProviderDTO = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 type MilvusRolePrivilege = {
@@ -102,7 +103,10 @@ export const sanitizeMilvusUsername = (username: string) => username.substring(0
 export const deriveRoleName = (username: string) =>
   `${MILVUS_ROLE_PREFIX}${username}`.substring(0, MILVUS_MAX_USERNAME_LENGTH);
 
-export const MilvusProvider = ({ gatewayV2Service, gatewayPoolService }: TMilvusProviderDTO): TDynamicProviderFns => {
+export const MilvusProvider = ({
+  gatewayConnectionService,
+  gatewayRoutingService
+}: TMilvusProviderDTO): TDynamicProviderFns => {
   const validateProviderInputs = async (inputs: object) => {
     const providerInputs = await DynamicSecretMilvusSchema.parseAsync(inputs);
     const { hostname, origin } = parseMilvusHost(providerInputs, providerInputs.host, providerInputs.port);
@@ -147,7 +151,7 @@ export const MilvusProvider = ({ gatewayV2Service, gatewayPoolService }: TMilvus
   ): Promise<T> => {
     const bareHostname = new URL(inputs.targetHost).hostname;
 
-    const gatewayV2ConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const gatewayV2ConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId: inputs.gatewayId,
       targetHost: bareHostname,
       targetPort: inputs.targetPort
@@ -159,7 +163,7 @@ export const MilvusProvider = ({ gatewayV2Service, gatewayPoolService }: TMilvus
       throw new NotFoundError({ message: getMissingGatewayMessage(inputs.gatewayId) });
     }
 
-    return withGatewayV2Proxy(async (port) => gatewayCallback("localhost", port, request), {
+    return gatewayConnectionService.withProxy(async (port) => gatewayCallback("localhost", port, request), {
       ...gatewayV2ConnectionDetails,
       protocol: GatewayProxyProtocol.Tcp,
       httpsAgent: inputs.httpsAgent
@@ -170,7 +174,7 @@ export const MilvusProvider = ({ gatewayV2Service, gatewayPoolService }: TMilvus
     providerInputs: TMilvusProviderInputs,
     gatewayCallback: (host: string, port: number, restApi: TMilvusHttpClient) => Promise<T>
   ): Promise<T> => {
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId(providerInputs);
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId(providerInputs);
     if (effectiveGatewayId) {
       return $gatewayProxyWrapper(
         {

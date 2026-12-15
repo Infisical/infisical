@@ -54,8 +54,8 @@ vi.mock("@app/lib/config/env", () => ({
   })
 }));
 
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/ee/services/dynamic-secret/dynamic-secret-fns")>()),
+vi.mock("@app/lib/validator/validate-host", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/validator/validate-host")>()),
   verifyHostInputValidity: vi.fn(async () => undefined)
 }));
 
@@ -67,12 +67,6 @@ vi.mock("@app/lib/logger", async (importOriginal) => ({
 // The axios response interceptor logs through this module, which the app initializes at boot
 vi.mock("@app/lib/logger/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-}));
-
-// The gateway tunnel is a local port; here it is a plain server on localhost
-vi.mock("@app/lib/gateway-v2/gateway-v2", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/lib/gateway-v2/gateway-v2")>()),
-  withGatewayV2Proxy: async <T>(callback: (port: number) => Promise<T>) => callback(gatewayProxy.port)
 }));
 
 type TRecordedRequest = { address: string; method: string; path: string };
@@ -100,9 +94,13 @@ const tlsCert = createSelfSignedCert(REBIND_HOST);
 
 const metadata = { projectId: "project" };
 
+// The gateway tunnel is a local port; here it is a plain server on localhost
 const gatewayServices = {
-  gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn(async () => ({}) as never) },
-  gatewayPoolService: {
+  gatewayConnectionService: {
+    getPlatformConnectionDetailsByGatewayId: vi.fn(async () => ({}) as never),
+    withProxy: async <T>(callback: (port: number) => Promise<T>) => callback(gatewayProxy.port)
+  },
+  gatewayRoutingService: {
     resolveEffectiveGatewayId: vi.fn(async ({ gatewayId }: { gatewayId?: string | null }) => gatewayId ?? null)
   }
 };

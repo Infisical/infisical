@@ -17,11 +17,13 @@ import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AlertingModule } from "./platform/alerting/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
+import { GatewayEeModule } from "./platform/gateway/ee/module";
 import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
@@ -37,10 +39,12 @@ import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import { ProjectManagementModule } from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
+import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
 import { UserAccountsModule } from "./platform/user-accounts/ce/module";
 import { UserAccountsEeModule } from "./platform/user-accounts/ee/module";
 import { UserFederationModule } from "./platform/user-federation/ce/module";
 import { UserFederationEeModule } from "./platform/user-federation/ee/module";
+import { WorkflowIntegrationsModule } from "./platform/workflow-integrations/ce/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -80,6 +84,8 @@ export type TDomainDeps = {
     | "isProductionMode"
     | "isTestMode"
     | "isSecondaryInstance"
+    | "ALERT_WEBHOOK_ALLOW_HTTP"
+    | "ALERT_WEBHOOK_ALLOW_INTERNAL_IP"
     | "isGeneralWorkerRunModeEnabled"
     | "OTEL_TELEMETRY_COLLECTION_ENABLED"
     | "CLICKHOUSE_AUDIT_LOG_ENABLED"
@@ -220,6 +226,16 @@ export type {
   TSsoSignUpTelemetry
 } from "./platform/user-federation/ee/module";
 
+// Gateway's EE routers, for the same reason as Organizations'.
+export {
+  registerGatewayPoolRouter,
+  registerGatewayV2Router,
+  registerGatewayV3Router,
+  registerRelayV1Router,
+  registerRelayV2Router
+} from "./platform/gateway/ee/module";
+export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
   // Foundations first. One never takes a domain built after it: those hand it what it needs in a register call.
@@ -273,6 +289,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
     kmsDataKeyService: kmsCore.kmsDataKeyService
+  });
+
+  const resourceAuthEe = new ResourceAuthEeModule({
+    db: deps.db,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    envConfig: deps.envConfig
   });
 
   const instanceConfigCore = await InstanceConfigCoreModule.create({
@@ -378,6 +400,29 @@ export const createDomains = async (deps: TDomainDeps) => {
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   // Built on User Accounts, which reads from it only through what it registers there.
+  const gatewayEe = new GatewayEeModule({
+    db: deps.db,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    isCloud: deps.envConfig.isCloud,
+    isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+    siteUrl: deps.envConfig.SITE_URL,
+    keyStore: deps.keyStore,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    licenseService: license.licenseService,
+    eventEmitterService: events.eventEmitterService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    serverAdminService: userAccounts.serverAdminService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    resourceAuthMethodService: resourceAuthEe.resourceAuthMethodService,
+    resourceLoginService: resourceAuthEe.resourceLoginService,
+    resourceTokenService: resourceAuthEe.resourceTokenService
+  });
+
   const userFederation = new UserFederationModule({
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
@@ -435,6 +480,45 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   const { projectsService } = projects;
   const { projectPermissionService, projectResourcePermissionService } = projects;
+
+  const workflowIntegrations = new WorkflowIntegrationsModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    siteUrl: deps.envConfig.SITE_URL,
+    authSecret: deps.envConfig.AUTH_SECRET,
+    isCloud: deps.envConfig.isCloud,
+    isProductionMode: deps.envConfig.isProductionMode,
+    startLocalRefresh
+  });
+  const alerting = new AlertingModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    queue: deps.queueService,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    config: {
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud,
+      isDevelopmentMode: deps.envConfig.isDevelopmentMode,
+      isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+      allowHttpWebhooks: deps.envConfig.ALERT_WEBHOOK_ALLOW_HTTP,
+      allowInternalIpWebhooks: deps.envConfig.ALERT_WEBHOOK_ALLOW_INTERNAL_IP
+    },
+    eventEmitterService: events.eventEmitterService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    orgPermissionService: organizations.orgPermissionService,
+    workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
+    slackIntegrationService: workflowIntegrations.slackIntegrationService,
+    chatDeliveryService: workflowIntegrations.chatDeliveryService,
+    userService: userAccounts.userService,
+    membershipService: accessControl.membershipService,
+    groupMemberService: accessControl.groupMemberService,
+    projectsService,
+    emailDomainService: organizationsEe.emailDomainService
+  });
+  alerting.registerProvider(gatewayEe.alertProvider);
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -442,6 +526,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorGrantsService: accessControl.actorGrantsService,
     groupService: accessControl.groupService,
     projectsService,
+    workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
+    chatDeliveryService: workflowIntegrations.chatDeliveryService,
+    siteUrl: deps.envConfig.SITE_URL,
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
   });
   const pam = new PamModule({
@@ -607,6 +694,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     kmsCore,
     externalKms,
     instanceConfigCore,
+    workflowIntegrations,
+    alerting,
     organizations,
     organizationsEe,
     orgManagement,
@@ -623,7 +712,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     certManager,
     codeSigning,
     kms,
-    agentVault
+    agentVault,
+    resourceAuthEe,
+    gatewayEe
   };
 };
 

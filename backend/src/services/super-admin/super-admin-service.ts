@@ -2,6 +2,8 @@ import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus
 import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -24,10 +26,10 @@ import {
   TokenType,
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
+import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
@@ -43,13 +45,11 @@ import { assertPasswordNotBreached } from "@app/lib/validator/breached-password"
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
-import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
-import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
 import { TOrgDALFactory } from "../org/org-dal";
 import { deleteOrgMembershipsFn } from "../org/org-fns";
 import { TOrgServiceFactory } from "../org/org-service";
@@ -80,9 +80,9 @@ type TSuperAdminServiceFactoryDep = {
   userDAL: TUserDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
@@ -99,7 +99,7 @@ type TSuperAdminServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "getItem">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "initializeTeamsBot">;
+  microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
   invalidateCacheQueue: TInvalidateCacheQueueFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
@@ -125,15 +125,15 @@ export const superAdminServiceFactory = ({
   usageMeteringService,
   identityAccessTokenService,
   identityTokenAuthDAL,
-  microsoftTeamsService,
+  microsoftTeamsIntegrationService,
   invalidateCacheQueue,
   smtpService,
   oneTimeTokenService,
   membershipUserDAL,
   membershipRoleDAL,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   projectAccessRevokeService,
   orgUserMembershipService,
@@ -197,10 +197,10 @@ export const superAdminServiceFactory = ({
         readFrom: ReadFrom.Primary
       });
       if (credentials.isComplete()) {
-        await microsoftTeamsService.initializeTeamsBot({
-          botAppId: credentials.appId,
-          botAppPassword: credentials.clientSecret,
-          lastUpdatedAt: configUpdatedAt
+        microsoftTeamsIntegrationService.reinitializeBot({
+          appId: credentials.appId,
+          clientSecret: credentials.clientSecret,
+          configUpdatedAt
         });
       }
     }
@@ -428,7 +428,7 @@ export const superAdminServiceFactory = ({
 
     const user = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { accountDeletionService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { accountDeletionService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds: [userId], orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;
@@ -453,7 +453,7 @@ export const superAdminServiceFactory = ({
 
     const users = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { accountDeletionService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { accountDeletionService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds, orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;

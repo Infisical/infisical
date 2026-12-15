@@ -22,7 +22,7 @@ import {
   getUnusedExportOptionKeys,
   VALUE_SYNC_OPTION_FIELDS
 } from "@app/helpers/pkiSyncs";
-import { type PkiSyncExportFormat, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
+import { PkiSync, type PkiSyncExportFormat, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
 import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
 
 import { Dash } from "../../access/org/detail-parts";
@@ -81,7 +81,31 @@ export const pkiSyncOptionItems = (pkiSync: TPkiSync): DataListItem[] => {
     ];
   });
 
-  return [...booleanItems, ...valueItems];
+  const storeItems: DataListItem[] =
+    pkiSync.destination === PkiSync.WindowsCertificateStore
+      ? [
+          [
+            "Private key export",
+            pkiSync.syncOptions.allowPrivateKeyExport ? "Allowed" : "Not allowed"
+          ],
+          [
+            "Private key access",
+            pkiSync.syncOptions.privateKeyAccess?.length ? (
+              <Inline key="private-key-access" gap={4} wrap>
+                {pkiSync.syncOptions.privateKeyAccess.map(({ identity }) => (
+                  <Badge key={identity} tone="soft">
+                    {identity}
+                  </Badge>
+                ))}
+              </Inline>
+            ) : (
+              <Dash key="private-key-access" />
+            )
+          ]
+        ]
+      : [];
+
+  return [...booleanItems, ...storeItems, ...valueItems];
 };
 
 const FIELD_MAPPING_ROWS = [
