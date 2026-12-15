@@ -237,7 +237,8 @@ export const FolderNotificationsSection = ({ configs, integrationSlugById, onCha
         </CardTitle>
         <CardDescription>
           These Slack notifications keep posting, but they can no longer be added or edited. Add an
-          alert instead to notify email, Slack, Microsoft Teams, webhook, PagerDuty, or incident.io channels.
+          alert instead to notify email, Slack, Microsoft Teams, webhook, PagerDuty, or incident.io
+          channels.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
