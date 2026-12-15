@@ -77,6 +77,7 @@ import { PortainerConnectionMethod } from "./providers/portainer/portainer-conne
 import { PostgresConnectionMethod } from "./providers/postgres/postgres-connection-enums";
 import { PowerDnsConnectionMethod } from "./providers/powerdns/powerdns-connection-enums";
 import { QoveryConnectionMethod } from "./providers/qovery/qovery-connection-enums";
+import { RailwayConnectionMethod } from "./providers/railway/railway-connection-constants";
 import { RedfishConnectionMethod } from "./providers/redfish/redfish-connection-enums";
 import { RedisConnectionMethod } from "./providers/redis/redis-connection-enums";
 import { RenderConnectionMethod } from "./providers/render/render-connection-enums";
@@ -270,6 +271,12 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
       return "Gateway Service Account";
     case KubernetesConnectionMethod.ServiceAccountToken:
       return "Service Account Token";
+    case RailwayConnectionMethod.AccountToken:
+      return "Account Token";
+    case RailwayConnectionMethod.TeamToken:
+      return "Team Token";
+    case RailwayConnectionMethod.ProjectToken:
+      return "Project Token";
     default:
       // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
       throw new Error(`Unhandled App Connection Method: ${method}`);

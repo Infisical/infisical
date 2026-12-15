@@ -10,6 +10,7 @@ import { AzureKeyVaultConnectionMethod } from "./providers/azure-key-vault/azure
 import { GitHubConnectionMethod } from "./providers/github/github-connection-enums";
 import { KubernetesConnectionMethod } from "./providers/kubernetes/kubernetes-connection-enums";
 import { LdapConnectionMethod } from "./providers/ldap/ldap-connection-enums";
+import { RailwayConnectionMethod } from "./providers/railway/railway-connection-constants";
 
 const gatewayServiceAccount = ConnectionMethod.of(
   AppConnectionProvider.Kubernetes,
@@ -125,5 +126,13 @@ describe("ConnectionMethod", () => {
 
     expect(awsAccessKey.isBoundToExternalAccount).toBe(false);
     expect(() => awsAccessKey.assertSameExternalAccount({ accountId: "a" }, { accountId: "b" })).not.toThrow();
+  });
+
+  test("names every Railway method, so updating a Railway connection does not throw", () => {
+    expect(
+      Object.values(RailwayConnectionMethod).map(
+        (method) => ConnectionMethod.of(AppConnectionProvider.Railway, method).methodName
+      )
+    ).toEqual(["Account Token", "Project Token", "Team Token"]);
   });
 });
