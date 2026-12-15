@@ -65,6 +65,8 @@ regional VPC Connectors, and database replicas for read-heavy workloads.
 
     The values go straight from `openssl` into Secret Manager, so they don't end up in your shell history.
 
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later, so pick an image tag of that version or later in the next steps. If you need an older image, generate the encryption key with `openssl rand -hex 16` instead.
+
     <Warning>
       `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Limit who can read these two secrets in Secret Manager.
 
