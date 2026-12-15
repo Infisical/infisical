@@ -5,6 +5,8 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { AppConnection, TAppConnectionRecord } from "./app-connection";
 import { AppConnectionProvider } from "./app-connection-enums";
 import { ConnectionScope } from "./connection-scope";
+import { AppConnectionCredentialRotationStrategy } from "./credential-rotation/app-connection-credential-rotation-enums";
+import { CredentialRotation } from "./credential-rotation/credential-rotation";
 import { GatewayRoute } from "./gateway-route";
 import { KubernetesConnectionMethod } from "./providers/kubernetes/kubernetes-connection-enums";
 
@@ -188,5 +190,42 @@ describe("assertCredentialsForPlatform", () => {
       AppConnection.assertCredentialsForPlatform({ hasCredentials: true, isPlatformManagedCredentials: true })
     ).not.toThrow();
     expect(() => AppConnection.assertCredentialsForPlatform({ hasCredentials: false })).not.toThrow();
+  });
+});
+
+describe("pauseRotation and resumeRotation", () => {
+  const TIMING = { isDevelopmentMode: false, isTestMode: false };
+  const CREATED_AT = new Date("2026-12-10T05:00:00.000Z");
+  const rotation = () =>
+    CredentialRotation.create({
+      connectionId: "conn-1",
+      strategy: AppConnectionCredentialRotationStrategy.LdapPassword,
+      encryptedStrategyConfig: Buffer.from("config"),
+      encryptedGeneratedCredentials: Buffer.from("generated"),
+      rotationInterval: 7,
+      rotateAtUtc: { hours: 3, minutes: 0 },
+      now: CREATED_AT,
+      timing: TIMING
+    });
+
+  test("pausing turns off the flag and clears the next run together", () => {
+    const connection = loaded({ gatewayId: null, gatewayPoolId: null, isAutoRotationEnabled: true });
+    const running = rotation();
+
+    connection.pauseRotation(running);
+
+    expect(connection.pendingChanges()).toEqual({ isAutoRotationEnabled: false });
+    expect(running.nextRotationAt).toBeNull();
+  });
+
+  test("resuming turns on the flag and sets the next run together", () => {
+    const connection = loaded({ gatewayId: null, gatewayPoolId: null });
+    const paused = rotation();
+    connection.pauseRotation(paused);
+
+    connection.resumeRotation(paused, {}, CREATED_AT, TIMING);
+
+    expect(connection.isAutoRotationEnabled).toBe(true);
+    expect(paused.nextRotationAt).not.toBeNull();
   });
 });

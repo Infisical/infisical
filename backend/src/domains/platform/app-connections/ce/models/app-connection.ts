@@ -5,6 +5,8 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { AppConnectionProvider } from "./app-connection-enums";
 import { ConnectionMethod } from "./connection-method";
 import { ConnectionScope } from "./connection-scope";
+import { CredentialRotation, TScheduleChange } from "./credential-rotation/credential-rotation";
+import { TRotationTiming } from "./credential-rotation/rotation-schedule";
 import { GatewayRoute } from "./gateway-route";
 
 export type TAppConnectionRecord = {
@@ -258,6 +260,17 @@ export class AppConnection {
   disableAutoRotation() {
     this.autoRotationEnabled = false;
     this.mark("isAutoRotationEnabled");
+  }
+
+  // The flag is what the due list and the worker check, and the next run is what the schedule shows; both change here.
+  pauseRotation(rotation: CredentialRotation) {
+    rotation.pause();
+    this.disableAutoRotation();
+  }
+
+  resumeRotation(rotation: CredentialRotation, schedule: TScheduleChange, now: Date, timing: TRotationTiming) {
+    rotation.resume(schedule, now, timing);
+    this.enableAutoRotation();
   }
 
   /**

@@ -27,7 +27,8 @@ import {
 } from "../../models/app-connection-types";
 import { ConnectionMethod } from "../../models/connection-method";
 import { ConnectionScope } from "../../models/connection-scope";
-import { TRotateAtUtc, TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
+import { planRotationChange, TRotationChangeRequest } from "../../models/credential-rotation/rotation-change";
+import { TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
 import { GatewayRoute } from "../../models/gateway-route";
 import { TCredentialRotationService } from "../credential-rotation/service";
 import {
@@ -41,7 +42,7 @@ import { decryptJson, encryptJson, hashEncryptedCredentials, prepareDataKey } fr
 import { ConnectionPermissions, orgConnectionCheck, projectConnectionCheck } from "../helpers/connection-permissions";
 import {
   createCredentialRotation,
-  setAutoRotation,
+  enableAutoRotation,
   TCredentialRotationChangeDeps,
   updateCredentialRotation
 } from "../helpers/credential-rotation-changes";
@@ -582,7 +583,8 @@ export class AppConnectionsService implements TAppConnectionsService {
       }
 
       revokeReplacedCredential = await this.applyRotationChange(
-        { connectionId, hasNewCredentials: Boolean(credentials), isAutoRotationEnabled, rotation, existingRotation },
+        connectionId,
+        { hasNewCredentials: Boolean(credentials), isAutoRotationEnabled, rotation, existingRotation },
         stores,
         tx
       );
@@ -728,67 +730,38 @@ export class AppConnectionsService implements TAppConnectionsService {
   }
 
   private async applyRotationChange(
-    change: {
-      connectionId: string;
-      hasNewCredentials: boolean;
-      isAutoRotationEnabled?: boolean;
-      rotation?: { rotationInterval?: number; rotateAtUtc?: TRotateAtUtc };
-      existingRotation: { rotationInterval: number; rotateAtUtc: TRotateAtUtc } | null;
-    },
+    connectionId: string,
+    request: TRotationChangeRequest,
     stores: TAppConnectionsStores,
     tx: TTransaction
   ): Promise<(() => Promise<void>) | undefined> {
-    const { connectionId, hasNewCredentials, isAutoRotationEnabled, rotation, existingRotation } = change;
-
-    if (isAutoRotationEnabled === false) {
-      // Keep the schedule, just stop running it. New creds already stopped it.
-      if (!hasNewCredentials && existingRotation) {
+    const change = planRotationChange(request);
+    switch (change.kind) {
+      case "pause":
         await updateCredentialRotation(stores, { connectionId, isAutoRotationEnabled: false }, this.rotationTiming);
-      }
-      return undefined;
-    }
-
-    // New creds tore the rotation down before the save, so restart it on the requested or previous schedule.
-    if (hasNewCredentials && existingRotation) {
-      await updateCredentialRotation(
-        stores,
-        {
+        return undefined;
+      case "resume":
+        await updateCredentialRotation(
+          stores,
+          { connectionId, isAutoRotationEnabled: true, ...change.schedule },
+          this.rotationTiming
+        );
+        return undefined;
+      case "reschedule":
+        await updateCredentialRotation(stores, { connectionId, ...change.schedule }, this.rotationTiming);
+        return undefined;
+      case "create": {
+        const created = await createCredentialRotation(this.rotationChangeDeps(stores, tx), {
           connectionId,
-          isAutoRotationEnabled: true,
-          rotationInterval: rotation?.rotationInterval ?? existingRotation.rotationInterval,
-          rotateAtUtc: rotation?.rotateAtUtc ?? existingRotation.rotateAtUtc
-        },
-        this.rotationTiming
-      );
-      return undefined;
-    }
-
-    if (existingRotation && isAutoRotationEnabled === true) {
-      await updateCredentialRotation(
-        stores,
-        { connectionId, isAutoRotationEnabled: true, ...rotation },
-        this.rotationTiming
-      );
-      return undefined;
-    }
-
-    if (!existingRotation && isAutoRotationEnabled && rotation) {
-      if (!rotation.rotationInterval || !rotation.rotateAtUtc) {
-        throw new RuleViolationError({ message: "Rotation interval and schedule are required when enabling rotation" });
+          rotationInterval: change.rotationInterval,
+          rotateAtUtc: change.rotateAtUtc
+        });
+        await enableAutoRotation(stores, connectionId);
+        return created.postCommitCallback;
       }
-      const created = await createCredentialRotation(this.rotationChangeDeps(stores, tx), {
-        connectionId,
-        rotationInterval: rotation.rotationInterval,
-        rotateAtUtc: rotation.rotateAtUtc
-      });
-      await setAutoRotation(stores, connectionId, true);
-      return created.postCommitCallback;
+      default:
+        return undefined;
     }
-
-    if (existingRotation && rotation) {
-      await updateCredentialRotation(stores, { connectionId, ...rotation }, this.rotationTiming);
-    }
-    return undefined;
   }
 
   private decryptCredentials(connection: AppConnection) {

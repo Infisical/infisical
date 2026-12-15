@@ -55,16 +55,11 @@ export const storeConnectionCredentials = async (
   await stores.appConnectionStore.save(connection);
 };
 
-// A connection deleted meanwhile has nothing left to turn on or off.
-export const setAutoRotation = async (
-  stores: Pick<TRotationStores, "appConnectionStore">,
-  connectionId: string,
-  isAutoRotationEnabled: boolean
-) => {
+// A connection deleted meanwhile has nothing left to turn on.
+export const enableAutoRotation = async (stores: Pick<TRotationStores, "appConnectionStore">, connectionId: string) => {
   const connection = await stores.appConnectionStore.findById(connectionId);
   if (!connection) return;
-  if (isAutoRotationEnabled) connection.enableAutoRotation();
-  else connection.disableAutoRotation();
+  connection.enableAutoRotation();
   await stores.appConnectionStore.save(connection);
 };
 
@@ -129,18 +124,20 @@ export const updateCredentialRotation = async (
   timing: TRotationTiming
 ) => {
   const rotation = await findRotation(stores, connectionId);
+  const schedule = { rotationInterval, rotateAtUtc };
   const now = new Date();
 
-  if (isAutoRotationEnabled === false) {
-    rotation.pause();
-  } else if (isAutoRotationEnabled === true) {
-    rotation.resume({ rotationInterval, rotateAtUtc }, now, timing);
-  } else {
-    rotation.reschedule({ rotationInterval, rotateAtUtc }, now, timing);
+  if (isAutoRotationEnabled === undefined) {
+    rotation.reschedule(schedule, now, timing);
+    await stores.credentialRotationStore.save(rotation);
+    return;
   }
 
-  if (isAutoRotationEnabled !== undefined) {
-    await setAutoRotation(stores, connectionId, isAutoRotationEnabled);
-  }
+  // The rotation row is deleted with its connection, so a connection deleted meanwhile leaves nothing to write.
+  const connection = await stores.appConnectionStore.findById(connectionId);
+  if (!connection) return;
+  if (isAutoRotationEnabled) connection.resumeRotation(rotation, schedule, now, timing);
+  else connection.pauseRotation(rotation);
+  await stores.appConnectionStore.save(connection);
   await stores.credentialRotationStore.save(rotation);
 };

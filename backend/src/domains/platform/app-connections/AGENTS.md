@@ -51,8 +51,10 @@ and the code that talks to each provider.
   - DTOs live in the `service.ts` that takes them, queue payloads in `services/scheduled-rotation/service.ts`, the
     rotation provider contract in `services/dependencies.ts`.
   - `credential-rotation/`: `CredentialRotation` (`pause`, `resume`, `reschedule`, `recordSuccess`, `recordFailure`)
-    and `RotationSchedule` (when the next run is). `isAutoRotationEnabled` lives on `app_connections`, so flip it via
-    `AppConnection.enableAutoRotation` / `disableAutoRotation` and pass it to `recordSuccess` / `recordFailure`.
+    and `RotationSchedule` (when the next run is). `isAutoRotationEnabled` lives on `app_connections` and is what the due list
+    and the worker check, so pause and resume through `AppConnection.pauseRotation` / `resumeRotation`, which change it
+    and the rotation's next run together, and pass it to `recordSuccess` / `recordFailure`. `planRotationChange` decides
+    what a connection update does to its rotation.
     `rotationFromRow` returns null for a stored schedule that doesn't parse, so every read treats that rotation as absent.
 - `services/`:
   - `app-connections/service.ts`: create, update, delete, list and usage, for the API.

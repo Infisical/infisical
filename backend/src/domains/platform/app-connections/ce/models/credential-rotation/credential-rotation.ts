@@ -35,7 +35,7 @@ type TChangedField = keyof Omit<
 
 export type TCredentialRotationChanges = Partial<Pick<TCredentialRotationRecord, TChangedField>>;
 
-type TScheduleChange = { rotationInterval?: number; rotateAtUtc?: TRotateAtUtc };
+export type TScheduleChange = { rotationInterval?: number; rotateAtUtc?: TRotateAtUtc };
 
 type TRotationOutcome = {
   now: Date;
@@ -144,7 +144,7 @@ export class CredentialRotation {
     return (this.activeSlot + 1) % GENERATED_CREDENTIAL_SLOTS;
   }
 
-  // Keeps the schedule. The connection's isAutoRotationEnabled is what callers turn off with it.
+  // Keeps the schedule. Callers pause through AppConnection.pauseRotation, which also turns off the flag readers check.
   pause() {
     this.setNextRun(null);
   }
