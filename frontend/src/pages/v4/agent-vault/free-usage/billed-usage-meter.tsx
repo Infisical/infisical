@@ -25,11 +25,7 @@ export const BilledUsageMeter = ({
     costLine = `Agent Vault bill so far: ${formatAgentVaultBill(usage.billSoFar)}`;
 
   return (
-    <Card
-      size="sm"
-      aria-label="Agent Vault usage this billing period"
-      title={usage.planName}
-    >
+    <Card size="sm" aria-label="Agent Vault usage this billing period" title={usage.planName}>
       <SmallText>{usage.requests.toLocaleString("en-US")} brokered requests</SmallText>
       {usage.period && <SmallText muted>{usage.period}</SmallText>}
       {costLine && <SmallText muted>{costLine}</SmallText>}
