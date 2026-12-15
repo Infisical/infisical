@@ -573,7 +573,7 @@ function EnvironmentTable({
                   <RowContextMenu key={environment.value} {...rowActions}>
                     <TableRow
                       className={styles.row}
-                      data-has-selection={ctx.selected.includes(selectionKey(entry)) || undefined}
+                      data-has-selection={ctx.selectedKeys.has(selectionKey(entry)) || undefined}
                     >
                       <ChildSelectCell
                         resource={entry}
@@ -634,7 +634,7 @@ function KindRowView({
       <RowContextMenu {...rowActions}>
         <TableRow
           data-recent={ctx.recent.includes(rowKey) || undefined}
-          data-has-selection={ctx.selected.includes(selectionKey(first)) || undefined}
+          data-has-selection={ctx.selectedKeys.has(selectionKey(first)) || undefined}
           className={styles.row}
         >
           <SelectCell
@@ -666,7 +666,7 @@ function KindRowView({
         className={styles.row}
         data-expanded={expanded || undefined}
         data-has-selection={
-          entries.some((entry) => ctx.selected.includes(selectionKey(entry))) || undefined
+          entries.some((entry) => ctx.selectedKeys.has(selectionKey(entry))) || undefined
         }
         onClick={() => setExpanded(!expanded)}
       >
@@ -817,7 +817,7 @@ function FolderRowView({
         data-recent={ctx.recent.includes(rowKey) || undefined}
         data-pending={ctx.pending?.[first.id]}
         data-has-selection={
-          entries.some((entry) => ctx.selected.includes(selectionKey(entry))) || undefined
+          entries.some((entry) => ctx.selectedKeys.has(selectionKey(entry))) || undefined
         }
         className={styles.row}
       >

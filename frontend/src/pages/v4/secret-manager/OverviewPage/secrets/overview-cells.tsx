@@ -46,6 +46,7 @@ export type RowContext = {
   writeBlock?: string;
   blockFor?: ReturnType<typeof useManagedBlock>;
   selected: string[];
+  selectedKeys: ReadonlySet<string>;
   recent: string[];
   expanded: string[];
   onExpand: (key: string, open: boolean) => void;
@@ -66,8 +67,11 @@ export const sameRow = <
   next: P
 ) => {
   const marks = (props: P) => ({
-    props: { ...props, ctx: { ...props.ctx, selected: [], expanded: [], recent: [] } },
-    selected: props.entries.map((entry) => props.ctx.selected.includes(selectionKey(entry))),
+    props: {
+      ...props,
+      ctx: { ...props.ctx, selected: [], selectedKeys: null, expanded: [], recent: [] }
+    },
+    selected: props.entries.map((entry) => props.ctx.selectedKeys.has(selectionKey(entry))),
     expanded: props.ctx.expanded.includes(props.rowKey),
     recent: props.ctx.recent.includes(props.rowKey)
   });
@@ -351,7 +355,7 @@ export function ChildSelectCell({
   const key = selectionKey(resource);
   return (
     <TableCell selection divider={false}>
-      <span className={styles.iconSlot} data-selected={ctx.selected.includes(key) || undefined}>
+      <span className={styles.iconSlot} data-selected={ctx.selectedKeys.has(key) || undefined}>
         <span className={styles.rowCheck}>
           <SelectionCheckbox keys={[key]} label={`Select ${label}`} ctx={ctx} />
         </span>

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState
 } from "react";
@@ -1389,6 +1390,7 @@ const OverviewPageContent = () => {
   }, []);
   const columns = visibleEnvironments;
   const narrow = !single && tableNarrow;
+  const selectedKeys = useMemo(() => new Set(selected), [selected]);
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -1398,6 +1400,7 @@ const OverviewPageContent = () => {
     writeBlock,
     blockFor,
     selected,
+    selectedKeys,
     recent,
     expanded: expandedRows,
     pending: pendingMarks(pendingHere),

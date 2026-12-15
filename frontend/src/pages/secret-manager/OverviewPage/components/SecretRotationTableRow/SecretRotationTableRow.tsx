@@ -344,7 +344,7 @@ export const SecretRotationTableRow = ({
         className={twMerge(
           "group hover:z-10",
           (isExpanded || isSelected) && TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
-          isSelected && !isExpanded && TABLE_ROW_SELECTED_CLASS_NAME
+          isSelected && (isSingleEnvView || !isExpanded) && TABLE_ROW_SELECTED_CLASS_NAME
         )}
       >
         <TableCell

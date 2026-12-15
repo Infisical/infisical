@@ -1070,7 +1070,7 @@ function SecretActionsRow({
   return (
     <RowContextMenu {...rowActions}>
       <TableRow
-        data-has-selection={ctx.selected.includes(selectionKey(secret)) || undefined}
+        data-has-selection={ctx.selectedKeys.has(selectionKey(secret)) || undefined}
         {...row}
         focused={Boolean(popover)}
         onFocus={(event) => {
@@ -1859,7 +1859,7 @@ function SecretRowView({
           className={styles.row}
           data-expanded={expanded || undefined}
           data-has-selection={
-            entries.some((entry) => ctx.selected.includes(selectionKey(entry))) || undefined
+            entries.some((entry) => ctx.selectedKeys.has(selectionKey(entry))) || undefined
           }
           onClick={() => setExpanded(!expanded)}
         >

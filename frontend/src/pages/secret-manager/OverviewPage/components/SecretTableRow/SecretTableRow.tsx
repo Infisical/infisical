@@ -453,7 +453,7 @@ export const SecretTableRow = ({
           "group hover:z-10",
           (isSingleEnvView ? isSingleEnvBaseActive || isSelected : isRowActive || isSelected) &&
             TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
-          isSelected && !isExpanded && TABLE_ROW_SELECTED_CLASS_NAME,
+          isSelected && (isSingleEnvView || !isExpanded) && TABLE_ROW_SELECTED_CLASS_NAME,
           pendingActionRowClass(singleEnvPendingAction)
         )}
       >
