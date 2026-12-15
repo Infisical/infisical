@@ -98,19 +98,80 @@ export const INFRA_TRIGGER_MODE_DISPLAY: Record<
 export const isInfraRunRetryable = (run: Pick<TInfraRun, "status">) =>
   [InfraRunStatus.Errored, InfraRunStatus.Discarded, InfraRunStatus.Canceled].includes(run.status);
 
-export type TInfraRunOutputTab = "plan" | "plan-log" | "apply-log";
+export type TInfraRunSectionId = "plan" | "changes" | "apply";
 
-// Where a run's output is at this moment: its log while it executes or once it has failed, its plan otherwise.
-export const getInfraRunOutputTab = (
+export type TInfraRunSection = {
+  id: TInfraRunSectionId;
+  title: string;
+  status: string;
+  tone: InfraTone;
+  isRunning: boolean;
+  isOpen: boolean;
+};
+
+// The run page reads top to bottom in the order a run happens. Each section opens when the run reaches it.
+export const getInfraRunSections = (
   run: Pick<TInfraRun, "status" | "applyLog">
-): TInfraRunOutputTab => {
-  const isExecuting = [
-    InfraRunStatus.Pending,
-    InfraRunStatus.Planning,
-    InfraRunStatus.Applying
-  ].includes(run.status);
-  if (!isExecuting && run.status !== InfraRunStatus.Errored) return "plan";
-  return run.applyLog ? "apply-log" : "plan-log";
+): TInfraRunSection[] => {
+  const { status } = run;
+  const reachedApply = Boolean(run.applyLog);
+  const hasPlan =
+    ![InfraRunStatus.Pending, InfraRunStatus.Planning].includes(status) &&
+    (reachedApply || ![InfraRunStatus.Errored, InfraRunStatus.Canceled].includes(status));
+
+  const plan: TInfraRunSection = {
+    id: "plan",
+    title: "Plan",
+    status: "Finished",
+    tone: "success",
+    isRunning: false,
+    isOpen: false
+  };
+  if (status === InfraRunStatus.Pending)
+    Object.assign(plan, { status: "Waiting for a gateway", tone: "neutral", isOpen: true });
+  else if (status === InfraRunStatus.Planning)
+    Object.assign(plan, { status: "Running", tone: "info", isRunning: true, isOpen: true });
+  else if (!hasPlan)
+    Object.assign(plan, {
+      status: status === InfraRunStatus.Canceled ? "Canceled" : "Failed",
+      tone: status === InfraRunStatus.Canceled ? "neutral" : "danger",
+      isOpen: true
+    });
+
+  const sections = [plan];
+  if (!hasPlan) return sections;
+
+  let changesStatus = "Planned";
+  if (status === InfraRunStatus.NeedsConfirmation) changesStatus = "Needs confirmation";
+  else if (status === InfraRunStatus.Discarded) changesStatus = "Discarded";
+
+  sections.push({
+    id: "changes",
+    title: "Changes",
+    status: changesStatus,
+    tone: status === InfraRunStatus.NeedsConfirmation ? "warning" : "neutral",
+    isRunning: false,
+    isOpen: !reachedApply && status !== InfraRunStatus.Applying
+  });
+
+  if (status === InfraRunStatus.Applying || reachedApply) {
+    const apply: TInfraRunSection = {
+      id: "apply",
+      title: "Apply",
+      status: "Finished",
+      tone: "success",
+      isRunning: false,
+      isOpen: true
+    };
+    if (status === InfraRunStatus.Applying)
+      Object.assign(apply, { status: "Running", tone: "info", isRunning: true });
+    else if (status === InfraRunStatus.Errored)
+      Object.assign(apply, { status: "Failed", tone: "danger" });
+    else if (status === InfraRunStatus.Canceled)
+      Object.assign(apply, { status: "Canceled", tone: "neutral" });
+    sections.push(apply);
+  }
+  return sections;
 };
 
 export const isInfraRunActive = (run: Pick<TInfraRun, "status">) =>

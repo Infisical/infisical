@@ -26,7 +26,6 @@ import { Link as TextLink } from "@infisical/cipher/ui/link";
 import { DataList } from "@infisical/cipher/ui/list";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
-import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { Link, useParams } from "@tanstack/react-router";
@@ -41,8 +40,9 @@ import {
   INFRA_RUN_TRIGGER_LABELS,
   InfraRunKind,
   InfraRunStatus,
-  getInfraRunOutputTab,
+  getInfraRunSections,
   isInfraRunActive,
+  TInfraRunSectionId,
   isInfraRunRetryable,
   isInfraRunWithoutChanges,
   type TInfraResourceChange,
@@ -121,8 +121,8 @@ export const InfraRunDetailPage = () => {
   const { runs, isPending, loadError } = useInfraProject(projectId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
-  // Until the reader picks a tab, the page shows whichever one the run's output is in.
-  const [pickedTab, setPickedTab] = useState<string | null>(null);
+  // A section the reader opened or closed stays that way; the rest follow the run.
+  const [toggled, setToggled] = useState<Partial<Record<TInfraRunSectionId, boolean>>>({});
   const [confirming, setConfirming] = useState(false);
   const runsHref = infraHref(orgId, projectId, "/runs");
 
@@ -162,7 +162,6 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
   const confirm = () => {
-    setPickedTab(null);
     attempt(actions.confirmRun(projectId, run.id), "Apply started", "Couldn't confirm the run");
   };
 
@@ -177,9 +176,19 @@ export const InfraRunDetailPage = () => {
     );
   const title = run.pullRequestNumber ? `${run.message} (#${run.pullRequestNumber})` : run.message;
 
+  const sections = getInfraRunSections(run);
+  const open = sections
+    .filter((section) => toggled[section.id] ?? section.isOpen)
+    .map((section) => section.id);
+  const onOpenChange = (next: string[]) =>
+    setToggled((current) => {
+      const updated = { ...current };
+      sections.forEach(({ id }) => {
+        if (next.includes(id) !== open.includes(id)) updated[id] = next.includes(id);
+      });
+      return updated;
+    });
   // A log still being written, or one that ended in an error, is read from its last lines.
-  const outputTab = getInfraRunOutputTab(run);
-  const tab = pickedTab ?? (outputTab === "plan" ? "changes" : outputTab);
   const opensLogAtEnd = isInfraRunActive(run) || run.status === InfraRunStatus.Errored;
   return (
     <TooltipProvider>
@@ -299,25 +308,30 @@ export const InfraRunDetailPage = () => {
             </Card>
           }
         >
-          <Stack gap={16}>
-            <Tabs
-              label="Run output"
-              value={tab}
-              onChange={setPickedTab}
-              tabs={[
-                { value: "changes", label: "Plan", count: run.resourceChanges.length },
-                { value: "plan-log", label: "Plan log" },
-                { value: "apply-log", label: "Apply log", disabled: !run.applyLog }
-              ]}
-            />
-            {tab === "changes" && <PlanChanges run={run} />}
-            {tab === "plan-log" && (
-              <RunLog label="Plan log" log={run.planLog} startAtEnd={opensLogAtEnd} />
-            )}
-            {tab === "apply-log" && (
-              <RunLog label="Apply log" log={run.applyLog ?? ""} startAtEnd={opensLogAtEnd} />
-            )}
-          </Stack>
+          <Accordion type="multiple" value={open} onValueChange={onOpenChange}>
+            {sections.map((section) => (
+              <AccordionItem key={section.id} value={section.id}>
+                <AccordionTrigger>
+                  <Inline gap={8}>
+                    <Meta>{section.title}</Meta>
+                    <Badge tone={BADGE_TONE[section.tone]} dot={section.isRunning}>
+                      {section.status}
+                    </Badge>
+                    {section.id === "changes" && <ChangeSummary run={run} />}
+                  </Inline>
+                </AccordionTrigger>
+                <AccordionContent>
+                  {section.id === "plan" && (
+                    <RunLog label="Plan log" log={run.planLog} startAtEnd={opensLogAtEnd} />
+                  )}
+                  {section.id === "changes" && <PlanChanges run={run} />}
+                  {section.id === "apply" && (
+                    <RunLog label="Apply log" log={run.applyLog ?? ""} startAtEnd={opensLogAtEnd} />
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
         </DetailLayout>
       </Stack>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>

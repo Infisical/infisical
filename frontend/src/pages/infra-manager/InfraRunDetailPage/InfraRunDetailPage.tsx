@@ -15,9 +15,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   ConfirmationAlertDialog,
   Detail,
   DetailGroup,
@@ -28,11 +25,7 @@ import {
   EmptyHeader,
   EmptyTitle,
   PageHeader,
-  Skeleton,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger
+  Skeleton
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
 import {
@@ -45,11 +38,13 @@ import {
   infraManagerActions,
   InfraRunKind,
   InfraRunStatus,
-  getInfraRunOutputTab,
+  getInfraRunSections,
   isInfraRunActive,
   isInfraRunRetryable,
   isInfraRunWithoutChanges,
   TInfraResourceChange,
+  TInfraRun,
+  TInfraRunSectionId,
   useInfraProject
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -99,6 +94,35 @@ const ResourceChangeDiff = ({ change }: { change: TInfraResourceChange }) => (
   </div>
 );
 
+const PlanChanges = ({ run }: { run: TInfraRun }) =>
+  run.resourceChanges.length === 0 ? (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyTitle>No changes</EmptyTitle>
+        <EmptyDescription>Your infrastructure matches the configuration.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  ) : (
+    <Accordion type="multiple" defaultValue={run.resourceChanges.map((c) => c.address)}>
+      {run.resourceChanges.map((change) => {
+        const display = INFRA_CHANGE_ACTION_DISPLAY[change.action];
+        return (
+          <AccordionItem key={change.address} value={change.address}>
+            <AccordionTrigger>
+              <span className="flex items-center gap-3">
+                <Badge variant={display.tone}>{display.label}</Badge>
+                <span className="font-mono text-sm">{change.address}</span>
+              </span>
+            </AccordionTrigger>
+            <AccordionContent>
+              <ResourceChangeDiff change={change} />
+            </AccordionContent>
+          </AccordionItem>
+        );
+      })}
+    </Accordion>
+  );
+
 export const InfraRunDetailPage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
@@ -106,8 +130,8 @@ export const InfraRunDetailPage = () => {
   const { runId } = useParams({ strict: false }) as { runId: string };
   const { runs, isPending, loadError } = useInfraProject(projectId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  // Until the reader picks a tab, the page shows whichever one the run's output is in.
-  const [pickedTab, setPickedTab] = useState<string | null>(null);
+  // A section the reader opened or closed stays that way; the rest follow the run.
+  const [toggled, setToggled] = useState<Partial<Record<TInfraRunSectionId, boolean>>>({});
   const run = runs.find((candidate) => candidate.id === runId);
   const params = { orgId: currentOrg.id, projectId };
 
@@ -149,6 +173,18 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
 
+  const sections = getInfraRunSections(run);
+  const open = sections
+    .filter((section) => toggled[section.id] ?? section.isOpen)
+    .map((section) => section.id);
+  const onOpenChange = (next: string[]) =>
+    setToggled((current) => {
+      const updated = { ...current };
+      sections.forEach(({ id }) => {
+        if (next.includes(id) !== open.includes(id)) updated[id] = next.includes(id);
+      });
+      return updated;
+    });
   // A log still being written, or one that ended in an error, is read from its last lines.
   const opensLogAtEnd = isInfraRunActive(run) || run.status === InfraRunStatus.Errored;
   return (
@@ -185,7 +221,6 @@ export const InfraRunDetailPage = () => {
                       setIsConfirmOpen(true);
                       return;
                     }
-                    setPickedTab(null);
                     runInfraAction(
                       infraManagerActions.confirmRun(projectId, run.id),
                       "Apply started",
@@ -309,67 +344,36 @@ export const InfraRunDetailPage = () => {
         </CardContent>
       </Card>
 
-      <Tabs value={pickedTab ?? getInfraRunOutputTab(run)} onValueChange={setPickedTab}>
-        <TabsList>
-          <TabsTrigger value="plan">Plan</TabsTrigger>
-          <TabsTrigger value="plan-log">Plan Log</TabsTrigger>
-          <TabsTrigger value="apply-log" disabled={!run.applyLog}>
-            Apply Log
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="plan">
-          <Card>
-            <CardHeader>
-              <CardTitle>Planned Changes</CardTitle>
-              <CardDescription>
-                What this run {run.status === InfraRunStatus.Applied ? "changed" : "would change"}{" "}
-                in your infrastructure.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {run.resourceChanges.length === 0 ? (
-                <Empty className="border">
-                  <EmptyHeader>
-                    <EmptyTitle>
-                      {isInfraRunActive(run) ? "Plan in progress" : "No changes"}
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      {isInfraRunActive(run)
-                        ? "Changes appear here when the plan finishes."
-                        : "Your infrastructure matches the configuration."}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <Accordion type="multiple" defaultValue={run.resourceChanges.map((c) => c.address)}>
-                  {run.resourceChanges.map((change) => {
-                    const display = INFRA_CHANGE_ACTION_DISPLAY[change.action];
-                    return (
-                      <AccordionItem key={change.address} value={change.address}>
-                        <AccordionTrigger>
-                          <span className="flex items-center gap-3">
-                            <Badge variant={display.tone}>{display.label}</Badge>
-                            <span className="font-mono text-sm">{change.address}</span>
-                          </span>
-                        </AccordionTrigger>
-                        <AccordionContent>
-                          <ResourceChangeDiff change={change} />
-                        </AccordionContent>
-                      </AccordionItem>
-                    );
-                  })}
-                </Accordion>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-        <TabsContent value="plan-log">
-          <RunLog label="Plan output" log={run.planLog} startAtEnd={opensLogAtEnd} />
-        </TabsContent>
-        <TabsContent value="apply-log">
-          <RunLog label="Apply output" log={run.applyLog ?? ""} startAtEnd={opensLogAtEnd} />
-        </TabsContent>
-      </Tabs>
+      <Card>
+        <CardContent>
+          <Accordion type="multiple" value={open} onValueChange={onOpenChange}>
+            {sections.map((section) => (
+              <AccordionItem key={section.id} value={section.id}>
+                <AccordionTrigger>
+                  <span className="flex items-center gap-3">
+                    <span className="font-medium">{section.title}</span>
+                    <Badge variant={section.tone}>{section.status}</Badge>
+                    {section.id === "changes" && <ChangeSummary run={run} />}
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  {section.id === "plan" && (
+                    <RunLog label="Plan output" log={run.planLog} startAtEnd={opensLogAtEnd} />
+                  )}
+                  {section.id === "changes" && <PlanChanges run={run} />}
+                  {section.id === "apply" && (
+                    <RunLog
+                      label="Apply output"
+                      log={run.applyLog ?? ""}
+                      startAtEnd={opensLogAtEnd}
+                    />
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </CardContent>
+      </Card>
 
       <ConfirmationAlertDialog
         isOpen={isConfirmOpen}
@@ -379,7 +383,6 @@ export const InfraRunDetailPage = () => {
         confirmKey="destroy"
         confirmLabel="Destroy"
         onConfirm={() => {
-          setPickedTab(null);
           runInfraAction(
             infraManagerActions.confirmRun(projectId, run.id),
             "Destroy started",
