@@ -72,7 +72,7 @@ export const GetAcmeDirectoryResponseSchema = z.object({
 
 // New Account payload schema
 export const CreateAcmeAccountBodySchema = z.object({
-  contact: z.array(z.string()).max(10).optional(),
+  contact: z.array(z.string().max(320)).max(10).optional(),
   termsOfServiceAgreed: z.boolean().optional(),
   onlyReturnExisting: z.boolean().optional(),
   externalAccountBinding: RawJwsPayloadSchema.optional()

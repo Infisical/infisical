@@ -501,6 +501,45 @@ describe("certificate issuance queue, an application at its certificate cap", ()
     expect(digicertFns.orderCertificate, "the order is never placed").not.toHaveBeenCalled();
   });
 
+  test("a DigiCert order already handed to its poller is not failed on restart once the application filled", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING_VALIDATION
+    });
+
+    await runJob({ applicationId: "app-1", isRenewal: false, originalCertificateId: undefined }).catch(() => undefined);
+
+    expect(runJob.certificateDAL.countByApplication).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: CertificateRequestStatus.FAILED })
+    );
+  });
+
+  test("a ZeroSSL order already in validation is left alone on restart once the application filled", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: CA_ID,
+      name: "zerossl-ca",
+      status: CaStatus.ACTIVE,
+      projectId: "project-1",
+      externalCa: { id: "external-ca-1", type: CaType.ZEROSSL }
+    });
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING_VALIDATION
+    });
+
+    await runJob({ applicationId: "app-1", isRenewal: false, originalCertificateId: undefined });
+
+    expect(zerosslFns.orderCertificate).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: CertificateRequestStatus.FAILED })
+    );
+  });
+
   test("orders from the CA while the application has room", async () => {
     const runJob = buildQueue({ licenseService });
 

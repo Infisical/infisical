@@ -643,16 +643,6 @@ export const certificateIssuanceQueueFactory = ({
         assertCaSupportsCustomExtensions((ca.externalCa?.type ?? CaType.INTERNAL) as CaType, customExtensions.length);
       }
 
-      if (admittedApplicationId) {
-        const project = await projectDAL.findById(ca.projectId);
-        await assertCertificatesPerApplicationLimit({
-          resourceLimits: await getResourceLimits(licenseService, project.orgId),
-          certificateDAL,
-          projectId: ca.projectId,
-          applicationId: admittedApplicationId
-        });
-      }
-
       const requiredTtl = caIssuanceRequiresQueuedTtl(ca.externalCa?.type as CaType | undefined)
         ? resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" })
         : "";
@@ -666,6 +656,16 @@ export const certificateIssuanceQueueFactory = ({
           `ZeroSSL order already transitioned to pending validation, skipping duplicate submission [certificateRequestId=${certificateRequestId}]`
         );
         return;
+      }
+
+      if (admittedApplicationId && requestAtStart?.status !== CertificateRequestStatus.PENDING_VALIDATION) {
+        const project = await projectDAL.findById(ca.projectId);
+        await assertCertificatesPerApplicationLimit({
+          resourceLimits: await getResourceLimits(licenseService, project.orgId),
+          certificateDAL,
+          projectId: ca.projectId,
+          applicationId: admittedApplicationId
+        });
       }
 
       // A SAN stored before names were written in punycode can't go into the CSR Infisical generates.

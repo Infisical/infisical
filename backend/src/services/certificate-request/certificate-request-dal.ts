@@ -660,7 +660,18 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     const [result] = (await conn(TableName.CertificateRequests)
       .where((qb) => {
         void qb
-          .whereIn("status", [CertificateRequestStatus.PENDING_APPROVAL, CertificateRequestStatus.PENDING_VALIDATION])
+          .where("status", CertificateRequestStatus.PENDING_VALIDATION)
+          .orWhere((awaitingApproval) => {
+            void awaitingApproval.where("status", CertificateRequestStatus.PENDING_APPROVAL).whereIn(
+              "approvalRequestId",
+              conn(TableName.ApprovalRequests)
+                .select("id")
+                .where("status", ApprovalRequestStatus.Pending)
+                .where((open) => {
+                  void open.whereNull("expiresAt").orWhere("expiresAt", ">", conn.fn.now());
+                })
+            );
+          })
           .orWhere((pending) => {
             void pending.where("status", CertificateRequestStatus.PENDING).where((issuable) => {
               void issuable.whereNotNull("caId").orWhereNotNull("csr");

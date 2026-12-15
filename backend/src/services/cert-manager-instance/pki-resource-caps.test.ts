@@ -7,7 +7,11 @@ import { pkiDiscoveryServiceFactory } from "@app/ee/services/pki-discovery/pki-d
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getResourceLimits } from "@app/lib/resource-limits";
 import { approvalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApprovalRequestStatus
+} from "@app/services/approval-policy/approval-policy-enums";
 import { approvalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { certificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
@@ -138,13 +142,16 @@ describe("PKI approval policy cap", () => {
   });
 });
 
-test("pending requests count those awaiting approval, validation or issuance, not rows with neither a CA nor a CSR", async () => {
+test("pending requests count those awaiting an open approval, validation or issuance, not rows with neither a CA nor a CSR", async () => {
   const { db, sql, bindings } = countDb(0);
   await certificateRequestDALFactory(db as never).countPendingInOrgTree(ORG_ID);
-  expect(sql()).toMatch(/"status" in \(\?, \?\) or \("status" = \? and \("caId" is not null or "csr" is not null\)\)/);
-  expect(bindings().slice(0, 3)).toEqual([
-    CertificateRequestStatus.PENDING_APPROVAL,
+  expect(sql()).toMatch(
+    /"status" = \? or \("status" = \? and "approvalRequestId" in \(select "id" from "approval_requests" where "status" = \? and \("expiresAt" is null or "expiresAt" > CURRENT_TIMESTAMP\)\)\) or \("status" = \? and \("caId" is not null or "csr" is not null\)\)/
+  );
+  expect(bindings().slice(0, 4)).toEqual([
     CertificateRequestStatus.PENDING_VALIDATION,
+    CertificateRequestStatus.PENDING_APPROVAL,
+    ApprovalRequestStatus.Pending,
     CertificateRequestStatus.PENDING
   ]);
 });
