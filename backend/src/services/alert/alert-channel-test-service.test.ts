@@ -769,7 +769,7 @@ describe("alertChannelTestService", () => {
       recipients: [{ email: "a@example.com" }],
       registry: buildProvider({ allowsOneEmailToAllRecipients: true }),
       assertActorMayGroupRecipients: async () => {
-        throw new Error("needs permission to read organization members and groups");
+        throw new Error("You are not allowed to read on member");
       }
     });
 
@@ -782,7 +782,7 @@ describe("alertChannelTestService", () => {
           config: { sendOneEmailToAllRecipients: true },
           recipients: [{ principalType: "group" as never, principalId: "group-1" }]
         })
-      ).rejects.toThrow("needs permission");
+      ).rejects.toThrow("You are not allowed to read on member");
       expect(sent).toHaveLength(0);
     } finally {
       restore();

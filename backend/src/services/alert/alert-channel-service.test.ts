@@ -123,10 +123,16 @@ const buildService = (opts?: {
       }
     },
     orgPermissionService: {
-      getOrgPermission: async () => ({
-        cannot: (check: { subject: string }) =>
-          opts?.deniedOrgSubjects ? opts.deniedOrgSubjects.includes(check.subject) : opts?.canReadSettings === false
-      })
+      getOrgPermission: async () => {
+        const cannot = (check: { subject: string }) =>
+          opts?.deniedOrgSubjects ? opts.deniedOrgSubjects.includes(check.subject) : opts?.canReadSettings === false;
+        return {
+          cannot,
+          assert: (check: { action: string; subject: string }) => {
+            if (cannot(check)) throw new Error(`You are not allowed to ${check.action} on ${check.subject}`);
+          }
+        };
+      }
     }
   } as unknown as TAlertChannelServiceFactoryDep);
 
@@ -700,9 +706,7 @@ describe("alert channel service", () => {
 
     test("refuses a grouped channel with a group when the caller can't read organization groups", async () => {
       const { service } = buildService({ deniedOrgSubjects: [OrgPermissionSubjects.Groups] });
-      await expect(createEmail(service, GROUPED, [USER, GROUP])).rejects.toThrow(
-        "needs permission to read organization members and groups"
-      );
+      await expect(createEmail(service, GROUPED, [USER, GROUP])).rejects.toThrow("You are not allowed to read on");
     });
 
     test("allows the same recipients when each gets a separate email, or a grouped channel of plain addresses", async () => {
@@ -723,7 +727,7 @@ describe("alert channel service", () => {
           cipher,
           tx
         )
-      ).rejects.toThrow("needs permission to read organization members and groups");
+      ).rejects.toThrow("You are not allowed to read on");
     });
 
     test("refuses adding a plain address to a grouped channel that lists a group", async () => {
@@ -740,7 +744,7 @@ describe("alert channel service", () => {
           cipher,
           tx
         )
-      ).rejects.toThrow("needs permission to read organization members and groups");
+      ).rejects.toThrow("You are not allowed to read on");
     });
 
     test("saves a grouped channel whose recipients did not change", async () => {
@@ -765,7 +769,7 @@ describe("alert channel service", () => {
           cipher,
           tx
         )
-      ).rejects.toThrow("needs permission to read organization members and groups");
+      ).rejects.toThrow("You are not allowed to read on");
     });
   });
 

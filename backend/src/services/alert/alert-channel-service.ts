@@ -245,15 +245,9 @@ export const alertChannelServiceFactory = ({
     if (principals.length === 0) return;
     const permission = await orgPermissionService.getOrgPermission({ actor });
     const hasGroups = principals.some((r) => r.principalType === AlertPrincipalType.GROUP);
-    if (
-      permission.cannot({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Member }) ||
-      (hasGroups &&
-        permission.cannot({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups }))
-    ) {
-      throw new ForbiddenRequestError({
-        message:
-          "Sending one email to all recipients needs permission to read organization members and groups. Ask an organization admin, or turn the setting off."
-      });
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Member });
+    if (hasGroups) {
+      permission.assert({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups });
     }
   };
 
