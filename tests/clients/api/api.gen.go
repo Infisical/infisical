@@ -40972,13 +40972,13 @@ type LoginWithTlsCertAuth200JSONResponseBodyTokenType string
 
 // UpdateTokenAuthJSONBody defines parameters for UpdateTokenAuth.
 type UpdateTokenAuthJSONBody struct {
-	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The new maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The new lifetime for an access token in seconds.
+	// AccessTokenTTL The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The new IPs or CIDR ranges that access tokens can be used from.
