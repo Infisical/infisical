@@ -337,6 +337,7 @@ If the proxy can't mask a response, it withholds the whole response, and the age
 - The response is larger than 32 MiB, or an event in a Server-Sent Events stream is larger than 8 MiB
 - The API compressed the response with a format other than `gzip`
 - The response isn't valid JSON (such as JSON with `NaN`) and one of your masked JSON keys has an object or array as its value
+- A single JSON string, or a response that isn't JSON, has more than 262,144 matches to mask
 - The proxy is busy masking other large responses (the agent can try again in a moment)
 
 For a large response, the agent can ask the API for less, such as a smaller page of results. If the request changed data, the agent should check whether the change went through before it repeats the request, because the API still received it.
