@@ -544,8 +544,8 @@ export const PkiResourceAccessCard = ({
       >
         <Stack gap={12}>
           <SmallText muted>
-            All Certificate Manager members can view this {RESOURCE_LABEL[resourceType]}. Use
-            Manage access to assign Admin or Operator roles.
+            Use Manage access to assign Admin or Operator roles. All Certificate Manager members can
+            view this {RESOURCE_LABEL[resourceType]}.
           </SmallText>
           {summary.callerCapabilities.isImplicitAdmin && user?.id && (
             <Inline>
