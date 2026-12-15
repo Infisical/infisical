@@ -1,3 +1,10 @@
+## 1.12.18
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.27` to `v0.167.28`.
+
+Upgrade notes:
+* Creating an active OIDC config checks SMTP (`v0.167.28`): POST /api/v1/sso/oidc/config with isActive true now returns a 400 when the instance can't send email, unless the organization turns on Skip email verification (trustSsoEmails in PATCH /api/v1/organization/sso-settings). The previous version created the config without checking. Before creating an active OIDC config through the API or Terraform, fix the instance's SMTP settings, or first set trustSsoEmails to true if you trust the email addresses your identity provider sends.
+
 ## 1.12.17
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.26` to `v0.167.27`.
