@@ -102,6 +102,8 @@ type TReviewRow =
 
 const MAX_BATCH_REQUEST_BYTES = 1024 * 1024;
 const PASTE_SECRETS_FORM_ID = "import-paste-secrets-form";
+const uploadKey = (environment: string, path: string, name: string) =>
+  `${environment}\u0000${path}\u0000${name}`;
 const NONE = "none";
 const mask = "••••••••••••••••••••••";
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -200,6 +202,8 @@ function ImportSecretsContent({
   onComplete
 }: Props & { request: ImportSecretsRequest }) {
   const initialParsedSecrets = request.parsed;
+  const [uploading, setUploading] = useState(false);
+  const [completed, setCompleted] = useState(() => new Set<string>());
   const [parsedSecrets, setParsedSecrets] = useState<TParsedEnv | null>(null);
   const [importMethod, setImportMethod] = useState(request.step);
   const tabsId = useId();
@@ -319,6 +323,7 @@ function ImportSecretsContent({
     });
     return new TextEncoder().encode(payload).length > MAX_BATCH_REQUEST_BYTES;
   }, [activeSecrets, keyOverrides, nestedImport, scope.project, scope.path, selectedEnvs]);
+  const pendingReason = uploading ? "Wait for the upload to finish" : undefined;
   let uploadReason = uploadBlock;
   if (!selectedEnvs.length) uploadReason = "Select at least one environment first";
   else if (hasNestedErrors) uploadReason = "Fix the keys that can't be imported first";
@@ -414,6 +419,7 @@ function ImportSecretsContent({
     allSecretKeys.length > 0 && allSecretKeys.every((key) => visibleSecretKeys.has(key));
 
   const handleBack = () => {
+    setCompleted(new Set());
     setParsedSecrets(null);
     setNestedJson(null);
     setShouldImportNested(false);
@@ -439,7 +445,7 @@ function ImportSecretsContent({
       );
       return Object.entries(secrets).flatMap(([key, data]) => {
         const name = (data.isFileSecret ? (keyOverrides[key] ?? key) : key).trim();
-        return existing.has(name)
+        return existing.has(name) && !completed.has(uploadKey(environment, path, name))
           ? [
               {
                 id: `${environment}:${rowPrefix}${key}`,
@@ -456,8 +462,8 @@ function ImportSecretsContent({
   const conflictEnvironments = (rowId: string) =>
     conflicts.filter((conflict) => conflict.rowId === rowId).map((entry) => entry.environment);
 
-  const handleImport = (overwrite: boolean) => {
-    if (!activeSecrets || !selectedEnvs.length) return;
+  const handleImport = async (overwrite: boolean) => {
+    if (uploading || !activeSecrets || !selectedEnvs.length) return;
     const timestamp = new Date().toISOString();
     const folderPaths = [
       ...(scope.path === "/" ? [] : [scope.path]),
@@ -494,6 +500,7 @@ function ImportSecretsContent({
           );
           Object.entries(secrets).forEach(([key, data]) => {
             const name = (data.isFileSecret ? (keyOverrides[key] ?? key) : key).trim();
+            if (completed.has(uploadKey(environment, path, name))) return;
             const comment = data.comments.join("\n");
             const metadata = data.secretMetadata?.map((entry) => ({ ...entry, encrypted: false }));
             const multiline =
@@ -566,7 +573,9 @@ function ImportSecretsContent({
         .join(" ")
     });
     if (counts.created || counts.updated || counts.folders) {
-      onApply(
+      setUploading(true);
+      const applied = new Set(completed);
+      const saved = await onApply(
         (current) => plan(current).next,
         (held) => {
           const result = plan(resources, held);
@@ -586,8 +595,18 @@ function ImportSecretsContent({
               .join(", "),
             share: true
           };
+        },
+        {
+          failureTitle: "Upload incomplete. Check the target environments before retrying.",
+          onSecretApplied: ({ environment, path, name }) => {
+            applied.add(uploadKey(environment, path, name));
+          }
         }
-      );
+      ).finally(() => setUploading(false));
+      if (!saved) {
+        setCompleted(applied);
+        return;
+      }
     } else {
       onToast("neutral", noneUploaded(counts));
     }
@@ -813,7 +832,7 @@ function ImportSecretsContent({
   }
 
   return (
-    <SheetContent className={styles.sheet}>
+    <SheetContent className={styles.sheet} pending={uploading}>
       <SheetHeader>
         <SheetTitle>Review & upload secrets</SheetTitle>
         <SheetDescription>
@@ -825,7 +844,7 @@ function ImportSecretsContent({
           </p>
         )}
       </SheetHeader>
-      <SheetBody>
+      <SheetBody inert={uploading}>
         <div className={styles.review}>
           {hasNestedErrors && (
             <Alert tone="bad" title="Some keys cannot be imported">
@@ -1165,14 +1184,24 @@ function ImportSecretsContent({
       <SheetFooter>
         <Inline gap={8} justify="end">
           {!initialParsedSecrets && (
-            <Button variant="outline" className={styles.push} onClick={handleBack}>
+            <Button
+              variant="outline"
+              className={styles.push}
+              onClick={handleBack}
+              disabledReason={pendingReason}
+            >
               Back
             </Button>
           )}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabledReason={pendingReason}>
             Cancel
           </Button>
-          <Button disabledReason={uploadReason} onClick={handleUpload}>
+          <Button
+            loading={uploading}
+            loadingLabel="Uploading…"
+            disabledReason={uploadReason}
+            onClick={handleUpload}
+          >
             {`Upload ${plural(secretCount, "secret")}`}
           </Button>
         </Inline>

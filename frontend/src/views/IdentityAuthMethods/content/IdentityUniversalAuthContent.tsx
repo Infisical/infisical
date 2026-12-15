@@ -1,5 +1,6 @@
 import { BanIcon, CheckIcon, CopyIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   DetailGroup,
   Empty,
@@ -91,8 +92,8 @@ export const IdentityUniversalAuthContent = ({
                 variant="ghost"
                 size="xs"
                 aria-label="Copy Client ID"
-                onClick={() => {
-                  navigator.clipboard.writeText(data.clientId);
+                onClick={async () => {
+                  if (!(await copyToClipboardOrNotify(data.clientId))) return;
                   setCopyTextClientId("Copied");
                 }}
               >

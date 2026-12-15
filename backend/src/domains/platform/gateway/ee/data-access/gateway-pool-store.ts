@@ -122,6 +122,19 @@ export class GatewayPoolStore implements TGatewayPoolStore {
     }
   }
 
+  async listPoolIdsForGateway(gatewayId: string, options?: TReadOptions): Promise<string[]> {
+    if (!isUuidV4(gatewayId)) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.GatewayPoolMembership)
+        .where({ gatewayId })
+        .select("gatewayPoolId")) as Pick<TGatewayPoolMemberships, "gatewayPoolId">[];
+      return rows.map((row) => row.gatewayPoolId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListGatewayPoolIdsForGateway" });
+    }
+  }
+
   async insert(pool: GatewayPool): Promise<void> {
     try {
       await this.connection.writer()(TableName.GatewayPool).insert(pool.toJSON());

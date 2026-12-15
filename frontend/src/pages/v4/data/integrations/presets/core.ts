@@ -12,6 +12,7 @@ import { GitLabAccessTokenType } from "@app/hooks/api/appConnections/gitlab/type
 import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
 import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/github-connection";
+import { GitHubIacConnectionMethod } from "@app/hooks/api/appConnections/types/github-iac-connection";
 import { GitHubRadarConnectionMethod } from "@app/hooks/api/appConnections/types/github-radar-connection";
 import { GitLabConnectionMethod } from "@app/hooks/api/appConnections/types/gitlab-connection";
 import { PostgresConnectionMethod } from "@app/hooks/api/appConnections/types/postgres-connection";
@@ -21,6 +22,7 @@ import {
   bitbucketApiTokenConnectionFormSchema,
   gitHubConnectionFormSchema,
   gitHubRadarConnectionFormSchema,
+  gitHubIacConnectionFormSchema,
   gitLabConnectionFormSchema,
   postgresConnectionFormSchema
 } from "@app/lib/schemas/app-connections";
@@ -229,6 +231,31 @@ export const CORE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> =
               ? `https://github.com/apps/${encodeURIComponent(option.appClientSlug)}/installations/new`
               : undefined,
           unconfigured: "This server has no GitHub App configured for GitHub Radar.",
+          credentials: ({ callback }) => ({
+            code: callback.code ?? "",
+            installationId: callback.installation_id ?? ""
+          })
+        }
+      }
+    ]
+  },
+  [AppConnection.GitHubIac]: {
+    app: AppConnection.GitHubIac,
+    name: APP_CONNECTION_MAP[AppConnection.GitHubIac].name,
+    schema: gitHubIacConnectionFormSchema,
+    methods: [
+      {
+        value: GitHubIacConnectionMethod.App,
+        label: methodLabel(GitHubIacConnectionMethod.App),
+        credentials: {},
+        fields: [],
+        redirect: {
+          submitLabel: "Connect to GitHub",
+          href: ({ option }) =>
+            typeof option?.appClientSlug === "string" && option.appClientSlug
+              ? `https://github.com/apps/${encodeURIComponent(option.appClientSlug)}/installations/new`
+              : undefined,
+          unconfigured: "This server has no GitHub App configured for GitHub IaC.",
           credentials: ({ callback }) => ({
             code: callback.code ?? "",
             installationId: callback.installation_id ?? ""

@@ -27,8 +27,8 @@ export class SsoMethodService implements TSsoMethodService {
     return SsoMethodSelection.fromConfigs({ saml, oidc, ldap });
   }
 
-  async listActiveMethods(orgId: string) {
-    return (await this.getSelection(orgId)).activeMethods;
+  async listActiveMethods(orgId: string, options?: TReadOptions) {
+    return (await this.getSelection(orgId, options)).activeMethods;
   }
 
   async findOrgAuthMethods(orgIds: string[]): Promise<Map<string, SsoProvider>> {

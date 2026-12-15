@@ -144,6 +144,8 @@ import { flyioConnectionService } from "./flyio/flyio-connection-service";
 import { ValidateGcpConnectionCredentialsSchema } from "./gcp";
 import { gcpConnectionService } from "./gcp/gcp-connection-service";
 import { GitHubConnectionMethod, ValidateGitHubConnectionCredentialsSchema } from "./github";
+import { ValidateGitHubIacConnectionCredentialsSchema } from "./github-iac";
+import { githubIacConnectionService } from "./github-iac/github-iac-connection-service";
 import { ValidateGitHubRadarConnectionCredentialsSchema } from "./github-radar";
 import { githubRadarConnectionService } from "./github-radar/github-radar-connection-service";
 import { githubConnectionService } from "./github/github-connection-service";
@@ -296,6 +298,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.AWS]: ValidateAwsConnectionCredentialsSchema,
   [AppConnection.GitHub]: ValidateGitHubConnectionCredentialsSchema,
   [AppConnection.GitHubRadar]: ValidateGitHubRadarConnectionCredentialsSchema,
+  [AppConnection.GitHubIac]: ValidateGitHubIacConnectionCredentialsSchema,
   [AppConnection.GCP]: ValidateGcpConnectionCredentialsSchema,
   [AppConnection.AzureKeyVault]: ValidateAzureKeyVaultConnectionCredentialsSchema,
   [AppConnection.AzureAppConfiguration]: ValidateAzureAppConfigurationConnectionCredentialsSchema,
@@ -1629,6 +1632,7 @@ export const appConnectionServiceFactory = ({
       instanceConfigService
     }),
     githubRadar: githubRadarConnectionService(connectAppConnectionById, instanceConfigService),
+    githubIac: githubIacConnectionService(connectAppConnectionById, instanceConfigService),
     gcp: gcpConnectionService(connectAppConnectionById, {
       appConnectionDAL,
       kmsDataKeyService,

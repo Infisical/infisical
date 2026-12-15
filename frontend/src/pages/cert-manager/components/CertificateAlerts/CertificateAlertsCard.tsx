@@ -48,6 +48,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useToggle } from "@app/hooks";
 import {
   AlertRunStatus,
@@ -163,7 +164,7 @@ const AlertRow = ({
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(alert.id);
+      await copyToClipboard(alert.id);
       setIsIdCopied.on();
       createNotification({ type: "info", text: "Alert ID copied to clipboard" });
       setTimeout(() => setIsIdCopied.off(), 2000);

@@ -250,6 +250,12 @@ import {
   TValidateGitHubConnectionCredentialsSchema
 } from "./github";
 import {
+  TGitHubIacConnection,
+  TGitHubIacConnectionConfig,
+  TGitHubIacConnectionInput,
+  TValidateGitHubIacConnectionCredentialsSchema
+} from "./github-iac";
+import {
   TGitHubRadarConnection,
   TGitHubRadarConnectionConfig,
   TGitHubRadarConnectionInput,
@@ -635,6 +641,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TAwsConnection
   | TGitHubConnection
   | TGitHubRadarConnection
+  | TGitHubIacConnection
   | TGcpConnection
   | TAzureKeyVaultConnection
   | TAzureAppConfigurationConnection
@@ -752,6 +759,7 @@ export type TAppConnectionInput = { id: string } & (
   | TAwsConnectionInput
   | TGitHubConnectionInput
   | TGitHubRadarConnectionInput
+  | TGitHubIacConnectionInput
   | TGcpConnectionInput
   | TAzureKeyVaultConnectionInput
   | TAzureAppConfigurationConnectionInput
@@ -906,6 +914,7 @@ export type TAppConnectionConfig =
   | TAwsConnectionConfig
   | TGitHubConnectionConfig
   | TGitHubRadarConnectionConfig
+  | TGitHubIacConnectionConfig
   | TGcpConnectionConfig
   | TAzureKeyVaultConnectionConfig
   | TAzureAppConfigurationConnectionConfig
@@ -1011,6 +1020,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateAwsConnectionCredentialsSchema
   | TValidateGitHubConnectionCredentialsSchema
   | TValidateGitHubRadarConnectionCredentialsSchema
+  | TValidateGitHubIacConnectionCredentialsSchema
   | TValidateGcpConnectionCredentialsSchema
   | TValidateAzureKeyVaultConnectionCredentialsSchema
   | TValidateAzureAppConfigurationConnectionCredentialsSchema

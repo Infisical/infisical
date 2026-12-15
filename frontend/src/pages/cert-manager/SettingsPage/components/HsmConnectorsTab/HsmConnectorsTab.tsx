@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import { HsmConnectorsUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Button,
@@ -244,8 +244,8 @@ export const HsmConnectorsTab = () => {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
-                              onClick={() => {
-                                navigator.clipboard.writeText(c.id);
+                              onClick={async () => {
+                                if (!(await copyToClipboardOrNotify(c.id))) return;
                                 setCopiedId(c.id);
                               }}
                             >

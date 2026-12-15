@@ -14,7 +14,7 @@ import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce
 import { PostgresExternalGroupRoleMappingLocks } from "./data-access/external-group-role-mapping-locks";
 import { ExternalGroupRoleMappingStore } from "./data-access/external-group-role-mapping-store";
 import { OrgSsoSettingsStore } from "./data-access/org-sso-settings-store";
-import { TUserFederationDependents, TUserFederationStores } from "./services/dependencies";
+import { TSmtpHealth, TUserFederationDependents, TUserFederationStores } from "./services/dependencies";
 import {
   ExternalGroupRoleMappingsService,
   TExternalGroupRoleMappingsService
@@ -34,7 +34,7 @@ export type {
   TSocialSignInRouterDeps,
   TSocialSignInTelemetry
 } from "./router/types";
-export type { TSsoMethodDirectory, TUserFederationDependents } from "./services/dependencies";
+export type { TSmtpHealth, TSsoMethodDirectory, TUserFederationDependents } from "./services/dependencies";
 export type {
   TExternalGroupRoleMappingRequest,
   TExternalGroupRoleMappingsService
@@ -57,6 +57,7 @@ export type TUserFederationDeps = {
   organizationsService: TOrganizationsService;
   orgUserMembershipService: TOrgUserMembershipService;
   membershipService: TMembershipService;
+  smtpHealth: TSmtpHealth;
   isCloud: boolean;
 };
 
@@ -79,6 +80,7 @@ export class UserFederationModule {
     organizationsService,
     orgUserMembershipService,
     membershipService,
+    smtpHealth,
     isCloud
   }: TUserFederationDeps) {
     const connection = poolStoreConnection(db);
@@ -93,7 +95,9 @@ export class UserFederationModule {
       transactionRunner,
       orgPermissionService,
       licenseService,
-      this.dependents.ssoMethodDirectory
+      this.dependents.ssoMethodDirectory,
+      smtpHealth,
+      { isCloud }
     );
     this.externalGroupRoleMappingsService = new ExternalGroupRoleMappingsService(
       new ExternalGroupRoleMappingStore(connection),

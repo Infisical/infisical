@@ -35,6 +35,7 @@ import {
 import type { ProjectEnv } from "@app/hooks/api/projects/types";
 import type { TProjectEnvironmentsFolders } from "@app/hooks/api/secretFolders/types";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { useSlashFocusSearch } from "@app/hooks/useSlashFocusSearch";
 
 import { errorMessage, failed, toast } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
@@ -966,6 +967,8 @@ export function ResourceSearchInput({
 }) {
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Adds Cmd/Ctrl+F; Cipher handles "/" first, and this hook skips a key that was already handled.
+  useSlashFocusSearch(input);
   const option = useRef<HTMLButtonElement>(null);
   const trimmed = value.trim();
   return (

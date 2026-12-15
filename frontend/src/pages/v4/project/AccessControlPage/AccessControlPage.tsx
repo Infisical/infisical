@@ -5,6 +5,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
   ProjectPermissionIdentityActions,
@@ -109,6 +110,12 @@ const productTabs = (projectType: ProjectType): (AccessTab & { urlOnly?: boolean
         { ...tabFor(ProjectAccessControlTabs.Identities), Body: AgentVaultIdentitiesTab },
         { ...tabFor(ProjectAccessControlTabs.Groups), Body: AgentVaultGroupsTab }
       ];
+    case ProjectType.InfraManager:
+      return tabs.filter(
+        (entry) =>
+          entry.value !== ProjectAccessControlTabs.ServiceTokens &&
+          entry.value !== ProjectAccessControlTabs.Identities
+      );
     default:
       return tabs.filter((entry) => entry.value !== ProjectAccessControlTabs.ServiceTokens);
   }
@@ -152,7 +159,7 @@ const PamSectionTabs = (props: Omit<SectionTabsProps, "counts">) => {
   );
 };
 
-export const AccessControlPage = () => {
+const AccessControlPageContent = () => {
   const go = useGo();
   const scope = useProjectScope();
   const { orgId, projectId, projectType } = scope;
@@ -229,3 +236,10 @@ export const AccessControlPage = () => {
     </AccessFrame>
   );
 };
+
+export const AccessControlPage = () => (
+  <>
+    <PageTitle title="Access control" />
+    <AccessControlPageContent />
+  </>
+);

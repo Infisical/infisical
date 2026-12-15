@@ -1,7 +1,7 @@
 # Certificate Manager domain
 
 Holds usage counting (the `internal_cas`, `active_certs` and `wildcard_certs` counters, the quota reads issuance uses
-(`countActiveCertificateQuota`, `isCertificateQuotaKeyActive`) and the PKI breakdowns) and the certificate application
+(`countActiveCertificateQuota`, `getCertificateQuotaKeyStatus`) and the PKI breakdowns) and the certificate application
 roles and permission.
 
 - **Declared exception:** it reads tables no domain owns yet (`certificate_authorities`,

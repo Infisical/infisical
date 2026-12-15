@@ -9,7 +9,7 @@ import {
   TrashIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -194,7 +194,7 @@ export const KmipServerTab = withPermission(
                           </IconButton>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => navigator.clipboard.writeText(el.id)}>
+                          <DropdownMenuItem onClick={() => copyToClipboardOrNotify(el.id)}>
                             <CopyIcon />
                             Copy ID
                           </DropdownMenuItem>

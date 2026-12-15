@@ -51,19 +51,10 @@ export type OverlayHostProps = {
     update: (current: Resource[]) => Resource[],
     feedback: ApplyFeedback,
     options?: ResourceApplyOptions
-  ) => void;
+  ) => Promise<boolean>;
   onToast: (tone: RowActionTone, feedback: FlowFeedback) => void;
 };
 
-export type RowActionHostProps<K extends RowAction["kind"]> = {
+export type RowActionHostProps<K extends RowAction["kind"]> = OverlayHostProps & {
   action?: Extract<RowAction, { kind: K }>;
-  onClose: () => void;
-  scope: FlowScope;
-  resources: readonly Resource[];
-  onApply: (
-    update: (current: Resource[]) => Resource[],
-    feedback: ApplyFeedback,
-    options?: ResourceApplyOptions
-  ) => void;
-  onToast: (tone: RowActionTone, feedback: FlowFeedback) => void;
 };

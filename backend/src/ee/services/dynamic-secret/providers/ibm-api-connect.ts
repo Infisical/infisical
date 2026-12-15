@@ -1,6 +1,6 @@
-import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
+import { safeRequest } from "@app/lib/validator/safe-request";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator/validate-url";
 
 import { DynamicSecretIbmApiConnectSchema, TDynamicProviderFns } from "./models";
@@ -43,8 +43,7 @@ const $getSanitizationTokens = (credentials: TIbmApiConnectBaseCredentials, acce
 
 const $getAccessToken = async (credentials: TIbmApiConnectBaseCredentials): Promise<string> => {
   try {
-    await blockLocalAndPrivateIpAddresses(credentials.instanceUrl);
-    const response = await request.post<{ access_token: string }>(
+    const response = await safeRequest.post<{ access_token: string }>(
       `${credentials.instanceUrl}/api/token`,
       {
         api_key: credentials.apiKey,
@@ -76,8 +75,7 @@ const $fetchOrganizations = async (credentials: TIbmApiConnectBaseCredentials): 
 
   try {
     const url = `${credentials.instanceUrl}/api/orgs`;
-    await blockLocalAndPrivateIpAddresses(url);
-    const response = await request.get<{
+    const response = await safeRequest.get<{
       results: TApiConnectResource[];
     }>(url, {
       params: { limit: 100 },
@@ -111,8 +109,7 @@ const $fetchOrganizationCatalogs = async (
 
   try {
     const url = `${credentials.instanceUrl}/api/orgs/${orgId}/catalogs`;
-    await blockLocalAndPrivateIpAddresses(url);
-    const response = await request.get<{
+    const response = await safeRequest.get<{
       results: TApiConnectResource[];
     }>(url, {
       params: { limit: 100 },
@@ -147,8 +144,7 @@ const $fetchOrganizationApps = async (
 
   try {
     const url = `${credentials.instanceUrl}/api/catalogs/${orgId}/${catalogId}/apps`;
-    await blockLocalAndPrivateIpAddresses(url);
-    const response = await request.get<{
+    const response = await safeRequest.get<{
       results: (TApiConnectResource & { consumer_org_url: string })[];
     }>(url, {
       params: { limit: 100 },
@@ -188,8 +184,7 @@ const $createApplicationCredential = async (
   const url = `${instanceUrl}/api/apps/${orgId}/${catalogId}/${consumerOrgId}/${appId}/credentials`;
 
   try {
-    await blockLocalAndPrivateIpAddresses(url);
-    const response = await request.post<{
+    const response = await safeRequest.post<{
       id: string;
       client_id: string;
       client_secret: string;
@@ -230,8 +225,7 @@ const $revokeApplicationCredential = async (
   const url = `${instanceUrl}/api/apps/${orgId}/${catalogId}/${consumerOrgId}/${appId}/credentials/${entityId}`;
 
   try {
-    await blockLocalAndPrivateIpAddresses(url);
-    await request.delete(url, {
+    await safeRequest.delete(url, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json"

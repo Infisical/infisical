@@ -24,7 +24,7 @@ import {
 import { motion } from "motion/react";
 import { twMerge } from "tailwind-merge";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -71,6 +71,7 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { formatKmsKeyAlgorithm, kmsKeyUsageOptions } from "@app/helpers/kms";
 import {
   getUserTablePreference,
@@ -119,9 +120,9 @@ const getStatusBadgeProps = (
   return { variant: "success", label: "Active" };
 };
 
-const copyToClipboard = async (value: string, label: string) => {
+const copyWithNotification = async (value: string, label: string) => {
   try {
-    await navigator.clipboard.writeText(value);
+    await copyToClipboard(value);
     createNotification({ type: "info", text: `${label} copied to clipboard` });
   } catch {
     createNotification({
@@ -641,8 +642,8 @@ export const CmekTable = () => {
                               variant="ghost"
                               size="xs"
                               className="invisible ml-2 group-hover:visible"
-                              onClick={() => {
-                                navigator.clipboard.writeText(id);
+                              onClick={async () => {
+                                if (!(await copyToClipboardOrNotify(id))) return;
                                 setCopyCipherText("Copied");
                               }}
                             >
@@ -766,14 +767,14 @@ export const CmekTable = () => {
                                     )}
                                     {isPublicKeyServed && jwksUrl && (
                                       <KeyAction
-                                        onClick={() => copyToClipboard(jwksUrl, "JWKS URL")}
+                                        onClick={() => copyWithNotification(jwksUrl, "JWKS URL")}
                                       >
                                         <LinkIcon className="mr-2 size-4" />
                                         Copy JWKS URL
                                       </KeyAction>
                                     )}
                                     {isPublicKeyServed && kid && (
-                                      <KeyAction onClick={() => copyToClipboard(kid, "kid")}>
+                                      <KeyAction onClick={() => copyWithNotification(kid, "kid")}>
                                         <CopyIcon className="mr-2 size-4" />
                                         Copy kid
                                       </KeyAction>
