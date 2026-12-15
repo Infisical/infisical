@@ -1169,10 +1169,12 @@ export const honeyTokenServiceFactory = ({
     void $triggerWebhookNotification({ orgId: honeyToken.orgId, honeyToken, signal });
     void $sendInAppTriggerNotification({ orgId: honeyToken.orgId, honeyToken, signal });
 
+    const project = await projectDAL.findById(honeyToken.projectId);
     const auditMetadata = {
       honeyTokenId: honeyToken.id,
       name: honeyToken.name,
       projectId: honeyToken.projectId,
+      projectName: project?.name ?? honeyToken.projectId,
       eventName: signal.eventName,
       eventTime: signal.eventTime
     };

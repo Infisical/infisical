@@ -751,6 +751,7 @@ type TTriggerHoneyTokenEventMetadataBase = {
   honeyTokenId: string;
   name: string;
   projectId: string;
+  projectName: string;
   eventName: string;
   eventTime: string;
 };

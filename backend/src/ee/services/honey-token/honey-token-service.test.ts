@@ -99,7 +99,7 @@ const buildService = () => {
         auditLogs.push(log);
       }
     },
-    projectDAL: { findById: async () => null },
+    projectDAL: { findById: async () => ({ name: "Payments" }) },
     folderDAL: {
       findSecretPathByFolderIds: async () => [{ path: "/app", environmentSlug: "prod", environmentName: "Production" }]
     },
@@ -360,7 +360,12 @@ describe("honey token polled trigger", () => {
     await harness.recordPolledFirstUse();
 
     const [log] = harness.auditLogs as { event: { metadata: Record<string, unknown> } }[];
-    expect(log.event.metadata).toMatchObject({ type: HoneyTokenType.OpenAI, eventName: "API key used" });
+    expect(log.event.metadata).toMatchObject({
+      type: HoneyTokenType.OpenAI,
+      eventName: "API key used",
+      projectId: "proj-1",
+      projectName: "Payments"
+    });
     expect(log.event.metadata).not.toHaveProperty("sourceIp");
     expect(log.event.metadata).not.toHaveProperty("awsRegion");
   });
