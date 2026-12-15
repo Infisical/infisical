@@ -34,6 +34,7 @@ export type TUserRecord = {
   isGitHubVerified?: boolean | null;
   isGitLabVerified?: boolean | null;
   lastSeenAnnouncementId?: string | null;
+  lastSeenAnnouncementPublishedAt?: Date | null;
 };
 
 type TProviderVerifiedFlag = "isGoogleVerified" | "isGitHubVerified" | "isGitLabVerified";
@@ -86,7 +87,8 @@ export class User {
     private isGoogleVerified: boolean | null | undefined,
     private isGitHubVerified: boolean | null | undefined,
     private isGitLabVerified: boolean | null | undefined,
-    private readonly lastSeenAnnouncementId: string | null | undefined
+    private readonly lastSeenAnnouncementId: string | null | undefined,
+    private readonly lastSeenAnnouncementPublishedAt: Date | null | undefined
   ) {}
 
   // No validation. Dates can come back as strings from a cache.
@@ -115,7 +117,8 @@ export class User {
       record.isGoogleVerified,
       record.isGitHubVerified,
       record.isGitLabVerified,
-      record.lastSeenAnnouncementId
+      record.lastSeenAnnouncementId,
+      record.lastSeenAnnouncementPublishedAt
     );
   }
 
@@ -550,7 +553,8 @@ export class User {
       isGoogleVerified: this.isGoogleVerified,
       isGitHubVerified: this.isGitHubVerified,
       isGitLabVerified: this.isGitLabVerified,
-      lastSeenAnnouncementId: this.lastSeenAnnouncementId
+      lastSeenAnnouncementId: this.lastSeenAnnouncementId,
+      lastSeenAnnouncementPublishedAt: this.lastSeenAnnouncementPublishedAt
     };
   }
 

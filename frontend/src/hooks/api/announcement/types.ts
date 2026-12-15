@@ -8,7 +8,11 @@ export type TAnnouncement = {
   published: string;
 };
 
-export type TRecentAnnouncementsResponse = {
-  announcements: TAnnouncement[];
+export type TAnnouncementSeenCursor = {
   lastSeenAnnouncementId: string | null;
+  lastSeenAnnouncementPublishedAt: string | null;
+};
+
+export type TRecentAnnouncementsResponse = TAnnouncementSeenCursor & {
+  announcements: TAnnouncement[];
 };

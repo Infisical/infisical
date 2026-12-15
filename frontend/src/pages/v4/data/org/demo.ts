@@ -55,6 +55,7 @@ const organization = createFixtureStore<Organization>({
 
 const announcements = createFixtureStore<TRecentAnnouncementsResponse>({
   lastSeenAnnouncementId: null,
+  lastSeenAnnouncementPublishedAt: null,
   announcements: [
     {
       id: "settings-autosave",
@@ -364,8 +365,14 @@ export const orgDemo: OrgAdapter = {
   getSessionToken: () => "demo-session-token",
   useAnnouncements: () => ({ data: announcements.use(), isPending: false, error: null }),
   useMarkAnnouncementSeen: fixtureMutation((id: string) => {
-    announcements.update((current) => ({ ...current, lastSeenAnnouncementId: id }));
-    return id;
+    announcements.update((current) => ({
+      ...current,
+      lastSeenAnnouncementId: id,
+      lastSeenAnnouncementPublishedAt:
+        current.announcements.find((item) => item.id === id)?.published ?? null
+    }));
+    const { lastSeenAnnouncementId, lastSeenAnnouncementPublishedAt } = announcements.get();
+    return { lastSeenAnnouncementId, lastSeenAnnouncementPublishedAt };
   }),
   useOrganization: () => ({ data: organization.use(), isPending: false, error: null }),
   useOrganizationsWithSubOrgs: () => ({

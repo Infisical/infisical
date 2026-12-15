@@ -25,6 +25,7 @@ import {
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { classicHrefOf, toV3Href } from "@app/helpers/v4Bridge";
 import type { TAnnouncement } from "@app/hooks/api/announcement/types";
+import { getUnseenAnnouncements } from "@app/hooks/api/announcement/utils";
 
 import { accessLinks } from "../access/links";
 import { failed, toast } from "../access/toast";
@@ -187,10 +188,9 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   const feedback = useFeedback();
   const announcementList = announcementData?.announcements ?? [];
   const latest = announcementList[0];
-  const seenIndex = announcementList.findIndex(
-    (item) => item.id === announcementData?.lastSeenAnnouncementId
-  );
-  const unread = seenIndex === -1 ? announcementList.length : seenIndex;
+  const unread = announcementData
+    ? getUnseenAnnouncements(announcementList, announcementData).length
+    : 0;
   const openAnnouncements = () => setAnnouncementsOpen(true);
   const onAnnouncementsOpenChange = (open: boolean) => {
     setAnnouncementsOpen(open);

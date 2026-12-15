@@ -107,7 +107,7 @@ async function main() {
 
   const url = new URL(`https://cdn.contentful.com/spaces/${SPACE}/environments/${ENV}/entries`);
   url.searchParams.set("content_type", CONTENT_TYPE);
-  url.searchParams.set("order", "-fields.published");
+  url.searchParams.set("order", "-fields.published,-sys.createdAt");
   url.searchParams.set("limit", String(BAKE_LIMIT));
   url.searchParams.set("include", "1");
 

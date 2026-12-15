@@ -38,6 +38,7 @@ type TUserAccountFields = {
   hashedPassword?: string | null;
   devices?: unknown;
   lastSeenAnnouncementId?: string | null;
+  lastSeenAnnouncementPublishedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };

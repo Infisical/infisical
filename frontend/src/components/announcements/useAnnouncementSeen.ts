@@ -1,12 +1,21 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
-import { useGetRecentAnnouncements, useMarkAnnouncementSeen } from "@app/hooks/api/announcement";
+import {
+  getUnseenAnnouncements,
+  useGetRecentAnnouncements,
+  useMarkAnnouncementSeen
+} from "@app/hooks/api/announcement";
 
 export const useAnnouncementSeen = () => {
   const { data } = useGetRecentAnnouncements();
   const { mutate: markSeenMutation } = useMarkAnnouncementSeen();
 
   const seenId = data?.lastSeenAnnouncementId ?? null;
+
+  const unseen = useMemo(
+    () => (data ? getUnseenAnnouncements(data.announcements, data) : []),
+    [data]
+  );
 
   const markSeen = useCallback(
     (id: string) => {
@@ -16,10 +25,5 @@ export const useAnnouncementSeen = () => {
     [seenId, markSeenMutation]
   );
 
-  const hasUnseen = useCallback(
-    (id: string | null | undefined) => Boolean(id && id !== seenId),
-    [seenId]
-  );
-
-  return { seenId, markSeen, hasUnseen };
+  return { unseen, markSeen };
 };

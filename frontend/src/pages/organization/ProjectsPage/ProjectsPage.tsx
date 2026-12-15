@@ -7,7 +7,7 @@ import { useAnnouncementSeen } from "@app/components/announcements/useAnnounceme
 import { PageTitle } from "@app/components/PageTitle";
 import { PageHeader } from "@app/components/v3/platform";
 import { useOrganization } from "@app/context";
-import { useGetRecentAnnouncements } from "@app/hooks/api/announcement";
+import { TAnnouncement, useGetRecentAnnouncements } from "@app/hooks/api/announcement";
 
 import { ProjectCategoryOverview } from "./components/ProjectCategoryOverview";
 
@@ -22,16 +22,18 @@ export const ProjectsPage = () => {
   const hasChildRoute = lastMatch && lastMatch.routeId !== projectsRouteId;
 
   const { data: announcementData } = useGetRecentAnnouncements();
-  const announcements = announcementData?.announcements;
-  const latestAnnouncement = announcements?.[0];
-  const { hasUnseen, markSeen } = useAnnouncementSeen();
+  const latestAnnouncement = announcementData?.announcements[0];
+  const { unseen, markSeen } = useAnnouncementSeen();
+  const [autoOpenedAnnouncements, setAutoOpenedAnnouncements] = useState<TAnnouncement[]>([]);
   const [isAnnouncementOpen, setIsAnnouncementOpen] = useState(false);
 
-  const shouldAutoOpen = Boolean(latestAnnouncement && hasUnseen(latestAnnouncement.id));
+  const lastAutoOpenedId = autoOpenedAnnouncements[0]?.id;
 
   useEffect(() => {
-    if (shouldAutoOpen) setIsAnnouncementOpen(true);
-  }, [shouldAutoOpen]);
+    if (unseen.length === 0 || unseen[0].id === lastAutoOpenedId) return;
+    setAutoOpenedAnnouncements(unseen);
+    setIsAnnouncementOpen(true);
+  }, [unseen, lastAutoOpenedId]);
 
   const handleAnnouncementOpenChange = (open: boolean) => {
     setIsAnnouncementOpen(open);
@@ -53,9 +55,9 @@ export const ProjectsPage = () => {
         description="View and manage your projects across Infisical products."
       />
       <ProjectCategoryOverview />
-      {announcements && announcements.length > 0 && (
+      {autoOpenedAnnouncements.length > 0 && (
         <AnnouncementModal
-          announcements={announcements}
+          announcements={autoOpenedAnnouncements}
           isOpen={isAnnouncementOpen}
           onOpenChange={handleAnnouncementOpenChange}
         />

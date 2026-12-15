@@ -43,6 +43,23 @@ const sanitizeLink = (link: string | null | undefined): string | null => {
   }
 };
 
+type TSeenCursor = { lastSeenAnnouncementId: string | null; lastSeenAnnouncementPublishedAt: string | null };
+
+// Entries published at the same instant are ordered by creation, newest first, so the
+// list position breaks the tie for date-only publish dates.
+const isAfterCursor = (
+  announcements: TAnnouncement[],
+  index: number,
+  { lastSeenAnnouncementId, lastSeenAnnouncementPublishedAt }: TSeenCursor
+) => {
+  if (!lastSeenAnnouncementPublishedAt) return true;
+  const publishedAt = new Date(announcements[index].published).getTime();
+  const seenAt = new Date(lastSeenAnnouncementPublishedAt).getTime();
+  if (publishedAt !== seenAt) return publishedAt > seenAt;
+  const seenIndex = announcements.findIndex((a) => a.id === lastSeenAnnouncementId);
+  return seenIndex !== -1 && index < seenIndex;
+};
+
 type TAnnouncementServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById" | "updateById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "ttl">;
@@ -116,7 +133,7 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
       const { data } = await request.get<TContentfulEntriesResponse>(url, {
         params: {
           content_type: CONTENT_TYPE,
-          order: "-fields.published",
+          order: "-fields.published,-sys.createdAt",
           limit: RECENT_LIMIT,
           include: 1
         },
@@ -217,11 +234,27 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
     return result;
   };
 
+  const toSeenCursor = (
+    user: { lastSeenAnnouncementId?: string | null; lastSeenAnnouncementPublishedAt?: Date | null } | undefined,
+    announcements: TAnnouncement[]
+  ): TSeenCursor => {
+    const lastSeenAnnouncementId = user?.lastSeenAnnouncementId ?? null;
+    if (user?.lastSeenAnnouncementPublishedAt) {
+      return {
+        lastSeenAnnouncementId,
+        lastSeenAnnouncementPublishedAt: new Date(user.lastSeenAnnouncementPublishedAt).toISOString()
+      };
+    }
+    // Cursors saved before the publish date was stored hold only the id.
+    const seen = lastSeenAnnouncementId ? announcements.find((a) => a.id === lastSeenAnnouncementId) : undefined;
+    return { lastSeenAnnouncementId, lastSeenAnnouncementPublishedAt: seen?.published ?? null };
+  };
+
   const listRecentAnnouncements = async ({
     userId
   }: {
     userId: string;
-  }): Promise<{ announcements: TAnnouncement[]; lastSeenAnnouncementId: string | null }> => {
+  }): Promise<TSeenCursor & { announcements: TAnnouncement[] }> => {
     logger.info("announcements: listRecentAnnouncements called");
 
     const user = await userDAL.findById(userId);
@@ -239,7 +272,7 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
           { createdAt: user.createdAt, ageMs },
           `announcements: User in 7-day grace period — returning [] [ageMs=${ageMs}]`
         );
-        return { announcements: [], lastSeenAnnouncementId };
+        return { announcements: [], ...toSeenCursor(user, []) };
       }
     }
 
@@ -248,13 +281,30 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
       { count: announcements.length, lastSeenAnnouncementId },
       `announcements: Returning announcements [count=${announcements.length}] [lastSeenAnnouncementId=${lastSeenAnnouncementId ?? "null"}]`
     );
-    return { announcements, lastSeenAnnouncementId };
+    return { announcements, ...toSeenCursor(user, announcements) };
   };
 
   const markAnnouncementSeen = async ({ userId, announcementId }: { userId: string; announcementId: string }) => {
-    const user = await userDAL.updateById(userId, { lastSeenAnnouncementId: announcementId });
+    const user = await userDAL.findById(userId);
     if (!user) throw new NotFoundError({ message: "User not found" });
-    return { lastSeenAnnouncementId: user.lastSeenAnnouncementId ?? null };
+
+    const announcements = await getAnnouncements();
+    const index = announcements.findIndex((a) => a.id === announcementId);
+    const current = toSeenCursor(user, announcements);
+    const publishedAt = index === -1 ? null : new Date(announcements[index].published);
+
+    // The cursor only moves forward, so closing the modal after the newest entry was
+    // unpublished can't pull it back and resurface entries the user already saw.
+    if (!publishedAt || Number.isNaN(publishedAt.getTime()) || !isAfterCursor(announcements, index, current)) {
+      return current;
+    }
+
+    const updated = await userDAL.updateById(userId, {
+      lastSeenAnnouncementId: announcementId,
+      lastSeenAnnouncementPublishedAt: publishedAt
+    });
+    if (!updated) throw new NotFoundError({ message: "User not found" });
+    return toSeenCursor(updated, announcements);
   };
 
   return {

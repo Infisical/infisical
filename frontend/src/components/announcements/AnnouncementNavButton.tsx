@@ -10,13 +10,13 @@ import { useAnnouncementSeen } from "./useAnnouncementSeen";
 export const AnnouncementNavButton = () => {
   const { data } = useGetRecentAnnouncements();
   const announcements = data?.announcements;
-  const { hasUnseen, markSeen } = useAnnouncementSeen();
+  const { unseen, markSeen } = useAnnouncementSeen();
   const [isOpen, setIsOpen] = useState(false);
 
   if (!announcements || announcements.length === 0) return null;
 
   const latest = announcements[0];
-  const showUnreadDot = hasUnseen(latest.id);
+  const showUnreadDot = unseen.length > 0;
 
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);

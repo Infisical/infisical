@@ -41,7 +41,8 @@ export const registerAnnouncementRouter = async (server: FastifyZodProvider) => 
       response: {
         200: z.object({
           announcements: AnnouncementSchema.array(),
-          lastSeenAnnouncementId: z.string().nullable()
+          lastSeenAnnouncementId: z.string().nullable(),
+          lastSeenAnnouncementPublishedAt: z.string().nullable()
         })
       }
     },
@@ -68,7 +69,8 @@ export const registerAnnouncementRouter = async (server: FastifyZodProvider) => 
       }),
       response: {
         200: z.object({
-          lastSeenAnnouncementId: z.string().nullable()
+          lastSeenAnnouncementId: z.string().nullable(),
+          lastSeenAnnouncementPublishedAt: z.string().nullable()
         })
       }
     },

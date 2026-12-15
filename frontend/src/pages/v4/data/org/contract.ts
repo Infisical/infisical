@@ -1,6 +1,9 @@
 import type { InfiniteData } from "@tanstack/react-query";
 
-import type { TRecentAnnouncementsResponse } from "@app/hooks/api/announcement/types";
+import type {
+  TAnnouncementSeenCursor,
+  TRecentAnnouncementsResponse
+} from "@app/hooks/api/announcement/types";
 import type { AuditLog, TGetAuditLogsFilter } from "@app/hooks/api/auditLogs/types";
 import type {
   AddIncidentContactDTO,
@@ -31,7 +34,7 @@ export type OrgAdapter = {
   useOrganizationsWithSubOrgs: () => V4QueryResult<TOrgWithSubOrgs[]>;
   getSessionToken: () => string;
   useAnnouncements: () => V4QueryResult<TRecentAnnouncementsResponse>;
-  useMarkAnnouncementSeen: V4Mutation<string, string | null>;
+  useMarkAnnouncementSeen: V4Mutation<string, TAnnouncementSeenCursor>;
   useOrganization: (orgId: string) => V4QueryResult<Organization>;
   useProductStats: (orgId: string) => V4QueryResult<TOrgProductStats>;
   useUpdateOrganization: V4Mutation<UpdateOrgDTO, object>;

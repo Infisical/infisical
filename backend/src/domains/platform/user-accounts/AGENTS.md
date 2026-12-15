@@ -205,7 +205,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `scim-directory-store`.
 - **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly. Of `users`: `user-dal.ts` callers in SCIM user changes, `org-service` and super-admin (`adminSignUp`
   and `bootstrapInstance` create the first admin inside a transaction shared with the org they create), and
-  `announcement-service` (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
+  `announcement-service` (`lastSeenAnnouncementId`, `lastSeenAnnouncementPublishedAt`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
   `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org
   through `orgService.createOrganization` in the same transaction. Each `user-dal.ts` method goes with its last
   caller.
