@@ -4,6 +4,8 @@ import { join } from "path";
 
 import { ProjectType, TSecretScanningDataSourcesInsert } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { AlertPrincipalType, TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -69,8 +71,6 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { AlertPrincipalType } from "@app/services/alert/alert-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { bitbucketSecretScanningService } from "./bitbucket/bitbucket-secret-scanning-service";
@@ -103,10 +103,7 @@ export type TSecretScanningV2ServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  alertService: Pick<
-    TAlertServiceFactory,
-    "prepareDefaultAlert" | "prepareAlertForNewResource" | "applyPreparedAlert" | "deleteAlertsForDeletedResource"
-  >;
+  alertLifecycleService: Pick<TAlertLifecycleService, "prepareDefaultAlert" | "prepareAlertForNewResource" | "within">;
 };
 
 export type TSecretScanningV2ServiceFactory = ReturnType<typeof secretScanningV2ServiceFactory>;
@@ -123,7 +120,7 @@ export const secretScanningV2ServiceFactory = ({
   instanceConfigService,
   keyStore,
   projectDAL,
-  alertService
+  alertLifecycleService
 }: TSecretScanningV2ServiceFactoryDep) => {
   // A data source's webhook lives both with the provider and in its stored credentials, so changes that can touch it
   // run one at a time; two at once would each act on the same credentials and undo each other's webhook.
@@ -412,7 +409,7 @@ export const secretScanningV2ServiceFactory = ({
     const preparedAlerts = await Promise.all(
       alerts
         ? alerts.map(({ eventType, channels }) =>
-            alertService.prepareAlertForNewResource({
+            alertLifecycleService.prepareAlertForNewResource({
               resourceType: SECRET_SCANNING_RESOURCE_TYPE,
               resourceId: dataSourceId,
               projectId: payload.projectId,
@@ -423,14 +420,14 @@ export const secretScanningV2ServiceFactory = ({
             })
           )
         : SECRET_SCANNING_DEFAULT_ALERTS.map(({ eventType, name }) =>
-            alertService.prepareDefaultAlert({
+            alertLifecycleService.prepareDefaultAlert({
               orgId: project.orgId,
               projectId: payload.projectId,
               resourceType: SECRET_SCANNING_RESOURCE_TYPE,
               resourceId: dataSourceId,
               eventType,
               name,
-              recipients: [{ principalType: AlertPrincipalType.PROJECT_ADMINS, principalId: payload.projectId }]
+              recipients: [{ principalType: AlertPrincipalType.ProjectAdmins, principalId: payload.projectId }]
             })
           )
     );
@@ -472,7 +469,7 @@ export const secretScanningV2ServiceFactory = ({
 
               for (const alert of preparedAlerts) {
                 // eslint-disable-next-line no-await-in-loop -- one shared tx connection; writes must be serial
-                await alertService.applyPreparedAlert(alert, tx);
+                await alertLifecycleService.within(sealKnexTransaction(tx)).applyPreparedAlert(alert);
               }
 
               await factory.postInitialization({
@@ -742,10 +739,9 @@ export const secretScanningV2ServiceFactory = ({
     // Alerts point at their data source without a foreign key, so nothing cascades to them.
     await secretScanningV2DAL.dataSources.transaction(async (tx) => {
       await secretScanningV2DAL.findings.detachResources({ projectId: dataSource.projectId, dataSourceId }, tx);
-      await alertService.deleteAlertsForDeletedResource(
-        { resourceType: SECRET_SCANNING_RESOURCE_TYPE, resourceId: dataSourceId },
-        tx
-      );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_SCANNING_RESOURCE_TYPE, resourceId: dataSourceId });
       await secretScanningV2DAL.dataSources.deleteById(dataSourceId, tx);
     });
 

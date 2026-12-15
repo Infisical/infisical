@@ -2,6 +2,8 @@ import { ForbiddenError } from "@casl/ability";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -21,7 +23,6 @@ import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
@@ -98,7 +99,7 @@ type TSecretSyncServiceFactoryDep = {
     "queueSecretSyncSyncSecretsById" | "queueSecretSyncImportSecretsById" | "queueSecretSyncRemoveSecretsById"
   >;
   licenseService: TLicenseService;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
@@ -121,7 +122,7 @@ export const secretSyncServiceFactory = ({
   secretSyncQueue,
   keyStore,
   licenseService,
-  alertService,
+  alertLifecycleService,
   oidcIssuerService
 }: TSecretSyncServiceFactoryDep) => {
   const getConnectionId = (sync: { connectionId?: string; connection?: { id: string } }) =>
@@ -1094,10 +1095,9 @@ export const secretSyncServiceFactory = ({
     }
 
     await secretSyncDAL.transaction(async (tx) => {
-      await alertService.deleteAlertsForDeletedResources(
-        { resourceType: SECRET_SYNC_RESOURCE_TYPE, resourceIds: [syncId] },
-        tx
-      );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResources({ resourceType: SECRET_SYNC_RESOURCE_TYPE, resourceIds: [syncId] });
       await secretSyncDAL.deleteById(syncId, tx);
     });
 

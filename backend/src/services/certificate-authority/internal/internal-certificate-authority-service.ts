@@ -6,6 +6,7 @@ import { Knex } from "knex";
 
 import { TableName, TCertificateAuthorities, TCertificateTemplates, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -36,8 +37,6 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TPkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
@@ -158,13 +157,13 @@ import {
 } from "./internal-certificate-authority-types";
 
 type TInternalCertificateAuthorityServiceFactoryDep = {
-  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
     | "primaryNode"
     | "create"
+    | "find"
     | "findById"
     | "updateById"
     | "delete"
@@ -228,8 +227,7 @@ const assertCompositeChainHasNoClassicalAncestors = (
 };
 
 export const internalCertificateAuthorityServiceFactory = ({
-  certManagerCaAlertDAL,
-  alertService,
+  alertLifecycleService,
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   certificateAuthorityCrossSignedCertDAL,
@@ -865,8 +863,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService,
-      certManagerCaAlertDAL,
-      alertService
+      alertLifecycleService
     });
 
     return { ca: expandInternalCa(ca), keyDetails };

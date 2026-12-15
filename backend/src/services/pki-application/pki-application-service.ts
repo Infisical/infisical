@@ -14,6 +14,8 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import {
   ProjectPermissionApplicationActions,
   ProjectPermissionCertificateProfileActions,
@@ -24,12 +26,14 @@ import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
-import { TAlertServiceFactory } from "../alert/alert-service";
-import { TCertManagerCertificateAlertDALFactory } from "../alert/providers/cert-manager-certificate-alert-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
-import { CERT_MANAGER_APPLICATION_RESOURCE_TYPE } from "../certificate/certificate-alert-events";
+import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
+import {
+  CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
+  CERT_MANAGER_RESOURCE_TYPE
+} from "../certificate/certificate-alert-events";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TPkiSyncDALFactory } from "../pki-sync/pki-sync-dal";
@@ -52,6 +56,7 @@ type TPkiApplicationServiceFactoryDep = {
   pkiApplicationDAL: Pick<
     TPkiApplicationDALFactory,
     | "create"
+    | "find"
     | "findById"
     | "updateById"
     | "deleteById"
@@ -71,11 +76,7 @@ type TPkiApplicationServiceFactoryDep = {
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource" | "deleteAlertsByIds">;
-  certManagerCertificateAlertDAL: Pick<
-    TCertManagerCertificateAlertDALFactory,
-    "findAlertIdsTargetingOnlyApplicationForUpdate"
-  >;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };
 
 export type TPkiApplicationServiceFactory = ReturnType<typeof pkiApplicationServiceFactory>;
@@ -90,8 +91,7 @@ export const pkiApplicationServiceFactory = ({
   pkiSyncDAL,
   projectPermissionService,
   applicationPermissionService,
-  alertService,
-  certManagerCertificateAlertDAL
+  alertLifecycleService
 }: TPkiApplicationServiceFactoryDep) => {
   const $loadProjectPermission = (projectId: string, actor: TActorContext) =>
     projectPermissionService.getProjectPermission({ actor, projectId, type: ProjectType.CertificateManager });
@@ -338,19 +338,21 @@ export const pkiApplicationServiceFactory = ({
       }
       await approvalRequestDAL.delete({ scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId }, tx);
       await approvalPolicyDAL.delete({ scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId }, tx);
-      await alertService.deleteAlertsForDeletedResource(
-        { resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE, resourceId: applicationId },
-        tx
-      );
-      // An alert whose last live application was this one is reaped, since an empty list would widen it to every
-      // application in the project. One that names other live applications keeps this ID, which matches nothing.
-      await alertService.deleteAlertsByIds(
-        await certManagerCertificateAlertDAL.findAlertIdsTargetingOnlyApplicationForUpdate(
-          { projectId: application.projectId, applicationId },
-          tx
-        ),
-        tx
-      );
+      const alertLifecycle = alertLifecycleService.within(sealKnexTransaction(tx));
+      await alertLifecycle.deleteAlertsForDeletedResource({
+        resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
+        resourceId: applicationId
+      });
+      await deleteAlertsTargetingOnlyResource(alertLifecycle, {
+        resourceType: CERT_MANAGER_RESOURCE_TYPE,
+        projectId: application.projectId,
+        field: "applicationIds",
+        resourceId: applicationId,
+        findLiveIds: async (ids) =>
+          (await pkiApplicationDAL.find({ projectId: application.projectId, $in: { id: ids } }, { tx })).map(
+            (live) => live.id
+          )
+      });
       await pkiApplicationDAL.deleteById(applicationId, tx);
     });
 

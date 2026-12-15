@@ -88,6 +88,7 @@ export enum ApiDocsTags {
   AgentVaultHooks = "Agent Vault Hooks",
   AgentVaultSessions = "Agent Vault Sessions",
   AgentVaultProxies = "Agent Vault Proxies",
+  AgentVaultMcpGateways = "Agent Vault MCP Gateways",
   AgentVaultMembers = "Agent Vault Members",
   AgentVaultDelegations = "Agent Vault Delegations",
   AgentVaultSessionLogs = "Agent Vault Session Logs",

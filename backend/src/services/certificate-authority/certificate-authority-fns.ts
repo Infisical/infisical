@@ -5,6 +5,8 @@ import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { DomainError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
@@ -23,16 +25,16 @@ import {
 import { pick, unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
+import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
 import {
   ECDSA_SIGNATURE_ALGORITHMS,
   RSA_SIGNATURE_ALGORITHMS,
   toMinimalSerialNumber
 } from "../certificate/certificate-fns";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "../certificate/certificate-types";
+import { CERT_MANAGER_CA_RESOURCE_TYPE } from "./ca-alert-events";
 import { isExternalCaKeySource } from "./ca-key-source/ca-key-source-fns";
 import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-service";
 import { TCaKeyDetails } from "./ca-key-source/ca-key-source-types";
@@ -1047,17 +1049,18 @@ export const deleteCaAndReleaseExternalKey = async ({
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
   caKeySourceService,
-  certManagerCaAlertDAL,
-  alertService
+  alertLifecycleService
 }: {
   caId: string;
   caName: string;
   projectId: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode" | "transaction">;
+  certificateAuthorityDAL: Pick<
+    TCertificateAuthorityDALFactory,
+    "delete" | "find" | "findById" | "primaryNode" | "transaction"
+  >;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
-  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 }) => {
   const caSecret = await certificateAuthoritySecretDAL.findOne({ caId }, certificateAuthoritySecretDAL.primaryNode());
   const keyDetails = await caKeySourceService.describeKey(caSecret);
@@ -1071,10 +1074,14 @@ export const deleteCaAndReleaseExternalKey = async ({
       .delete({ id: caId, hasDeleteProtection: false }, tx)
       .catch(rethrowCaDeleteError);
     if (deleted) {
-      await alertService.deleteAlertsByIds(
-        await certManagerCaAlertDAL.findAlertIdsTargetingOnlyCaForUpdate({ projectId, caId }, tx),
-        tx
-      );
+      await deleteAlertsTargetingOnlyResource(alertLifecycleService.within(sealKnexTransaction(tx)), {
+        resourceType: CERT_MANAGER_CA_RESOURCE_TYPE,
+        projectId,
+        field: "caIds",
+        resourceId: caId,
+        findLiveIds: async (ids) =>
+          (await certificateAuthorityDAL.find({ projectId, $in: { id: ids } }, { tx })).map((ca) => ca.id)
+      });
     }
     return deleted;
   });

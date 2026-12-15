@@ -256,3 +256,4 @@ backend/src/domains/platform/user-federation/ee/clients/ldap/client.integration-
 backend/src/domains/platform/user-federation/ee/clients/ldap/client.integration-test.ts:generic-password:203
 backend/src/services/pki-sync/f5-big-ip/f5-big-ip-pki-sync-fns.test.ts:generic-password:102
 backend/src/services/pki-sync/kemp-loadmaster/kemp-loadmaster-pki-sync-fns.test.ts:generic-password:127
+backend/src/ee/services/dynamic-secret/providers/dns-rebinding.ssrf.test.ts:generic-password:314

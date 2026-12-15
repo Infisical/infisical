@@ -394,6 +394,7 @@ const agentVaultRoutes = route("/organizations/$orgId/projects/agent-vault/$proj
     route("/skills", "agent-vault/AgentVaultSkillsPage/route.tsx"),
     route("/hooks", "agent-vault/AgentVaultHooksPage/route.tsx"),
     route("/proxies", "agent-vault/AgentVaultProxiesPage/route.tsx"),
+    route("/mcp-gateways", "agent-vault/AgentVaultMcpGatewaysPage/route.tsx"),
     route("/settings", "agent-vault/AgentVaultSettingsPage/route.tsx"),
     route("/audit-logs", "project/AuditLogsPage/route-agent-vault.tsx"),
 
@@ -532,6 +533,7 @@ export const routes = rootRoute("root.tsx", [
         "redirects/github-manifest-callback-redirect.tsx"
       ),
       route("/pam/access", "redirects/pam-access-redirect.tsx"),
+      route("/agent-vault/mcp/authorize", "agent-vault/AgentVaultMcpAuthorizePage/route.tsx"),
       layout("org-layout", "organization/layout.tsx", [
         organizationRoutes,
         route("/organizations/$orgId/secret-manager/$projectId", [
