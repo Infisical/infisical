@@ -149,9 +149,9 @@ import { TPkiAlertV2ServiceFactory } from "@app/services/pki-alert-v2/pki-alert-
 import { TPkiAlertServiceFactory } from "@app/services/pki-alert/pki-alert-service";
 import { TPkiApplicationEnrollmentServiceFactory } from "@app/services/pki-application/pki-application-enrollment-service";
 import { TPkiApplicationMembershipServiceFactory } from "@app/services/pki-application/pki-application-membership-service";
-import { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TPkiApplicationServiceFactory } from "@app/services/pki-application/pki-application-service";
 import { TPkiCollectionServiceFactory } from "@app/services/pki-collection/pki-collection-service";
+import { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TPkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";
 import { TPkiSyncServiceFactory } from "@app/services/pki-sync/pki-sync-service";
 import { TPkiTemplatesServiceFactory } from "@app/services/pki-templates/pki-templates-service";

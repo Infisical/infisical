@@ -108,13 +108,13 @@ import { registerOrgRouter } from "./organization-router";
 import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
+import { registerPkiCollectionRouter } from "./pki-collection-router";
 import {
   registerCaAccessRouter,
   registerCertificatePolicyAccessRouter,
   registerCertificateProfileAccessRouter,
   registerPkiResourceAccessMeRouter
 } from "./pki-resource-access-router";
-import { registerPkiCollectionRouter } from "./pki-collection-router";
 import { registerPkiSubscriberRouter } from "./pki-subscriber-router";
 import { PKI_SYNC_REGISTER_ROUTER_MAP, registerPkiSyncRouter } from "./pki-sync-routers";
 import { registerProjectEnvRouter } from "./project-env-router";

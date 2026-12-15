@@ -56,8 +56,12 @@ export interface TPkiResourceAccessService {
     resourceType: TPkiManagedResourceType;
   }): Promise<{ isProjectAdmin: boolean; rolesByResourceId: Record<string, "admin" | "operator"> }>;
   listAccess(dto: TListPkiResourceAccessDTO): Promise<TPkiResourceAccessSummary>;
-  grantAccess(dto: TGrantPkiResourceAccessDTO): Promise<{ grant: TPkiResourceAccessGrant; resourceName: string; actorLabel: string }>;
-  updateAccess(dto: TUpdatePkiResourceAccessDTO): Promise<{ grant: TPkiResourceAccessGrant; resourceName: string; actorLabel: string }>;
+  grantAccess(
+    dto: TGrantPkiResourceAccessDTO
+  ): Promise<{ grant: TPkiResourceAccessGrant; resourceName: string; actorLabel: string }>;
+  updateAccess(
+    dto: TUpdatePkiResourceAccessDTO
+  ): Promise<{ grant: TPkiResourceAccessGrant; resourceName: string; actorLabel: string }>;
   revokeAccess(dto: TRevokePkiResourceAccessDTO): Promise<{
     membershipId: string;
     resourceName: string;
@@ -84,10 +88,7 @@ export interface TPkiResourceAccessService {
   ): Promise<void>;
 }
 
-const BUILTIN_PKI_RESOURCE_ROLES: readonly string[] = [
-  ResourceMembershipRole.Operator,
-  ResourceMembershipRole.Admin
-];
+const BUILTIN_PKI_RESOURCE_ROLES: readonly string[] = [ResourceMembershipRole.Operator, ResourceMembershipRole.Admin];
 
 const LAST_ADMIN_REFUSAL = (resourceType: TPkiManagedResourceType) =>
   `At least one Admin must remain on this ${PKI_RESOURCE_LABELS[resourceType].singular}.`;
@@ -170,15 +171,11 @@ export const pkiResourceAccessServiceFactory = ({
   };
 
   const $buildDetailsMap = async (memberships: Membership[]) => {
-    const userIds = [
-      ...new Set(memberships.filter((m) => m.actor.type === ActorType.USER).map((m) => m.actor.id))
-    ];
+    const userIds = [...new Set(memberships.filter((m) => m.actor.type === ActorType.USER).map((m) => m.actor.id))];
     const identityIds = [
       ...new Set(memberships.filter((m) => m.actor.type === ActorType.IDENTITY).map((m) => m.actor.id))
     ];
-    const groupIds = [
-      ...new Set(memberships.filter((m) => m.actor.type === "group").map((m) => m.actor.id))
-    ];
+    const groupIds = [...new Set(memberships.filter((m) => m.actor.type === "group").map((m) => m.actor.id))];
 
     const [users, identities, groups] = await Promise.all([
       userIds.length ? userDAL.find({ $in: { id: userIds } }) : Promise.resolve([]),
@@ -211,8 +208,7 @@ export const pkiResourceAccessServiceFactory = ({
       .activeRoles(now)
       .find(
         (r) =>
-          !r.customRoleId &&
-          (r.role === ResourceMembershipRole.Admin || r.role === ResourceMembershipRole.Operator)
+          !r.customRoleId && (r.role === ResourceMembershipRole.Admin || r.role === ResourceMembershipRole.Operator)
       );
     if (!activeRole) return null;
     const actorType = toMemberKind(membership.actor.type);
@@ -510,10 +506,7 @@ export const pkiResourceAccessServiceFactory = ({
     tx
   ) => {
     if (actor.principal.type === ActorType.USER) {
-      await grantActorsFullAccess(
-        { orgId, projectId, resourceType, resourceId, userIds: [actor.principal.id] },
-        tx
-      );
+      await grantActorsFullAccess({ orgId, projectId, resourceType, resourceId, userIds: [actor.principal.id] }, tx);
     } else if (actor.principal.type === ActorType.IDENTITY) {
       await grantActorsFullAccess(
         { orgId, projectId, resourceType, resourceId, identityIds: [actor.principal.id] },

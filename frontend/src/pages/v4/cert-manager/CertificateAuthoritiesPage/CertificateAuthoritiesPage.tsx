@@ -35,8 +35,8 @@ import type {
   TInternalCertificateAuthority,
   TUnifiedCertificateAuthority
 } from "@app/hooks/api/ca/types";
-import { CertKeySource } from "@app/hooks/api/signers/types";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
+import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { AccessRestricted, ListToolbar, projectPermission } from "../../access/ui";
 import { ProviderLabel } from "../../components/provider-label";

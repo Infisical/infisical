@@ -1,6 +1,5 @@
 /* eslint-disable no-await-in-loop */
 import { OrgMembershipRole, ProjectType, ResourceType, TableName } from "@app/db/schemas";
-import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
@@ -16,6 +15,7 @@ import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/c
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TExportCertManagerProjectDTO, TExportCertManagerProjectResult } from "./cert-manager-export-types";

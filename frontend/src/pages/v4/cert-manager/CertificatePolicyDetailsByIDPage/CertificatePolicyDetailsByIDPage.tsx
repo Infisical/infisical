@@ -29,6 +29,7 @@ import {
 import { formatRequestReferenceValue } from "@app/helpers/certificateConstants";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
@@ -58,7 +59,6 @@ import {
   usageLabel
 } from "../components/policy-model";
 import { CertificatePolicySheet } from "../components/policy-sheet";
-import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import {
   fullAccessRequiredReason,
   PkiResourceAccessCard,

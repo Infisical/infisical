@@ -50,9 +50,7 @@ const PkiResourceCallerCapabilitiesSchema = z.object({
 });
 
 const GrantBodySchema = z.object({
-  actorType: z
-    .nativeEnum(PkiResourceMemberKind)
-    .describe("Whether the grantee is a user, machine identity, or group."),
+  actorType: z.nativeEnum(PkiResourceMemberKind).describe("Whether the grantee is a user, machine identity, or group."),
   actorId: z.string().uuid().describe("The ID of the user, machine identity, or group."),
   role: PkiResourceRoleSchema.describe("The role to grant: 'admin' or 'operator'.")
 });

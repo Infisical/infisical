@@ -2,11 +2,7 @@ import { ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Grant } from "@app/domains/platform/access-control/ce/module";
 
-import {
-  PKI_RESOURCE_PERMISSION_SUB,
-  PkiResourcePermissionActions,
-  PkiResourceRoles
-} from "./pki-resource-roles";
+import { PKI_RESOURCE_PERMISSION_SUB, PkiResourcePermissionActions, PkiResourceRoles } from "./pki-resource-roles";
 
 describe("PkiResourceRoles", () => {
   test("defines implicit member Read and Product Admin Read+ManageAccess fallback", () => {

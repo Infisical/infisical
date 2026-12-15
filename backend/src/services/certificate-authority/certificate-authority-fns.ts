@@ -4,11 +4,10 @@ import { AttributeValue, CRLNumber, id_ce_cRLNumber, Name as AsnName } from "@pe
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { ResourceType } from "@app/db/schemas";
 import { DomainError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
-import { ResourceType } from "@app/db/schemas";
-import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
@@ -27,6 +26,7 @@ import {
 import { pick, unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import { CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
 import type { TAltNameEntry } from "../certificate-common/certificate-constants";

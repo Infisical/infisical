@@ -4,9 +4,8 @@ import {
   PkiResourcePermissionSub,
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
-import { ReadFrom } from "@app/domains/lib/data-access";
-import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import {
   TGatewayConnectionService,
@@ -39,6 +38,7 @@ import { isInstanceWidePkiQuota } from "@app/services/certificate-common/certifi
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
 import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
@@ -207,10 +207,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   projectPermissionService: TProjectPermissionService;
   pkiResourcePermissionService?: TPkiResourcePermissionService;
-  pkiResourceAccessService?: Pick<
-    TPkiResourceAccessService,
-    "grantCreatorFullAccess" | "deleteAllResourceGrants"
-  >;
+  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   certificateDAL: Pick<
     TCertificateDALFactory,
     | "create"
@@ -1099,10 +1096,7 @@ export const certificateAuthorityServiceFactory = ({
       action: PkiResourcePermissionActions.Edit,
       legacyAction: ProjectPermissionCertificateAuthorityActions.Edit
     });
-    if (
-      typeof hasDeleteProtection === "boolean" &&
-      hasDeleteProtection !== certificateAuthority.hasDeleteProtection
-    ) {
+    if (typeof hasDeleteProtection === "boolean" && hasDeleteProtection !== certificateAuthority.hasDeleteProtection) {
       await $assertCaAccess({
         actor,
         ca: certificateAuthority,

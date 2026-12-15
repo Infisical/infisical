@@ -12,7 +12,6 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -48,6 +47,7 @@ import { TCertificateBodyDALFactory } from "@app/services/certificate/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TPkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
 import { TPkiCollectionItemDALFactory } from "@app/services/pki-collection/pki-collection-item-dal";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
@@ -209,10 +209,7 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
   kmsKeyService: TKmsKeyService;
   projectPermissionService: TProjectPermissionService;
   pkiResourcePermissionService?: TPkiResourcePermissionService;
-  pkiResourceAccessService?: Pick<
-    TPkiResourceAccessService,
-    "grantCreatorFullAccess" | "deleteAllResourceGrants"
-  >;
+  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   caSigningConfigDAL: Pick<TCaSigningConfigDALFactory, "findByCaId" | "create" | "deleteById" | "transaction">;
@@ -290,7 +287,10 @@ export const internalCertificateAuthorityServiceFactory = ({
         },
         action === PkiResourcePermissionActions.Read ? undefined : { readFrom: ReadFrom.Primary }
       );
-      if (deniedMessage && !resourcePermission.can({ action, subject: PkiResourcePermissionSub.CertificateAuthority })) {
+      if (
+        deniedMessage &&
+        !resourcePermission.can({ action, subject: PkiResourcePermissionSub.CertificateAuthority })
+      ) {
         throw new ForbiddenRequestError({ message: deniedMessage });
       }
       resourcePermission.assert({

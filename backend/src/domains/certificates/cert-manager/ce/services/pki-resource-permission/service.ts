@@ -2,10 +2,7 @@ import { AccessScope, ProjectType, ResourceMembershipRole, ResourceType } from "
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
-import {
-  ProjectResourcePermission,
-  TProjectResourcePermissionService
-} from "@app/domains/platform/projects/ce/module";
+import { ProjectResourcePermission, TProjectResourcePermissionService } from "@app/domains/platform/projects/ce/module";
 
 import {
   PKI_RESOURCE_PERMISSION_SUB,
@@ -82,11 +79,7 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
     );
   }
 
-  async getMyResourceRoles({
-    actor,
-    projectId,
-    resourceType
-  }: TGetEditableResourceIdsInput): Promise<{
+  async getMyResourceRoles({ actor, projectId, resourceType }: TGetEditableResourceIdsInput): Promise<{
     isProjectAdmin: boolean;
     rolesByResourceId: Record<string, "admin" | "operator">;
   }> {

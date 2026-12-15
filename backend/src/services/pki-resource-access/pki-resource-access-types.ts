@@ -1,8 +1,5 @@
 import { ResourceType } from "@app/db/schemas";
-import type {
-  TPkiManagedResourceType,
-  TPkiResourceRole
-} from "@app/domains/certificates/cert-manager/ce/module";
+import type { TPkiManagedResourceType, TPkiResourceRole } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
 export enum PkiResourceMemberKind {

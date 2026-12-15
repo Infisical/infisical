@@ -34,6 +34,7 @@ import {
 } from "@app/hooks/api/ca/enums";
 import type { TCaAutoRenewalConfig, TCaSigningConfig } from "@app/hooks/api/ca/queries";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
@@ -43,7 +44,6 @@ import { InstallCaCertificateSheet } from "../CertificateAuthoritiesPage/install
 import { CA_DOCS, caBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge, DeleteCaDialog } from "../CertificateAuthoritiesPage/shared";
 import { CertManagerNotSetUp } from "../components/certificate";
-import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import {
   fullAccessRequiredReason,
   PkiResourceAccessCard,
@@ -380,7 +380,9 @@ const CaDetail = ({
   const block: Block = (action) => {
     if (caps) {
       if (action === ProjectPermissionCertificateAuthorityActions.Read) {
-        return caps.canRead ? undefined : "You do not have permission to view this certificate authority.";
+        return caps.canRead
+          ? undefined
+          : "You do not have permission to view this certificate authority.";
       }
       if (action === ProjectPermissionCertificateAuthorityActions.Delete) {
         return caps.canDelete

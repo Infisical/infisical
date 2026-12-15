@@ -325,7 +325,8 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
         const resourceId = k.slice(prefix.length);
         const match = list.find((g) => g.actorId === "demo-user-1");
         if (match) {
-          rolesByResourceId[resourceId] = match.role === PkiResourceRole.Admin ? "admin" : "operator";
+          rolesByResourceId[resourceId] =
+            match.role === PkiResourceRole.Admin ? "admin" : "operator";
         }
       }
     }
@@ -346,8 +347,11 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
       }
     ];
     return ok({
-      adminCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Admin).length,
-      operatorCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Operator).length,
+      adminCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Admin)
+        .length,
+      operatorCount: grants.filter(
+        (g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Operator
+      ).length,
       callerCapabilities: {
         canRead: true,
         canEdit: true,

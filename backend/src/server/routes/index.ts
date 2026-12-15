@@ -400,12 +400,12 @@ import { pkiAlertServiceFactory } from "@app/services/pki-alert/pki-alert-servic
 import { pkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { pkiApplicationEnrollmentServiceFactory } from "@app/services/pki-application/pki-application-enrollment-service";
 import { pkiApplicationMembershipServiceFactory } from "@app/services/pki-application/pki-application-membership-service";
-import { pkiResourceAccessServiceFactory } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { pkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
 import { pkiApplicationServiceFactory } from "@app/services/pki-application/pki-application-service";
 import { pkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
 import { pkiCollectionItemDALFactory } from "@app/services/pki-collection/pki-collection-item-dal";
 import { pkiCollectionServiceFactory } from "@app/services/pki-collection/pki-collection-service";
+import { pkiResourceAccessServiceFactory } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { pkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { pkiSubscriberQueueServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-queue";
 import { pkiSubscriberServiceFactory } from "@app/services/pki-subscriber/pki-subscriber-service";

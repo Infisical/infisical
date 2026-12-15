@@ -45,18 +45,18 @@ const arrange = () => {
     membershipService: projects.membershipService,
     pkiResourcePermissionService,
     certificateAuthorityDAL: {
-      findById: vi.fn(async (id: string) =>
-        (id === caId ? { id: caId, projectId, name: "corp-root-ca" } : undefined) as never
+      findById: vi.fn(
+        async (id: string) => (id === caId ? { id: caId, projectId, name: "corp-root-ca" } : undefined) as never
       )
     },
     certificatePolicyDAL: {
-      findById: vi.fn(async (id: string) =>
-        (id === policyId ? { id: policyId, projectId, name: "tls-server" } : null) as never
+      findById: vi.fn(
+        async (id: string) => (id === policyId ? { id: policyId, projectId, name: "tls-server" } : null) as never
       )
     },
     certificateProfileDAL: {
-      findById: vi.fn(async (id: string) =>
-        (id === profileId ? { id: profileId, projectId, slug: "web-tls" } : null) as never
+      findById: vi.fn(
+        async (id: string) => (id === profileId ? { id: profileId, projectId, slug: "web-tls" } : null) as never
       )
     },
     userDAL: {

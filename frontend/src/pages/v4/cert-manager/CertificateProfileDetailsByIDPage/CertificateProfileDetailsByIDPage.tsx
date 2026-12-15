@@ -33,6 +33,7 @@ import {
   type TCertificateProfileWithDetails
 } from "@app/hooks/api/certificateProfiles/types";
 import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
@@ -48,7 +49,6 @@ import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { ExtensionName } from "../components/extension-name";
 import { PROFILE_DOCS, SAN_LABELS, type SanType, usageLabel } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
-import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import {
   fullAccessRequiredReason,
   PkiResourceAccessCard,

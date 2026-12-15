@@ -74,8 +74,7 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
     if (grants.hasMembership)
       return ProjectResourcePermission.fromGrants<TSet>({ grants, roles, isProjectAdmin, project });
     if (isProjectAdmin && project) return ProjectResourcePermission.implicitAdmin<TSet>({ roles, project });
-    if (project && roles.projectMemberRules)
-      return ProjectResourcePermission.implicitMember<TSet>({ roles, project });
+    if (project && roles.projectMemberRules) return ProjectResourcePermission.implicitMember<TSet>({ roles, project });
     const last = resources[resources.length - 1];
     throw new PermissionDeniedError({ message: `You are not a member of this ${last?.resourceType ?? "resource"}.` });
   }

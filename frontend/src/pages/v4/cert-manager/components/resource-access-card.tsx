@@ -30,7 +30,6 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
 
-import { useV4Session } from "../../data/session/contract";
 import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import {
   PkiResourceMemberKind,
@@ -42,6 +41,7 @@ import {
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
+import { useV4Session } from "../../data/session/contract";
 
 const RESOURCE_LABEL: Record<PkiResourceType, string> = {
   [PkiResourceType.CertificateAuthority]: "certificate authority",
@@ -362,9 +362,7 @@ const ManageResourceAccessSheet = ({
                 }}
               >
                 <TabsList>
-                  <TabsTrigger value={PkiResourceMemberKind.User}>
-                    Users ({userCount})
-                  </TabsTrigger>
+                  <TabsTrigger value={PkiResourceMemberKind.User}>Users ({userCount})</TabsTrigger>
                   <TabsTrigger value={PkiResourceMemberKind.Identity}>
                     Identities ({identityCount})
                   </TabsTrigger>
