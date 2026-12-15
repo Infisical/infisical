@@ -5,7 +5,6 @@ import { TOpenRouterConnection } from "../../models/providers/open-router/open-r
 import { TConnectAppConnection } from "../../services/dependencies";
 import { OpenRouterClient } from "./client";
 
-/** What the OpenRouter connection routes look up, as the actor. */
 export class OpenRouterLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

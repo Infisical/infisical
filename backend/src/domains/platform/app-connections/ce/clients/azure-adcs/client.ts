@@ -332,7 +332,6 @@ export const revealAzureAdcsCredentials = async (
   }
 };
 
-/** Talks to an ADCS Web Enrollment server over NTLM with one connection's credentials. */
 export class AzureAdcsClient {
   readonly baseUrl: string;
 

@@ -83,7 +83,7 @@ type TAzureBlobStorageServiceClient = {
 // Clients are reused across requests so the Entra token cached inside them survives between chunk uploads
 const clientCache = new Map<string, TAzureBlobStorageServiceClient>();
 
-/** Reaches one connection's storage account through a cached Blob service client. */
+/** Uses a cached Blob service client per connection. */
 export class AzureBlobStorageClient {
   constructor(
     private readonly connection: {

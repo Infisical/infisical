@@ -6,7 +6,6 @@ import { TCoolifyConnection } from "../../models/providers/coolify/coolify-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { CoolifyClient } from "./client";
 
-/** What the Coolify connection routes look up, as the actor. */
 export class CoolifyLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

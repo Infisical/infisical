@@ -23,7 +23,6 @@ export const dopplerConnectionOption = () => {
   };
 };
 
-/** Talks to the Doppler API with one connection's API token. */
 export class DopplerClient {
   constructor(private readonly connection: Pick<TDopplerConnectionConfig, "credentials">) {}
 

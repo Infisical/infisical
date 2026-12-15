@@ -6,7 +6,6 @@ import { TPortainerConnection } from "../../models/providers/portainer/portainer
 import { TConnectAppConnection } from "../../services/dependencies";
 import { PortainerClient } from "./client";
 
-/** What the Portainer connection routes look up, as the actor. */
 export class PortainerLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

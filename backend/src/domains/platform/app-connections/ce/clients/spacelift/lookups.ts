@@ -6,7 +6,6 @@ import { TSpaceliftConnection } from "../../models/providers/spacelift/spacelift
 import { TConnectAppConnection } from "../../services/dependencies";
 import { SpaceliftClient } from "./client";
 
-/** What the Spacelift connection routes look up, as the actor. */
 export class SpaceliftLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

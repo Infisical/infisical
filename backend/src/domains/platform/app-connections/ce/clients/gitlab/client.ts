@@ -179,10 +179,7 @@ const exchangeOAuthCode = async (
   }
 };
 
-/**
- * Talks to GitLab (gitlab.com or a self-managed instance) as one connection, refreshing an expired OAuth token first.
- * Validation is static because it runs on the create input (an OAuth code), before there is a connection.
- */
+// Validation is static since it runs on the create input (an OAuth code), before a connection exists.
 export class GitLabClient {
   constructor(
     private readonly connection: TGitLabConnection,
@@ -241,7 +238,6 @@ export class GitLabClient {
     return inputCredentials;
   }
 
-  /** Exchanges the refresh token for a new access token and saves the refreshed credentials on the connection. */
   async refreshAccessToken(refreshToken: string): Promise<string> {
     const { instanceUrl } = this.connection.credentials;
     const { connectionAccessService, instanceConfigService } = this.deps;
@@ -301,7 +297,6 @@ export class GitLabClient {
     }
   }
 
-  /** A Gitbeaker client authenticated as the connection. */
   async createSdkClient() {
     const accessToken = await this.getAccessToken();
 

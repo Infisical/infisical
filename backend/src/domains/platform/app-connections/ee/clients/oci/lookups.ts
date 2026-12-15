@@ -29,7 +29,6 @@ const checkPlan = async (licenseService: TLicenseService, orgId: string) => {
     });
 };
 
-/** What the OCI connection routes look up, as the actor. */
 export class OciLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

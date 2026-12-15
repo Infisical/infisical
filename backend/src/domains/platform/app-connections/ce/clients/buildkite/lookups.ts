@@ -5,7 +5,6 @@ import { TBuildkiteConnection } from "../../models/providers/buildkite/buildkite
 import { TConnectAppConnection } from "../../services/dependencies";
 import { BuildkiteClient } from "./client";
 
-/** What the Buildkite connection routes look up, as the actor. */
 export class BuildkiteLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

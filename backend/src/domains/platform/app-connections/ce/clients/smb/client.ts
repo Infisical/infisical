@@ -24,7 +24,6 @@ export type TSmbClientDeps = {
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** Reaches one SMB connection's Windows host, directly or through its gateway. */
 export class SmbClient {
   constructor(
     private readonly connection: TSmbConnectionConfig,

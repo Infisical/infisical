@@ -17,7 +17,6 @@ const checkPlan = async (licenseService: TLicenseService, orgId: string) => {
     });
 };
 
-/** What the Chef connection routes look up, as the actor. */
 export class ChefLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

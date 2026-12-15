@@ -103,7 +103,6 @@ export const azureDnsConnectionOption = () => {
   };
 };
 
-/** Talks to Microsoft Entra and Azure Resource Manager as one Azure DNS connection. */
 export class AzureDnsClient {
   constructor(
     private readonly connection: TAzureDnsConnection | TAzureDnsConnectionConfig,

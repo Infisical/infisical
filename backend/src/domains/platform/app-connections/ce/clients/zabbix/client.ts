@@ -22,7 +22,6 @@ export const zabbixConnectionOption = () => {
   };
 };
 
-/** Talks to a Zabbix instance's JSON-RPC API with one connection's API token. */
 export class ZabbixClient {
   constructor(private readonly connection: Pick<TZabbixConnectionConfig, "credentials">) {}
 

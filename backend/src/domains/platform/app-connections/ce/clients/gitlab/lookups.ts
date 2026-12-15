@@ -7,7 +7,6 @@ import { TGitLabConnection } from "../../models/providers/gitlab/gitlab-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { GitLabClient, TGitLabClientDeps } from "./client";
 
-/** What the GitLab connection routes look up, as the actor. */
 export class GitLabLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

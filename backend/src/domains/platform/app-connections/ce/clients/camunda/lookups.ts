@@ -6,7 +6,6 @@ import { TCamundaConnection } from "../../models/providers/camunda/camunda-conne
 import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { CamundaClient } from "./client";
 
-/** What the Camunda connection routes look up, as the actor. */
 export class CamundaLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

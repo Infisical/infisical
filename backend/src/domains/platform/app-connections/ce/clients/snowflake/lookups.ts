@@ -5,7 +5,6 @@ import { TSnowflakeConnection } from "../../models/providers/snowflake/snowflake
 import { TConnectAppConnection } from "../../services/dependencies";
 import { SnowflakeClient } from "./client";
 
-/** What the Snowflake connection routes look up, as the actor. */
 export class SnowflakeLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

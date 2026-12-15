@@ -37,7 +37,6 @@ const buildCustomHostAgent = async (origin: string, host: string) =>
     }
   )) as Agent | undefined;
 
-/** Talks to one S3-compatible storage endpoint with a connection's access key. */
 export class S3CompatibleClient {
   constructor(
     private readonly connection: {

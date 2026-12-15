@@ -28,7 +28,6 @@ export type TListAwsConnectionListeners = {
   loadBalancerArn: string;
 };
 
-/** What the AWS connection routes look up, as the actor. */
 export class AwsLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

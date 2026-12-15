@@ -6,7 +6,6 @@ import { TOnePassConnection } from "../../models/providers/1password/1password-c
 import { TConnectAppConnection } from "../../services/dependencies";
 import { OnePassClient } from "./client";
 
-/** What the 1Password connection routes look up, as the actor. */
 export class OnePassLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

@@ -7,7 +7,6 @@ import { TConnectAppConnection } from "../../services/dependencies";
 import { KeeperClient } from "./client";
 import { KeeperCommandError } from "./errors";
 
-/** What the Keeper connection routes look up, as the actor. */
 export class KeeperLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

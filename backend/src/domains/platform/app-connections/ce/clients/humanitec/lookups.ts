@@ -6,7 +6,6 @@ import { THumanitecConnection } from "../../models/providers/humanitec/humanitec
 import { TConnectAppConnection } from "../../services/dependencies";
 import { HumanitecClient } from "./client";
 
-/** What the Humanitec connection routes look up, as the actor. */
 export class HumanitecLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

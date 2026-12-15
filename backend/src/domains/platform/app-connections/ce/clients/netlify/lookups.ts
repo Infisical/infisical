@@ -6,7 +6,6 @@ import { TNetlifyConnection } from "../../models/providers/netlify/netlify-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { NetlifyClient } from "./client";
 
-/** What the Netlify connection routes look up, as the actor. */
 export class NetlifyLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

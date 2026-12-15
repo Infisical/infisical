@@ -5,7 +5,6 @@ import { TOpenAIConnection } from "../../models/providers/openai/openai-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { OpenAIClient } from "./client";
 
-/** What the OpenAI connection routes look up, as the actor. */
 export class OpenAILookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

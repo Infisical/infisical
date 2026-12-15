@@ -6,7 +6,6 @@ import { TAuth0Connection } from "../../models/providers/auth0/auth0-connection-
 import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { Auth0Client } from "./client";
 
-/** What the Auth0 connection routes look up, as the actor. */
 export class Auth0Lookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

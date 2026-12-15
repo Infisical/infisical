@@ -35,7 +35,6 @@ type TRedfishAccountCollection = {
   Members?: { "@odata.id": string }[];
 };
 
-/** Calls one connection's Redfish service, directly or through its gateway. */
 export class RedfishClient {
   constructor(
     private readonly connection: Pick<TRedfishConnectionConfig, "gatewayId" | "credentials">,

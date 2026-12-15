@@ -5,7 +5,6 @@ import { TSalesforceConnection } from "../../models/providers/salesforce/salesfo
 import { TConnectAppConnection } from "../../services/dependencies";
 import { SalesforceClient } from "./client";
 
-/** What the Salesforce connection routes look up, as the actor. */
 export class SalesforceLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

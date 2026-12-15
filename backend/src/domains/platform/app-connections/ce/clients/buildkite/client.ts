@@ -93,7 +93,6 @@ const getRateLimitDelayMs = (error: unknown) => {
   return Math.ceil(applyJitter(waitSeconds * 1000 * BUILDKITE_RATE_LIMIT_JITTER_BASE));
 };
 
-/** Talks to the Buildkite REST API with one connection's API access token. */
 export class BuildkiteClient {
   constructor(private readonly connection: Pick<TBuildkiteConnectionConfig, "credentials"> & { id?: string }) {}
 

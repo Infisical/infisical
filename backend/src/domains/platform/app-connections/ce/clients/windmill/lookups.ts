@@ -5,7 +5,6 @@ import { TWindmillConnection } from "../../models/providers/windmill/windmill-co
 import { TConnectAppConnection } from "../../services/dependencies";
 import { WindmillClient } from "./client";
 
-/** What the Windmill connection routes look up, as the actor. */
 export class WindmillLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

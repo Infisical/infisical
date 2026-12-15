@@ -7,8 +7,8 @@ import { AWSRegion } from "../../src/domains/platform/app-connections/ce/models/
 // AWS itself is not under test in the secret sync specs, so the whole provider is replaced.
 // Wired up by test.alias in vitest.e2e.config.mts. Nothing under src/ references this file.
 //
-// Relative paths on purpose: the aliases only match the domain's own specifiers, so these don't loop back
-// into this fake or load the domain module while it's still loading us.
+// Relative paths on purpose: the aliases don't match them, so we don't loop back into this fake or load the domain
+// module mid-load.
 export {
   awsConnectionOption,
   buildAwsConnectionConfig
@@ -68,9 +68,8 @@ export const fakeAwsConnection = {
   }
 };
 
-// The AWS connection routes' lookups (KMS keys, IAM users, load balancers) import the real client by a specifier
-// the aliases leave alone, so only the methods the rest of the server calls are faked here. Callers also pass the
-// instance config service, which the fake has no use for.
+// The connection routes' lookups still get the real client (the aliases skip their specifier), so only what the
+// rest of the server calls is faked here. Callers also pass deps the fake ignores.
 export class AwsClient {
   constructor(private readonly connection: TAwsConnectionConfig) {}
 

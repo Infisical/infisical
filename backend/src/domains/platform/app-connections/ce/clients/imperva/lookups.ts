@@ -6,7 +6,6 @@ import { TImpervaConnection } from "../../models/providers/imperva/imperva-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { ImpervaClient } from "./client";
 
-/** What the Imperva connection routes look up, as the actor. */
 export class ImpervaLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

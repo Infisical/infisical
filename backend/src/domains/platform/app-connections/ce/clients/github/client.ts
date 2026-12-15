@@ -468,10 +468,7 @@ const exchangeGitHubOAuthCode = async ({
   });
 };
 
-/**
- * Talks to GitHub (github.com or GitHub Enterprise Server) as one connection, through its gateway when it has one.
- * Validation is static because it runs on the create input (an OAuth code), before there is a connection.
- */
+// Validation is static since it runs on the create input (an OAuth code), before a connection exists.
 export class GitHubClient {
   constructor(
     private readonly connection: TGitHubConnection,

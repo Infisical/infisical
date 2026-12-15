@@ -26,7 +26,6 @@ export const onaConnectionOption = () => {
   };
 };
 
-/** Talks to the Ona (Gitpod) API with one connection's personal access token. */
 export class OnaClient {
   constructor(private readonly connection: Pick<TOnaConnectionConfig, "credentials">) {}
 

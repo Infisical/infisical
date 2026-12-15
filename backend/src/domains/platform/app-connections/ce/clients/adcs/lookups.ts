@@ -21,7 +21,6 @@ const targetFor = (appConnection: TADCSConnection): TADCSConnectionTarget => {
   return { gatewayId, gatewayPoolId, method: appConnection.method, credentials: appConnection.credentials };
 };
 
-/** What the ADCS connection routes look up, as the actor. */
 export class AdcsLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

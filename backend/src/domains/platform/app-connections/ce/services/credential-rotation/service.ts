@@ -82,7 +82,6 @@ export class CredentialRotationService implements TCredentialRotationService {
     return { gatewayConnectionService, gatewayRoutingService };
   }
 
-  /** Queues a manual rotation. Permission checks are handled by the caller. */
   async triggerRotation({ connectionId }: TTriggerAppConnectionCredentialRotationDTO) {
     const { stores } = this;
     if (!(await stores.appConnectionStore.findById(connectionId))) {

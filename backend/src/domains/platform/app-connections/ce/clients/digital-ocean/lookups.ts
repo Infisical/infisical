@@ -6,7 +6,6 @@ import { TDigitalOceanConnection } from "../../models/providers/digital-ocean/di
 import { TConnectAppConnection } from "../../services/dependencies";
 import { DigitalOceanClient } from "./client";
 
-/** What the Digital Ocean connection routes look up, as the actor. */
 export class DigitalOceanLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

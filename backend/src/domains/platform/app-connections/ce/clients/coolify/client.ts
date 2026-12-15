@@ -66,7 +66,6 @@ const toCoolifyResourceType = (type: string) => {
   return undefined;
 };
 
-/** Talks to a Coolify instance with one connection's API token, directly or through its gateway. */
 export class CoolifyClient {
   constructor(
     private readonly connection: TCoolifyRequestConfig & { id?: string },

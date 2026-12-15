@@ -42,7 +42,6 @@ const authorizeCamundaConnection = async ({
   return { accessToken: data.access_token, expiresAt: data.expires_in * 1000 + Date.now() };
 };
 
-/** Talks to Camunda SaaS as one connection, refreshing and saving its access token. */
 export class CamundaClient {
   constructor(connection: TCamundaConnection, connectionAccessService: TRefreshedCredentialsWriter);
 

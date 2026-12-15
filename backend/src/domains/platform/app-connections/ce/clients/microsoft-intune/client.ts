@@ -144,7 +144,6 @@ const intunePkiConnectorRequestConfig = (intuneAccessToken: string) => ({
   }
 });
 
-/** Talks to Microsoft Entra and Graph with one Microsoft Intune connection's app registration. */
 export class MicrosoftIntuneClient {
   constructor(
     private readonly connection: {
@@ -221,7 +220,6 @@ export class MicrosoftIntuneClient {
   }
 }
 
-/** Calls a tenant's Intune SCEP and PKI connector service with an Intune access token. */
 export class IntuneServiceClient {
   constructor(
     private readonly serviceUri: string,

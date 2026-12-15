@@ -34,7 +34,6 @@ type TNetScalerGatewayConnectionService = Pick<
   "getPlatformConnectionDetailsByGatewayId" | "withProxy"
 >;
 
-/** Talks to the NetScaler NITRO API with one connection's credentials, through its gateway when it has one. */
 export class NetScalerClient {
   constructor(
     private readonly connection: {

@@ -5,7 +5,6 @@ import { TCircleCIConnection } from "../../models/providers/circleci/circleci-co
 import { TConnectAppConnection } from "../../services/dependencies";
 import { CircleCIClient } from "./client";
 
-/** What the CircleCI connection routes look up, as the actor. */
 export class CircleCILookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

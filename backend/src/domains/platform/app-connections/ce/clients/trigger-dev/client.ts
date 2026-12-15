@@ -40,7 +40,6 @@ export const triggerDevConnectionOption = () => {
   };
 };
 
-/** Talks to Trigger.dev (cloud or self-hosted) with one connection's API key. */
 export class TriggerDevClient {
   constructor(private readonly connection: Pick<TTriggerDevConnectionConfig | TTriggerDevConnection, "credentials">) {}
 

@@ -44,7 +44,7 @@ export type TAzureEntraIdClientDeps = {
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
-// Validating a connection's config needs no stored connection, so it never reads or writes cached credentials
+// Validation has no stored connection, so it never touches cached creds
 type TAzureEntraIdValidationDeps = Pick<TAzureEntraIdClientDeps, "oidcIssuerService">;
 
 export const azureEntraIdConnectionOption = () => {
@@ -58,7 +58,6 @@ export const azureEntraIdConnectionOption = () => {
   };
 };
 
-/** Talks to Microsoft Entra and Graph as one Azure Entra ID connection. */
 export class AzureEntraIdClient {
   constructor(connection: { id: string }, deps: TAzureEntraIdClientDeps);
 

@@ -63,7 +63,6 @@ export const cloudflareAuthHeaders = (apiToken: string) => ({
   Accept: "application/json"
 });
 
-/** Talks to the Cloudflare API with one connection's API token and account. */
 export class CloudflareClient {
   constructor(private readonly connection: Pick<TCloudflareConnectionConfig, "credentials">) {}
 
@@ -147,15 +146,14 @@ export class CloudflareClient {
   async listR2Buckets(): Promise<TCloudflareR2Bucket[]> {
     const jurisdictions = Object.values(CloudflareR2Jurisdiction);
 
-    // A bucket's jurisdiction is only reachable by asking for it, and accounts without EU/FedRAMP
-    // enabled reject those requests, so a failure in one jurisdiction must not hide the others' buckets.
+    // You only see a jurisdiction's buckets by asking for it, and accounts without EU/FedRAMP reject those
+    // requests, so one failing jurisdiction must not hide the rest.
     const results = await Promise.allSettled(jurisdictions.map((jurisdiction) => this.listR2BucketsIn(jurisdiction)));
 
     return results.flatMap((result, index) => {
       if (result.status === "fulfilled") return result.value;
 
-      // an account without EU/FedRAMP enabled rejects those jurisdictions, so this is the expected path
-      // for most accounts on every call, not an error worth paging on
+      // Expected for most accounts on every call, so debug rather than error
       logger.debug(
         result.reason,
         `listCloudflareR2Buckets: skipping unavailable jurisdiction [jurisdiction=${jurisdictions[index]}]`
@@ -165,7 +163,7 @@ export class CloudflareClient {
     });
   }
 
-  /** Creates an account-owned API token. */
+  /** Account-owned, not user-owned. */
   async createToken(token: {
     name: string;
     policies: { effect: string; resources: Record<string, unknown>; permission_groups: { id: string }[] }[];
@@ -188,7 +186,6 @@ export class CloudflareClient {
     });
   }
 
-  /** Introspects the token this client was built with. */
   async verifyToken() {
     const { data } = await safeRequest.get<TCloudflareVerifyTokenResponse>(`${this.accountUrl}/tokens/verify`, {
       headers: cloudflareAuthHeaders(this.apiToken)
@@ -412,10 +409,8 @@ export class CloudflareClient {
     return this.paginate<T>(dnsRecordsUrl(zoneId), filter);
   }
 
-  /**
-   * Reads only the first page, with `request` and JSON content headers, unlike `listDnsRecords`. The ACME TXT
-   * challenge cleanup has always read it this way, and filters by content so one page holds the match.
-   */
+  // First page only, with `request` and JSON headers, like ACME TXT cleanup always did. It filters by content,
+  // so one page is enough.
   async listDnsRecordsFirstPage(zoneId: string, filter: { type: string; name: string; content: string }) {
     const { data } = await request.get<{
       result: { id: string; type: string; name: string; content: string }[];
@@ -454,10 +449,7 @@ export class CloudflareClient {
     });
   }
 
-  /**
-   * Unlike `deleteDnsRecord`, sends JSON content headers and the record id unencoded, as the ACME TXT challenge
-   * cleanup always has.
-   */
+  // Unencoded record id, like ACME TXT cleanup always did.
   async deleteDnsRecordWithJsonHeaders(zoneId: string, recordId: string) {
     await request.delete(`${dnsRecordsUrl(zoneId)}/${recordId}`, { headers: this.dnsRecordHeaders });
   }

@@ -6,7 +6,6 @@ import { TAppConnection } from "../../models/app-connection-types";
 import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { AzureEntraIdClient } from "./client";
 
-/** What the Azure Entra ID connection routes look up, as the actor. */
 export class AzureEntraIdLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

@@ -17,7 +17,6 @@ export const redisConnectionOption = () => {
   };
 };
 
-/** Talks to one Redis connection's server. */
 export class RedisClient {
   constructor(private readonly connection: Pick<TRedisConnectionConfig, "credentials">) {}
 

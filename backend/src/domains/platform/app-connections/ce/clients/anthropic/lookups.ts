@@ -8,7 +8,6 @@ import { TConnectAppConnection } from "../../services/dependencies";
 import { AnthropicClient } from "./client";
 import { anthropicErrorMessage } from "./errors";
 
-/** What the Anthropic connection routes look up, as the actor. */
 export class AnthropicLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

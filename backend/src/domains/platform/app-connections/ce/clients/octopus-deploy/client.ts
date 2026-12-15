@@ -22,7 +22,6 @@ export const octopusDeployConnectionOption = () => ({
   methods: Object.values(OctopusDeployConnectionMethod) as [OctopusDeployConnectionMethod.ApiKey]
 });
 
-/** Talks to an Octopus Deploy server with one connection's API key. */
 export class OctopusDeployClient {
   constructor(private readonly connection: Pick<TOctopusDeployConnectionConfig, "credentials">) {}
 

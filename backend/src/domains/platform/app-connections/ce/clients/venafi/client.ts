@@ -69,7 +69,6 @@ export const venafiConnectionOption = () => {
   };
 };
 
-/** Talks to the Venafi TLS Protect Cloud API with one connection's API key and region. */
 export class VenafiClient {
   constructor(private readonly connection: Pick<TVenafiConnectionConfig, "credentials">) {}
 

@@ -25,13 +25,9 @@ export const stripeErrorStatus = (error: unknown): number | undefined =>
   error instanceof AxiosError ? error.response?.status : undefined;
 
 /**
- * An uninstall is normally caught earlier, by the refresh in StripeClient.assertAuthorized. One
- * that lands between that refresh and the call arrives here as a 403, so the remedy is offered
- * conditionally rather than asserted.
- *
- * Only an Axios error is actually a response from Stripe. Anything else, eg a local
- * misconfiguration like a missing app key, gets rethrown as itself rather than reworded into
- * a message that blames Stripe or the installed app for something neither caused.
+ * An uninstall is usually caught by the refresh in StripeClient.assertAuthorized; one that slips in after it shows
+ * up here as a 403, so the message only suggests it. Non-Axios errors (eg a missing app key) are rethrown as is so
+ * we don't blame Stripe for them.
  */
 export const throwStripeApiKeyManagementError = (accountId: string, error: unknown): never => {
   if (!(error instanceof AxiosError)) throw error;

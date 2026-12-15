@@ -6,7 +6,6 @@ import { TFireworksConnection } from "../../models/providers/fireworks/fireworks
 import { TConnectAppConnection } from "../../services/dependencies";
 import { FireworksClient } from "./client";
 
-/** What the Fireworks connection routes look up, as the actor. */
 export class FireworksLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

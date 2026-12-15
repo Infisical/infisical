@@ -6,7 +6,6 @@ import { THerokuConnection } from "../../models/providers/heroku/heroku-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { HerokuClient, THerokuClientDeps } from "./client";
 
-/** What the Heroku connection routes look up, as the actor. */
 export class HerokuLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

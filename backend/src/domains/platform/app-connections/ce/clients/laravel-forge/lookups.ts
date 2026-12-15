@@ -11,7 +11,6 @@ import {
 import { TConnectAppConnection } from "../../services/dependencies";
 import { LaravelForgeClient } from "./client";
 
-/** What the Laravel Forge connection routes look up, as the actor. */
 export class LaravelForgeLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

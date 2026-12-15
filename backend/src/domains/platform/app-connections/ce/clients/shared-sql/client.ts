@@ -219,7 +219,6 @@ export type TSqlClientDeps = {
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** Opens a knex client on one SQL connection's database (Postgres, MSSQL, MySQL, OracleDB), directly or through its gateway. */
 export class SqlClient {
   constructor(
     private readonly connection: TSqlConnectionConfig,

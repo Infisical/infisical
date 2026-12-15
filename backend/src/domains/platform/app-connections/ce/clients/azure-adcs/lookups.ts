@@ -5,7 +5,6 @@ import { TAzureADCSConnection } from "../../models/providers/azure-adcs/azure-ad
 import { TConnectAppConnection } from "../../services/dependencies";
 import { AzureAdcsClient } from "./client";
 
-/** What the Azure ADCS connection routes look up, as the actor. */
 export class AzureAdcsLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

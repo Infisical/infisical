@@ -96,10 +96,7 @@ const assertKerberosUsernameMatchesRealm = (username: string, realm: string) => 
   }
 };
 
-/**
- * Runs MS-WCCE operations as one ADCS connection on the gateway that sits inside the customer network. AD CS speaks
- * DCOM, which the control plane cannot reach directly, so a gateway is always required for this connection.
- */
+// AD CS speaks DCOM, which we can't reach from the platform, so this connection always needs a gateway.
 export class AdcsClient {
   constructor(
     private readonly connection: TADCSConnectionTarget,
@@ -107,11 +104,8 @@ export class AdcsClient {
   ) {}
 
   /**
-   * Returns the caller-supplied CA name, or discovers it from the CA host's registry over the
-   * gateway (the CertSvc "Active" value) when omitted. `getClient` is only invoked when a gateway
-   * call is needed, so callers that already have a CA name and do not request validation pay no
-   * gateway/credential cost. When `ensureReachable` is set, the resolved name is validated against
-   * the CA before it is returned.
+   * Uses the given CA name, or reads it from the CA host's registry (CertSvc "Active") over the gateway.
+   * `getClient` only runs when a gateway call is needed, so a known name with no validation costs nothing.
    */
   static async resolveCaName(
     caName: string | undefined,
@@ -146,7 +140,6 @@ export class AdcsClient {
     return discovered.caName;
   }
 
-  /** Runs a single MS-WCCE operation on the gateway. */
   async execute<T>(operation: {
     endpoint: AdcsRpcEndpoint;
     caName?: string;
@@ -294,12 +287,7 @@ export class AdcsClient {
     }
   }
 
-  /**
-   * Confirms the certificate authority name is correct and reachable by listing its templates over
-   * the gateway. AD CS rejects an unknown authority name with E_INVALIDARG, so a successful listing
-   * proves both that the gateway/credentials work and that the name matches a CA published on the
-   * host. Throws an actionable RuleViolationError otherwise.
-   */
+  // AD CS rejects an unknown CA name with E_INVALIDARG, so listing templates proves both the gateway/creds and the name.
   private async assertCaIsReachable(caName: string, wasDiscovered: boolean): Promise<void> {
     try {
       await this.execute<AdcsTemplatesResult>({ endpoint: "/v1/templates", caName });

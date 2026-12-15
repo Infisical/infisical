@@ -6,7 +6,6 @@ import { TFlyioConnection } from "../../models/providers/flyio/flyio-connection-
 import { TConnectAppConnection } from "../../services/dependencies";
 import { FlyioClient } from "./client";
 
-/** What the Fly.io connection routes look up, as the actor. */
 export class FlyioLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

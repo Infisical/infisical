@@ -6,7 +6,6 @@ import { TRenderConnection } from "../../models/providers/render/render-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { RenderClient } from "./client";
 
-/** What the Render connection routes look up, as the actor. */
 export class RenderLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

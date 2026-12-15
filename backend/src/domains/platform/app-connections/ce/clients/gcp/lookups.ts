@@ -10,7 +10,6 @@ import {
 import { TConnectAppConnection } from "../../services/dependencies";
 import { GcpClient, TGcpClientDeps } from "./client";
 
-/** What the GCP connection routes look up, as the actor. */
 export class GcpLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

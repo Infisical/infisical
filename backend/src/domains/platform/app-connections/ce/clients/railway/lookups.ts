@@ -6,7 +6,6 @@ import { TRailwayConnection } from "../../models/providers/railway/railway-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { RailwayClient } from "./client";
 
-/** What the Railway connection routes look up, as the actor. */
 export class RailwayLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

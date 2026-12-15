@@ -26,7 +26,6 @@ export const daytonaConnectionOption = () => ({
   methods: Object.values(DaytonaConnectionMethod) as [DaytonaConnectionMethod.ApiKey]
 });
 
-/** Talks to the Daytona API with one connection's API key. */
 export class DaytonaClient {
   constructor(private readonly connection: Pick<TDaytonaConnectionConfig, "credentials">) {}
 

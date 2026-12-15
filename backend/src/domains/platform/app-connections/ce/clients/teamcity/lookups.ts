@@ -5,7 +5,6 @@ import { TTeamCityConnection } from "../../models/providers/teamcity/teamcity-co
 import { TConnectAppConnection } from "../../services/dependencies";
 import { TeamCityClient } from "./client";
 
-/** What the TeamCity connection routes look up, as the actor. */
 export class TeamCityLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

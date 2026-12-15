@@ -50,7 +50,6 @@ export const bitbucketAuthHeader = (email: string, apiToken: string): string => 
   return `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`;
 };
 
-/** Talks to the Bitbucket Cloud API with one connection's email and API token. */
 export class BitbucketClient {
   constructor(private readonly connection: Pick<TBitbucketConnectionConfig, "credentials">) {}
 

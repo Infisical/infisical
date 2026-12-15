@@ -18,7 +18,6 @@ export const serviceNowConnectionOption = () => {
   };
 };
 
-/** Talks to a ServiceNow instance as one connection's integration user. */
 export class ServiceNowClient {
   constructor(private readonly connection: Pick<TServiceNowConnectionConfig, "credentials">) {}
 

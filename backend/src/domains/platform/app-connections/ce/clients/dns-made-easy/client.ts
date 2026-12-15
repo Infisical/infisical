@@ -59,7 +59,6 @@ export const dnsMadeEasyConnectionOption = () => {
   };
 };
 
-/** Talks to the DNS Made Easy API with one connection's API key and secret. */
 export class DnsMadeEasyClient {
   constructor(private readonly connection: Pick<TDNSMadeEasyConnectionConfig, "method" | "credentials">) {}
 

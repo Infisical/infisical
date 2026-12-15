@@ -25,7 +25,6 @@ export const openRouterConnectionOption = () => {
   };
 };
 
-/** Talks to the OpenRouter API with one connection's provisioning key. */
 export class OpenRouterClient {
   constructor(private readonly connection: Pick<TOpenRouterConnectionConfig, "credentials"> & { id?: string }) {}
 

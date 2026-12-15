@@ -10,7 +10,6 @@ import { TConnectAppConnection } from "../../services/dependencies";
 import { assertLdapProviderIsSupported, LdapClient, TDirectoryMachine } from "./client";
 import { withActiveDirectoryErrors } from "./errors";
 
-/** What the LDAP connection routes look up, as the actor. */
 export class LdapLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

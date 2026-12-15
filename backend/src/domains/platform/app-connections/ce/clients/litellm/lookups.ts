@@ -5,7 +5,6 @@ import { TLiteLLMConnection } from "../../models/providers/litellm/litellm-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { LiteLLMClient } from "./client";
 
-/** What the LiteLLM connection routes look up, as the actor. */
 export class LiteLLMLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

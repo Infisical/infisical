@@ -14,7 +14,6 @@ export const oktaConnectionOption = () => {
   };
 };
 
-/** Talks to an Okta org with one connection's API token. */
 export class OktaClient {
   constructor(private readonly connection: Pick<TOktaConnectionConfig, "credentials">) {}
 

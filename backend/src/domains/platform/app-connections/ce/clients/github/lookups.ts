@@ -11,7 +11,6 @@ type TListGitHubEnvironmentsDTO = {
   owner: string;
 };
 
-/** What the GitHub connection routes look up, as the actor. */
 export class GitHubLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

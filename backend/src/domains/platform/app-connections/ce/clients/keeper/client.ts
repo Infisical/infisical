@@ -35,7 +35,6 @@ export const keeperConnectionOption = () => {
   };
 };
 
-/** Runs Keeper Commander Service Mode commands with one connection's API key. */
 export class KeeperClient {
   constructor(private readonly connection: Pick<TKeeperConnectionConfig, "credentials">) {}
 

@@ -69,7 +69,6 @@ export type TKempVirtualService = {
   protocol: string;
 };
 
-/** Talks to the Kemp LoadMaster API with one connection's credentials, through its gateway when it has one. */
 export class KempLoadMasterClient {
   constructor(
     private readonly connection: {

@@ -16,7 +16,6 @@ export const onePassConnectionOption = () => {
   };
 };
 
-/** Talks to a 1Password Connect server with one connection's API token. */
 export class OnePassClient {
   constructor(private readonly connection: Pick<TOnePassConnectionConfig, "credentials">) {}
 

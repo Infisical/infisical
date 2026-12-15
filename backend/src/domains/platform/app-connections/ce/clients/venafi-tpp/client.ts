@@ -53,7 +53,6 @@ export const venafiTppConnectionOption = () => {
 
 type TVenafiTppClientConnection = { gatewayId?: string | null; credentials: TVenafiTppCredentials };
 
-/** Talks to a Venafi TPP server as one connection, through its gateway when it has one. */
 export class VenafiTppClient {
   constructor(
     private readonly connection: TVenafiTppClientConnection,

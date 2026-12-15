@@ -58,7 +58,6 @@ const toLoggableError = (error: unknown) => {
 const getFolderTreeQuery = (depth: number): string =>
   depth === 0 ? "jobs[name]" : `jobs[name,fullName,${getFolderTreeQuery(depth - 1)}]`;
 
-/** Talks to a Jenkins server with one connection's username and API token, directly or through its gateway. */
 export class JenkinsClient {
   constructor(
     private readonly connection: TJenkinsRequestConfig & { id?: string },

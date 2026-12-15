@@ -6,7 +6,6 @@ import { TChecklyConnection } from "../../models/providers/checkly/checkly-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { ChecklyClient } from "./client";
 
-/** What the Checkly connection routes look up, as the actor. */
 export class ChecklyLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

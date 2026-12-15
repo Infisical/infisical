@@ -7,7 +7,6 @@ import { TCloud66Connection } from "../../models/providers/cloud-66/cloud-66-con
 import { TConnectAppConnection } from "../../services/dependencies";
 import { Cloud66Client } from "./client";
 
-/** What the Cloud 66 connection routes look up, as the actor. */
 export class Cloud66Lookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

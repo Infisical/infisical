@@ -96,7 +96,6 @@ type TDigiCertProductsResponse = {
 
 const DIGICERT_PRODUCT_LIST_TIMEOUT_MS = 20_000;
 
-/** Talks to the DigiCert CertCentral Services API with one connection's API key and region. */
 export class DigiCertClient {
   constructor(private readonly connection: Pick<TDigiCertConnectionConfig, "credentials">) {}
 

@@ -14,7 +14,6 @@ export const devinConnectionOption = () => ({
   methods: Object.values(DevinConnectionMethod) as [DevinConnectionMethod.ApiKey]
 });
 
-/** Talks to the Devin API with one connection's API key. */
 export class DevinClient {
   constructor(private readonly connection: Pick<TDevinConnectionConfig, "credentials">) {}
 

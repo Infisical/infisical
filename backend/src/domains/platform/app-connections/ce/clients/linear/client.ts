@@ -82,7 +82,6 @@ const filterTypeByField: Record<string, string> = {
 
 const nameFilter = (search?: string) => (search ? { name: { containsIgnoreCase: search } } : null);
 
-/** Talks to Linear's GraphQL API with one connection's personal API key. */
 export class LinearClient {
   constructor(private readonly connection: Pick<TLinearConnectionConfig, "credentials">) {}
 

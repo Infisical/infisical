@@ -39,7 +39,6 @@ export const salesforceConnectionOption = () => {
 // Cap pagination so a misbehaving Salesforce response cannot make this loop unbounded.
 const SALESFORCE_OAUTH_APPS_PAGE_LIMIT = 10;
 
-/** Talks to a Salesforce org with one connection's client credentials. */
 export class SalesforceClient {
   constructor(private readonly connection: Pick<TSalesforceConnectionConfig, "credentials">) {}
 

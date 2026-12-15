@@ -5,7 +5,6 @@ import { TDatadogConnection } from "../../models/providers/datadog/datadog-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { DatadogClient } from "./client";
 
-/** What the Datadog connection routes look up, as the actor. */
 export class DatadogLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

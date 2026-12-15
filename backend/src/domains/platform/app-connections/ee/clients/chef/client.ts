@@ -214,7 +214,6 @@ type TChefClientConnection = {
   gatewayId?: string | null;
 };
 
-/** Calls one Chef server's API with a connection's user key, directly or through its gateway. */
 export class ChefClient {
   constructor(
     private readonly connection: TChefClientConnection,

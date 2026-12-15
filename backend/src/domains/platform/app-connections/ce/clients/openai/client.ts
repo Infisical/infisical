@@ -21,7 +21,6 @@ export const openAIConnectionOption = () => {
   };
 };
 
-/** Talks to the OpenAI Administration API with one connection's admin API key. */
 export class OpenAIClient {
   constructor(private readonly connection: Pick<TOpenAIConnectionConfig, "credentials">) {}
 

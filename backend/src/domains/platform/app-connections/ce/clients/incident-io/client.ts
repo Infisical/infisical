@@ -21,7 +21,6 @@ export const incidentIoConnectionOption = () => ({
   methods: Object.values(IncidentIoConnectionMethod) as [IncidentIoConnectionMethod.ApiKey]
 });
 
-/** Reads on-call schedules from incident.io with one connection's API key. */
 export class IncidentIoClient {
   constructor(private readonly connection: Pick<TIncidentIoConnectionConfig, "credentials">) {}
 

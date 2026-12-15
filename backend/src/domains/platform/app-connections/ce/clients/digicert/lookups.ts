@@ -15,7 +15,6 @@ const assertCodeSigningProduct = (productNameId: string) => {
   }
 };
 
-/** What the DigiCert connection routes look up, as the actor. */
 export class DigiCertLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

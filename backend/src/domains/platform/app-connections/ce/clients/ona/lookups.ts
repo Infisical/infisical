@@ -6,7 +6,6 @@ import { TOnaConnection } from "../../models/providers/ona/ona-connection-types"
 import { TConnectAppConnection } from "../../services/dependencies";
 import { OnaClient } from "./client";
 
-/** What the Ona connection routes look up, as the actor. */
 export class OnaLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

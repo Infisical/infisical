@@ -19,7 +19,6 @@ export const humanitecConnectionOption = () => ({
   methods: Object.values(HumanitecConnectionMethod) as [HumanitecConnectionMethod.ApiToken]
 });
 
-/** Talks to the Humanitec API with one connection's API token. */
 export class HumanitecClient {
   constructor(private readonly connection: Pick<THumanitecConnectionConfig, "credentials">) {}
 

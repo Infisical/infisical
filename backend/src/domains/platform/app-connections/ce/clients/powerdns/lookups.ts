@@ -9,7 +9,6 @@ import {
 import { TConnectAppConnection } from "../../services/dependencies";
 import { PowerDnsClient } from "./client";
 
-/** What the PowerDNS connection routes look up, as the actor. */
 export class PowerDnsLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

@@ -16,7 +16,6 @@ export const ociConnectionOption = () => {
   };
 };
 
-/** Calls the OCI Identity and Key Management APIs with one connection's API key. */
 export class OciClient {
   constructor(private readonly connection: Pick<TOCIConnectionConfig, "credentials">) {}
 

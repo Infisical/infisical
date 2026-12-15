@@ -6,7 +6,6 @@ import { TTravisCIConnection } from "../../models/providers/travis-ci/travis-ci-
 import { TConnectAppConnection } from "../../services/dependencies";
 import { TravisCIClient } from "./client";
 
-/** What the Travis CI connection routes look up, as the actor. */
 export class TravisCILookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

@@ -5,7 +5,6 @@ import { TOktaConnection } from "../../models/providers/okta/okta-connection-typ
 import { TConnectAppConnection } from "../../services/dependencies";
 import { OktaClient } from "./client";
 
-/** What the Okta connection routes look up, as the actor. */
 export class OktaLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

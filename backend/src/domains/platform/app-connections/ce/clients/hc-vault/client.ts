@@ -188,7 +188,6 @@ export type THcVaultClientDeps = {
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** Calls one HashiCorp Vault instance with a connection's token or AppRole, directly or through its gateway. */
 export class HcVaultClient {
   constructor(
     private readonly connection: THcVaultClientConnection,

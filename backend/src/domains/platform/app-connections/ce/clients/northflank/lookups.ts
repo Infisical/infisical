@@ -9,7 +9,6 @@ import {
 import { TConnectAppConnection } from "../../services/dependencies";
 import { NorthflankClient } from "./client";
 
-/** What the Northflank connection routes look up, as the actor. */
 export class NorthflankLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

@@ -6,7 +6,6 @@ import { TDopplerConnection } from "../../models/providers/doppler/doppler-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { DopplerClient } from "./client";
 
-/** What the Doppler connection routes look up, as the actor. */
 export class DopplerLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

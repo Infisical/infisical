@@ -8,7 +8,6 @@ import { TConnectAppConnection } from "../../services/dependencies";
 import { CloudflareClient } from "./client";
 import { cloudflareErrorMessage } from "./errors";
 
-/** What the Cloudflare connection routes look up, as the actor. */
 export class CloudflareLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

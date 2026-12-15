@@ -30,7 +30,6 @@ export const circleCIConnectionOption = () => ({
   methods: Object.values(CircleCIConnectionMethod) as [CircleCIConnectionMethod.ApiToken]
 });
 
-/** Talks to the CircleCI API with one connection's API token and host. */
 export class CircleCIClient {
   constructor(private readonly connection: Pick<TCircleCIConnectionConfig, "credentials">) {}
 

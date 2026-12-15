@@ -24,7 +24,6 @@ export type TFireworksUser = {
   state: string;
 };
 
-/** Talks to the Fireworks API with one connection's API key and account. */
 export class FireworksClient {
   constructor(private readonly connection: Pick<TFireworksConnectionConfig, "credentials">) {}
 

@@ -17,7 +17,6 @@ export const windmillConnectionOption = () => ({
   methods: Object.values(WindmillConnectionMethod) as [WindmillConnectionMethod.AccessToken]
 });
 
-/** Talks to a Windmill instance with one connection's access token. */
 export class WindmillClient {
   constructor(private readonly connection: Pick<TWindmillConnectionConfig, "credentials">) {}
 

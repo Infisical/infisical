@@ -16,7 +16,6 @@ export const flyioConnectionOption = () => {
   };
 };
 
-/** Talks to the Fly.io GraphQL API with one connection's access token. */
 export class FlyioClient {
   constructor(private readonly connection: Pick<TFlyioConnectionConfig, "credentials">) {}
 

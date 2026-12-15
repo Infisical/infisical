@@ -6,7 +6,6 @@ import { TTriggerDevConnection } from "../../models/providers/trigger-dev/trigge
 import { TConnectAppConnection } from "../../services/dependencies";
 import { TriggerDevClient } from "./client";
 
-/** What the Trigger.dev connection routes look up, as the actor. */
 export class TriggerDevLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

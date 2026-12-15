@@ -100,7 +100,6 @@ const dedupeByName = (options: TJiraNamedOption[]) => {
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/** Talks to a Jira Cloud or Data Center site as one connection, through its gateway when it has one. */
 export class JiraClient {
   constructor(
     private readonly connection: TJiraClientConnection,

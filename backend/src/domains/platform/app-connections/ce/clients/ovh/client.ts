@@ -42,7 +42,6 @@ const normalizeOvhOkmsDomain = (okmsDomain: string) => {
   return normalized;
 };
 
-/** Authenticates to OVHcloud KMS (OKMS) as one connection, with a client certificate or a token. */
 export class OvhClient {
   constructor(
     private readonly connection: DiscriminativePick<TOvhConnection, "method" | "credentials"> | TOvhConnectionConfig

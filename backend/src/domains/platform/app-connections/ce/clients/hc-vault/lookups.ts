@@ -8,7 +8,6 @@ import { THCVaultConnection } from "../../models/providers/hc-vault/hc-vault-con
 import { TConnectAppConnection } from "../../services/dependencies";
 import { HcVaultClient } from "./client";
 
-/** What the HashiCorp Vault connection routes look up, as the actor. */
 export class HcVaultLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

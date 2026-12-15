@@ -53,7 +53,6 @@ const authorizeAuth0Connection = async ({
   };
 };
 
-/** Talks to an Auth0 tenant's Management API as one connection, refreshing and saving its access token. */
 export class Auth0Client {
   constructor(connection: TAuth0Connection, connectionAccessService: TRefreshedCredentialsWriter);
 

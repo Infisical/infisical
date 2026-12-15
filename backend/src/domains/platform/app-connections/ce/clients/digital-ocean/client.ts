@@ -29,7 +29,6 @@ const digitalOceanRequestClient = createRequestClient({
   }
 });
 
-/** Talks to the Digital Ocean App Platform API with one connection's API token. */
 export class DigitalOceanClient {
   constructor(private readonly connection: TDigitalOceanConnectionConfig) {}
 

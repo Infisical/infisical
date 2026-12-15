@@ -7,7 +7,6 @@ import { TAzureClientSecretsConnection } from "../../models/providers/azure-clie
 import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { AzureClientSecretsClient } from "./client";
 
-/** What the Azure Client Secrets connection routes look up, as the actor. */
 export class AzureClientSecretsLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

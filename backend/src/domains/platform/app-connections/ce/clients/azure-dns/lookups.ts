@@ -8,7 +8,6 @@ import { TAzureDnsConnection } from "../../models/providers/azure-dns/azure-dns-
 import { TConnectAppConnection } from "../../services/dependencies";
 import { AzureDnsClient } from "./client";
 
-/** What the Azure DNS connection routes look up, as the actor. */
 export class AzureDnsLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

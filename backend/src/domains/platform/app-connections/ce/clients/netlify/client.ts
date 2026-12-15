@@ -86,7 +86,6 @@ const netlifyRequestClient = createRequestClient({
   }
 });
 
-/** Talks to the Netlify API with one connection's access token. */
 export class NetlifyClient {
   constructor(private readonly connection: TNetlifyConnectionConfig) {}
 

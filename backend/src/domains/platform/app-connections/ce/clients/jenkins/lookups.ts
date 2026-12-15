@@ -6,7 +6,6 @@ import { TJenkinsConnection } from "../../models/providers/jenkins/jenkins-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { JenkinsClient } from "./client";
 
-/** What the Jenkins connection routes look up, as the actor. */
 export class JenkinsLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

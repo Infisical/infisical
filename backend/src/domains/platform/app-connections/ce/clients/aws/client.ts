@@ -126,14 +126,12 @@ export type TAwsListenerInfo = {
   }>;
 };
 
-/** Talks to AWS with one connection's credentials: an access key, or a role assumed through STS. */
 export class AwsClient {
   constructor(
     private readonly connection: TAwsConnectionConfig,
     private readonly instanceConfigService: TInstanceConfigService
   ) {}
 
-  /** The region and the credentials to build an AWS SDK client with. */
   async getConfig(
     region = AWSRegion.US_EAST_1,
     { stsRequestHandler }: { stsRequestHandler?: STSClientConfig["requestHandler"] } = {}

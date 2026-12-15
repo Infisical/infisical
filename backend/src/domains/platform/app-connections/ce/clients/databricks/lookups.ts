@@ -6,7 +6,6 @@ import { TDatabricksConnection } from "../../models/providers/databricks/databri
 import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { DatabricksClient } from "./client";
 
-/** What the Databricks connection routes look up, as the actor. */
 export class DatabricksLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

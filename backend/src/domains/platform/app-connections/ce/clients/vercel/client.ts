@@ -49,7 +49,6 @@ export const getProjectEnvironmentVariables = (project: VercelApp): Record<strin
   return envVars;
 };
 
-/** Talks to the Vercel API with one connection's API token. */
 export class VercelClient {
   constructor(private readonly connection: Pick<TVercelConnectionConfig, "credentials">) {}
 

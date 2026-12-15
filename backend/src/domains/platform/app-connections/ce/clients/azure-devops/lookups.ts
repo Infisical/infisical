@@ -7,7 +7,6 @@ import { TAzureDevOpsConnection } from "../../models/providers/azure-devops/azur
 import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { AzureDevOpsClient } from "./client";
 
-/** What the Azure DevOps connection routes look up, as the actor. */
 export class AzureDevOpsLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

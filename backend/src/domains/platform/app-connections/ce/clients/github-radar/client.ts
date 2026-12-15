@@ -33,7 +33,6 @@ export const gitHubRadarConnectionOption = ({
   };
 };
 
-/** Talks to GitHub as one GitHub Radar connection's app installation. */
 export class GitHubRadarClient {
   constructor(
     private readonly connection: TGitHubRadarConnection,

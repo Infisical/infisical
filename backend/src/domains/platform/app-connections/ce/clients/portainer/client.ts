@@ -62,7 +62,6 @@ const toLoggableError = (error: unknown) => {
   return { message: String(error) };
 };
 
-/** Talks to a Portainer server with one connection's API token, directly or through its gateway. */
 export class PortainerClient {
   constructor(
     private readonly connection: TPortainerRequestConfig,

@@ -30,7 +30,6 @@ const getAnthropicModelFamily = (displayName: string) =>
     .filter((word) => word && ![...word].some((char) => char >= "0" && char <= "9"))
     .join(" ") || null;
 
-/** Talks to the Anthropic API with one connection's API key. */
 export class AnthropicClient {
   constructor(private readonly connection: Pick<TAnthropicConnectionConfig, "credentials">) {}
 

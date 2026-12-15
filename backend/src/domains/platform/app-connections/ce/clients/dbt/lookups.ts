@@ -5,7 +5,6 @@ import { TDbtConnection } from "../../models/providers/dbt/dbt-connection-types"
 import { TConnectAppConnection } from "../../services/dependencies";
 import { DbtClient } from "./client";
 
-/** What the dbt connection routes look up, as the actor. */
 export class DbtLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

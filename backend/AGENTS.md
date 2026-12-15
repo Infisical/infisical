@@ -1144,9 +1144,9 @@ The issuer URL and each consumer's `sub` format are one-way doors: customers cop
   returned to a caller. Never let a caller choose the ID: a deleted connection's ID would
   regain whatever the provider still trusts. So the connection is created first, without a token exchange,
   and reconnecting verifies it once the customer has added the federated credential. Every Entra-backed Azure
-  connection has a `managed-identity` method built on `getAzureManagedIdentityAccessToken`
-  (`domains/platform/app-connections/ce/clients/shared-azure/`), which takes the resource's scope; callers cache the provider's access token
-  in the credentials like the secret-based methods do. A new one also adds its method to
+  connection has a `managed-identity` method built on `cachedManagedIdentityAccessToken`
+  (`domains/platform/app-connections/ce/clients/shared-azure/client.ts`), which takes the resource's scope and caches
+  the access token in the credentials like the secret-based methods do. A new one also adds its method to
   `addAppConnectionFederatedCredential`.
 - **A project connection's token also carries `project_id`**, taken from the connection row like the subject, so
   a provider can trust every connection in one project (GCP binds `principalSet://.../attribute.project_id/<id>`).

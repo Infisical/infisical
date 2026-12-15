@@ -31,7 +31,7 @@ export type TAzureClientSecretsClientDeps = {
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
-// Validating a connection's config needs no stored connection, so it never reads or writes cached credentials
+// Validation has no stored connection, so it never touches cached creds
 type TAzureClientSecretsValidationDeps = Pick<
   TAzureClientSecretsClientDeps,
   "instanceConfigService" | "oidcIssuerService"
@@ -55,7 +55,6 @@ export const azureClientSecretsConnectionOption = ({
   };
 };
 
-/** Talks to Microsoft Entra and Graph as one Azure Client Secrets connection. */
 export class AzureClientSecretsClient {
   constructor(connection: { id: string }, deps: TAzureClientSecretsClientDeps);
 

@@ -18,7 +18,6 @@ export const dbtConnectionOption = () => {
   };
 };
 
-/** Talks to a dbt Cloud account with one connection's API token. */
 export class DbtClient {
   constructor(private readonly connection: Pick<TDbtConnectionConfig, "credentials">) {}
 

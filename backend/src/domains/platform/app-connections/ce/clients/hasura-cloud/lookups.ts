@@ -6,7 +6,6 @@ import { THasuraCloudConnection } from "../../models/providers/hasura-cloud/hasu
 import { TConnectAppConnection } from "../../services/dependencies";
 import { HasuraCloudClient } from "./client";
 
-/** What the Hasura Cloud connection routes look up, as the actor. */
 export class HasuraCloudLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

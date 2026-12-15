@@ -46,7 +46,7 @@ export type TAzureDevOpsClientDeps = {
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
-// Validating a connection's config needs no stored connection, so it never reads or writes cached credentials
+// Validation has no stored connection, so it never touches cached creds
 type TAzureDevOpsValidationDeps = Pick<TAzureDevOpsClientDeps, "instanceConfigService" | "oidcIssuerService">;
 
 const getAuthHeaders = (appConnection: TAzureDevOpsConnection, accessToken: string) => {
@@ -92,7 +92,6 @@ export const azureDevOpsConnectionOption = ({
   };
 };
 
-/** Talks to Microsoft Entra and Azure DevOps as one Azure DevOps connection. */
 export class AzureDevOpsClient {
   constructor(connection: { id: string }, deps: TAzureDevOpsClientDeps);
 

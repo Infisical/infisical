@@ -104,7 +104,7 @@ export async function* paginateSnowflakeShow<TRow extends { name?: string | null
   }
 }
 
-/** Runs statements on one Snowflake connection's account, opening and closing a session per call. */
+/** Opens and closes a session per call. */
 export class SnowflakeClient {
   constructor(private readonly connection: Pick<TSnowflakeConnection, "credentials">) {}
 

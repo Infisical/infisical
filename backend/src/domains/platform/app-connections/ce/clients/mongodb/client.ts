@@ -35,7 +35,6 @@ export type TCreateMongoClientOptions = {
 
 const DEFAULT_CONNECTION_TIMEOUT_MS = 10_000;
 
-/** Opens MongoDB clients on one connection's server. */
 export class MongoDBClient {
   constructor(private readonly connection: { credentials: TMongoDBConnectionCredentials }) {}
 

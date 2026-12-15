@@ -101,7 +101,7 @@ export type TStripeClientDeps = {
   instanceConfigService: TInstanceConfigService;
 };
 
-// Validating a new connection's authorization code needs no stored connection
+// Validating an auth code has no stored connection yet
 type TStripeValidationDeps = Pick<TStripeClientDeps, "instanceConfigService">;
 
 const requestStripeTokens = async (params: Record<string, string>, INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string) => {
@@ -194,16 +194,12 @@ export class StripeClient {
   }
 
   /**
-   * Every call Infisical makes to the Managed API Keys API uses the app's own key, which works on any
-   * account that has the app installed. Stripe revokes a connection's refresh token when the app is
-   * uninstalled and never restores it on a reinstall, so refreshing before each operation is what
-   * stops a connection made before an uninstall from acting on the account again. A cached result
-   * would leave that window open, so this always goes to Stripe.
+   * The app's key works on any account with the app installed. Stripe revokes the refresh token on uninstall and
+   * never restores it, so refreshing before every call is what stops a pre-uninstall connection from acting again.
+   * Never cache this.
    *
-   * Refresh tokens are single-use, so two operations on one connection must not refresh at once: the
-   * second would present a token the first just spent. The lock is held only around the token call and
-   * the write that stores its result, and is in Redis because a database lock would hold a connection
-   * open across the HTTP call.
+   * Refresh tokens are single use, so refreshes are serialized with a Redis lock (a DB lock would hold a
+   * connection across the HTTP call).
    */
   async assertAuthorized(): Promise<void> {
     const { id: connectionId } = this.connection as { id: string };
@@ -234,10 +230,7 @@ export class StripeClient {
     }
   }
 
-  /**
-   * Read from the primary, since the connection's last refresh may have written the token a moment ago
-   * and a replica that has not caught up would hand back one Stripe has already spent.
-   */
+  // Primary only: a lagging replica could hand back a refresh token Stripe already spent.
   private async getStoredConnection() {
     const { id: connectionId } = this.connection as { id: string };
     const { connectionAccessService } = this.deps as TStripeClientDeps;

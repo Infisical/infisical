@@ -40,7 +40,6 @@ type TExternalInfisicalCredentials = {
 // Only validating a new connection's config checks that its machine identity is not one of this instance's own
 type TExternalInfisicalValidationDeps = { identityUaDAL: Pick<TIdentityUaDALFactory, "findOne"> };
 
-/** Talks to another Infisical instance as one connection's machine identity (Universal Auth). */
 export class ExternalInfisicalClient {
   constructor(connection: { credentials: TExternalInfisicalCredentials });
 

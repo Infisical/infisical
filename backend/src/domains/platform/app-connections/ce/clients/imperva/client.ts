@@ -69,7 +69,6 @@ type TImpervaSitesResponse = {
   meta?: { page?: number; size?: number; totalPages?: number; totalElements?: number };
 };
 
-/** Talks to Imperva's provisioning and REST APIs with one connection's API key, through its gateway when it has one. */
 export class ImpervaClient {
   constructor(
     private readonly connection: { gatewayId?: string | null; credentials: TImpervaCredentials },

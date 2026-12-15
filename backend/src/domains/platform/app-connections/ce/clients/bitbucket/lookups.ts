@@ -9,7 +9,6 @@ import {
 import { TConnectAppConnection } from "../../services/dependencies";
 import { BitbucketClient } from "./client";
 
-/** What the Bitbucket connection routes look up, as the actor. */
 export class BitbucketLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

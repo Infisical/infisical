@@ -17,7 +17,6 @@ export const rundeckConnectionOption = () => ({
   methods: Object.values(RundeckConnectionMethod) as [RundeckConnectionMethod.ApiToken]
 });
 
-/** Talks to a Rundeck server with one connection's API token. */
 export class RundeckClient {
   constructor(private readonly connection: Pick<TRundeckConnectionConfig, "credentials">) {}
 

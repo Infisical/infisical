@@ -39,7 +39,6 @@ type TF5BigIpLoginResponse = {
   };
 };
 
-/** Talks to the F5 BIG-IP iControl REST API with one connection's credentials, through its gateway when it has one. */
 export class F5BigIpClient {
   constructor(
     private readonly connection: {

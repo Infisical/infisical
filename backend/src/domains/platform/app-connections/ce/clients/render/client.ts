@@ -23,7 +23,6 @@ export const renderConnectionOption = () => {
   };
 };
 
-/** Talks to the Render API with one connection's API key. */
 export class RenderClient {
   constructor(private readonly connection: Pick<TRenderConnectionConfig, "credentials">) {}
 

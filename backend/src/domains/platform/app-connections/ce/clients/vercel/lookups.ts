@@ -6,7 +6,6 @@ import { TVercelConnection } from "../../models/providers/vercel/vercel-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { VercelClient } from "./client";
 
-/** What the Vercel connection routes look up, as the actor. */
 export class VercelLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

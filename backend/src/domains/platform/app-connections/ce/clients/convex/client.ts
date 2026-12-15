@@ -39,7 +39,6 @@ export const convexDeploymentHeaders = (accessToken: string) => ({
   Accept: "application/json"
 });
 
-/** Talks to the Convex management API with one connection's personal access token. */
 export class ConvexClient {
   constructor(private readonly connection: Pick<TConvexConnectionConfig | TConvexConnection, "credentials">) {}
 

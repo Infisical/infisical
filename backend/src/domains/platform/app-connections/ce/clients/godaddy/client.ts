@@ -19,7 +19,6 @@ export const goDaddyConnectionOption = () => {
 
 export const goDaddyApiBaseUrl = (): string => IntegrationUrls.GODADDY_API_URL;
 
-/** Talks to the GoDaddy API with one connection's API key and secret. */
 export class GoDaddyClient {
   constructor(private readonly connection: Pick<TGoDaddyConnectionConfig, "credentials">) {}
 

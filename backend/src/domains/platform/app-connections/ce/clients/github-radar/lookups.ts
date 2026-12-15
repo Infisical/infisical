@@ -6,7 +6,6 @@ import { TGitHubRadarConnection } from "../../models/providers/github-radar/gith
 import { TConnectAppConnection } from "../../services/dependencies";
 import { GitHubRadarClient } from "./client";
 
-/** What the GitHub Radar connection routes look up, as the actor. */
 export class GitHubRadarLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

@@ -504,7 +504,6 @@ export type TLdapClientDeps = {
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** Binds to one LDAP connection's directory, directly or through its gateway, and runs operations on it. */
 export class LdapClient {
   constructor(
     private readonly connection: TLdapConnectionConfig,

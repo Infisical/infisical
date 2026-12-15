@@ -6,7 +6,6 @@ import { TKempLoadMasterConnection } from "../../models/providers/kemp-loadmaste
 import { TConnectAppConnection } from "../../services/dependencies";
 import { KempLoadMasterClient } from "./client";
 
-/** What the Kemp LoadMaster connection routes look up, as the actor. */
 export class KempLoadMasterLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

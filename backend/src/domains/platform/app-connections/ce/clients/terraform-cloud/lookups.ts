@@ -6,7 +6,6 @@ import { TTerraformCloudConnection } from "../../models/providers/terraform-clou
 import { TConnectAppConnection } from "../../services/dependencies";
 import { TerraformCloudClient } from "./client";
 
-/** What the Terraform Cloud connection routes look up, as the actor. */
 export class TerraformCloudLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

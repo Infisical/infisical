@@ -78,7 +78,6 @@ const toSentinelOneAgent = (raw: TRawSentinelOneAgent): TSentinelOneAgent => ({
   lastActiveDate: raw.lastActiveDate ?? null
 });
 
-/** Looks up endpoints in a SentinelOne console with one connection's API token. */
 export class SentinelOneClient {
   constructor(private readonly connection: Pick<TSentinelOneConnectionConfig, "credentials">) {}
 

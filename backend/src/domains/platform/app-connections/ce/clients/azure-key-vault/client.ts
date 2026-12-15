@@ -58,15 +58,12 @@ export type TAzureKeyVaultClientDeps = {
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-// Validating a connection's config needs no stored connection, so it never reads or writes cached credentials
+// Validation has no stored connection, so it never touches cached creds
 type TAzureKeyVaultValidationDeps = Pick<TAzureKeyVaultClientDeps, "oidcIssuerService" | "instanceConfigService">;
 
 type TAzureKeyVaultClientConnection = { id: string; gatewayId?: string | null; gatewayPoolId?: string | null };
 
-/**
- * Talks to Microsoft Entra and the Key Vault data plane as one connection. The access token also serves Azure App
- * Configuration and Azure Client Secrets connections.
- */
+// The access token here also serves Azure App Configuration and Azure Client Secrets connections.
 export class AzureKeyVaultClient {
   constructor(connection: TAzureKeyVaultClientConnection, deps: TAzureKeyVaultClientDeps);
 
@@ -77,14 +74,8 @@ export class AzureKeyVaultClient {
     private readonly deps: TAzureKeyVaultClientDeps | TAzureKeyVaultValidationDeps
   ) {}
 
-  /**
-   * Proxies an Azure Key Vault data-plane request through a gateway when the connection has one
-   * configured, otherwise sends it directly. Mirrors `HcVaultClient.request`.
-   *
-   * Note: this is only for vault data-plane calls (e.g. https://<vault>.vault.azure.net), which can
-   * sit behind an Azure Private Link. Azure AD token requests (login.microsoftonline.com) are public
-   * and are not routed through the gateway.
-   */
+  // Only for vault data-plane calls, which can sit behind Private Link. Entra token requests are public and
+  // never go through the gateway.
   async request<T>(requestConfig: AxiosRequestConfig): Promise<AxiosResponse<T>> {
     const { gatewayId: directGatewayId, gatewayPoolId } = this.connection as TAzureKeyVaultClientConnection;
     const { gatewayConnectionService, gatewayRoutingService } = this.deps as TAzureKeyVaultClientDeps;

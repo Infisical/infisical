@@ -6,7 +6,6 @@ import { TQoveryConnection } from "../../models/providers/qovery/qovery-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { QoveryClient } from "./client";
 
-/** What the Qovery connection routes look up, as the actor. */
 export class QoveryLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

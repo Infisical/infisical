@@ -81,7 +81,6 @@ const createTcpTransport =
       socket.on("close", () => finish(new Error("the DNS server closed the connection without answering")));
     });
 
-/** Sends RFC 2136 dynamic updates, signed with one connection's TSIG key, to its DNS server. */
 export class Rfc2136Client {
   constructor(
     private readonly connection: TRfc2136ClientTarget,

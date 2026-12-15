@@ -19,7 +19,6 @@ export const hasuraCloudConnectionOption = () => {
   };
 };
 
-/** Talks to the Hasura Cloud GraphQL API with one connection's personal access token. */
 export class HasuraCloudClient {
   constructor(private readonly connection: Pick<THasuraCloudConnectionConfig, "credentials">) {}
 

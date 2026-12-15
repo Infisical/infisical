@@ -15,7 +15,6 @@ import {
 } from "./client";
 import { describePanOsError } from "./errors";
 
-/** What the Palo Alto Networks connection routes look up, as the actor. */
 export class PaloAltoNetworksLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

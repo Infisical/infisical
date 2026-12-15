@@ -25,7 +25,6 @@ export const zeroSslConnectionOption = () => {
   };
 };
 
-/** Talks to the ZeroSSL API with one connection's API access key. */
 export class ZeroSslClient {
   constructor(private readonly connection: Pick<TZeroSslConnectionConfig, "credentials">) {}
 

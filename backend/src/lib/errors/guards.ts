@@ -8,8 +8,8 @@ import {
 
 import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError, UnauthorizedError } from "./index";
 
-// While code moves into src/domains each failure has two classes (domain vs HTTP). These match both. Mostly
-// needed inside domains, outside them `instanceof <HttpClass>` already matches domain errors too.
+// During the move to src/domains each failure has a domain class and an HTTP class; these match both. Outside
+// domains `instanceof <HttpClass>` already matches the domain error, so you mostly need these inside.
 
 export const isBadRequestError = (error: unknown): error is BadRequestError | RuleViolationError =>
   error instanceof BadRequestError || error instanceof RuleViolationError;

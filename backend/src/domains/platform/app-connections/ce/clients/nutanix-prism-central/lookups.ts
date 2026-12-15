@@ -9,7 +9,6 @@ import {
 import { TConnectAppConnection } from "../../services/dependencies";
 import { NutanixPrismCentralClient } from "./client";
 
-/** What the Nutanix Prism Central connection routes look up, as the actor. */
 export class NutanixPrismCentralLookups {
   constructor(
     private readonly getAppConnection: TConnectAppConnection,

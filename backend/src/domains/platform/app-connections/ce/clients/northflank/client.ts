@@ -21,7 +21,6 @@ export const northflankConnectionOption = () => {
   };
 };
 
-/** Talks to the Northflank API with one connection's API token. */
 export class NorthflankClient {
   constructor(private readonly connection: Pick<TNorthflankConnectionConfig, "credentials">) {}
 

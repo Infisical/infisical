@@ -6,7 +6,6 @@ import { TRundeckConnection } from "../../models/providers/rundeck/rundeck-conne
 import { TConnectAppConnection } from "../../services/dependencies";
 import { RundeckClient } from "./client";
 
-/** What the Rundeck connection routes look up, as the actor. */
 export class RundeckLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

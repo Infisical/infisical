@@ -118,7 +118,7 @@ const parseJsonObject = (body: string): Record<string, unknown> | undefined => {
   }
 };
 
-/** Reaches one connection's Kubernetes API server through its gateway. */
+/** Always goes through the connection's gateway. */
 export class KubernetesClient {
   constructor(
     private readonly connection: TKubernetesConnectionConfig,

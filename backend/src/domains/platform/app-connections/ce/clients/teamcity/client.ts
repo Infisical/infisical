@@ -17,7 +17,6 @@ export const teamCityConnectionOption = () => ({
   methods: Object.values(TeamCityConnectionMethod) as [TeamCityConnectionMethod.AccessToken]
 });
 
-/** Talks to a TeamCity server with one connection's access token. */
 export class TeamCityClient {
   constructor(private readonly connection: Pick<TTeamCityConnectionConfig, "credentials">) {}
 

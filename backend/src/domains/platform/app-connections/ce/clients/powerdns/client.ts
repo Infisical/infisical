@@ -54,7 +54,6 @@ const toLoggableError = (error: unknown) => {
   return { message: String(error) };
 };
 
-/** Talks to one PowerDNS server's HTTP API, directly or through the connection's gateway. */
 export class PowerDnsClient {
   constructor(
     private readonly connection: Pick<TPowerDnsConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">,

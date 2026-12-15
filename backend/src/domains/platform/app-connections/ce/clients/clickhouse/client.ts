@@ -105,7 +105,6 @@ export type TClickHouseClientDeps = {
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** Opens a ClickHouse client on one connection's server, directly or through its gateway. */
 export class ClickHouseClient {
   constructor(
     private readonly connection: Pick<TClickHouseConnection, "credentials" | "gatewayId" | "gatewayPoolId">,

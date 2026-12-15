@@ -48,10 +48,7 @@ export const assertDatabricksGatewaySupported = (
   }
 };
 
-/**
- * Calls one connection's Databricks workspace, through its gateway when the caller passes the gateway services.
- * `getAccessToken` needs the stored connection, since it saves the token it refreshes.
- */
+// `getAccessToken` needs the stored connection since it saves the token it refreshes.
 export class DatabricksClient<TConnection extends TDatabricksRequestConfig = TDatabricksRequestConfig> {
   constructor(
     private readonly connection: TConnection,

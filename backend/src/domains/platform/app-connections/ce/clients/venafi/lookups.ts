@@ -5,7 +5,6 @@ import { TVenafiConnection } from "../../models/providers/venafi/venafi-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { VenafiClient } from "./client";
 
-/** What the Venafi TLS Protect Cloud connection routes look up, as the actor. */
 export class VenafiLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

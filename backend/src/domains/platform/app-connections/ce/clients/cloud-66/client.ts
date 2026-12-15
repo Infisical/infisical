@@ -32,7 +32,6 @@ export const cloud66ConnectionOption = () => {
   };
 };
 
-/** Talks to the Cloud 66 API with one connection's personal access token. */
 export class Cloud66Client {
   constructor(private readonly connection: Pick<TCloud66ConnectionConfig, "credentials">) {}
 

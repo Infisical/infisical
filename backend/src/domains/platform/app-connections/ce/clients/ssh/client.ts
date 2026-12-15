@@ -328,7 +328,6 @@ export type TSshClientDeps<TGatewayConnection extends TSshGatewayConnectionServi
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** Opens SSH sessions to one connection's host, directly or through its gateway. */
 export class SshClient<TGatewayConnection extends TSshGatewayConnectionService = TSshGatewayConnectionService> {
   constructor(
     private readonly connection: TSshConnectionConfig,

@@ -140,12 +140,12 @@ while (page <= totalPages && page <= MAX_PAGES) {
 - **Follow the provider's own signal** (`nextPageToken`, `has_more`, `total_pages`, a
   `Link` header), never an assumption about how many pages exist.
 - **Cap the loop.** An unbounded `while` over a third-party API hangs if the provider's
-  cursor never clears. See `CLOUDFLARE_MAX_PAGES` in
-  `src/domains/platform/app-connections/ce/clients/cloudflare/cloudflare-connection-fns.ts`.
+  cursor never clears. See `MAX_PAGES` in
+  `src/domains/platform/app-connections/ce/clients/cloudflare/client.ts`.
 - **Do not truncate silently.** If you hit the cap, log it.
 
-In that same Cloudflare file, `listCloudflareZones` paginates correctly while
-`listCloudflarePagesProjects` and `listCloudflareWorkersScripts` return only the first
+In that same Cloudflare file, `listZones` paginates correctly while
+`listPagesProjects` and `listWorkersScripts` return only the first
 page. That is exactly the bug, and it is easy to write by accident.
 
 ---

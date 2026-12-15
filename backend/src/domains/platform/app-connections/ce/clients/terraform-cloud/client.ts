@@ -19,7 +19,6 @@ export const terraformCloudConnectionOption = () => ({
   methods: Object.values(TerraformCloudConnectionMethod) as [TerraformCloudConnectionMethod.ApiToken]
 });
 
-/** Talks to the Terraform Cloud API with one connection's API token. */
 export class TerraformCloudClient {
   constructor(private readonly connection: Pick<TTerraformCloudConnectionConfig, "credentials">) {}
 

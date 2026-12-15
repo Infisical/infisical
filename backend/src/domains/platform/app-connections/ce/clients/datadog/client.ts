@@ -57,7 +57,6 @@ type TDatadogServiceAccountResponse = {
   };
 };
 
-/** Talks to the Datadog API of one connection's site. */
 export class DatadogClient {
   constructor(private readonly connection: TDatadogConnectionConfig) {}
 

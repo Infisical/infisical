@@ -5,7 +5,6 @@ import { TExternalInfisicalConnection } from "../../models/providers/external-in
 import { TConnectAppConnection } from "../../services/dependencies";
 import { ExternalInfisicalClient, TRemoteEnvironmentFolderTree, TRemoteProject } from "./client";
 
-/** What the Infisical (external instance) connection routes look up, as the actor. */
 export class ExternalInfisicalLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

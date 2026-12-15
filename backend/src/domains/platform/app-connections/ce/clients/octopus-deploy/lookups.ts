@@ -6,7 +6,6 @@ import { TOctopusDeployConnection } from "../../models/providers/octopus-deploy/
 import { TConnectAppConnection } from "../../services/dependencies";
 import { OctopusDeployClient } from "./client";
 
-/** What the Octopus Deploy connection routes look up, as the actor. */
 export class OctopusDeployLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

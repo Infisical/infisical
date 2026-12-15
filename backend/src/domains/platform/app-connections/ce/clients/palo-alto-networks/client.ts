@@ -253,7 +253,6 @@ type TPaloAltoNetworksClientDeps = {
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-/** Talks to a PAN-OS firewall or Panorama management interface as one connection, through its gateway when it has one. */
 export class PaloAltoNetworksClient {
   constructor(
     private readonly connection: Pick<TPaloAltoNetworksConnection, "credentials" | "gatewayId" | "gatewayPoolId">,

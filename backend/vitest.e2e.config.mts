@@ -56,10 +56,9 @@ export default defineConfig({
     //
     // Entries match the *import specifier*, which is what keeps this surgical rather than
     // sweeping: "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns" is imported only by
-    // secret-rotation-v2-service.ts. The AWS client gets one entry matching both specifiers the domain's wiring uses
-    // for it ("./aws/client" in the registry, "./clients/aws/client" in module.ts); the lookups' own "./client" is left
-    // alone, since matching it would replace every provider's client. Mostly for secret-sync-maps.ts, which calls
-    // AwsClient.getAccountId on every sync create and would otherwise hit real STS and fail slowly and silently.
+    // secret-rotation-v2-service.ts. The AWS client entry matches "./aws/client" (registry) and "./clients/aws/client"
+    // (module.ts) but not the lookups' "./client", which would swap every provider's client. Without it, every sync
+    // create calls real STS via AwsClient.getAccountId and fails slowly and silently.
     //
     // An ordered array rather than an object so the exact @app/… entry is matched before the
     // generic "@app" prefix alias in resolve.alias below.

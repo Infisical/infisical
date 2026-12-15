@@ -22,7 +22,6 @@ export const spaceliftConnectionOption = () => ({
   methods: Object.values(SpaceliftConnectionMethod) as [SpaceliftConnectionMethod.ApiKeySecret]
 });
 
-/** Talks to the Spacelift GraphQL API with one connection's API key. */
 export class SpaceliftClient {
   constructor(private readonly connection: Pick<TSpaceliftConnectionConfig, "credentials">) {}
 

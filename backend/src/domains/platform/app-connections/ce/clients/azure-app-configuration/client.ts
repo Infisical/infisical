@@ -32,7 +32,6 @@ export const azureAppConfigurationConnectionOption = ({
   };
 };
 
-/** Checks Azure App Configuration connection credentials against Microsoft Entra. */
 export class AzureAppConfigurationClient {
   constructor(
     private readonly config: TAzureAppConfigurationConnectionConfig,

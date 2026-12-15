@@ -7,7 +7,6 @@ import { TDNSMadeEasyConnection } from "../../models/providers/dns-made-easy/dns
 import { TConnectAppConnection } from "../../services/dependencies";
 import { DnsMadeEasyClient } from "./client";
 
-/** What the DNS Made Easy connection routes look up, as the actor. */
 export class DnsMadeEasyLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

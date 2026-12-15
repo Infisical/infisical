@@ -8,7 +8,6 @@ import { TConnectAppConnection } from "../../services/dependencies";
 import { ConvexClient } from "./client";
 import { convexErrorMessage } from "./errors";
 
-/** What the Convex connection routes look up, as the actor. */
 export class ConvexLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

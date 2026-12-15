@@ -83,7 +83,6 @@ const railwayRequestClient = createRequestClient({
   }
 });
 
-/** Talks to the Railway GraphQL API with one connection's account, team or project token. */
 export class RailwayClient {
   constructor(private readonly connection: RailwaySendReqOptions) {}
 

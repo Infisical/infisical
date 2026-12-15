@@ -49,7 +49,7 @@ export type TGcpClientDeps = {
   instanceConfigService: Pick<TInstanceConfigService, "getOverridableEnv">;
 };
 
-// Validating a connection's config needs no stored connection, so it never reads or writes cached credentials
+// Validation has no stored connection, so it never touches cached creds
 type TGcpValidationDeps = Pick<TGcpClientDeps, "oidcIssuerService" | "instanceConfigService">;
 
 export const gcpConnectionOption = () => {
@@ -296,7 +296,6 @@ const isGcpServiceEnabled = async (accessToken: string, projectId: string, servi
   }
 };
 
-/** Talks to GCP with one connection's access token: impersonated through our service account, or federated. */
 export class GcpClient {
   constructor(connection: TGcpConnectionForAuth, deps: TGcpClientDeps);
 

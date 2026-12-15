@@ -41,7 +41,6 @@ const supabaseRatelimiter = (
   };
 };
 
-/** Talks to the Supabase Management API (cloud or self-hosted) with one connection's access token. */
 export class SupabaseClient {
   constructor(private readonly connection: TSupabaseConnectionConfig) {}
 

@@ -36,7 +36,6 @@ export const qoveryConnectionOption = () => {
   };
 };
 
-/** Talks to the Qovery API with one connection's access token. */
 export class QoveryClient {
   constructor(private readonly connection: Pick<TQoveryConnectionConfig, "credentials">) {}
 

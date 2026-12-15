@@ -35,7 +35,6 @@ export const travisCIConnectionOption = () => ({
   methods: Object.values(TravisCIConnectionMethod) as [TravisCIConnectionMethod.ApiToken]
 });
 
-/** Talks to the Travis CI API with one connection's API token. */
 export class TravisCIClient {
   constructor(private readonly connection: Pick<TTravisCIConnectionConfig, "credentials">) {}
 

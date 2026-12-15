@@ -6,7 +6,6 @@ import { TSupabaseConnection } from "../../models/providers/supabase/supabase-co
 import { TConnectAppConnection } from "../../services/dependencies";
 import { SupabaseClient } from "./client";
 
-/** What the Supabase connection routes look up, as the actor. */
 export class SupabaseLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

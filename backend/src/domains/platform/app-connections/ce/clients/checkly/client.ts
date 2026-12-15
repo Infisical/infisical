@@ -61,7 +61,6 @@ export const checklyConnectionOption = () => ({
   methods: Object.values(ChecklyConnectionMethod)
 });
 
-/** Talks to the Checkly API with one connection's API key. */
 export class ChecklyClient {
   constructor(private readonly connection: TChecklyConnectionConfig) {}
 

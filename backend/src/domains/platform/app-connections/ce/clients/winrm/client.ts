@@ -40,7 +40,6 @@ export const winRMConnectionOption = () => ({
   methods: Object.values(WinRMConnectionMethod) as [WinRMConnectionMethod.UsernamePassword]
 });
 
-/** Runs WinRM operations on one host through the gateway that reaches it. */
 export class WinRMClient {
   constructor(
     private readonly target: TWinRMTarget,

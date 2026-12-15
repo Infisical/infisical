@@ -6,7 +6,6 @@ import { TZabbixConnection } from "../../models/providers/zabbix/zabbix-connecti
 import { TConnectAppConnection } from "../../services/dependencies";
 import { ZabbixClient } from "./client";
 
-/** What the Zabbix connection routes look up, as the actor. */
 export class ZabbixLookups {
   constructor(private readonly getAppConnection: TConnectAppConnection) {}
 

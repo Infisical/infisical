@@ -44,7 +44,6 @@ export const ultraDnsConnectionOption = () => {
   };
 };
 
-/** Talks to the UltraDNS API as one connection's user. */
 export class UltraDnsClient {
   constructor(private readonly connection: Pick<TUltraDNSConnectionConfig, "method" | "credentials">) {}
 

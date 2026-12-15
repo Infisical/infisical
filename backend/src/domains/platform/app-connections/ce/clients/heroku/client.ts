@@ -30,7 +30,7 @@ export type THerokuClientDeps = {
   instanceConfigService: TInstanceConfigService;
 };
 
-// Validating a connection's config needs no stored connection, so it never writes refreshed credentials
+// Validation has no stored connection, so it never saves refreshed creds
 type THerokuValidationDeps = Pick<THerokuClientDeps, "instanceConfigService">;
 
 export const herokuConnectionOption = ({
@@ -46,7 +46,6 @@ export const herokuConnectionOption = ({
   };
 };
 
-/** Talks to the Heroku Platform API as one connection: an auth token, or OAuth with refresh. */
 export class HerokuClient {
   constructor(connection: THerokuConnection, deps: THerokuClientDeps);
 
@@ -57,7 +56,6 @@ export class HerokuClient {
     private readonly deps: THerokuClientDeps | THerokuValidationDeps
   ) {}
 
-  /** Trades the refresh token for a new auth token and stores both on the connection. */
   async refreshAuthToken(refreshToken: string): Promise<string> {
     const { id: appId } = this.connection as THerokuConnection;
     const { connectionAccessService } = this.deps as THerokuClientDeps;

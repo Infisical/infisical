@@ -61,7 +61,6 @@ type TNutanixClusterResponse = {
   }>;
 };
 
-/** Talks to the Nutanix Prism Central v4 API with one connection's credentials, through its gateway when it has one. */
 export class NutanixPrismCentralClient {
   constructor(
     private readonly connection: {

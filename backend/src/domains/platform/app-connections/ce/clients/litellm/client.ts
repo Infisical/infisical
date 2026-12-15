@@ -24,7 +24,6 @@ type TLiteLLMListItem = { id: string; name: string };
 const LITELLM_LIST_PREVIEW_LIMIT = 10;
 const LITELLM_LIST_SEARCH_LIMIT = 50;
 
-/** Talks to a LiteLLM proxy with one connection's API key. */
 export class LiteLLMClient {
   constructor(private readonly connection: Pick<TLiteLLMConnectionConfig, "credentials">) {}
 

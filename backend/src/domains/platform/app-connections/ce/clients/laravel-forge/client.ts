@@ -36,7 +36,6 @@ type TLaravelForgeApiResponse<T> = {
   };
 };
 
-/** Talks to the Laravel Forge API with one connection's API token. */
 export class LaravelForgeClient {
   constructor(private readonly connection: Pick<TLaravelForgeConnectionConfig, "credentials">) {}
 
