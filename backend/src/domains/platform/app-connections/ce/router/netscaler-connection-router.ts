@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateNetScalerConnectionSchema,
   SanitizedNetScalerConnectionSchema,
   UpdateNetScalerConnectionSchema
-} from "../models/providers/netscaler/netscaler-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/netscaler-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerNetScalerConnectionRouter = async (

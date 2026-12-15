@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { GitLabAccessTokenType, GitLabConnectionMethod } from "./gitlab-connection-enums";
 
 export const GitLabConnectionAccessTokenCredentialsSchema = z.object({
@@ -77,22 +72,6 @@ export const GitLabConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedGitLabConnectionSchema = z.discriminatedUnion("method", [
-  BaseGitLabConnectionSchema.extend({
-    method: z.literal(GitLabConnectionMethod.AccessToken),
-    credentials: GitLabConnectionAccessTokenCredentialsSchema.pick({
-      instanceUrl: true,
-      accessTokenType: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.GitLab]} (Access Token)` })),
-  BaseGitLabConnectionSchema.extend({
-    method: z.literal(GitLabConnectionMethod.OAuth),
-    credentials: GitLabConnectionOAuthOutputCredentialsSchema.pick({
-      instanceUrl: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.GitLab]} (OAuth)` }))
-]);
-
 export const ValidateGitLabConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -115,30 +94,3 @@ export const ValidateGitLabConnectionCredentialsSchema = z.discriminatedUnion("m
       .describe(AppConnections.CREATE(AppConnectionProvider.GitLab).credentials)
   })
 ]);
-
-export const CreateGitLabConnectionSchema = ValidateGitLabConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.GitLab)
-);
-
-export const UpdateGitLabConnectionSchema = z
-  .object({
-    credentials: z
-      .union([
-        GitLabConnectionAccessTokenCredentialsSchema,
-        GitLabConnectionOAuthOutputCredentialsSchema,
-        GitLabConnectionRefreshTokenCredentialsSchema,
-        GitLabConnectionOAuthCredentialsSchema
-      ])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.GitLab).credentials)
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.GitLab));
-
-export const GitLabConnectionListItemSchema = z
-  .object({
-    name: z.literal("GitLab"),
-    app: z.literal(AppConnectionProvider.GitLab),
-    methods: z.nativeEnum(GitLabConnectionMethod).array(),
-    oauthClientId: z.string().optional()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.GitLab] }));

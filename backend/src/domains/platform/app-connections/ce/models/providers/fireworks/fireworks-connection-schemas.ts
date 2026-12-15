@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { FireworksConnectionMethod } from "./fireworks-connection-enums";
 
 export const FireworksConnectionApiKeyCredentialsSchema = z.object({
@@ -29,13 +24,6 @@ export const FireworksConnectionSchema = BaseFireworksConnectionSchema.extend({
   credentials: FireworksConnectionApiKeyCredentialsSchema
 });
 
-export const SanitizedFireworksConnectionSchema = z.discriminatedUnion("method", [
-  BaseFireworksConnectionSchema.extend({
-    method: z.literal(FireworksConnectionMethod.ApiKey),
-    credentials: FireworksConnectionApiKeyCredentialsSchema.pick({ accountId: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Fireworks]} (API Key)` }))
-]);
-
 export const ValidateFireworksConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -46,23 +34,3 @@ export const ValidateFireworksConnectionCredentialsSchema = z.discriminatedUnion
     )
   })
 ]);
-
-export const CreateFireworksConnectionSchema = ValidateFireworksConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Fireworks)
-);
-
-export const UpdateFireworksConnectionSchema = z
-  .object({
-    credentials: FireworksConnectionApiKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Fireworks).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Fireworks));
-
-export const FireworksConnectionListItemSchema = z
-  .object({
-    name: z.literal("Fireworks"),
-    app: z.literal(AppConnectionProvider.Fireworks),
-    methods: z.nativeEnum(FireworksConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Fireworks] }));

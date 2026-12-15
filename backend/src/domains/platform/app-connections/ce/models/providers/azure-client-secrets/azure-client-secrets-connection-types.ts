@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   AzureClientSecretsConnectionCertificateOutputCredentialsSchema,
@@ -9,15 +10,15 @@ import {
   AzureClientSecretsConnectionManagedIdentityOutputCredentialsSchema,
   AzureClientSecretsConnectionOAuthOutputCredentialsSchema,
   AzureClientSecretsConnectionSchema,
-  CreateAzureClientSecretsConnectionSchema,
   ValidateAzureClientSecretsConnectionCredentialsSchema
 } from "./azure-client-secrets-connection-schemas";
 
 export type TAzureClientSecretsConnection = z.infer<typeof AzureClientSecretsConnectionSchema>;
 
-export type TAzureClientSecretsConnectionInput = z.infer<typeof CreateAzureClientSecretsConnectionSchema> & {
-  app: AppConnectionProvider.AzureClientSecrets;
-};
+export type TAzureClientSecretsConnectionInput = z.infer<typeof ValidateAzureClientSecretsConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.AzureClientSecrets;
+  };
 
 export type TValidateAzureClientSecretsConnectionCredentialsSchema =
   typeof ValidateAzureClientSecretsConnectionCredentialsSchema;

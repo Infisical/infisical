@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateSmbConnectionSchema,
   SanitizedSmbConnectionSchema,
   UpdateSmbConnectionSchema
-} from "../models/providers/smb/smb-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/smb-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerSmbConnectionRouter = async (

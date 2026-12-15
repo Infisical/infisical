@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateSentinelOneConnectionSchema,
   SanitizedSentinelOneConnectionSchema,
   UpdateSentinelOneConnectionSchema
-} from "../models/providers/sentinelone/sentinelone-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/sentinelone-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerSentinelOneConnectionRouter = async (

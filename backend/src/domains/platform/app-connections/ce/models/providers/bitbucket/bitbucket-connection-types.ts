@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   BitbucketConnectionSchema,
-  CreateBitbucketConnectionSchema,
   ValidateBitbucketConnectionCredentialsSchema
 } from "./bitbucket-connection-schemas";
 
 export type TBitbucketConnection = z.infer<typeof BitbucketConnectionSchema>;
 
-export type TBitbucketConnectionInput = z.infer<typeof CreateBitbucketConnectionSchema> & {
-  app: AppConnectionProvider.Bitbucket;
-};
+export type TBitbucketConnectionInput = z.infer<typeof ValidateBitbucketConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Bitbucket;
+  };
 
 export type TValidateBitbucketConnectionCredentialsSchema = typeof ValidateBitbucketConnectionCredentialsSchema;
 

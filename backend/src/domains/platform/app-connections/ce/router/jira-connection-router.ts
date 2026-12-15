@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateJiraConnectionSchema,
   SanitizedJiraConnectionSchema,
   UpdateJiraConnectionSchema
-} from "../models/providers/jira/jira-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/jira-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerJiraConnectionRouter = async (

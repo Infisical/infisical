@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { CamundaConnectionMethod } from "./camunda-connection-enums";
 
 const BaseCamundaConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Camunda) });
@@ -38,17 +33,6 @@ export const CamundaConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedCamundaConnectionSchema = z.discriminatedUnion("method", [
-  BaseCamundaConnectionSchema.extend({
-    method: z.literal(CamundaConnectionMethod.ClientCredentials),
-    credentials: CamundaConnectionClientCredentialsOutputCredentialsSchema.pick({
-      clientId: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Camunda]} (Client Credentials)` })
-  )
-]);
-
 export const ValidateCamundaConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -59,23 +43,3 @@ export const ValidateCamundaConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateCamundaConnectionSchema = ValidateCamundaConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Camunda)
-);
-
-export const UpdateCamundaConnectionSchema = z
-  .object({
-    credentials: CamundaConnectionClientCredentialsInputCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Camunda).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Camunda));
-
-export const CamundaConnectionListItemSchema = z
-  .object({
-    name: z.literal("Camunda"),
-    app: z.literal(AppConnectionProvider.Camunda),
-    methods: z.nativeEnum(CamundaConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Camunda] }));

@@ -2,11 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { MongoDBConnectionMethod } from "./mongodb-connection-enums";
 
 export const BaseMongoDBUsernameAndPasswordConnectionSchema = z.object({
@@ -34,21 +30,6 @@ export const MongoDBConnectionSchema = BaseMongoDBConnectionSchema.extend({
   credentials: MongoDBConnectionAccessTokenCredentialsSchema
 });
 
-export const SanitizedMongoDBConnectionSchema = z.discriminatedUnion("method", [
-  BaseMongoDBConnectionSchema.extend({
-    method: z.literal(MongoDBConnectionMethod.UsernameAndPassword),
-    credentials: MongoDBConnectionAccessTokenCredentialsSchema.pick({
-      host: true,
-      port: true,
-      username: true,
-      database: true,
-      tlsEnabled: true,
-      tlsRejectUnauthorized: true,
-      tlsCertificate: true
-    })
-  })
-]);
-
 export const ValidateMongoDBConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -59,30 +40,3 @@ export const ValidateMongoDBConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateMongoDBConnectionSchema = ValidateMongoDBConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.MongoDB, {
-    supportsPlatformManagedCredentials: false,
-    supportsGateways: false
-  })
-);
-
-export const UpdateMongoDBConnectionSchema = z
-  .object({
-    credentials: MongoDBConnectionAccessTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.MongoDB).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.MongoDB, {
-      supportsPlatformManagedCredentials: false,
-      supportsGateways: false
-    })
-  );
-
-export const MongoDBConnectionListItemSchema = z.object({
-  name: z.literal("MongoDB"),
-  app: z.literal(AppConnectionProvider.MongoDB),
-  methods: z.nativeEnum(MongoDBConnectionMethod).array(),
-  supportsPlatformManagement: z.literal(false)
-});

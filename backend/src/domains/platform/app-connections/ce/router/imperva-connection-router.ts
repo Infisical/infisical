@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateImpervaConnectionSchema,
   SanitizedImpervaConnectionSchema,
   UpdateImpervaConnectionSchema
-} from "../models/providers/imperva/imperva-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/imperva-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerImpervaConnectionRouter = async (

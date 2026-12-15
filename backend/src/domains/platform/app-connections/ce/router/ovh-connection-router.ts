@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateOvhConnectionSchema,
   SanitizedOvhConnectionSchema,
   UpdateOvhConnectionSchema
-} from "../models/providers/ovh/ovh-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/ovh-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerOvhConnectionRouter = async (

@@ -5,13 +5,13 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { TCloud66Stack } from "../models/providers/cloud-66/cloud-66-connection-types";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateCloud66ConnectionSchema,
   SanitizedCloud66ConnectionSchema,
   UpdateCloud66ConnectionSchema
-} from "../models/providers/cloud-66/cloud-66-connection-schemas";
-import { TCloud66Stack } from "../models/providers/cloud-66/cloud-66-connection-types";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/cloud-66-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerCloud66ConnectionRouter = async (

@@ -4,12 +4,7 @@ import { CharacterType, characterValidator } from "@app/lib/validator/validate-s
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { CloudflareConnectionMethod } from "./cloudflare-connection-enum";
 
 const accountIdCharacterValidator = characterValidator([
@@ -40,13 +35,6 @@ export const CloudflareConnectionSchema = BaseCloudflareConnectionSchema.extend(
   credentials: CloudflareConnectionApiTokenCredentialsSchema
 });
 
-export const SanitizedCloudflareConnectionSchema = z.discriminatedUnion("method", [
-  BaseCloudflareConnectionSchema.extend({
-    method: z.literal(CloudflareConnectionMethod.APIToken),
-    credentials: CloudflareConnectionApiTokenCredentialsSchema.pick({ accountId: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Cloudflare]} (API Token)` }))
-]);
-
 export const ValidateCloudflareConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -57,23 +45,3 @@ export const ValidateCloudflareConnectionCredentialsSchema = z.discriminatedUnio
     )
   })
 ]);
-
-export const CreateCloudflareConnectionSchema = ValidateCloudflareConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Cloudflare)
-);
-
-export const UpdateCloudflareConnectionSchema = z
-  .object({
-    credentials: CloudflareConnectionApiTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Cloudflare).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Cloudflare));
-
-export const CloudflareConnectionListItemSchema = z
-  .object({
-    name: z.literal("Cloudflare"),
-    app: z.literal(AppConnectionProvider.Cloudflare),
-    methods: z.nativeEnum(CloudflareConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Cloudflare] }));

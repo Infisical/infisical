@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateExternalInfisicalConnectionSchema,
   SanitizedExternalInfisicalConnectionSchema,
   UpdateExternalInfisicalConnectionSchema
-} from "../models/providers/external-infisical/external-infisical-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/external-infisical-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 const RemoteProjectSchema = z.object({

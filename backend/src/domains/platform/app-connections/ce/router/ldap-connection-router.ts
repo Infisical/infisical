@@ -7,15 +7,15 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import {
-  CreateLdapConnectionSchema,
-  SanitizedLdapConnectionSchema,
-  UpdateLdapConnectionSchema
-} from "../models/providers/ldap/ldap-connection-schemas";
-import {
   DIRECTORY_MACHINE_LIST_DEFAULT_LIMIT,
   DIRECTORY_MACHINE_LIST_MAX_LIMIT
 } from "../models/providers/ldap/ldap-directory-limits";
 import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+import {
+  CreateLdapConnectionSchema,
+  SanitizedLdapConnectionSchema,
+  UpdateLdapConnectionSchema
+} from "./schemas/ldap-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerLdapConnectionRouter = async (

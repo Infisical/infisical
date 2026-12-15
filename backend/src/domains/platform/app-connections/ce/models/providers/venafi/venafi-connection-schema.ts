@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { VenafiConnectionMethod, VenafiRegion } from "./venafi-connection-enums";
 
 export const VenafiConnectionApiKeyCredentialsSchema = z.object({
@@ -22,13 +17,6 @@ export const VenafiConnectionSchema = BaseVenafiConnectionSchema.extend({
   credentials: VenafiConnectionApiKeyCredentialsSchema
 });
 
-export const SanitizedVenafiConnectionSchema = z.discriminatedUnion("method", [
-  BaseVenafiConnectionSchema.extend({
-    method: z.literal(VenafiConnectionMethod.ApiKey),
-    credentials: VenafiConnectionApiKeyCredentialsSchema.pick({ region: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Venafi]} (API Key)` }))
-]);
-
 export const ValidateVenafiConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -39,23 +27,3 @@ export const ValidateVenafiConnectionCredentialsSchema = z.discriminatedUnion("m
     )
   })
 ]);
-
-export const CreateVenafiConnectionSchema = ValidateVenafiConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Venafi)
-);
-
-export const UpdateVenafiConnectionSchema = z
-  .object({
-    credentials: VenafiConnectionApiKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Venafi).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Venafi));
-
-export const VenafiConnectionListItemSchema = z
-  .object({
-    name: z.literal("Venafi TLS Protect Cloud"),
-    app: z.literal(AppConnectionProvider.Venafi),
-    methods: z.nativeEnum(VenafiConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Venafi] }));

@@ -2,9 +2,9 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateGcpConnectionSchema,
   GcpConnectionFederatedCredentialSchema,
   GcpConnectionSchema,
   GcpConnectionWorkloadIdentityFederationOutputCredentialsSchema,
@@ -13,9 +13,10 @@ import {
 
 export type TGcpConnection = z.infer<typeof GcpConnectionSchema>;
 
-export type TGcpConnectionInput = z.infer<typeof CreateGcpConnectionSchema> & {
-  app: AppConnectionProvider.GCP;
-};
+export type TGcpConnectionInput = z.infer<typeof ValidateGcpConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.GCP;
+  };
 
 export type TValidateGcpConnectionCredentialsSchema = typeof ValidateGcpConnectionCredentialsSchema;
 

@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateGitLabConnectionSchema,
-  GitLabConnectionSchema,
-  ValidateGitLabConnectionCredentialsSchema
-} from "./gitlab-connection-schemas";
+import { GitLabConnectionSchema, ValidateGitLabConnectionCredentialsSchema } from "./gitlab-connection-schemas";
 
 export type TGitLabConnection = z.infer<typeof GitLabConnectionSchema>;
 
-export type TGitLabConnectionInput = z.infer<typeof CreateGitLabConnectionSchema> & {
-  app: AppConnectionProvider.GitLab;
-};
+export type TGitLabConnectionInput = z.infer<typeof ValidateGitLabConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.GitLab;
+  };
 
 export type TValidateGitLabConnectionCredentialsSchema = typeof ValidateGitLabConnectionCredentialsSchema;
 

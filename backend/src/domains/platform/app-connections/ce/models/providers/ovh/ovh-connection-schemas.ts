@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { OVHConnectionMethod } from "./ovh-connection-enums";
 
 const OkmsDomainSchema = z
@@ -17,6 +12,7 @@ const OkmsDomainSchema = z
   .max(512, "OVHcloud KMS domain cannot exceed 512 characters")
   .url("OVHcloud KMS domain must be a valid URL (e.g. https://eu-west-rbx.okms.ovh.net)")
   .describe(AppConnections.CREDENTIALS.OVH.okmsDomain);
+
 const OkmsIdSchema = z
   .string()
   .trim()
@@ -58,23 +54,6 @@ export const OvhConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedOvhConnectionSchema = z.discriminatedUnion("method", [
-  BaseOvhConnectionSchema.extend({
-    method: z.literal(OVHConnectionMethod.Certificate),
-    credentials: OvhConnectionCertificateCredentialsSchema.pick({
-      okmsDomain: true,
-      okmsId: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.OVH]} (Certificate)` })),
-  BaseOvhConnectionSchema.extend({
-    method: z.literal(OVHConnectionMethod.Token),
-    credentials: OvhConnectionTokenCredentialsSchema.pick({
-      okmsDomain: true,
-      okmsId: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.OVH]} (Token)` }))
-]);
-
 export const ValidateOvhConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -91,24 +70,3 @@ export const ValidateOvhConnectionCredentialsSchema = z.discriminatedUnion("meth
     )
   })
 ]);
-
-export const CreateOvhConnectionSchema = ValidateOvhConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.OVH)
-);
-
-export const UpdateOvhConnectionSchema = z
-  .object({
-    credentials: z
-      .union([OvhConnectionCertificateCredentialsSchema, OvhConnectionTokenCredentialsSchema])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.OVH).credentials)
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.OVH));
-
-export const OvhConnectionListItemSchema = z
-  .object({
-    name: z.literal("OVHcloud"),
-    app: z.literal(AppConnectionProvider.OVH),
-    methods: z.nativeEnum(OVHConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.OVH] }));

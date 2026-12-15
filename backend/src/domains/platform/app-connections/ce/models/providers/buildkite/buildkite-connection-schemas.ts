@@ -3,12 +3,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { BuildkiteConnectionMethod } from "./buildkite-connection-enums";
 
 export const BuildkiteOrganizationSlugSchema = z
@@ -38,13 +33,6 @@ export const BuildkiteConnectionSchema = z.discriminatedUnion("method", [
   })
 ]);
 
-export const SanitizedBuildkiteConnectionSchema = z.discriminatedUnion("method", [
-  BaseBuildkiteConnectionSchema.extend({
-    method: z.literal(BuildkiteConnectionMethod.ApiToken),
-    credentials: BuildkiteConnectionApiTokenCredentialsSchema.pick({})
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Buildkite]} (API Token)` }))
-]);
-
 export const ValidateBuildkiteConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -55,23 +43,3 @@ export const ValidateBuildkiteConnectionCredentialsSchema = z.discriminatedUnion
     )
   })
 ]);
-
-export const CreateBuildkiteConnectionSchema = ValidateBuildkiteConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Buildkite)
-);
-
-export const UpdateBuildkiteConnectionSchema = z
-  .object({
-    credentials: BuildkiteConnectionApiTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Buildkite).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Buildkite));
-
-export const BuildkiteConnectionListItemSchema = z
-  .object({
-    name: z.literal("Buildkite"),
-    app: z.literal(AppConnectionProvider.Buildkite),
-    methods: z.nativeEnum(BuildkiteConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Buildkite] }));

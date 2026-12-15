@@ -2,18 +2,19 @@ import { z } from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateDatabricksConnectionSchema,
   DatabricksConnectionSchema,
   ValidateDatabricksConnectionCredentialsSchema
 } from "./databricks-connection-schemas";
 
 export type TDatabricksConnection = z.infer<typeof DatabricksConnectionSchema>;
 
-export type TDatabricksConnectionInput = z.infer<typeof CreateDatabricksConnectionSchema> & {
-  app: AppConnectionProvider.Databricks;
-};
+export type TDatabricksConnectionInput = z.infer<typeof ValidateDatabricksConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Databricks;
+  };
 
 export type TValidateDatabricksConnectionCredentialsSchema = typeof ValidateDatabricksConnectionCredentialsSchema;
 

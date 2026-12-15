@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { DNSMadeEasyConnectionMethod } from "./dns-made-easy-connection-enum";
 
 export const DNSMadeEasyConnectionApiKeyCredentialsSchema = z.object({
@@ -24,13 +19,6 @@ export const DNSMadeEasyConnectionSchema = BaseDNSMadeEasyConnectionSchema.exten
   credentials: DNSMadeEasyConnectionApiKeyCredentialsSchema
 });
 
-export const SanitizedDNSMadeEasyConnectionSchema = z.discriminatedUnion("method", [
-  BaseDNSMadeEasyConnectionSchema.extend({
-    method: z.literal(DNSMadeEasyConnectionMethod.APIKeySecret),
-    credentials: DNSMadeEasyConnectionApiKeyCredentialsSchema.pick({ apiKey: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.DNSMadeEasy]} (API Key)` }))
-]);
-
 export const ValidateDNSMadeEasyConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -41,23 +29,3 @@ export const ValidateDNSMadeEasyConnectionCredentialsSchema = z.discriminatedUni
     )
   })
 ]);
-
-export const CreateDNSMadeEasyConnectionSchema = ValidateDNSMadeEasyConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.DNSMadeEasy)
-);
-
-export const UpdateDNSMadeEasyConnectionSchema = z
-  .object({
-    credentials: DNSMadeEasyConnectionApiKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.DNSMadeEasy).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.DNSMadeEasy));
-
-export const DNSMadeEasyConnectionListItemSchema = z
-  .object({
-    name: z.literal("DNS Made Easy"),
-    app: z.literal(AppConnectionProvider.DNSMadeEasy),
-    methods: z.nativeEnum(DNSMadeEasyConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.DNSMadeEasy] }));

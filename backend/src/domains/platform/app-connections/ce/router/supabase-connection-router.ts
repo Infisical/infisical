@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateSupabaseConnectionSchema,
   SanitizedSupabaseConnectionSchema,
   UpdateSupabaseConnectionSchema
-} from "../models/providers/supabase/supabase-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/supabase-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerSupabaseConnectionRouter = async (

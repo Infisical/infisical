@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../../../ce/models/app-connection-create-fields";
 import { AppConnectionProvider } from "../../../../ce/models/app-connection-enums";
-import {
-  ChefConnectionSchema,
-  CreateChefConnectionSchema,
-  ValidateChefConnectionCredentialsSchema
-} from "./chef-connection-schemas";
+import { ChefConnectionSchema, ValidateChefConnectionCredentialsSchema } from "./chef-connection-schemas";
 
 export type TChefConnection = z.infer<typeof ChefConnectionSchema>;
 
-export type TChefConnectionInput = z.infer<typeof CreateChefConnectionSchema> & {
-  app: AppConnectionProvider.Chef;
-};
+export type TChefConnectionInput = z.infer<typeof ValidateChefConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Chef;
+  };
 
 export type TValidateChefConnectionCredentialsSchema = typeof ValidateChefConnectionCredentialsSchema;
 

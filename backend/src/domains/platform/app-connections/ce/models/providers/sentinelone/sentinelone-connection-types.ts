@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateSentinelOneConnectionSchema,
   SentinelOneConnectionSchema,
   ValidateSentinelOneConnectionCredentialsSchema
 } from "./sentinelone-connection-schemas";
 
 export type TSentinelOneConnection = z.infer<typeof SentinelOneConnectionSchema>;
 
-export type TSentinelOneConnectionInput = z.infer<typeof CreateSentinelOneConnectionSchema> & {
-  app: AppConnectionProvider.SentinelOne;
-};
+export type TSentinelOneConnectionInput = z.infer<typeof ValidateSentinelOneConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.SentinelOne;
+  };
 
 export type TValidateSentinelOneConnectionCredentialsSchema = typeof ValidateSentinelOneConnectionCredentialsSchema;
 

@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateMicrosoftIntuneConnectionSchema,
   SanitizedMicrosoftIntuneConnectionSchema,
   UpdateMicrosoftIntuneConnectionSchema
-} from "../models/providers/microsoft-intune/microsoft-intune-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/microsoft-intune-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerMicrosoftIntuneConnectionRouter = async (

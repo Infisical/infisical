@@ -6,16 +6,16 @@ import { GatewayTransportError } from "@app/lib/errors";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { ADCSConnectionMethod } from "../../models/providers/adcs/adcs-connection-enums";
-import {
-  ADCSKerberosCredentialsSchema,
-  SanitizedADCSConnectionSchema,
-  UpdateADCSConnectionSchema
-} from "../../models/providers/adcs/adcs-connection-schemas";
+import { ADCSKerberosCredentialsSchema } from "../../models/providers/adcs/adcs-connection-schemas";
 import {
   TADCSConnection,
   TADCSConnectionConfig,
   TADCSKerberosCredentials
 } from "../../models/providers/adcs/adcs-connection-types";
+import {
+  SanitizedADCSConnectionSchema,
+  UpdateADCSConnectionSchema
+} from "../../router/schemas/adcs-connection-schemas";
 import { AdcsNoAnswerError } from "./adcs-connection-errors";
 import {
   ADCS_KERBEROS_GATEWAY_POOL_FILTER,

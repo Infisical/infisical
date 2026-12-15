@@ -6,12 +6,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateOctopusDeployConnectionSchema,
   SanitizedOctopusDeployConnectionSchema,
   UpdateOctopusDeployConnectionSchema
-} from "../models/providers/octopus-deploy/octopus-deploy-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/octopus-deploy-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerOctopusDeployConnectionRouter = async (

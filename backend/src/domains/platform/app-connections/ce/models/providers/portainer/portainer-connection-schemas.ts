@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { PortainerConnectionMethod } from "./portainer-connection-enums";
 
 export const PortainerConnectionApiTokenCredentialsSchema = z.object({
@@ -37,13 +32,6 @@ export const PortainerConnectionSchema = z.discriminatedUnion("method", [
   })
 ]);
 
-export const SanitizedPortainerConnectionSchema = z.discriminatedUnion("method", [
-  BasePortainerConnectionSchema.extend({
-    method: z.literal(PortainerConnectionMethod.ApiToken),
-    credentials: PortainerConnectionApiTokenCredentialsSchema.pick({ instanceUrl: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Portainer]} (API Token)` }))
-]);
-
 export const ValidatePortainerConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -54,23 +42,3 @@ export const ValidatePortainerConnectionCredentialsSchema = z.discriminatedUnion
     )
   })
 ]);
-
-export const CreatePortainerConnectionSchema = ValidatePortainerConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Portainer, { supportsGateways: true })
-);
-
-export const UpdatePortainerConnectionSchema = z
-  .object({
-    credentials: PortainerConnectionApiTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Portainer).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Portainer, { supportsGateways: true }));
-
-export const PortainerConnectionListItemSchema = z
-  .object({
-    name: z.literal("Portainer"),
-    app: z.literal(AppConnectionProvider.Portainer),
-    methods: z.nativeEnum(PortainerConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Portainer] }));

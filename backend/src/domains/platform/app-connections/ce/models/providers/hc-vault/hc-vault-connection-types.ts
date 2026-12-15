@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateHCVaultConnectionSchema,
-  HCVaultConnectionSchema,
-  ValidateHCVaultConnectionCredentialsSchema
-} from "./hc-vault-connection-schemas";
+import { HCVaultConnectionSchema, ValidateHCVaultConnectionCredentialsSchema } from "./hc-vault-connection-schemas";
 
 export type THCVaultConnection = z.infer<typeof HCVaultConnectionSchema>;
 
-export type THCVaultConnectionInput = z.infer<typeof CreateHCVaultConnectionSchema> & {
-  app: AppConnectionProvider.HCVault;
-};
+export type THCVaultConnectionInput = z.infer<typeof ValidateHCVaultConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.HCVault;
+  };
 
 export type TValidateHCVaultConnectionCredentialsSchema = typeof ValidateHCVaultConnectionCredentialsSchema;
 

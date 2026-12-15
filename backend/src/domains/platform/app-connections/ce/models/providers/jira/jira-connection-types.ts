@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateJiraConnectionSchema,
-  JiraConnectionSchema,
-  ValidateJiraConnectionCredentialsSchema
-} from "./jira-connection-schemas";
+import { JiraConnectionSchema, ValidateJiraConnectionCredentialsSchema } from "./jira-connection-schemas";
 
 export type TJiraConnection = z.infer<typeof JiraConnectionSchema>;
 
-export type TJiraConnectionInput = z.infer<typeof CreateJiraConnectionSchema> & {
-  app: AppConnectionProvider.Jira;
-};
+export type TJiraConnectionInput = z.infer<typeof ValidateJiraConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Jira;
+  };
 
 export type TValidateJiraConnectionCredentialsSchema = typeof ValidateJiraConnectionCredentialsSchema;
 

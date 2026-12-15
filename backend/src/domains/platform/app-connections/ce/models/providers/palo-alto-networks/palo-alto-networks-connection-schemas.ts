@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { PaloAltoNetworksConnectionMethod } from "./palo-alto-networks-connection-enums";
 
 export const PaloAltoNetworksConnectionBasicAuthCredentialsSchema = z.object({
@@ -54,21 +49,6 @@ export const PaloAltoNetworksConnectionSchema = BasePaloAltoNetworksConnectionSc
   credentials: PaloAltoNetworksConnectionBasicAuthCredentialsSchema
 });
 
-export const SanitizedPaloAltoNetworksConnectionSchema = z.discriminatedUnion("method", [
-  BasePaloAltoNetworksConnectionSchema.extend({
-    method: z.literal(PaloAltoNetworksConnectionMethod.BasicAuth),
-    credentials: PaloAltoNetworksConnectionBasicAuthCredentialsSchema.pick({
-      hostname: true,
-      port: true,
-      username: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.PaloAltoNetworks]} (Basic Auth)` })
-  )
-]);
-
 export const ValidatePaloAltoNetworksConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -79,32 +59,6 @@ export const ValidatePaloAltoNetworksConnectionCredentialsSchema = z.discriminat
     )
   })
 ]);
-
-export const CreatePaloAltoNetworksConnectionSchema = ValidatePaloAltoNetworksConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.PaloAltoNetworks, {
-    supportsGateways: true
-  })
-);
-
-export const UpdatePaloAltoNetworksConnectionSchema = z
-  .object({
-    credentials: PaloAltoNetworksConnectionBasicAuthCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.PaloAltoNetworks).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.PaloAltoNetworks, {
-      supportsGateways: true
-    })
-  );
-
-export const PaloAltoNetworksConnectionListItemSchema = z
-  .object({
-    name: z.literal("Palo Alto Networks"),
-    app: z.literal(AppConnectionProvider.PaloAltoNetworks),
-    methods: z.nativeEnum(PaloAltoNetworksConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.PaloAltoNetworks] }));
 
 export const PanOsObjectNameSchema = (field: string) =>
   z

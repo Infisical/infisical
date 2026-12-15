@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { KempLoadMasterConnectionMethod } from "./kemp-loadmaster-connection-enums";
 
 export const KempLoadMasterConnectionBasicAuthCredentialsSchema = z.object({
@@ -39,21 +34,6 @@ export const KempLoadMasterConnectionSchema = BaseKempLoadMasterConnectionSchema
   credentials: KempLoadMasterConnectionBasicAuthCredentialsSchema
 });
 
-export const SanitizedKempLoadMasterConnectionSchema = z.discriminatedUnion("method", [
-  BaseKempLoadMasterConnectionSchema.extend({
-    method: z.literal(KempLoadMasterConnectionMethod.BasicAuth),
-    credentials: KempLoadMasterConnectionBasicAuthCredentialsSchema.pick({
-      hostname: true,
-      port: true,
-      username: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.KempLoadMaster]} (Basic Auth)` })
-  )
-]);
-
 export const ValidateKempLoadMasterConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -64,29 +44,3 @@ export const ValidateKempLoadMasterConnectionCredentialsSchema = z.discriminated
     )
   })
 ]);
-
-export const CreateKempLoadMasterConnectionSchema = ValidateKempLoadMasterConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.KempLoadMaster, {
-    supportsGateways: true
-  })
-);
-
-export const UpdateKempLoadMasterConnectionSchema = z
-  .object({
-    credentials: KempLoadMasterConnectionBasicAuthCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.KempLoadMaster).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.KempLoadMaster, {
-      supportsGateways: true
-    })
-  );
-
-export const KempLoadMasterConnectionListItemSchema = z
-  .object({
-    name: z.literal("Kemp LoadMaster"),
-    app: z.literal(AppConnectionProvider.KempLoadMaster),
-    methods: z.nativeEnum(KempLoadMasterConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.KempLoadMaster] }));

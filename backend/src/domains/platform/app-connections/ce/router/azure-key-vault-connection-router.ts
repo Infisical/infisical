@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateAzureKeyVaultConnectionSchema,
   SanitizedAzureKeyVaultConnectionSchema,
   UpdateAzureKeyVaultConnectionSchema
-} from "../models/providers/azure-key-vault/azure-key-vault-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/azure-key-vault-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerAzureKeyVaultConnectionRouter = async (

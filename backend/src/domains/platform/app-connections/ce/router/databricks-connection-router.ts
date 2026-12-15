@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateDatabricksConnectionSchema,
   SanitizedDatabricksConnectionSchema,
   UpdateDatabricksConnectionSchema
-} from "../models/providers/databricks/databricks-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/databricks-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerDatabricksConnectionRouter = async (

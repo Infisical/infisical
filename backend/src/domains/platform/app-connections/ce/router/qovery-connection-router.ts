@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateQoveryConnectionSchema,
   SanitizedQoveryConnectionSchema,
   UpdateQoveryConnectionSchema
-} from "../models/providers/qovery/qovery-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/qovery-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerQoveryConnectionRouter = async (

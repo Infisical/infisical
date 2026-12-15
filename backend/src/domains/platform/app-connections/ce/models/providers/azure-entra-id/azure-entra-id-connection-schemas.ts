@@ -2,14 +2,7 @@ import { z } from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
-import { refineCredentialRotationMethod } from "../../credential-rotation/app-connection-credential-rotation-schemas";
-import { AzureConnectionFederatedCredentialSchema } from "../shared-azure/azure-managed-identity-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { AzureEntraIdConnectionMethod } from "./azure-entra-id-connection-enums";
 
 export const AzureEntraIdConnectionClientSecretInputCredentialsSchema = z.object({
@@ -71,28 +64,6 @@ export const ValidateAzureEntraIdConnectionCredentialsSchema = z.discriminatedUn
   })
 ]);
 
-export const CreateAzureEntraIdConnectionSchema = ValidateAzureEntraIdConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.AzureEntraId, {
-    supportsCredentialRotation: true
-  })
-).superRefine(refineCredentialRotationMethod(AzureEntraIdConnectionMethod.ClientSecret));
-
-export const UpdateAzureEntraIdConnectionSchema = z
-  .object({
-    credentials: z
-      .union([
-        AzureEntraIdConnectionClientSecretInputCredentialsSchema,
-        AzureEntraIdConnectionManagedIdentityInputCredentialsSchema
-      ])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.AzureEntraId).credentials)
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.AzureEntraId, {
-      supportsCredentialRotation: true
-    })
-  );
-
 const BaseAzureEntraIdConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureEntraId)
 });
@@ -110,34 +81,3 @@ export const AzureEntraIdConnectionSchema = z.intersection(
     })
   ])
 );
-
-export const SanitizedAzureEntraIdConnectionSchema = z.discriminatedUnion("method", [
-  BaseAzureEntraIdConnectionSchema.extend({
-    method: z.literal(AzureEntraIdConnectionMethod.ClientSecret),
-    credentials: AzureEntraIdConnectionClientSecretOutputCredentialsSchema.pick({
-      clientId: true,
-      tenantId: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureEntraId]} (Client Secret)` })
-  ),
-  BaseAzureEntraIdConnectionSchema.extend({
-    method: z.literal(AzureEntraIdConnectionMethod.ManagedIdentity),
-    credentials: AzureEntraIdConnectionManagedIdentityOutputCredentialsSchema.pick({
-      clientId: true,
-      tenantId: true
-    }).extend({
-      federatedCredential: AzureConnectionFederatedCredentialSchema
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureEntraId]} (Managed Identity)` })
-  )
-]);
-
-export const AzureEntraIdConnectionListItemSchema = z
-  .object({
-    name: z.literal("Azure Entra ID"),
-    app: z.literal(AppConnectionProvider.AzureEntraId),
-    methods: z.nativeEnum(AzureEntraIdConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureEntraId] }));

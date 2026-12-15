@@ -3,22 +3,22 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider, AWSRegion } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { S3CompatibleConnectionMethod, S3CompatibleProvider } from "./s3-compatible-connection-enums";
 
 const AWS_S3_HOSTNAME = new RE2(/^s3\.([a-z0-9-]+)\.amazonaws\.com$/);
+
 // the optional label is the bucket jurisdiction (eu, us, fedramp)
 const R2_HOSTNAME = new RE2(/^[a-f0-9]{32}(\.[a-z]+)?\.r2\.cloudflarestorage\.com$/);
+
 const OCI_HOSTNAME = new RE2(
   /^[a-z0-9-]+\.compat\.objectstorage\.([a-z0-9-]+)\.(?:oraclecloud\.com|oci\.customer-oci\.com)$/
 );
+
 const STORAGE_HOSTNAME = new RE2(/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$/);
+
 const SIGNING_REGION = new RE2(/^[a-zA-Z0-9_-]+$/);
+
 // MinIO and most other S3-compatible servers accept this region unless configured otherwise
 const DEFAULT_CUSTOM_HOSTNAME_REGION = "us-east-1";
 
@@ -154,17 +154,6 @@ export const S3CompatibleConnectionSchema = BaseS3CompatibleConnectionSchema.ext
   credentials: S3CompatibleConnectionAccessKeyCredentialsSchema
 });
 
-export const SanitizedS3CompatibleConnectionSchema = z.discriminatedUnion("method", [
-  BaseS3CompatibleConnectionSchema.extend({
-    method: z.literal(S3CompatibleConnectionMethod.AccessKey),
-    credentials: S3CompatibleConnectionAccessKeyCredentialsSchema.pick({
-      endpoint: true,
-      accessKeyId: true,
-      region: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.S3Compatible]} (Access Key)` }))
-]);
-
 export const ValidateS3CompatibleConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -175,23 +164,3 @@ export const ValidateS3CompatibleConnectionCredentialsSchema = z.discriminatedUn
     )
   })
 ]);
-
-export const CreateS3CompatibleConnectionSchema = ValidateS3CompatibleConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.S3Compatible)
-);
-
-export const UpdateS3CompatibleConnectionSchema = z
-  .object({
-    credentials: S3CompatibleConnectionAccessKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.S3Compatible).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.S3Compatible));
-
-export const S3CompatibleConnectionListItemSchema = z
-  .object({
-    name: z.literal("S3-Compatible Storage"),
-    app: z.literal(AppConnectionProvider.S3Compatible),
-    methods: z.nativeEnum(S3CompatibleConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.S3Compatible] }));

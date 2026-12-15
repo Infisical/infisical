@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateDopplerConnectionSchema,
   SanitizedDopplerConnectionSchema,
   UpdateDopplerConnectionSchema
-} from "../models/providers/doppler/doppler-connection-schema";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/doppler-connection-schema";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerDopplerConnectionRouter = async (

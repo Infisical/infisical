@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { NetScalerConnectionMethod } from "./netscaler-connection-enums";
 
 export const NetScalerConnectionBasicAuthCredentialsSchema = z.object({
@@ -39,19 +34,6 @@ export const NetScalerConnectionSchema = BaseNetScalerConnectionSchema.extend({
   credentials: NetScalerConnectionBasicAuthCredentialsSchema
 });
 
-export const SanitizedNetScalerConnectionSchema = z.discriminatedUnion("method", [
-  BaseNetScalerConnectionSchema.extend({
-    method: z.literal(NetScalerConnectionMethod.BasicAuth),
-    credentials: NetScalerConnectionBasicAuthCredentialsSchema.pick({
-      hostname: true,
-      port: true,
-      username: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.NetScaler]} (Basic Auth)` }))
-]);
-
 export const ValidateNetScalerConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -62,29 +44,3 @@ export const ValidateNetScalerConnectionCredentialsSchema = z.discriminatedUnion
     )
   })
 ]);
-
-export const CreateNetScalerConnectionSchema = ValidateNetScalerConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.NetScaler, {
-    supportsGateways: true
-  })
-);
-
-export const UpdateNetScalerConnectionSchema = z
-  .object({
-    credentials: NetScalerConnectionBasicAuthCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.NetScaler).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.NetScaler, {
-      supportsGateways: true
-    })
-  );
-
-export const NetScalerConnectionListItemSchema = z
-  .object({
-    name: z.literal("NetScaler"),
-    app: z.literal(AppConnectionProvider.NetScaler),
-    methods: z.nativeEnum(NetScalerConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.NetScaler] }));

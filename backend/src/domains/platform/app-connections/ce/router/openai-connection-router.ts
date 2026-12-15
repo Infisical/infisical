@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateOpenAIConnectionSchema,
   SanitizedOpenAIConnectionSchema,
   UpdateOpenAIConnectionSchema
-} from "../models/providers/openai/openai-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/openai-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerOpenAIConnectionRouter = async (

@@ -5,13 +5,13 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { TTerraformCloudOrganization } from "../models/providers/terraform-cloud/terraform-cloud-connection-types";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateTerraformCloudConnectionSchema,
   SanitizedTerraformCloudConnectionSchema,
   UpdateTerraformCloudConnectionSchema
-} from "../models/providers/terraform-cloud/terraform-cloud-connection-schemas";
-import { TTerraformCloudOrganization } from "../models/providers/terraform-cloud/terraform-cloud-connection-types";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/terraform-cloud-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerTerraformCloudConnectionRouter = async (

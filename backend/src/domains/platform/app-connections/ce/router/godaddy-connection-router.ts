@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateGoDaddyConnectionSchema,
   SanitizedGoDaddyConnectionSchema,
   UpdateGoDaddyConnectionSchema
-} from "../models/providers/godaddy/godaddy-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/godaddy-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerGoDaddyConnectionRouter = async (

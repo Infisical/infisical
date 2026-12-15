@@ -6,12 +6,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import { GCP_PROJECT_ID_PATTERN } from "../models/providers/gcp/gcp-connection-constants";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateGcpConnectionSchema,
   SanitizedGcpConnectionSchema,
   UpdateGcpConnectionSchema
-} from "../models/providers/gcp/gcp-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/gcp-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerGcpConnectionRouter = async (

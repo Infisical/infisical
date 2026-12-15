@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateNetlifyConnectionSchema,
-  NetlifyConnectionSchema,
-  ValidateNetlifyConnectionCredentialsSchema
-} from "./netlify-connection-schemas";
+import { NetlifyConnectionSchema, ValidateNetlifyConnectionCredentialsSchema } from "./netlify-connection-schemas";
 
 export type TNetlifyConnection = z.infer<typeof NetlifyConnectionSchema>;
 
-export type TNetlifyConnectionInput = z.infer<typeof CreateNetlifyConnectionSchema> & {
-  app: AppConnectionProvider.Netlify;
-};
+export type TNetlifyConnectionInput = z.infer<typeof ValidateNetlifyConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Netlify;
+  };
 
 export type TValidateNetlifyConnectionCredentialsSchema = typeof ValidateNetlifyConnectionCredentialsSchema;
 

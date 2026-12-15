@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateLinearConnectionSchema,
   SanitizedLinearConnectionSchema,
   UpdateLinearConnectionSchema
-} from "../models/providers/linear/linear-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/linear-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerLinearConnectionRouter = async (

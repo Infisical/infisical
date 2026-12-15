@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../../../ce/models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../../../ce/models/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../../../ce/models/app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../../../ce/models/app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../../../ce/models/app-connection-schemas";
 import { ChefConnectionMethod } from "./chef-connection-enums";
 
 export const ChefConnectionUserKeyCredentialsSchema = z.object({
@@ -51,13 +46,6 @@ export const ChefConnectionSchema = BaseChefConnectionSchema.extend({
   credentials: ChefConnectionUserKeyCredentialsSchema
 });
 
-export const SanitizedChefConnectionSchema = z.discriminatedUnion("method", [
-  BaseChefConnectionSchema.extend({
-    method: z.literal(ChefConnectionMethod.UserKey),
-    credentials: ChefConnectionUserKeyCredentialsSchema.pick({ serverUrl: true, orgName: true, userName: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Chef]} (User Key)` }))
-]);
-
 export const ValidateChefConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal(ChefConnectionMethod.UserKey).describe(AppConnections.CREATE(AppConnectionProvider.Chef).method),
@@ -66,29 +54,3 @@ export const ValidateChefConnectionCredentialsSchema = z.discriminatedUnion("met
     )
   })
 ]);
-
-export const CreateChefConnectionSchema = ValidateChefConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Chef, {
-    supportsGateways: true
-  })
-);
-
-export const UpdateChefConnectionSchema = z
-  .object({
-    credentials: ChefConnectionUserKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Chef).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Chef, {
-      supportsGateways: true
-    })
-  );
-
-export const ChefConnectionListItemSchema = z
-  .object({
-    name: z.literal("Chef"),
-    app: z.literal(AppConnectionProvider.Chef),
-    methods: z.nativeEnum(ChefConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Chef] }));

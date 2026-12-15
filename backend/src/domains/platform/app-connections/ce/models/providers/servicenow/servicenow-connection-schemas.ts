@@ -4,12 +4,7 @@ import { removeTrailingSlash } from "@app/lib/fn";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { ServiceNowConnectionMethod } from "./servicenow-connection-enums";
 
 export const ServiceNowConnectionBasicAuthCredentialsSchema = z.object({
@@ -54,13 +49,6 @@ export const ServiceNowConnectionSchema = BaseServiceNowConnectionSchema.extend(
   credentials: ServiceNowConnectionBasicAuthCredentialsSchema
 });
 
-export const SanitizedServiceNowConnectionSchema = z.discriminatedUnion("method", [
-  BaseServiceNowConnectionSchema.extend({
-    method: z.literal(ServiceNowConnectionMethod.BasicAuth),
-    credentials: ServiceNowConnectionBasicAuthCredentialsSchema.pick({ instanceUrl: true, username: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.ServiceNow]} (Basic Auth)` }))
-]);
-
 export const ValidateServiceNowConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -71,23 +59,3 @@ export const ValidateServiceNowConnectionCredentialsSchema = z.discriminatedUnio
     )
   })
 ]);
-
-export const CreateServiceNowConnectionSchema = ValidateServiceNowConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.ServiceNow)
-);
-
-export const UpdateServiceNowConnectionSchema = z
-  .object({
-    credentials: ServiceNowConnectionBasicAuthCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.ServiceNow).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.ServiceNow));
-
-export const ServiceNowConnectionListItemSchema = z
-  .object({
-    name: z.literal("ServiceNow"),
-    app: z.literal(AppConnectionProvider.ServiceNow),
-    methods: z.nativeEnum(ServiceNowConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.ServiceNow] }));

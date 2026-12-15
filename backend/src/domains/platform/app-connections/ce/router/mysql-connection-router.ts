@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateMySqlConnectionSchema,
   SanitizedMySqlConnectionSchema,
   UpdateMySqlConnectionSchema
-} from "../models/providers/mysql/mysql-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/mysql-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerMySqlConnectionRouter = async (

@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateSshConnectionSchema,
   SshConnectionConfigurationSchema,
   SshConnectionSchema,
   ValidateSshConnectionCredentialsSchema
@@ -12,9 +12,10 @@ import {
 
 export type TSshConnection = z.infer<typeof SshConnectionSchema>;
 
-export type TSshConnectionInput = z.infer<typeof CreateSshConnectionSchema> & {
-  app: AppConnectionProvider.SSH;
-};
+export type TSshConnectionInput = z.infer<typeof ValidateSshConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.SSH;
+  };
 
 export type TSshConnectionConfiguration = z.infer<typeof SshConnectionConfigurationSchema>;
 

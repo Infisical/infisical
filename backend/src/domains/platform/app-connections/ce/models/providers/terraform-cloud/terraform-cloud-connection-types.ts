@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateTerraformCloudConnectionSchema,
   TerraformCloudConnectionSchema,
   ValidateTerraformCloudConnectionCredentialsSchema
 } from "./terraform-cloud-connection-schemas";
 
 export type TTerraformCloudConnection = z.infer<typeof TerraformCloudConnectionSchema>;
 
-export type TTerraformCloudConnectionInput = z.infer<typeof CreateTerraformCloudConnectionSchema> & {
-  app: AppConnectionProvider.TerraformCloud;
-};
+export type TTerraformCloudConnectionInput = z.infer<typeof ValidateTerraformCloudConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.TerraformCloud;
+  };
 
 export type TValidateTerraformCloudConnectionCredentialsSchema =
   typeof ValidateTerraformCloudConnectionCredentialsSchema;

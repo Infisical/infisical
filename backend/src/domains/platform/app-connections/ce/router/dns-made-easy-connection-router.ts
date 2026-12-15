@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateDNSMadeEasyConnectionSchema,
   SanitizedDNSMadeEasyConnectionSchema,
   UpdateDNSMadeEasyConnectionSchema
-} from "../models/providers/dns-made-easy/dns-made-easy-connection-schema";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/dns-made-easy-connection-schema";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerDNSMadeEasyConnectionRouter = async (

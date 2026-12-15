@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateWindmillConnectionSchema,
-  ValidateWindmillConnectionCredentialsSchema,
-  WindmillConnectionSchema
-} from "./windmill-connection-schemas";
+import { ValidateWindmillConnectionCredentialsSchema, WindmillConnectionSchema } from "./windmill-connection-schemas";
 
 export type TWindmillConnection = z.infer<typeof WindmillConnectionSchema>;
 
-export type TWindmillConnectionInput = z.infer<typeof CreateWindmillConnectionSchema> & {
-  app: AppConnectionProvider.Windmill;
-};
+export type TWindmillConnectionInput = z.infer<typeof ValidateWindmillConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Windmill;
+  };
 
 export type TValidateWindmillConnectionCredentialsSchema = typeof ValidateWindmillConnectionCredentialsSchema;
 

@@ -1,12 +1,7 @@
 import { z } from "zod";
 
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { WinRMConnectionMethod } from "./winrm-connection-enums";
 
 export const WinRMUsernamePasswordCredentialsSchema = z.object({
@@ -50,44 +45,9 @@ export const WinRMConnectionSchema = BaseWinRMConnectionSchema.extend({
   credentials: WinRMUsernamePasswordCredentialsSchema
 });
 
-export const SanitizedWinRMConnectionSchema = z.discriminatedUnion("method", [
-  BaseWinRMConnectionSchema.extend({
-    method: z.literal(WinRMConnectionMethod.UsernamePassword),
-    // Never return the password.
-    credentials: WinRMUsernamePasswordCredentialsSchema.pick({
-      host: true,
-      port: true,
-      username: true,
-      sslEnabled: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.WinRM]} (Username and Password)` })
-  )
-]);
-
 export const ValidateWinRMConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal(WinRMConnectionMethod.UsernamePassword),
     credentials: WinRMUsernamePasswordCredentialsSchema
   })
 ]);
-
-export const CreateWinRMConnectionSchema = ValidateWinRMConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.WinRM, { supportsGateways: true })
-);
-
-export const UpdateWinRMConnectionSchema = z
-  .object({
-    credentials: WinRMUsernamePasswordCredentialsSchema.optional()
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.WinRM, { supportsGateways: true }));
-
-export const WinRMConnectionListItemSchema = z
-  .object({
-    name: z.literal("Windows (WinRM)"),
-    app: z.literal(AppConnectionProvider.WinRM),
-    methods: z.nativeEnum(WinRMConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.WinRM] }));

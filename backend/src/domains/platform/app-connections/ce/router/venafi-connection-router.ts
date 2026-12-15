@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateVenafiConnectionSchema,
   SanitizedVenafiConnectionSchema,
   UpdateVenafiConnectionSchema
-} from "../models/providers/venafi/venafi-connection-schema";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/venafi-connection-schema";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerVenafiConnectionRouter = async (

@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateAzureBlobStorageConnectionSchema,
   SanitizedAzureBlobStorageConnectionSchema,
   UpdateAzureBlobStorageConnectionSchema
-} from "../models/providers/azure-blob-storage/azure-blob-storage-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/azure-blob-storage-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerAzureBlobStorageConnectionRouter = async (

@@ -38,8 +38,12 @@ catalog, and the code that talks to each provider.
 - `models/`: `AppConnection` (the entity: scope, gateway route, credential and rotation changes), `ConnectionScope`,
   `GatewayRoute`, `ConnectionMethod` (what a provider and auth method require or allow, read from its
   `PROVIDER_TRAITS` table: a gateway, a GitHub App, a rotation strategy, a bound external account),
-  `ProductConnectionCatalog`, and each provider's enums, schemas and types under `providers/<name>/`. Models import
-  no other layer of this domain. Request types (DTOs) live in the `service.ts` that takes them, queue payloads in
+  `ProductConnectionCatalog`, and each provider's enums, credential schemas and types under `providers/<name>/`.
+  Models import no other layer of this domain. `BaseAppConnectionSchema` is written out rather than derived from the
+  table's row schema, so a new column reaches the API only when it is added there. The HTTP schemas (each provider's
+  `Sanitized*`, `Create*`, `Update*` and `*ListItemSchema`, and the generic create and update fields) live in
+  `router/schemas/`; a provider's `T*ConnectionInput` is its `Validate*CredentialsSchema` plus
+  `TAppConnectionCreateFields`. Request types (DTOs) live in the `service.ts` that takes them, queue payloads in
   `services/scheduled-rotation/service.ts`, and the rotation provider contract in `services/dependencies.ts`.
   `models/credential-rotation/`: `CredentialRotation` (one method per change: `pause`, `resume`, `reschedule`,
   `recordSuccess`, `recordFailure`) and `RotationSchedule` (when the next run is). The connection's
@@ -84,7 +88,7 @@ four `ce/module` services of `domains/platform/gateway`. A provider that tunnels
 
 ## Adding a provider
 
-Add its folder under `models/providers/` and `clients/`, then register it in `app-connection-enums.ts`,
+Add its folder under `models/providers/` and `clients/`, its HTTP schemas in `router/schemas/`, then register it in `app-connection-enums.ts`,
 `app-connection-maps.ts`, `app-connection-types.ts`, `app-connection-credential-schema-map.ts`,
 `getAppConnectionMethodName`, the maps in `clients/connection-provider-registry.ts` (`listAppConnectionOptions`,
 `validateAppConnectionCredentials`, and `TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM` only if it supports
@@ -128,9 +132,6 @@ exception goes.
 - **`AppConnectionsModule.providerRegistry` is the concrete `ConnectionProviderRegistry`**, because the options
   route needs the precise option types `listOptions` returns, which `TConnectionProviderRegistry` doesn't declare.
 - **`router/types.ts` imports `clients/`** for the types of the provider services the routes call.
-- **API schemas in `models/` read `@app/db/schemas/app-connections` and `slugSchema`** (`app-connection-schemas.ts`
-  and the provider schemas built on it), because every provider's request and response schema starts from the row
-  schema. Move them to `router/` together with the provider schemas.
 
 The overrides for this domain in `backend/.oxlintrc.json` list exactly the files those last two need. Shrink them as
 the exceptions go.

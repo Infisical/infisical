@@ -6,13 +6,13 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnections } from "../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { PanOsObjectNameSchema } from "../models/providers/palo-alto-networks/palo-alto-networks-connection-schemas";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreatePaloAltoNetworksConnectionSchema,
   SanitizedPaloAltoNetworksConnectionSchema,
-  UpdatePaloAltoNetworksConnectionSchema,
-  PanOsObjectNameSchema
-} from "../models/providers/palo-alto-networks/palo-alto-networks-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+  UpdatePaloAltoNetworksConnectionSchema
+} from "./schemas/palo-alto-networks-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerPaloAltoNetworksConnectionRouter = async (

@@ -5,12 +5,7 @@ import { isValidHostname } from "@app/lib/validator/validate-hostname";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { RedfishConnectionMethod } from "./redfish-connection-enums";
 
 export const RedfishConnectionBasicAuthCredentialsSchema = z.object({
@@ -53,19 +48,6 @@ export const RedfishConnectionSchema = BaseRedfishConnectionSchema.extend({
   credentials: RedfishConnectionBasicAuthCredentialsSchema
 });
 
-export const SanitizedRedfishConnectionSchema = z.discriminatedUnion("method", [
-  BaseRedfishConnectionSchema.extend({
-    method: z.literal(RedfishConnectionMethod.BasicAuth),
-    credentials: RedfishConnectionBasicAuthCredentialsSchema.pick({
-      hostname: true,
-      port: true,
-      username: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Redfish]} (Basic Auth)` }))
-]);
-
 export const ValidateRedfishConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -76,29 +58,3 @@ export const ValidateRedfishConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateRedfishConnectionSchema = ValidateRedfishConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Redfish, {
-    supportsGateways: true
-  })
-);
-
-export const UpdateRedfishConnectionSchema = z
-  .object({
-    credentials: RedfishConnectionBasicAuthCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Redfish).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Redfish, {
-      supportsGateways: true
-    })
-  );
-
-export const RedfishConnectionListItemSchema = z
-  .object({
-    name: z.literal("Redfish"),
-    app: z.literal(AppConnectionProvider.Redfish),
-    methods: z.nativeEnum(RedfishConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Redfish] }));

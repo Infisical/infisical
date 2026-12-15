@@ -5,13 +5,13 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { HumanitecOrgWithApps } from "../models/providers/humanitec/humanitec-connection-types";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateHumanitecConnectionSchema,
   SanitizedHumanitecConnectionSchema,
   UpdateHumanitecConnectionSchema
-} from "../models/providers/humanitec/humanitec-connection-schemas";
-import { HumanitecOrgWithApps } from "../models/providers/humanitec/humanitec-connection-types";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/humanitec-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerHumanitecConnectionRouter = async (

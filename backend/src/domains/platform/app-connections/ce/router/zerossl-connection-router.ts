@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateZeroSslConnectionSchema,
   SanitizedZeroSslConnectionSchema,
   UpdateZeroSslConnectionSchema
-} from "../models/providers/zerossl/zerossl-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/zerossl-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerZeroSslConnectionRouter = async (

@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateDatadogConnectionSchema,
-  DatadogConnectionSchema,
-  ValidateDatadogConnectionCredentialsSchema
-} from "./datadog-connection-schemas";
+import { DatadogConnectionSchema, ValidateDatadogConnectionCredentialsSchema } from "./datadog-connection-schemas";
 
 export type TDatadogConnection = z.infer<typeof DatadogConnectionSchema>;
 
-export type TDatadogConnectionInput = z.infer<typeof CreateDatadogConnectionSchema> & {
-  app: AppConnectionProvider.Datadog;
-};
+export type TDatadogConnectionInput = z.infer<typeof ValidateDatadogConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Datadog;
+  };
 
 export type TValidateDatadogConnectionCredentialsSchema = typeof ValidateDatadogConnectionCredentialsSchema;
 

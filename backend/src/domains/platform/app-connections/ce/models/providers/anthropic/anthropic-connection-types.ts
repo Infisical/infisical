@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   AnthropicConnectionSchema,
-  CreateAnthropicConnectionSchema,
   ValidateAnthropicConnectionCredentialsSchema
 } from "./anthropic-connection-schemas";
 
 export type TAnthropicConnection = z.infer<typeof AnthropicConnectionSchema>;
 
-export type TAnthropicConnectionInput = z.infer<typeof CreateAnthropicConnectionSchema> & {
-  app: AppConnectionProvider.Anthropic;
-};
+export type TAnthropicConnectionInput = z.infer<typeof ValidateAnthropicConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Anthropic;
+  };
 
 export type TValidateAnthropicConnectionCredentialsSchema = typeof ValidateAnthropicConnectionCredentialsSchema;
 

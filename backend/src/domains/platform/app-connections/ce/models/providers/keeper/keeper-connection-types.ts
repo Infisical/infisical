@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateKeeperConnectionSchema,
-  KeeperConnectionSchema,
-  ValidateKeeperConnectionCredentialsSchema
-} from "./keeper-connection-schemas";
+import { KeeperConnectionSchema, ValidateKeeperConnectionCredentialsSchema } from "./keeper-connection-schemas";
 
 export type TKeeperConnection = z.infer<typeof KeeperConnectionSchema>;
 
-export type TKeeperConnectionInput = z.infer<typeof CreateKeeperConnectionSchema> & {
-  app: AppConnectionProvider.Keeper;
-};
+export type TKeeperConnectionInput = z.infer<typeof ValidateKeeperConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Keeper;
+  };
 
 export type TValidateKeeperConnectionCredentialsSchema = typeof ValidateKeeperConnectionCredentialsSchema;
 

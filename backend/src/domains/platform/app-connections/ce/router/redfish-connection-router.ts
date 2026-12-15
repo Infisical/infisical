@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateRedfishConnectionSchema,
   SanitizedRedfishConnectionSchema,
   UpdateRedfishConnectionSchema
-} from "../models/providers/redfish/redfish-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/redfish-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerRedfishConnectionRouter = async (

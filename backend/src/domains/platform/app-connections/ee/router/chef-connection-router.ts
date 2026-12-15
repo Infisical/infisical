@@ -11,7 +11,7 @@ import {
   CreateChefConnectionSchema,
   SanitizedChefConnectionSchema,
   UpdateChefConnectionSchema
-} from "../models/providers/chef/chef-connection-schemas";
+} from "./schemas/chef-connection-schemas";
 
 export const registerChefConnectionRouter = async (
   server: FastifyZodProvider,

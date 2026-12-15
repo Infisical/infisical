@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateVenafiConnectionSchema,
-  ValidateVenafiConnectionCredentialsSchema,
-  VenafiConnectionSchema
-} from "./venafi-connection-schema";
+import { ValidateVenafiConnectionCredentialsSchema, VenafiConnectionSchema } from "./venafi-connection-schema";
 
 export type TVenafiConnection = z.infer<typeof VenafiConnectionSchema>;
 
-export type TVenafiConnectionInput = z.infer<typeof CreateVenafiConnectionSchema> & {
-  app: AppConnectionProvider.Venafi;
-};
+export type TVenafiConnectionInput = z.infer<typeof ValidateVenafiConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Venafi;
+  };
 
 export type TValidateVenafiConnectionCredentialsSchema = typeof ValidateVenafiConnectionCredentialsSchema;
 

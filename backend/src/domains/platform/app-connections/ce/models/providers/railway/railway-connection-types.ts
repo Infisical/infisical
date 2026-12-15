@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateRailwayConnectionSchema,
-  RailwayConnectionSchema,
-  ValidateRailwayConnectionCredentialsSchema
-} from "./railway-connection-schemas";
+import { RailwayConnectionSchema, ValidateRailwayConnectionCredentialsSchema } from "./railway-connection-schemas";
 
 export type TRailwayConnection = z.infer<typeof RailwayConnectionSchema>;
 
-export type TRailwayConnectionInput = z.infer<typeof CreateRailwayConnectionSchema> & {
-  app: AppConnectionProvider.Railway;
-};
+export type TRailwayConnectionInput = z.infer<typeof ValidateRailwayConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Railway;
+  };
 
 export type TValidateRailwayConnectionCredentialsSchema = typeof ValidateRailwayConnectionCredentialsSchema;
 

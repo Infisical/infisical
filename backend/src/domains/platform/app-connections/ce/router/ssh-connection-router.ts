@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateSshConnectionSchema,
   SanitizedSshConnectionSchema,
   UpdateSshConnectionSchema
-} from "../models/providers/ssh/ssh-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/ssh-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerSshConnectionRouter = async (

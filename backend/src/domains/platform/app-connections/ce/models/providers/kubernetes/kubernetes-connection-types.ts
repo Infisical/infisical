@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateKubernetesConnectionSchema,
   KubernetesConnectionSchema,
   KubernetesServiceAccountTokenCredentialsSchema,
   ValidateKubernetesConnectionCredentialsSchema
@@ -12,9 +12,10 @@ import {
 
 export type TKubernetesConnection = z.infer<typeof KubernetesConnectionSchema>;
 
-export type TKubernetesConnectionInput = z.infer<typeof CreateKubernetesConnectionSchema> & {
-  app: AppConnectionProvider.Kubernetes;
-};
+export type TKubernetesConnectionInput = z.infer<typeof ValidateKubernetesConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Kubernetes;
+  };
 
 export type TValidateKubernetesConnectionCredentialsSchema = typeof ValidateKubernetesConnectionCredentialsSchema;
 

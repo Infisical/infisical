@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateOctopusDeployConnectionSchema,
   OctopusDeployConnectionSchema,
   ValidateOctopusDeployConnectionCredentialsSchema
 } from "./octopus-deploy-connection-schemas";
 
 export type TOctopusDeployConnection = z.infer<typeof OctopusDeployConnectionSchema>;
 
-export type TOctopusDeployConnectionInput = z.infer<typeof CreateOctopusDeployConnectionSchema> & {
-  app: AppConnectionProvider.OctopusDeploy;
-};
+export type TOctopusDeployConnectionInput = z.infer<typeof ValidateOctopusDeployConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.OctopusDeploy;
+  };
 
 export type TValidateOctopusDeployConnectionCredentialsSchema = typeof ValidateOctopusDeployConnectionCredentialsSchema;
 

@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreatePostgresConnectionSchema,
   SanitizedPostgresConnectionSchema,
   UpdatePostgresConnectionSchema
-} from "../models/providers/postgres/postgres-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/postgres-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerPostgresConnectionRouter = async (

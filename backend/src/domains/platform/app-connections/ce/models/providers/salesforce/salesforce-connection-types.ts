@@ -2,18 +2,19 @@ import { z } from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateSalesforceConnectionSchema,
   SalesforceConnectionSchema,
   ValidateSalesforceConnectionCredentialsSchema
 } from "./salesforce-connection-schemas";
 
 export type TSalesforceConnection = z.infer<typeof SalesforceConnectionSchema>;
 
-export type TSalesforceConnectionInput = z.infer<typeof CreateSalesforceConnectionSchema> & {
-  app: AppConnectionProvider.Salesforce;
-};
+export type TSalesforceConnectionInput = z.infer<typeof ValidateSalesforceConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Salesforce;
+  };
 
 export type TValidateSalesforceConnectionCredentialsSchema = typeof ValidateSalesforceConnectionCredentialsSchema;
 

@@ -2,10 +2,10 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import { IntuneRevocationErrorCode } from "./microsoft-intune-connection-enums";
 import {
-  CreateMicrosoftIntuneConnectionSchema,
   MicrosoftIntuneConnectionClientSecretOutputCredentialsSchema,
   MicrosoftIntuneConnectionSchema,
   ValidateMicrosoftIntuneConnectionCredentialsSchema
@@ -13,9 +13,10 @@ import {
 
 export type TMicrosoftIntuneConnection = z.infer<typeof MicrosoftIntuneConnectionSchema>;
 
-export type TMicrosoftIntuneConnectionInput = z.infer<typeof CreateMicrosoftIntuneConnectionSchema> & {
-  app: AppConnectionProvider.MicrosoftIntune;
-};
+export type TMicrosoftIntuneConnectionInput = z.infer<typeof ValidateMicrosoftIntuneConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.MicrosoftIntune;
+  };
 
 export type TValidateMicrosoftIntuneConnectionCredentialsSchema =
   typeof ValidateMicrosoftIntuneConnectionCredentialsSchema;

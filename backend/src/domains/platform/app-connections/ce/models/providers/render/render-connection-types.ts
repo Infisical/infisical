@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateRenderConnectionSchema,
-  RenderConnectionSchema,
-  ValidateRenderConnectionCredentialsSchema
-} from "./render-connection-schema";
+import { RenderConnectionSchema, ValidateRenderConnectionCredentialsSchema } from "./render-connection-schema";
 
 export type TRenderConnection = z.infer<typeof RenderConnectionSchema>;
 
-export type TRenderConnectionInput = z.infer<typeof CreateRenderConnectionSchema> & {
-  app: AppConnectionProvider.Render;
-};
+export type TRenderConnectionInput = z.infer<typeof ValidateRenderConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Render;
+  };
 
 export type TValidateRenderConnectionCredentialsSchema = typeof ValidateRenderConnectionCredentialsSchema;
 

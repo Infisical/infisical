@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateAuth0ConnectionSchema,
   SanitizedAuth0ConnectionSchema,
   UpdateAuth0ConnectionSchema
-} from "../models/providers/auth0/auth0-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/auth0-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerAuth0ConnectionRouter = async (

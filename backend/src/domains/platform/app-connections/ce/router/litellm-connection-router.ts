@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateLiteLLMConnectionSchema,
   SanitizedLiteLLMConnectionSchema,
   UpdateLiteLLMConnectionSchema
-} from "../models/providers/litellm/litellm-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/litellm-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 const LiteLLMListItemSchema = z.object({ id: z.string(), name: z.string() });

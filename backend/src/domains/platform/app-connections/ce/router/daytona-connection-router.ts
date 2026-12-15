@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateDaytonaConnectionSchema,
   SanitizedDaytonaConnectionSchema,
   UpdateDaytonaConnectionSchema
-} from "../models/providers/daytona/daytona-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/daytona-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerDaytonaConnectionRouter = async (

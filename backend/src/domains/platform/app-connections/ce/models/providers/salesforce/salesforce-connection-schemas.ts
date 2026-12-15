@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { SalesforceConnectionMethod } from "./salesforce-connection-enums";
 
 export const SalesforceConnectionClientCredentialsCredentialsSchema = z.object({
@@ -42,17 +37,6 @@ export const SalesforceConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedSalesforceConnectionSchema = z.discriminatedUnion("method", [
-  BaseSalesforceConnectionSchema.extend({
-    method: z.literal(SalesforceConnectionMethod.ClientCredentials),
-    credentials: SalesforceConnectionClientCredentialsCredentialsSchema.pick({
-      instanceUrl: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Salesforce]} (Client Credentials)` })
-  )
-]);
-
 export const ValidateSalesforceConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -63,23 +47,3 @@ export const ValidateSalesforceConnectionCredentialsSchema = z.discriminatedUnio
     )
   })
 ]);
-
-export const CreateSalesforceConnectionSchema = ValidateSalesforceConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Salesforce)
-);
-
-export const UpdateSalesforceConnectionSchema = z
-  .object({
-    credentials: SalesforceConnectionClientCredentialsCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Salesforce).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Salesforce));
-
-export const SalesforceConnectionListItemSchema = z
-  .object({
-    name: z.literal("Salesforce"),
-    app: z.literal(AppConnectionProvider.Salesforce),
-    methods: z.nativeEnum(SalesforceConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Salesforce] }));

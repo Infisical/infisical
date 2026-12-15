@@ -10,428 +10,329 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import {
   ChefConnectionListItemSchema,
   SanitizedChefConnectionSchema
-} from "../../ee/models/providers/chef/chef-connection-schemas";
+} from "../../ee/router/schemas/chef-connection-schemas";
 import {
   OCIConnectionListItemSchema,
   SanitizedOCIConnectionSchema
-} from "../../ee/models/providers/oci/oci-connection-schemas";
+} from "../../ee/router/schemas/oci-connection-schemas";
 import {
   OracleDBConnectionListItemSchema,
   SanitizedOracleDBConnectionSchema
-} from "../../ee/models/providers/oracledb/oracledb-connection-schemas";
+} from "../../ee/router/schemas/oracledb-connection-schemas";
 import { AppConnections } from "../models/app-connection-api-docs";
 import {
   OnePassConnectionListItemSchema,
   SanitizedOnePassConnectionSchema
-} from "../models/providers/1password/1password-connection-schemas";
-import {
-  ADCSConnectionListItemSchema,
-  SanitizedADCSConnectionSchema
-} from "../models/providers/adcs/adcs-connection-schemas";
+} from "./schemas/1password-connection-schemas";
+import { ADCSConnectionListItemSchema, SanitizedADCSConnectionSchema } from "./schemas/adcs-connection-schemas";
 import {
   AnthropicConnectionListItemSchema,
   SanitizedAnthropicConnectionSchema
-} from "../models/providers/anthropic/anthropic-connection-schemas";
-import {
-  Auth0ConnectionListItemSchema,
-  SanitizedAuth0ConnectionSchema
-} from "../models/providers/auth0/auth0-connection-schemas";
-import {
-  AwsConnectionListItemSchema,
-  SanitizedAwsConnectionSchema
-} from "../models/providers/aws/aws-connection-schemas";
+} from "./schemas/anthropic-connection-schemas";
+import { Auth0ConnectionListItemSchema, SanitizedAuth0ConnectionSchema } from "./schemas/auth0-connection-schemas";
+import { AwsConnectionListItemSchema, SanitizedAwsConnectionSchema } from "./schemas/aws-connection-schemas";
 import {
   AzureADCSConnectionListItemSchema,
   SanitizedAzureADCSConnectionSchema
-} from "../models/providers/azure-adcs/azure-adcs-connection-schemas";
+} from "./schemas/azure-adcs-connection-schemas";
 import {
   AzureAppConfigurationConnectionListItemSchema,
   SanitizedAzureAppConfigurationConnectionSchema
-} from "../models/providers/azure-app-configuration/azure-app-configuration-connection-schemas";
+} from "./schemas/azure-app-configuration-connection-schemas";
 import {
   AzureBlobStorageConnectionListItemSchema,
   SanitizedAzureBlobStorageConnectionSchema
-} from "../models/providers/azure-blob-storage/azure-blob-storage-connection-schemas";
+} from "./schemas/azure-blob-storage-connection-schemas";
 import {
   AzureClientSecretsConnectionListItemSchema,
   SanitizedAzureClientSecretsConnectionSchema
-} from "../models/providers/azure-client-secrets/azure-client-secrets-connection-schemas";
+} from "./schemas/azure-client-secrets-connection-schemas";
 import {
   AzureDevOpsConnectionListItemSchema,
   SanitizedAzureDevOpsConnectionSchema
-} from "../models/providers/azure-devops/azure-devops-schemas";
+} from "./schemas/azure-devops-schemas";
 import {
   AzureDnsConnectionListItemSchema,
   SanitizedAzureDnsConnectionSchema
-} from "../models/providers/azure-dns/azure-dns-connection-schema";
+} from "./schemas/azure-dns-connection-schema";
 import {
   AzureEntraIdConnectionListItemSchema,
   SanitizedAzureEntraIdConnectionSchema
-} from "../models/providers/azure-entra-id/azure-entra-id-connection-schemas";
+} from "./schemas/azure-entra-id-connection-schemas";
 import {
   AzureKeyVaultConnectionListItemSchema,
   SanitizedAzureKeyVaultConnectionSchema
-} from "../models/providers/azure-key-vault/azure-key-vault-connection-schemas";
+} from "./schemas/azure-key-vault-connection-schemas";
 import {
   BitbucketConnectionListItemSchema,
   SanitizedBitbucketConnectionSchema
-} from "../models/providers/bitbucket/bitbucket-connection-schemas";
+} from "./schemas/bitbucket-connection-schemas";
 import {
   BuildkiteConnectionListItemSchema,
   SanitizedBuildkiteConnectionSchema
-} from "../models/providers/buildkite/buildkite-connection-schemas";
-import {
-  CamundaConnectionListItemSchema,
-  SanitizedCamundaConnectionSchema
-} from "../models/providers/camunda/camunda-connection-schema";
+} from "./schemas/buildkite-connection-schemas";
+import { CamundaConnectionListItemSchema, SanitizedCamundaConnectionSchema } from "./schemas/camunda-connection-schema";
 import {
   ChecklyConnectionListItemSchema,
   SanitizedChecklyConnectionSchema
-} from "../models/providers/checkly/checkly-connection-schemas";
+} from "./schemas/checkly-connection-schemas";
 import {
   CircleCIConnectionListItemSchema,
   SanitizedCircleCIConnectionSchema
-} from "../models/providers/circleci/circleci-connection-schemas";
+} from "./schemas/circleci-connection-schemas";
 import {
   ClickHouseConnectionListItemSchema,
   SanitizedClickHouseConnectionSchema
-} from "../models/providers/clickhouse/clickhouse-connection-schemas";
+} from "./schemas/clickhouse-connection-schemas";
 import {
   Cloud66ConnectionListItemSchema,
   SanitizedCloud66ConnectionSchema
-} from "../models/providers/cloud-66/cloud-66-connection-schemas";
+} from "./schemas/cloud-66-connection-schemas";
 import {
   CloudflareConnectionListItemSchema,
   SanitizedCloudflareConnectionSchema
-} from "../models/providers/cloudflare/cloudflare-connection-schema";
-import {
-  ConvexConnectionListItemSchema,
-  SanitizedConvexConnectionSchema
-} from "../models/providers/convex/convex-connection-schemas";
+} from "./schemas/cloudflare-connection-schema";
+import { ConvexConnectionListItemSchema, SanitizedConvexConnectionSchema } from "./schemas/convex-connection-schemas";
 import {
   CoolifyConnectionListItemSchema,
   SanitizedCoolifyConnectionSchema
-} from "../models/providers/coolify/coolify-connection-schemas";
+} from "./schemas/coolify-connection-schemas";
 import {
   DatabricksConnectionListItemSchema,
   SanitizedDatabricksConnectionSchema
-} from "../models/providers/databricks/databricks-connection-schemas";
+} from "./schemas/databricks-connection-schemas";
 import {
   DatadogConnectionListItemSchema,
   SanitizedDatadogConnectionSchema
-} from "../models/providers/datadog/datadog-connection-schemas";
+} from "./schemas/datadog-connection-schemas";
 import {
   DaytonaConnectionListItemSchema,
   SanitizedDaytonaConnectionSchema
-} from "../models/providers/daytona/daytona-connection-schemas";
-import {
-  DbtConnectionListItemSchema,
-  SanitizedDbtConnectionSchema
-} from "../models/providers/dbt/dbt-connection-schemas";
-import {
-  DevinConnectionListItemSchema,
-  SanitizedDevinConnectionSchema
-} from "../models/providers/devin/devin-connection-schemas";
+} from "./schemas/daytona-connection-schemas";
+import { DbtConnectionListItemSchema, SanitizedDbtConnectionSchema } from "./schemas/dbt-connection-schemas";
+import { DevinConnectionListItemSchema, SanitizedDevinConnectionSchema } from "./schemas/devin-connection-schemas";
 import {
   DigiCertConnectionListItemSchema,
   SanitizedDigiCertConnectionSchema
-} from "../models/providers/digicert/digicert-connection-schemas";
+} from "./schemas/digicert-connection-schemas";
 import {
   DigitalOceanConnectionListItemSchema,
   SanitizedDigitalOceanConnectionSchema
-} from "../models/providers/digital-ocean/digital-ocean-connection-schemas";
+} from "./schemas/digital-ocean-connection-schemas";
 import {
   DNSMadeEasyConnectionListItemSchema,
   SanitizedDNSMadeEasyConnectionSchema
-} from "../models/providers/dns-made-easy/dns-made-easy-connection-schema";
-import {
-  DopplerConnectionListItemSchema,
-  SanitizedDopplerConnectionSchema
-} from "../models/providers/doppler/doppler-connection-schema";
+} from "./schemas/dns-made-easy-connection-schema";
+import { DopplerConnectionListItemSchema, SanitizedDopplerConnectionSchema } from "./schemas/doppler-connection-schema";
 import {
   ExternalInfisicalConnectionListItemSchema,
   SanitizedExternalInfisicalConnectionSchema
-} from "../models/providers/external-infisical/external-infisical-connection-schemas";
+} from "./schemas/external-infisical-connection-schemas";
 import {
   F5BigIpConnectionListItemSchema,
   SanitizedF5BigIpConnectionSchema
-} from "../models/providers/f5-big-ip/f5-big-ip-connection-schemas";
+} from "./schemas/f5-big-ip-connection-schemas";
 import {
   FireworksConnectionListItemSchema,
   SanitizedFireworksConnectionSchema
-} from "../models/providers/fireworks/fireworks-connection-schemas";
-import {
-  FlyioConnectionListItemSchema,
-  SanitizedFlyioConnectionSchema
-} from "../models/providers/flyio/flyio-connection-schemas";
-import {
-  GcpConnectionListItemSchema,
-  SanitizedGcpConnectionSchema
-} from "../models/providers/gcp/gcp-connection-schemas";
+} from "./schemas/fireworks-connection-schemas";
+import { FlyioConnectionListItemSchema, SanitizedFlyioConnectionSchema } from "./schemas/flyio-connection-schemas";
+import { GcpConnectionListItemSchema, SanitizedGcpConnectionSchema } from "./schemas/gcp-connection-schemas";
+import { GitHubConnectionListItemSchema, SanitizedGitHubConnectionSchema } from "./schemas/github-connection-schemas";
 import {
   GitHubRadarConnectionListItemSchema,
   SanitizedGitHubRadarConnectionSchema
-} from "../models/providers/github-radar/github-radar-connection-schemas";
-import {
-  GitHubConnectionListItemSchema,
-  SanitizedGitHubConnectionSchema
-} from "../models/providers/github/github-connection-schemas";
-import {
-  GitLabConnectionListItemSchema,
-  SanitizedGitLabConnectionSchema
-} from "../models/providers/gitlab/gitlab-connection-schemas";
+} from "./schemas/github-radar-connection-schemas";
+import { GitLabConnectionListItemSchema, SanitizedGitLabConnectionSchema } from "./schemas/gitlab-connection-schemas";
 import {
   GoDaddyConnectionListItemSchema,
   SanitizedGoDaddyConnectionSchema
-} from "../models/providers/godaddy/godaddy-connection-schemas";
+} from "./schemas/godaddy-connection-schemas";
 import {
   HasuraCloudConnectionListItemSchema,
   SanitizedHasuraCloudConnectionSchema
-} from "../models/providers/hasura-cloud/hasura-cloud-connection-schemas";
+} from "./schemas/hasura-cloud-connection-schemas";
 import {
   HCVaultConnectionListItemSchema,
   SanitizedHCVaultConnectionSchema
-} from "../models/providers/hc-vault/hc-vault-connection-schemas";
-import {
-  HerokuConnectionListItemSchema,
-  SanitizedHerokuConnectionSchema
-} from "../models/providers/heroku/heroku-connection-schemas";
+} from "./schemas/hc-vault-connection-schemas";
+import { HerokuConnectionListItemSchema, SanitizedHerokuConnectionSchema } from "./schemas/heroku-connection-schemas";
 import {
   HumanitecConnectionListItemSchema,
   SanitizedHumanitecConnectionSchema
-} from "../models/providers/humanitec/humanitec-connection-schemas";
+} from "./schemas/humanitec-connection-schemas";
 import {
   ImpervaConnectionListItemSchema,
   SanitizedImpervaConnectionSchema
-} from "../models/providers/imperva/imperva-connection-schemas";
+} from "./schemas/imperva-connection-schemas";
 import {
   IncidentIoConnectionListItemSchema,
   SanitizedIncidentIoConnectionSchema
-} from "../models/providers/incident-io/incident-io-connection-schemas";
+} from "./schemas/incident-io-connection-schemas";
 import {
   JenkinsConnectionListItemSchema,
   SanitizedJenkinsConnectionSchema
-} from "../models/providers/jenkins/jenkins-connection-schemas";
-import {
-  JiraConnectionListItemSchema,
-  SanitizedJiraConnectionSchema
-} from "../models/providers/jira/jira-connection-schemas";
-import {
-  KeeperConnectionListItemSchema,
-  SanitizedKeeperConnectionSchema
-} from "../models/providers/keeper/keeper-connection-schemas";
+} from "./schemas/jenkins-connection-schemas";
+import { JiraConnectionListItemSchema, SanitizedJiraConnectionSchema } from "./schemas/jira-connection-schemas";
+import { KeeperConnectionListItemSchema, SanitizedKeeperConnectionSchema } from "./schemas/keeper-connection-schemas";
 import {
   KempLoadMasterConnectionListItemSchema,
   SanitizedKempLoadMasterConnectionSchema
-} from "../models/providers/kemp-loadmaster/kemp-loadmaster-connection-schemas";
+} from "./schemas/kemp-loadmaster-connection-schemas";
 import {
   KubernetesConnectionListItemSchema,
   SanitizedKubernetesConnectionSchema
-} from "../models/providers/kubernetes/kubernetes-connection-schemas";
+} from "./schemas/kubernetes-connection-schemas";
 import {
   LaravelForgeConnectionListItemSchema,
   SanitizedLaravelForgeConnectionSchema
-} from "../models/providers/laravel-forge/laravel-forge-connection-schemas";
-import {
-  LdapConnectionListItemSchema,
-  SanitizedLdapConnectionSchema
-} from "../models/providers/ldap/ldap-connection-schemas";
-import {
-  LinearConnectionListItemSchema,
-  SanitizedLinearConnectionSchema
-} from "../models/providers/linear/linear-connection-schemas";
+} from "./schemas/laravel-forge-connection-schemas";
+import { LdapConnectionListItemSchema, SanitizedLdapConnectionSchema } from "./schemas/ldap-connection-schemas";
+import { LinearConnectionListItemSchema, SanitizedLinearConnectionSchema } from "./schemas/linear-connection-schemas";
 import {
   LiteLLMConnectionListItemSchema,
   SanitizedLiteLLMConnectionSchema
-} from "../models/providers/litellm/litellm-connection-schemas";
+} from "./schemas/litellm-connection-schemas";
 import {
   MicrosoftIntuneConnectionListItemSchema,
   SanitizedMicrosoftIntuneConnectionSchema
-} from "../models/providers/microsoft-intune/microsoft-intune-connection-schemas";
+} from "./schemas/microsoft-intune-connection-schemas";
 import {
   MongoDBConnectionListItemSchema,
   SanitizedMongoDBConnectionSchema
-} from "../models/providers/mongodb/mongodb-connection-schemas";
-import {
-  MsSqlConnectionListItemSchema,
-  SanitizedMsSqlConnectionSchema
-} from "../models/providers/mssql/mssql-connection-schemas";
-import {
-  MySqlConnectionListItemSchema,
-  SanitizedMySqlConnectionSchema
-} from "../models/providers/mysql/mysql-connection-schemas";
+} from "./schemas/mongodb-connection-schemas";
+import { MsSqlConnectionListItemSchema, SanitizedMsSqlConnectionSchema } from "./schemas/mssql-connection-schemas";
+import { MySqlConnectionListItemSchema, SanitizedMySqlConnectionSchema } from "./schemas/mysql-connection-schemas";
 import {
   NetlifyConnectionListItemSchema,
   SanitizedNetlifyConnectionSchema
-} from "../models/providers/netlify/netlify-connection-schemas";
+} from "./schemas/netlify-connection-schemas";
 import {
   NetScalerConnectionListItemSchema,
   SanitizedNetScalerConnectionSchema
-} from "../models/providers/netscaler/netscaler-connection-schemas";
+} from "./schemas/netscaler-connection-schemas";
 import {
   NorthflankConnectionListItemSchema,
   SanitizedNorthflankConnectionSchema
-} from "../models/providers/northflank/northflank-connection-schemas";
+} from "./schemas/northflank-connection-schemas";
 import {
   NutanixPrismCentralConnectionListItemSchema,
   SanitizedNutanixPrismCentralConnectionSchema
-} from "../models/providers/nutanix-prism-central/nutanix-prism-central-connection-schemas";
+} from "./schemas/nutanix-prism-central-connection-schemas";
 import {
   OctopusDeployConnectionListItemSchema,
   SanitizedOctopusDeployConnectionSchema
-} from "../models/providers/octopus-deploy/octopus-deploy-connection-schemas";
-import {
-  OktaConnectionListItemSchema,
-  SanitizedOktaConnectionSchema
-} from "../models/providers/okta/okta-connection-schemas";
-import {
-  OnaConnectionListItemSchema,
-  SanitizedOnaConnectionSchema
-} from "../models/providers/ona/ona-connection-schemas";
+} from "./schemas/octopus-deploy-connection-schemas";
+import { OktaConnectionListItemSchema, SanitizedOktaConnectionSchema } from "./schemas/okta-connection-schemas";
+import { OnaConnectionListItemSchema, SanitizedOnaConnectionSchema } from "./schemas/ona-connection-schemas";
 import {
   OpenRouterConnectionListItemSchema,
   SanitizedOpenRouterConnectionSchema
-} from "../models/providers/open-router/open-router-connection-schemas";
-import {
-  OpenAIConnectionListItemSchema,
-  SanitizedOpenAIConnectionSchema
-} from "../models/providers/openai/openai-connection-schemas";
-import {
-  OvhConnectionListItemSchema,
-  SanitizedOvhConnectionSchema
-} from "../models/providers/ovh/ovh-connection-schemas";
+} from "./schemas/open-router-connection-schemas";
+import { OpenAIConnectionListItemSchema, SanitizedOpenAIConnectionSchema } from "./schemas/openai-connection-schemas";
+import { OvhConnectionListItemSchema, SanitizedOvhConnectionSchema } from "./schemas/ovh-connection-schemas";
 import {
   PaloAltoNetworksConnectionListItemSchema,
   SanitizedPaloAltoNetworksConnectionSchema
-} from "../models/providers/palo-alto-networks/palo-alto-networks-connection-schemas";
+} from "./schemas/palo-alto-networks-connection-schemas";
 import {
   PortainerConnectionListItemSchema,
   SanitizedPortainerConnectionSchema
-} from "../models/providers/portainer/portainer-connection-schemas";
+} from "./schemas/portainer-connection-schemas";
 import {
   PostgresConnectionListItemSchema,
   SanitizedPostgresConnectionSchema
-} from "../models/providers/postgres/postgres-connection-schemas";
+} from "./schemas/postgres-connection-schemas";
 import {
   PowerDnsConnectionListItemSchema,
   SanitizedPowerDnsConnectionSchema
-} from "../models/providers/powerdns/powerdns-connection-schemas";
-import {
-  QoveryConnectionListItemSchema,
-  SanitizedQoveryConnectionSchema
-} from "../models/providers/qovery/qovery-connection-schemas";
+} from "./schemas/powerdns-connection-schemas";
+import { QoveryConnectionListItemSchema, SanitizedQoveryConnectionSchema } from "./schemas/qovery-connection-schemas";
 import {
   RailwayConnectionListItemSchema,
   SanitizedRailwayConnectionSchema
-} from "../models/providers/railway/railway-connection-schemas";
+} from "./schemas/railway-connection-schemas";
 import {
   RedfishConnectionListItemSchema,
   SanitizedRedfishConnectionSchema
-} from "../models/providers/redfish/redfish-connection-schemas";
-import {
-  RedisConnectionListItemSchema,
-  SanitizedRedisConnectionSchema
-} from "../models/providers/redis/redis-connection-schemas";
-import {
-  RenderConnectionListItemSchema,
-  SanitizedRenderConnectionSchema
-} from "../models/providers/render/render-connection-schema";
+} from "./schemas/redfish-connection-schemas";
+import { RedisConnectionListItemSchema, SanitizedRedisConnectionSchema } from "./schemas/redis-connection-schemas";
+import { RenderConnectionListItemSchema, SanitizedRenderConnectionSchema } from "./schemas/render-connection-schema";
 import {
   Rfc2136ConnectionListItemSchema,
   SanitizedRfc2136ConnectionSchema
-} from "../models/providers/rfc2136/rfc2136-connection-schemas";
+} from "./schemas/rfc2136-connection-schemas";
 import {
   RundeckConnectionListItemSchema,
   SanitizedRundeckConnectionSchema
-} from "../models/providers/rundeck/rundeck-connection-schemas";
+} from "./schemas/rundeck-connection-schemas";
 import {
   S3CompatibleConnectionListItemSchema,
   SanitizedS3CompatibleConnectionSchema
-} from "../models/providers/s3-compatible/s3-compatible-connection-schemas";
+} from "./schemas/s3-compatible-connection-schemas";
 import {
   SalesforceConnectionListItemSchema,
   SanitizedSalesforceConnectionSchema
-} from "../models/providers/salesforce/salesforce-connection-schemas";
+} from "./schemas/salesforce-connection-schemas";
 import {
   SentinelOneConnectionListItemSchema,
   SanitizedSentinelOneConnectionSchema
-} from "../models/providers/sentinelone/sentinelone-connection-schemas";
+} from "./schemas/sentinelone-connection-schemas";
 import {
   SanitizedServiceNowConnectionSchema,
   ServiceNowConnectionListItemSchema
-} from "../models/providers/servicenow/servicenow-connection-schemas";
-import {
-  SanitizedSmbConnectionSchema,
-  SmbConnectionListItemSchema
-} from "../models/providers/smb/smb-connection-schemas";
+} from "./schemas/servicenow-connection-schemas";
+import { SanitizedSmbConnectionSchema, SmbConnectionListItemSchema } from "./schemas/smb-connection-schemas";
 import {
   SanitizedSnowflakeConnectionSchema,
   SnowflakeConnectionListItemSchema
-} from "../models/providers/snowflake/snowflake-connection-schemas";
+} from "./schemas/snowflake-connection-schemas";
 import {
   SanitizedSpaceliftConnectionSchema,
   SpaceliftConnectionListItemSchema
-} from "../models/providers/spacelift/spacelift-connection-schemas";
-import {
-  SanitizedSshConnectionSchema,
-  SshConnectionListItemSchema
-} from "../models/providers/ssh/ssh-connection-schemas";
-import {
-  SanitizedStripeConnectionSchema,
-  StripeConnectionListItemSchema
-} from "../models/providers/stripe/stripe-connection-schemas";
+} from "./schemas/spacelift-connection-schemas";
+import { SanitizedSshConnectionSchema, SshConnectionListItemSchema } from "./schemas/ssh-connection-schemas";
+import { SanitizedStripeConnectionSchema, StripeConnectionListItemSchema } from "./schemas/stripe-connection-schemas";
 import {
   SanitizedSupabaseConnectionSchema,
   SupabaseConnectionListItemSchema
-} from "../models/providers/supabase/supabase-connection-schemas";
+} from "./schemas/supabase-connection-schemas";
 import {
   SanitizedTeamCityConnectionSchema,
   TeamCityConnectionListItemSchema
-} from "../models/providers/teamcity/teamcity-connection-schemas";
+} from "./schemas/teamcity-connection-schemas";
 import {
   SanitizedTerraformCloudConnectionSchema,
   TerraformCloudConnectionListItemSchema
-} from "../models/providers/terraform-cloud/terraform-cloud-connection-schemas";
+} from "./schemas/terraform-cloud-connection-schemas";
 import {
   SanitizedTravisCIConnectionSchema,
   TravisCIConnectionListItemSchema
-} from "../models/providers/travis-ci/travis-ci-connection-schemas";
+} from "./schemas/travis-ci-connection-schemas";
 import {
   SanitizedTriggerDevConnectionSchema,
   TriggerDevConnectionListItemSchema
-} from "../models/providers/trigger-dev/trigger-dev-connection-schemas";
+} from "./schemas/trigger-dev-connection-schemas";
 import {
   SanitizedUltraDNSConnectionSchema,
   UltraDNSConnectionListItemSchema
-} from "../models/providers/ultradns/ultradns-connection-schema";
+} from "./schemas/ultradns-connection-schema";
+import { SanitizedVenafiConnectionSchema, VenafiConnectionListItemSchema } from "./schemas/venafi-connection-schema";
 import {
   SanitizedVenafiTppConnectionSchema,
   VenafiTppConnectionListItemSchema
-} from "../models/providers/venafi-tpp/venafi-tpp-connection-schemas";
-import {
-  SanitizedVenafiConnectionSchema,
-  VenafiConnectionListItemSchema
-} from "../models/providers/venafi/venafi-connection-schema";
-import {
-  SanitizedVercelConnectionSchema,
-  VercelConnectionListItemSchema
-} from "../models/providers/vercel/vercel-connection-schemas";
+} from "./schemas/venafi-tpp-connection-schemas";
+import { SanitizedVercelConnectionSchema, VercelConnectionListItemSchema } from "./schemas/vercel-connection-schemas";
 import {
   SanitizedWindmillConnectionSchema,
   WindmillConnectionListItemSchema
-} from "../models/providers/windmill/windmill-connection-schemas";
-import {
-  SanitizedWinRMConnectionSchema,
-  WinRMConnectionListItemSchema
-} from "../models/providers/winrm/winrm-connection-schemas";
-import {
-  SanitizedZabbixConnectionSchema,
-  ZabbixConnectionListItemSchema
-} from "../models/providers/zabbix/zabbix-connection-schemas";
+} from "./schemas/windmill-connection-schemas";
+import { SanitizedWinRMConnectionSchema, WinRMConnectionListItemSchema } from "./schemas/winrm-connection-schemas";
+import { SanitizedZabbixConnectionSchema, ZabbixConnectionListItemSchema } from "./schemas/zabbix-connection-schemas";
 import {
   SanitizedZeroSslConnectionSchema,
   ZeroSslConnectionListItemSchema
-} from "../models/providers/zerossl/zerossl-connection-schemas";
+} from "./schemas/zerossl-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 // can't use discriminated due to multiple schemas for certain apps

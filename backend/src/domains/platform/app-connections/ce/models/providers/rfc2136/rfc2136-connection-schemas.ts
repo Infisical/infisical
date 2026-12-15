@@ -7,12 +7,7 @@ import { isValidHostname } from "@app/lib/validator/validate-hostname";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { Rfc2136ConnectionMethod } from "./rfc2136-connection-enums";
 
 export const Rfc2136ConnectionTsigKeyCredentialsSchema = z.object({
@@ -59,18 +54,6 @@ export const Rfc2136ConnectionSchema = BaseRfc2136ConnectionSchema.extend({
   credentials: Rfc2136ConnectionTsigKeyCredentialsSchema
 });
 
-export const SanitizedRfc2136ConnectionSchema = z.discriminatedUnion("method", [
-  BaseRfc2136ConnectionSchema.extend({
-    method: z.literal(Rfc2136ConnectionMethod.TsigKey),
-    credentials: Rfc2136ConnectionTsigKeyCredentialsSchema.pick({
-      host: true,
-      port: true,
-      tsigKeyName: true,
-      tsigAlgorithm: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Rfc2136]} (TSIG Key)` }))
-]);
-
 export const ValidateRfc2136ConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -81,29 +64,3 @@ export const ValidateRfc2136ConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateRfc2136ConnectionSchema = ValidateRfc2136ConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Rfc2136, {
-    supportsGateways: true
-  })
-);
-
-export const UpdateRfc2136ConnectionSchema = z
-  .object({
-    credentials: Rfc2136ConnectionTsigKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Rfc2136).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Rfc2136, {
-      supportsGateways: true
-    })
-  );
-
-export const Rfc2136ConnectionListItemSchema = z
-  .object({
-    name: z.literal("DNS Server (RFC 2136)"),
-    app: z.literal(AppConnectionProvider.Rfc2136),
-    methods: z.nativeEnum(Rfc2136ConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Rfc2136] }));

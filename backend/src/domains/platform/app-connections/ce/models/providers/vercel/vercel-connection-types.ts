@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateVercelConnectionSchema,
-  ValidateVercelConnectionCredentialsSchema,
-  VercelConnectionSchema
-} from "./vercel-connection-schemas";
+import { ValidateVercelConnectionCredentialsSchema, VercelConnectionSchema } from "./vercel-connection-schemas";
 
 export type TVercelConnection = z.infer<typeof VercelConnectionSchema>;
 
-export type TVercelConnectionInput = z.infer<typeof CreateVercelConnectionSchema> & {
-  app: AppConnectionProvider.Vercel;
-};
+export type TVercelConnectionInput = z.infer<typeof ValidateVercelConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Vercel;
+  };
 
 export type TValidateVercelConnectionCredentialsSchema = typeof ValidateVercelConnectionCredentialsSchema;
 

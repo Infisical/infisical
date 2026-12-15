@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateFlyioConnectionSchema,
   SanitizedFlyioConnectionSchema,
   UpdateFlyioConnectionSchema
-} from "../models/providers/flyio/flyio-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/flyio-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerFlyioConnectionRouter = async (

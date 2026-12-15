@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { SupabaseConnectionMethod } from "./supabase-connection-constants";
 
 export const SupabaseConnectionMethodSchema = z
@@ -33,15 +28,6 @@ export const SupabaseConnectionSchema = BaseSupabaseConnectionSchema.extend({
   credentials: SupabaseConnectionAccessTokenCredentialsSchema
 });
 
-export const SanitizedSupabaseConnectionSchema = z.discriminatedUnion("method", [
-  BaseSupabaseConnectionSchema.extend({
-    method: SupabaseConnectionMethodSchema,
-    credentials: SupabaseConnectionAccessTokenCredentialsSchema.pick({
-      instanceUrl: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Supabase]} (Access Token)` }))
-]);
-
 export const ValidateSupabaseConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: SupabaseConnectionMethodSchema,
@@ -50,23 +36,3 @@ export const ValidateSupabaseConnectionCredentialsSchema = z.discriminatedUnion(
     )
   })
 ]);
-
-export const CreateSupabaseConnectionSchema = ValidateSupabaseConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Supabase)
-);
-
-export const UpdateSupabaseConnectionSchema = z
-  .object({
-    credentials: SupabaseConnectionAccessTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Supabase).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Supabase));
-
-export const SupabaseConnectionListItemSchema = z
-  .object({
-    name: z.literal("Supabase"),
-    app: z.literal(AppConnectionProvider.Supabase),
-    methods: z.nativeEnum(SupabaseConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Supabase] }));

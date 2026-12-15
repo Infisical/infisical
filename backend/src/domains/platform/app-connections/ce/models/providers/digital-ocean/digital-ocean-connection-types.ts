@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateDigitalOceanConnectionSchema,
   DigitalOceanConnectionSchema,
   ValidateDigitalOceanConnectionCredentialsSchema
 } from "./digital-ocean-connection-schemas";
 
 export type TDigitalOceanConnection = z.infer<typeof DigitalOceanConnectionSchema>;
 
-export type TDigitalOceanConnectionInput = z.infer<typeof CreateDigitalOceanConnectionSchema> & {
-  app: AppConnectionProvider.DigitalOcean;
-};
+export type TDigitalOceanConnectionInput = z.infer<typeof ValidateDigitalOceanConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.DigitalOcean;
+  };
 
 export type TValidateDigitalOceanCredentialsSchema = typeof ValidateDigitalOceanConnectionCredentialsSchema;
 

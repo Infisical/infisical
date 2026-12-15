@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateVenafiTppConnectionSchema,
   SanitizedVenafiTppConnectionSchema,
   UpdateVenafiTppConnectionSchema
-} from "../models/providers/venafi-tpp/venafi-tpp-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/venafi-tpp-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerVenafiTppConnectionRouter = async (

@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { DaytonaConnectionMethod } from "./daytona-connection-enums";
 
 export const DaytonaConnectionApiKeyCredentialsSchema = z.object({
@@ -30,13 +25,6 @@ export const DaytonaConnectionSchema = BaseDaytonaConnectionSchema.extend({
   credentials: DaytonaConnectionApiKeyStoredCredentialsSchema
 });
 
-export const SanitizedDaytonaConnectionSchema = z.discriminatedUnion("method", [
-  BaseDaytonaConnectionSchema.extend({
-    method: z.literal(DaytonaConnectionMethod.ApiKey),
-    credentials: DaytonaConnectionApiKeyStoredCredentialsSchema.pick({ organizationId: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Daytona]} (API Key)` }))
-]);
-
 export const ValidateDaytonaConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -47,23 +35,3 @@ export const ValidateDaytonaConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateDaytonaConnectionSchema = ValidateDaytonaConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Daytona)
-);
-
-export const UpdateDaytonaConnectionSchema = z
-  .object({
-    credentials: DaytonaConnectionApiKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Daytona).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Daytona));
-
-export const DaytonaConnectionListItemSchema = z
-  .object({
-    name: z.literal("Daytona"),
-    app: z.literal(AppConnectionProvider.Daytona),
-    methods: z.nativeEnum(DaytonaConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Daytona] }));

@@ -6,12 +6,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 
 import { AppConnectionProvider, AWSRegion } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateAwsConnectionSchema,
   SanitizedAwsConnectionSchema,
   UpdateAwsConnectionSchema
-} from "../models/providers/aws/aws-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/aws-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerAwsConnectionRouter = async (

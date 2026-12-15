@@ -6,12 +6,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnections } from "../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateKeeperConnectionSchema,
   SanitizedKeeperConnectionSchema,
   UpdateKeeperConnectionSchema
-} from "../models/providers/keeper/keeper-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/keeper-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerKeeperConnectionRouter = async (

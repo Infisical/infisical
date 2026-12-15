@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateOpenAIConnectionSchema,
-  OpenAIConnectionSchema,
-  ValidateOpenAIConnectionCredentialsSchema
-} from "./openai-connection-schemas";
+import { OpenAIConnectionSchema, ValidateOpenAIConnectionCredentialsSchema } from "./openai-connection-schemas";
 
 export type TOpenAIConnection = z.infer<typeof OpenAIConnectionSchema>;
 
-export type TOpenAIConnectionInput = z.infer<typeof CreateOpenAIConnectionSchema> & {
-  app: AppConnectionProvider.OpenAI;
-};
+export type TOpenAIConnectionInput = z.infer<typeof ValidateOpenAIConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.OpenAI;
+  };
 
 export type TValidateOpenAIConnectionCredentialsSchema = typeof ValidateOpenAIConnectionCredentialsSchema;
 

@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateRfc2136ConnectionSchema,
   SanitizedRfc2136ConnectionSchema,
   UpdateRfc2136ConnectionSchema
-} from "../models/providers/rfc2136/rfc2136-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/rfc2136-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerRfc2136ConnectionRouter = async (

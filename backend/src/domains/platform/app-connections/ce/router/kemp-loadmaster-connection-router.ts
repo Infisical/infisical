@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateKempLoadMasterConnectionSchema,
   SanitizedKempLoadMasterConnectionSchema,
   UpdateKempLoadMasterConnectionSchema
-} from "../models/providers/kemp-loadmaster/kemp-loadmaster-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/kemp-loadmaster-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerKempLoadMasterConnectionRouter = async (

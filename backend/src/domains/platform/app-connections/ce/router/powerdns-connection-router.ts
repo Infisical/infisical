@@ -5,12 +5,12 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreatePowerDnsConnectionSchema,
   SanitizedPowerDnsConnectionSchema,
   UpdatePowerDnsConnectionSchema
-} from "../models/providers/powerdns/powerdns-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/powerdns-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerPowerDnsConnectionRouter = async (

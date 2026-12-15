@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateHerokuConnectionSchema,
-  HerokuConnectionSchema,
-  ValidateHerokuConnectionCredentialsSchema
-} from "./heroku-connection-schemas";
+import { HerokuConnectionSchema, ValidateHerokuConnectionCredentialsSchema } from "./heroku-connection-schemas";
 
 export type THerokuConnection = z.infer<typeof HerokuConnectionSchema>;
 
-export type THerokuConnectionInput = z.infer<typeof CreateHerokuConnectionSchema> & {
-  app: AppConnectionProvider.Heroku;
-};
+export type THerokuConnectionInput = z.infer<typeof ValidateHerokuConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Heroku;
+  };
 
 export type TValidateHerokuConnectionCredentialsSchema = typeof ValidateHerokuConnectionCredentialsSchema;
 

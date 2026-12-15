@@ -2,19 +2,20 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import { CloudflareR2Jurisdiction } from "./cloudflare-connection-enum";
 import {
   CloudflareConnectionSchema,
-  CreateCloudflareConnectionSchema,
   ValidateCloudflareConnectionCredentialsSchema
 } from "./cloudflare-connection-schema";
 
 export type TCloudflareConnection = z.infer<typeof CloudflareConnectionSchema>;
 
-export type TCloudflareConnectionInput = z.infer<typeof CreateCloudflareConnectionSchema> & {
-  app: AppConnectionProvider.Cloudflare;
-};
+export type TCloudflareConnectionInput = z.infer<typeof ValidateCloudflareConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Cloudflare;
+  };
 
 export type TValidateCloudflareConnectionCredentialsSchema = typeof ValidateCloudflareConnectionCredentialsSchema;
 

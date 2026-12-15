@@ -11,7 +11,7 @@ import {
   CreateOCIConnectionSchema,
   SanitizedOCIConnectionSchema,
   UpdateOCIConnectionSchema
-} from "../models/providers/oci/oci-connection-schemas";
+} from "./schemas/oci-connection-schemas";
 
 export const registerOCIConnectionRouter = async (
   server: FastifyZodProvider,

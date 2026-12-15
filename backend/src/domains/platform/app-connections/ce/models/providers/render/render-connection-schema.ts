@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { RenderConnectionMethod } from "./render-connection-enums";
 
 export const RenderConnectionApiKeyCredentialsSchema = z.object({
@@ -21,13 +16,6 @@ export const RenderConnectionSchema = BaseRenderConnectionSchema.extend({
   credentials: RenderConnectionApiKeyCredentialsSchema
 });
 
-export const SanitizedRenderConnectionSchema = z.discriminatedUnion("method", [
-  BaseRenderConnectionSchema.extend({
-    method: z.literal(RenderConnectionMethod.ApiKey),
-    credentials: RenderConnectionApiKeyCredentialsSchema.pick({})
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Render]} (API Key)` }))
-]);
-
 export const ValidateRenderConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -38,23 +26,3 @@ export const ValidateRenderConnectionCredentialsSchema = z.discriminatedUnion("m
     )
   })
 ]);
-
-export const CreateRenderConnectionSchema = ValidateRenderConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Render)
-);
-
-export const UpdateRenderConnectionSchema = z
-  .object({
-    credentials: RenderConnectionApiKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Render).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Render));
-
-export const RenderConnectionListItemSchema = z
-  .object({
-    name: z.literal("Render"),
-    app: z.literal(AppConnectionProvider.Render),
-    methods: z.nativeEnum(RenderConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Render] }));

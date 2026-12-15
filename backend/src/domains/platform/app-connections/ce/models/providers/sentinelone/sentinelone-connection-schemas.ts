@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { SentinelOneConnectionMethod } from "./sentinelone-connection-enums";
 
 export const SentinelOneConnectionApiTokenCredentialsSchema = z.object({
@@ -35,13 +30,6 @@ export const SentinelOneConnectionSchema = BaseSentinelOneConnectionSchema.exten
   credentials: SentinelOneConnectionApiTokenCredentialsSchema
 });
 
-export const SanitizedSentinelOneConnectionSchema = z.discriminatedUnion("method", [
-  BaseSentinelOneConnectionSchema.extend({
-    method: z.literal(SentinelOneConnectionMethod.ApiToken),
-    credentials: SentinelOneConnectionApiTokenCredentialsSchema.pick({ instanceUrl: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.SentinelOne]} (API Token)` }))
-]);
-
 export const ValidateSentinelOneConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -52,23 +40,3 @@ export const ValidateSentinelOneConnectionCredentialsSchema = z.discriminatedUni
     )
   })
 ]);
-
-export const CreateSentinelOneConnectionSchema = ValidateSentinelOneConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.SentinelOne)
-);
-
-export const UpdateSentinelOneConnectionSchema = z
-  .object({
-    credentials: SentinelOneConnectionApiTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.SentinelOne).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.SentinelOne));
-
-export const SentinelOneConnectionListItemSchema = z
-  .object({
-    name: z.literal("SentinelOne"),
-    app: z.literal(AppConnectionProvider.SentinelOne),
-    methods: z.nativeEnum(SentinelOneConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.SentinelOne] }));

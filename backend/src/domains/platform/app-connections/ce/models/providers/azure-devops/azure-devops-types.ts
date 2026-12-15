@@ -2,21 +2,22 @@ import { z } from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
   AzureDevOpsConnectionClientSecretOutputCredentialsSchema,
   AzureDevOpsConnectionManagedIdentityOutputCredentialsSchema,
   AzureDevOpsConnectionOAuthOutputCredentialsSchema,
   AzureDevOpsConnectionSchema,
-  CreateAzureDevOpsConnectionSchema,
   ValidateAzureDevOpsConnectionCredentialsSchema
 } from "./azure-devops-schemas";
 
 export type TAzureDevOpsConnection = z.infer<typeof AzureDevOpsConnectionSchema>;
 
-export type TAzureDevOpsConnectionInput = z.infer<typeof CreateAzureDevOpsConnectionSchema> & {
-  app: AppConnectionProvider.AzureDevOps;
-};
+export type TAzureDevOpsConnectionInput = z.infer<typeof ValidateAzureDevOpsConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.AzureDevOps;
+  };
 
 export type TValidateAzureDevOpsConnectionCredentialsSchema = typeof ValidateAzureDevOpsConnectionCredentialsSchema;
 

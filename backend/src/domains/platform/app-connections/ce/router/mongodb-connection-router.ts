@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateMongoDBConnectionSchema,
   SanitizedMongoDBConnectionSchema,
   UpdateMongoDBConnectionSchema
-} from "../models/providers/mongodb/mongodb-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/mongodb-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerMongoDBConnectionRouter = async (

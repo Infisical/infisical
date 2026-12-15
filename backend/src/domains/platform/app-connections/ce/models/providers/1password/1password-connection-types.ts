@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateOnePassConnectionSchema,
-  OnePassConnectionSchema,
-  ValidateOnePassConnectionCredentialsSchema
-} from "./1password-connection-schemas";
+import { OnePassConnectionSchema, ValidateOnePassConnectionCredentialsSchema } from "./1password-connection-schemas";
 
 export type TOnePassConnection = z.infer<typeof OnePassConnectionSchema>;
 
-export type TOnePassConnectionInput = z.infer<typeof CreateOnePassConnectionSchema> & {
-  app: AppConnectionProvider.OnePass;
-};
+export type TOnePassConnectionInput = z.infer<typeof ValidateOnePassConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.OnePass;
+  };
 
 export type TValidateOnePassConnectionCredentialsSchema = typeof ValidateOnePassConnectionCredentialsSchema;
 

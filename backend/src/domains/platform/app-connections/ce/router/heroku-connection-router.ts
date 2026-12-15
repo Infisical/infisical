@@ -5,13 +5,13 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { THerokuApp } from "../models/providers/heroku/heroku-connection-types";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateHerokuConnectionSchema,
   SanitizedHerokuConnectionSchema,
   UpdateHerokuConnectionSchema
-} from "../models/providers/heroku/heroku-connection-schemas";
-import { THerokuApp } from "../models/providers/heroku/heroku-connection-types";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/heroku-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerHerokuConnectionRouter = async (

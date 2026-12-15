@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateDbtConnectionSchema,
-  DbtConnectionSchema,
-  ValidateDbtConnectionCredentialsSchema
-} from "./dbt-connection-schemas";
+import { DbtConnectionSchema, ValidateDbtConnectionCredentialsSchema } from "./dbt-connection-schemas";
 
 export type TDbtConnection = z.infer<typeof DbtConnectionSchema>;
 
-export type TDbtConnectionInput = z.infer<typeof CreateDbtConnectionSchema> & {
-  app: AppConnectionProvider.Dbt;
-};
+export type TDbtConnectionInput = z.infer<typeof ValidateDbtConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Dbt;
+  };
 
 export type TValidateDbtConnectionCredentialsSchema = typeof ValidateDbtConnectionCredentialsSchema;
 

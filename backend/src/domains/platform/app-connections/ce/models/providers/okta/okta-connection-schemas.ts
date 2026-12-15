@@ -3,12 +3,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { OktaConnectionMethod } from "./okta-connection-enums";
 
 export const OktaConnectionApiTokenCredentialsSchema = z.object({
@@ -34,15 +29,6 @@ export const OktaConnectionSchema = BaseOktaConnectionSchema.extend({
   credentials: OktaConnectionApiTokenCredentialsSchema
 });
 
-export const SanitizedOktaConnectionSchema = z.discriminatedUnion("method", [
-  BaseOktaConnectionSchema.extend({
-    method: z.literal(OktaConnectionMethod.ApiToken),
-    credentials: OktaConnectionApiTokenCredentialsSchema.pick({
-      instanceUrl: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Okta]} (API Token)` }))
-]);
-
 export const ValidateOktaConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal(OktaConnectionMethod.ApiToken).describe(AppConnections.CREATE(AppConnectionProvider.Okta).method),
@@ -51,23 +37,3 @@ export const ValidateOktaConnectionCredentialsSchema = z.discriminatedUnion("met
     )
   })
 ]);
-
-export const CreateOktaConnectionSchema = ValidateOktaConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Okta)
-);
-
-export const UpdateOktaConnectionSchema = z
-  .object({
-    credentials: OktaConnectionApiTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Okta).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Okta));
-
-export const OktaConnectionListItemSchema = z
-  .object({
-    name: z.literal("Okta"),
-    app: z.literal(AppConnectionProvider.Okta),
-    methods: z.nativeEnum(OktaConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Okta] }));

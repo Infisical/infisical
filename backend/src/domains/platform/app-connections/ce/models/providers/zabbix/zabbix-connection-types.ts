@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateZabbixConnectionSchema,
-  ValidateZabbixConnectionCredentialsSchema,
-  ZabbixConnectionSchema
-} from "./zabbix-connection-schemas";
+import { ValidateZabbixConnectionCredentialsSchema, ZabbixConnectionSchema } from "./zabbix-connection-schemas";
 
 export type TZabbixConnection = z.infer<typeof ZabbixConnectionSchema>;
 
-export type TZabbixConnectionInput = z.infer<typeof CreateZabbixConnectionSchema> & {
-  app: AppConnectionProvider.Zabbix;
-};
+export type TZabbixConnectionInput = z.infer<typeof ValidateZabbixConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Zabbix;
+  };
 
 export type TValidateZabbixConnectionCredentialsSchema = typeof ValidateZabbixConnectionCredentialsSchema;
 

@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateLaravelForgeConnectionSchema,
   LaravelForgeConnectionSchema,
   ValidateLaravelForgeConnectionCredentialsSchema
 } from "./laravel-forge-connection-schemas";
 
 export type TLaravelForgeConnection = z.infer<typeof LaravelForgeConnectionSchema>;
 
-export type TLaravelForgeConnectionInput = z.infer<typeof CreateLaravelForgeConnectionSchema> & {
-  app: AppConnectionProvider.LaravelForge;
-};
+export type TLaravelForgeConnectionInput = z.infer<typeof ValidateLaravelForgeConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.LaravelForge;
+  };
 
 export type TValidateLaravelForgeConnectionCredentialsSchema = typeof ValidateLaravelForgeConnectionCredentialsSchema;
 

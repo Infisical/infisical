@@ -2,18 +2,19 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
 import {
-  CreateTriggerDevConnectionSchema,
   TriggerDevConnectionSchema,
   ValidateTriggerDevConnectionCredentialsSchema
 } from "./trigger-dev-connection-schemas";
 
 export type TTriggerDevConnection = z.infer<typeof TriggerDevConnectionSchema>;
 
-export type TTriggerDevConnectionInput = z.infer<typeof CreateTriggerDevConnectionSchema> & {
-  app: AppConnectionProvider.TriggerDev;
-};
+export type TTriggerDevConnectionInput = z.infer<typeof ValidateTriggerDevConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.TriggerDev;
+  };
 
 export type TValidateTriggerDevConnectionCredentialsSchema = typeof ValidateTriggerDevConnectionCredentialsSchema;
 

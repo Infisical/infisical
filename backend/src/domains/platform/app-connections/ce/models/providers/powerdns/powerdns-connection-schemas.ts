@@ -3,15 +3,11 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { PowerDnsConnectionMethod } from "./powerdns-connection-enums";
 
 const API_PATH_SUFFIX = new RE2("/api(/v\\d+)?/*$");
+
 const SERVER_ID_FORMAT = new RE2("^[a-zA-Z0-9][a-zA-Z0-9._-]*$");
 
 export const PowerDnsConnectionApiKeyCredentialsSchema = z.object({
@@ -72,18 +68,6 @@ export const PowerDnsConnectionSchema = BasePowerDnsConnectionSchema.extend({
   credentials: PowerDnsConnectionApiKeyCredentialsSchema
 });
 
-export const SanitizedPowerDnsConnectionSchema = z.discriminatedUnion("method", [
-  BasePowerDnsConnectionSchema.extend({
-    method: z.literal(PowerDnsConnectionMethod.ApiKey),
-    credentials: PowerDnsConnectionApiKeyCredentialsSchema.pick({
-      apiUrl: true,
-      serverId: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.PowerDns]} (API Key)` }))
-]);
-
 export const ValidatePowerDnsConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -94,29 +78,3 @@ export const ValidatePowerDnsConnectionCredentialsSchema = z.discriminatedUnion(
     )
   })
 ]);
-
-export const CreatePowerDnsConnectionSchema = ValidatePowerDnsConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.PowerDns, {
-    supportsGateways: true
-  })
-);
-
-export const UpdatePowerDnsConnectionSchema = z
-  .object({
-    credentials: PowerDnsConnectionApiKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.PowerDns).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.PowerDns, {
-      supportsGateways: true
-    })
-  );
-
-export const PowerDnsConnectionListItemSchema = z
-  .object({
-    name: z.literal("PowerDNS"),
-    app: z.literal(AppConnectionProvider.PowerDns),
-    methods: z.nativeEnum(PowerDnsConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.PowerDns] }));

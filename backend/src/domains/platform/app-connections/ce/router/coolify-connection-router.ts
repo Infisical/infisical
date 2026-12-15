@@ -6,12 +6,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import { CoolifyResourceType } from "../models/providers/coolify/coolify-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateCoolifyConnectionSchema,
   SanitizedCoolifyConnectionSchema,
   UpdateCoolifyConnectionSchema
-} from "../models/providers/coolify/coolify-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/coolify-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerCoolifyConnectionRouter = async (

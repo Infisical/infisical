@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { CoolifyConnectionMethod } from "./coolify-connection-enums";
 
 // Credentials embedded in the URL would be returned with the sanitized connection, and request
@@ -48,13 +43,6 @@ export const CoolifyConnectionSchema = z.discriminatedUnion("method", [
   })
 ]);
 
-export const SanitizedCoolifyConnectionSchema = z.discriminatedUnion("method", [
-  BaseCoolifyConnectionSchema.extend({
-    method: z.literal(CoolifyConnectionMethod.ApiToken),
-    credentials: CoolifyConnectionApiTokenCredentialsSchema.pick({ instanceUrl: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Coolify]} (API Token)` }))
-]);
-
 export const ValidateCoolifyConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -65,23 +53,3 @@ export const ValidateCoolifyConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateCoolifyConnectionSchema = ValidateCoolifyConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Coolify, { supportsGateways: true })
-);
-
-export const UpdateCoolifyConnectionSchema = z
-  .object({
-    credentials: CoolifyConnectionApiTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Coolify).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Coolify, { supportsGateways: true }));
-
-export const CoolifyConnectionListItemSchema = z
-  .object({
-    name: z.literal("Coolify"),
-    app: z.literal(AppConnectionProvider.Coolify),
-    methods: z.nativeEnum(CoolifyConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Coolify] }));

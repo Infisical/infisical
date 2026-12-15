@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { VercelConnectionMethod } from "./vercel-connection-enums";
 
 export const VercelConnectionAccessTokenCredentialsSchema = z.object({
@@ -23,13 +18,6 @@ export const VercelConnectionSchema = BaseVercelConnectionSchema.extend({
   credentials: VercelConnectionAccessTokenCredentialsSchema
 });
 
-export const SanitizedVercelConnectionSchema = z.discriminatedUnion("method", [
-  BaseVercelConnectionSchema.extend({
-    method: z.literal(VercelConnectionMethod.ApiToken),
-    credentials: VercelConnectionAccessTokenCredentialsSchema.pick({})
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Vercel]} (API Token)` }))
-]);
-
 export const ValidateVercelConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -40,23 +28,3 @@ export const ValidateVercelConnectionCredentialsSchema = z.discriminatedUnion("m
     )
   })
 ]);
-
-export const CreateVercelConnectionSchema = ValidateVercelConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Vercel)
-);
-
-export const UpdateVercelConnectionSchema = z
-  .object({
-    credentials: VercelConnectionAccessTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Vercel).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Vercel));
-
-export const VercelConnectionListItemSchema = z
-  .object({
-    name: z.literal("Vercel"),
-    app: z.literal(AppConnectionProvider.Vercel),
-    methods: z.nativeEnum(VercelConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Vercel] }));

@@ -10,12 +10,7 @@ import {
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { SmbConnectionMethod } from "./smb-connection-enums";
 
 export const SmbConnectionCredentialsSchema = z.object({
@@ -71,26 +66,6 @@ export const ValidateSmbConnectionCredentialsSchema = z.object({
   credentials: SmbConnectionCredentialsSchema.describe(AppConnections.CREATE(AppConnectionProvider.SMB).credentials)
 });
 
-// Create connection schema
-export const CreateSmbConnectionSchema = ValidateSmbConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.SMB, {
-    supportsGateways: true
-  })
-);
-
-// Update connection schema
-export const UpdateSmbConnectionSchema = z
-  .object({
-    credentials: SmbConnectionCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.SMB).credentials
-    )
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.SMB, {
-      supportsGateways: true
-    })
-  );
-
 // Base connection schema
 const BaseSmbConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.SMB)
@@ -101,28 +76,3 @@ export const SmbConnectionSchema = BaseSmbConnectionSchema.extend({
   method: z.literal(SmbConnectionMethod.Credentials),
   credentials: SmbConnectionCredentialsSchema
 });
-
-// Sanitized credentials schema (excludes sensitive fields)
-const SanitizedSmbConnectionCredentialsSchema = z.object({
-  host: z.string(),
-  port: z.number(),
-  domain: z.string().optional(),
-  username: z.string()
-});
-
-// Sanitized schema (excludes sensitive fields)
-export const SanitizedSmbConnectionSchema = z.discriminatedUnion("method", [
-  BaseSmbConnectionSchema.extend({
-    method: z.literal(SmbConnectionMethod.Credentials),
-    credentials: SanitizedSmbConnectionCredentialsSchema
-  }).describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.SMB] }))
-]);
-
-// List item schema
-export const SmbConnectionListItemSchema = z
-  .object({
-    name: z.literal("Windows (SMB)"),
-    app: z.literal(AppConnectionProvider.SMB),
-    methods: z.nativeEnum(SmbConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.SMB] }));

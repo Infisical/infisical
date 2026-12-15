@@ -5,13 +5,13 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { VercelOrgWithApps } from "../models/providers/vercel/vercel-connection-types";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateVercelConnectionSchema,
   SanitizedVercelConnectionSchema,
   UpdateVercelConnectionSchema
-} from "../models/providers/vercel/vercel-connection-schemas";
-import { VercelOrgWithApps } from "../models/providers/vercel/vercel-connection-types";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/vercel-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerVercelConnectionRouter = async (

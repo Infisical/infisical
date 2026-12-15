@@ -2,14 +2,7 @@ import { z } from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
-import { refineCredentialRotationMethod } from "../../credential-rotation/app-connection-credential-rotation-schemas";
-import { AzureConnectionFederatedCredentialSchema } from "../shared-azure/azure-managed-identity-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { AzureClientSecretsConnectionMethod } from "./azure-client-secrets-connection-enums";
 
 export const AzureClientSecretsConnectionOAuthInputCredentialsSchema = z.object({
@@ -147,28 +140,6 @@ export const ValidateAzureClientSecretsConnectionCredentialsSchema = z.discrimin
   })
 ]);
 
-export const CreateAzureClientSecretsConnectionSchema = ValidateAzureClientSecretsConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.AzureClientSecrets, { supportsCredentialRotation: true })
-).superRefine(refineCredentialRotationMethod(AzureClientSecretsConnectionMethod.ClientSecret));
-
-export const UpdateAzureClientSecretsConnectionSchema = z
-  .object({
-    credentials: z
-      .union([
-        AzureClientSecretsConnectionOAuthInputCredentialsSchema,
-        AzureClientSecretsConnectionClientSecretInputCredentialsSchema,
-        AzureClientSecretsConnectionCertificateInputCredentialsSchema,
-        AzureClientSecretsConnectionManagedIdentityInputCredentialsSchema
-      ])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.AzureClientSecrets).credentials)
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.AzureClientSecrets, {
-      supportsCredentialRotation: true
-    })
-  );
-
 const BaseAzureClientSecretsConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureClientSecrets)
 });
@@ -194,52 +165,3 @@ export const AzureClientSecretsConnectionSchema = z.intersection(
     })
   ])
 );
-
-export const SanitizedAzureClientSecretsConnectionSchema = z.discriminatedUnion("method", [
-  BaseAzureClientSecretsConnectionSchema.extend({
-    method: z.literal(AzureClientSecretsConnectionMethod.OAuth),
-    credentials: AzureClientSecretsConnectionOAuthOutputCredentialsSchema.pick({
-      tenantId: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureClientSecrets]} (OAuth)` })
-  ),
-  BaseAzureClientSecretsConnectionSchema.extend({
-    method: z.literal(AzureClientSecretsConnectionMethod.ClientSecret),
-    credentials: AzureClientSecretsConnectionClientSecretOutputCredentialsSchema.pick({
-      clientId: true,
-      tenantId: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureClientSecrets]} (Client Secret)` })
-  ),
-  BaseAzureClientSecretsConnectionSchema.extend({
-    method: z.literal(AzureClientSecretsConnectionMethod.Certificate),
-    credentials: AzureClientSecretsConnectionCertificateOutputCredentialsSchema.pick({
-      tenantId: true,
-      clientId: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureClientSecrets]} (Certificate)` })
-  ),
-  BaseAzureClientSecretsConnectionSchema.extend({
-    method: z.literal(AzureClientSecretsConnectionMethod.ManagedIdentity),
-    credentials: AzureClientSecretsConnectionManagedIdentityOutputCredentialsSchema.pick({
-      clientId: true,
-      tenantId: true
-    }).extend({
-      federatedCredential: AzureConnectionFederatedCredentialSchema
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureClientSecrets]} (Managed Identity)` })
-  )
-]);
-
-export const AzureClientSecretsConnectionListItemSchema = z
-  .object({
-    name: z.literal("Azure Client Secrets"),
-    app: z.literal(AppConnectionProvider.AzureClientSecrets),
-    methods: z.nativeEnum(AzureClientSecretsConnectionMethod).array(),
-    oauthClientId: z.string().optional()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureClientSecrets] }));

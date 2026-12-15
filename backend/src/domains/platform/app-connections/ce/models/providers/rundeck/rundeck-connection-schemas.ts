@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { RundeckConnectionMethod } from "./rundeck-connection-enums";
 
 export const RundeckConnectionApiTokenCredentialsSchema = z.object({
@@ -32,13 +27,6 @@ export const RundeckConnectionSchema = z.discriminatedUnion("method", [
   })
 ]);
 
-export const SanitizedRundeckConnectionSchema = z.discriminatedUnion("method", [
-  BaseRundeckConnectionSchema.extend({
-    method: z.literal(RundeckConnectionMethod.ApiToken),
-    credentials: RundeckConnectionApiTokenCredentialsSchema.pick({ instanceUrl: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Rundeck]} (API Token)` }))
-]);
-
 export const ValidateRundeckConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -49,23 +37,3 @@ export const ValidateRundeckConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateRundeckConnectionSchema = ValidateRundeckConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Rundeck)
-);
-
-export const UpdateRundeckConnectionSchema = z
-  .object({
-    credentials: RundeckConnectionApiTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Rundeck).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Rundeck));
-
-export const RundeckConnectionListItemSchema = z
-  .object({
-    name: z.literal("Rundeck"),
-    app: z.literal(AppConnectionProvider.Rundeck),
-    methods: z.nativeEnum(RundeckConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Rundeck] }));

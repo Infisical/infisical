@@ -3,14 +3,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
-import { refineCredentialRotationMethod } from "../../credential-rotation/app-connection-credential-rotation-schemas";
-import { AzureConnectionFederatedCredentialSchema } from "../shared-azure/azure-managed-identity-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { AzureDnsConnectionMethod } from "./azure-dns-connection-enums";
 
 const AZURE_GUID_REGEX = new RE2("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "i");
@@ -19,6 +12,7 @@ const azureGuidSchema = z
   .string()
   .trim()
   .refine((val) => AZURE_GUID_REGEX.test(val), { message: "Invalid GUID format" });
+
 export const AzureDnsConnectionClientSecretCredentialsSchema = z.object({
   tenantId: azureGuidSchema.describe("Tenant ID must be a valid GUID"),
   clientId: azureGuidSchema.describe("Client ID must be a valid GUID"),
@@ -62,21 +56,6 @@ export const AzureDnsConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedAzureDnsConnectionSchema = z.discriminatedUnion("method", [
-  BaseAzureDnsConnectionSchema.extend({
-    method: z.literal(AzureDnsConnectionMethod.ClientSecret),
-    credentials: AzureDnsConnectionClientSecretCredentialsSchema.pick({ tenantId: true, subscriptionId: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureDNS]} (Client Secret)` })),
-  BaseAzureDnsConnectionSchema.extend({
-    method: z.literal(AzureDnsConnectionMethod.ManagedIdentity),
-    credentials: AzureDnsConnectionManagedIdentityCredentialsSchema.extend({
-      federatedCredential: AzureConnectionFederatedCredentialSchema
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureDNS]} (Managed Identity)` })
-  )
-]);
-
 export const ValidateAzureDnsConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -95,30 +74,3 @@ export const ValidateAzureDnsConnectionCredentialsSchema = z.discriminatedUnion(
     )
   })
 ]);
-
-export const CreateAzureDnsConnectionSchema = ValidateAzureDnsConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.AzureDNS, {
-    supportsCredentialRotation: true
-  })
-).superRefine(refineCredentialRotationMethod(AzureDnsConnectionMethod.ClientSecret));
-
-export const UpdateAzureDnsConnectionSchema = z
-  .object({
-    credentials: z
-      .union([AzureDnsConnectionClientSecretCredentialsSchema, AzureDnsConnectionManagedIdentityCredentialsSchema])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.AzureDNS).credentials)
-  })
-  .and(
-    GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.AzureDNS, {
-      supportsCredentialRotation: true
-    })
-  );
-
-export const AzureDnsConnectionListItemSchema = z
-  .object({
-    name: z.literal("Azure DNS"),
-    app: z.literal(AppConnectionProvider.AzureDNS),
-    methods: z.nativeEnum(AzureDnsConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.AzureDNS] }));

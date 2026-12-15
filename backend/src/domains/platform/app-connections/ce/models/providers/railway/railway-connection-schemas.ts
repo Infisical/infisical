@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { RailwayConnectionMethod } from "./railway-connection-constants";
 
 export const RailwayConnectionMethodSchema = z
@@ -32,13 +27,6 @@ export const RailwayConnectionSchema = BaseRailwayConnectionSchema.extend({
   credentials: RailwayConnectionAccessTokenCredentialsSchema
 });
 
-export const SanitizedRailwayConnectionSchema = z.discriminatedUnion("method", [
-  BaseRailwayConnectionSchema.extend({
-    method: RailwayConnectionMethodSchema,
-    credentials: RailwayConnectionAccessTokenCredentialsSchema.pick({})
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Railway]} (Access Token)` }))
-]);
-
 export const ValidateRailwayConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: RailwayConnectionMethodSchema,
@@ -47,26 +35,6 @@ export const ValidateRailwayConnectionCredentialsSchema = z.discriminatedUnion("
     )
   })
 ]);
-
-export const CreateRailwayConnectionSchema = ValidateRailwayConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Railway)
-);
-
-export const UpdateRailwayConnectionSchema = z
-  .object({
-    credentials: RailwayConnectionAccessTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Railway).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Railway));
-
-export const RailwayConnectionListItemSchema = z
-  .object({
-    name: z.literal("Railway"),
-    app: z.literal(AppConnectionProvider.Railway),
-    methods: z.nativeEnum(RailwayConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Railway] }));
 
 export const RailwayResourceSchema = z.object({
   node: z.object({

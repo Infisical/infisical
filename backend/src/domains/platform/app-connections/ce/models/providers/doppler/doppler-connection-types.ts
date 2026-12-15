@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateDopplerConnectionSchema,
-  DopplerConnectionSchema,
-  ValidateDopplerConnectionCredentialsSchema
-} from "./doppler-connection-schema";
+import { DopplerConnectionSchema, ValidateDopplerConnectionCredentialsSchema } from "./doppler-connection-schema";
 
 export type TDopplerConnection = z.infer<typeof DopplerConnectionSchema>;
 
-export type TDopplerConnectionInput = z.infer<typeof CreateDopplerConnectionSchema> & {
-  app: AppConnectionProvider.Doppler;
-};
+export type TDopplerConnectionInput = z.infer<typeof ValidateDopplerConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Doppler;
+  };
 
 export type TValidateDopplerConnectionCredentialsSchema = typeof ValidateDopplerConnectionCredentialsSchema;
 

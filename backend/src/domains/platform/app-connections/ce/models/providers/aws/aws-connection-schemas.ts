@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { AwsConnectionMethod } from "./aws-connection-enums";
 
 // AWS-owned DNS suffixes permitted as STS endpoints. Covers all supported AWS partitions:
@@ -62,17 +57,6 @@ export const AwsConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedAwsConnectionSchema = z.discriminatedUnion("method", [
-  BaseAwsConnectionSchema.extend({
-    method: z.literal(AwsConnectionMethod.AssumeRole),
-    credentials: AwsConnectionAssumeRoleCredentialsSchema.pick({ stsEndpoint: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AWS]} (Assume Role)` })),
-  BaseAwsConnectionSchema.extend({
-    method: z.literal(AwsConnectionMethod.AccessKey),
-    credentials: AwsConnectionAccessTokenCredentialsSchema.pick({ accessKeyId: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.AWS]} (Access Key)` }))
-]);
-
 export const ValidateAwsConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal(AwsConnectionMethod.AssumeRole).describe(AppConnections.CREATE(AppConnectionProvider.AWS).method),
@@ -87,27 +71,3 @@ export const ValidateAwsConnectionCredentialsSchema = z.discriminatedUnion("meth
     )
   })
 ]);
-
-export const CreateAwsConnectionSchema = ValidateAwsConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.AWS)
-);
-
-export const UpdateAwsConnectionSchema = z
-  .object({
-    credentials: z
-      .union([AwsConnectionAccessTokenCredentialsSchema, AwsConnectionAssumeRoleCredentialsSchema])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.AWS).credentials)
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.AWS));
-
-export const AwsConnectionListItemSchema = z
-  .object({
-    name: z.literal("AWS"),
-    app: z.literal(AppConnectionProvider.AWS),
-    // the below is preferable but currently breaks with our zod to json schema parser
-    // methods: z.tuple([z.literal(AwsConnectionMethod.AssumeRole), z.literal(AwsConnectionMethod.AccessKey)]),
-    methods: z.nativeEnum(AwsConnectionMethod).array(),
-    accessKeyId: z.string().optional()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.AWS] }));

@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateRedisConnectionSchema,
   SanitizedRedisConnectionSchema,
   UpdateRedisConnectionSchema
-} from "../models/providers/redis/redis-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/redis-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerRedisConnectionRouter = async (

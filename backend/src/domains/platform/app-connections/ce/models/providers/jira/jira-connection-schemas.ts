@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { JiraConnectionMethod } from "./jira-connection-enums";
 
 const isValidInstanceUrl = (value: string) => {
@@ -78,26 +73,6 @@ export const JiraConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedJiraConnectionSchema = z.discriminatedUnion("method", [
-  BaseJiraConnectionSchema.extend({
-    method: z.literal(JiraConnectionMethod.ApiToken),
-    credentials: JiraConnectionApiTokenCredentialsSchema.pick({
-      instanceUrl: true,
-      email: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Jira]} (API Token)` })),
-  BaseJiraConnectionSchema.extend({
-    method: z.literal(JiraConnectionMethod.PersonalAccessToken),
-    credentials: JiraConnectionPersonalAccessTokenCredentialsSchema.pick({
-      instanceUrl: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Jira]} (Personal Access Token)` })
-  )
-]);
-
 export const ValidateJiraConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal(JiraConnectionMethod.ApiToken).describe(AppConnections.CREATE(AppConnectionProvider.Jira).method),
@@ -114,24 +89,3 @@ export const ValidateJiraConnectionCredentialsSchema = z.discriminatedUnion("met
     )
   })
 ]);
-
-export const CreateJiraConnectionSchema = ValidateJiraConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Jira, { supportsGateways: true })
-);
-
-export const UpdateJiraConnectionSchema = z
-  .object({
-    credentials: z
-      .union([JiraConnectionApiTokenCredentialsSchema, JiraConnectionPersonalAccessTokenCredentialsSchema])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.Jira).credentials)
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Jira, { supportsGateways: true }));
-
-export const JiraConnectionListItemSchema = z
-  .object({
-    name: z.literal("Jira"),
-    app: z.literal(AppConnectionProvider.Jira),
-    methods: z.nativeEnum(JiraConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Jira] }));

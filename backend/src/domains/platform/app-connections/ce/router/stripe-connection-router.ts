@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateStripeConnectionSchema,
   SanitizedStripeConnectionSchema,
   UpdateStripeConnectionSchema
-} from "../models/providers/stripe/stripe-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/stripe-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerStripeConnectionRouter = async (

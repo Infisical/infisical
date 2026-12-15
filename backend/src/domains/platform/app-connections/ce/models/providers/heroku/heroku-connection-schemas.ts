@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { HerokuConnectionMethod } from "./heroku-connection-enums";
 
 export const HerokuConnectionAuthTokenCredentialsSchema = z.object({
@@ -47,17 +42,6 @@ export const HerokuConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedHerokuConnectionSchema = z.discriminatedUnion("method", [
-  BaseHerokuConnectionSchema.extend({
-    method: z.literal(HerokuConnectionMethod.AuthToken),
-    credentials: HerokuConnectionAuthTokenCredentialsSchema.pick({})
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Heroku]} (Auth Token)` })),
-  BaseHerokuConnectionSchema.extend({
-    method: z.literal(HerokuConnectionMethod.OAuth),
-    credentials: HerokuConnectionOAuthOutputCredentialsSchema.pick({})
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Heroku]} (OAuth)` }))
-]);
-
 export const ValidateHerokuConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -80,30 +64,3 @@ export const ValidateHerokuConnectionCredentialsSchema = z.discriminatedUnion("m
       .describe(AppConnections.CREATE(AppConnectionProvider.Heroku).credentials)
   })
 ]);
-
-export const CreateHerokuConnectionSchema = ValidateHerokuConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Heroku)
-);
-
-export const UpdateHerokuConnectionSchema = z
-  .object({
-    credentials: z
-      .union([
-        HerokuConnectionAuthTokenCredentialsSchema,
-        HerokuConnectionOAuthOutputCredentialsSchema,
-        HerokuConnectionRefreshTokenCredentialsSchema,
-        HerokuConnectionOAuthCredentialsSchema
-      ])
-      .optional()
-      .describe(AppConnections.UPDATE(AppConnectionProvider.Heroku).credentials)
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Heroku));
-
-export const HerokuConnectionListItemSchema = z
-  .object({
-    name: z.literal("Heroku"),
-    app: z.literal(AppConnectionProvider.Heroku),
-    methods: z.nativeEnum(HerokuConnectionMethod).array(),
-    oauthClientId: z.string().optional()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Heroku] }));

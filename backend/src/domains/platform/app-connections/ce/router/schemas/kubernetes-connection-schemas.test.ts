@@ -4,12 +4,12 @@ import * as x509 from "@peculiar/x509";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { KubernetesConnectionMethod } from "../../models/providers/kubernetes/kubernetes-connection-enums";
+import { KubernetesServiceAccountTokenCredentialsSchema } from "../../models/providers/kubernetes/kubernetes-connection-schemas";
 import {
   CreateKubernetesConnectionSchema,
-  KubernetesServiceAccountTokenCredentialsSchema,
   SanitizedKubernetesConnectionSchema,
   UpdateKubernetesConnectionSchema
-} from "../../models/providers/kubernetes/kubernetes-connection-schemas";
+} from "./kubernetes-connection-schemas";
 
 const GATEWAY_ID = "4b6f2c1e-8a5d-4c3b-9e7f-1a2b3c4d5e6f";
 let CA_CERTIFICATE = "";

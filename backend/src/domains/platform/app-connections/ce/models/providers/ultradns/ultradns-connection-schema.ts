@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { UltraDNSConnectionMethod, UltraDNSEnvironment } from "./ultradns-connection-enum";
 
 export const UltraDNSConnectionUsernamePasswordCredentialsSchema = z.object({
@@ -39,15 +34,6 @@ export const UltraDNSConnectionSchema = BaseUltraDNSConnectionSchema.extend({
   credentials: UltraDNSConnectionUsernamePasswordCredentialsSchema
 });
 
-export const SanitizedUltraDNSConnectionSchema = z.discriminatedUnion("method", [
-  BaseUltraDNSConnectionSchema.extend({
-    method: z.literal(UltraDNSConnectionMethod.UsernamePassword),
-    credentials: UltraDNSConnectionUsernamePasswordCredentialsSchema.pick({ username: true, environment: true })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.UltraDNS]} (Username & Password)` })
-  )
-]);
-
 export const ValidateUltraDNSConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -58,23 +44,3 @@ export const ValidateUltraDNSConnectionCredentialsSchema = z.discriminatedUnion(
     )
   })
 ]);
-
-export const CreateUltraDNSConnectionSchema = ValidateUltraDNSConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.UltraDNS)
-);
-
-export const UpdateUltraDNSConnectionSchema = z
-  .object({
-    credentials: UltraDNSConnectionUsernamePasswordCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.UltraDNS).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.UltraDNS));
-
-export const UltraDNSConnectionListItemSchema = z
-  .object({
-    name: z.literal("UltraDNS"),
-    app: z.literal(AppConnectionProvider.UltraDNS),
-    methods: z.nativeEnum(UltraDNSConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.UltraDNS] }));

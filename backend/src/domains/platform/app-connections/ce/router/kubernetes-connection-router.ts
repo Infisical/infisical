@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateKubernetesConnectionSchema,
   SanitizedKubernetesConnectionSchema,
   UpdateKubernetesConnectionSchema
-} from "../models/providers/kubernetes/kubernetes-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/kubernetes-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerKubernetesConnectionRouter = async (

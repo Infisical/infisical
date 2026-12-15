@@ -2,18 +2,16 @@ import z from "zod";
 
 import { DiscriminativePick } from "@app/lib/types";
 
+import { TAppConnectionCreateFields } from "../../app-connection-create-fields";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import {
-  CreateSupabaseConnectionSchema,
-  SupabaseConnectionSchema,
-  ValidateSupabaseConnectionCredentialsSchema
-} from "./supabase-connection-schemas";
+import { SupabaseConnectionSchema, ValidateSupabaseConnectionCredentialsSchema } from "./supabase-connection-schemas";
 
 export type TSupabaseConnection = z.infer<typeof SupabaseConnectionSchema>;
 
-export type TSupabaseConnectionInput = z.infer<typeof CreateSupabaseConnectionSchema> & {
-  app: AppConnectionProvider.Supabase;
-};
+export type TSupabaseConnectionInput = z.infer<typeof ValidateSupabaseConnectionCredentialsSchema> &
+  TAppConnectionCreateFields & {
+    app: AppConnectionProvider.Supabase;
+  };
 
 export type TValidateSupabaseConnectionCredentialsSchema = typeof ValidateSupabaseConnectionCredentialsSchema;
 

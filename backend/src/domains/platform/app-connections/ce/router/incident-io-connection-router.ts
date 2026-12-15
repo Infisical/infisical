@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateIncidentIoConnectionSchema,
   SanitizedIncidentIoConnectionSchema,
   UpdateIncidentIoConnectionSchema
-} from "../models/providers/incident-io/incident-io-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/incident-io-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerIncidentIoConnectionRouter = async (

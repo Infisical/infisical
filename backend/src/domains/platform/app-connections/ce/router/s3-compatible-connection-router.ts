@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateS3CompatibleConnectionSchema,
   SanitizedS3CompatibleConnectionSchema,
   UpdateS3CompatibleConnectionSchema
-} from "../models/providers/s3-compatible/s3-compatible-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/s3-compatible-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerS3CompatibleConnectionRouter = async (

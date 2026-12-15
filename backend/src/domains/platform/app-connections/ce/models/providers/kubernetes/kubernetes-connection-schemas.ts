@@ -3,12 +3,7 @@ import { z } from "zod";
 import { parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { KubernetesConnectionMethod } from "./kubernetes-connection-enums";
 
 const CLUSTER_URL_EXAMPLE = "https://k8s.example.com:6443";
@@ -87,25 +82,6 @@ export const KubernetesConnectionSchema = z.discriminatedUnion("method", [
   })
 ]);
 
-export const SanitizedKubernetesConnectionSchema = z.discriminatedUnion("method", [
-  BaseKubernetesConnectionSchema.extend({
-    method: z.literal(KubernetesConnectionMethod.GatewayServiceAccount),
-    credentials: KubernetesGatewayServiceAccountCredentialsSchema
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Kubernetes]} (Gateway Service Account)` })
-  ),
-  BaseKubernetesConnectionSchema.extend({
-    method: z.literal(KubernetesConnectionMethod.ServiceAccountToken),
-    credentials: KubernetesServiceAccountTokenCredentialsSchema.pick({
-      url: true,
-      sslRejectUnauthorized: true,
-      sslCertificate: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Kubernetes]} (Service Account Token)` })
-  )
-]);
-
 export const ValidateKubernetesConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -134,40 +110,3 @@ export const GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE =
 
 export const SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE =
   "A Kubernetes connection reaches its cluster through a gateway. Set gatewayId or gatewayPoolId to a gateway that can reach the cluster's API server.";
-
-export const CreateKubernetesConnectionSchema = ValidateKubernetesConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Kubernetes, { supportsGateways: true })
-).superRefine((data, ctx) => {
-  if (!data.gatewayId && !data.gatewayPoolId) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message:
-        data.method === KubernetesConnectionMethod.GatewayServiceAccount
-          ? GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE
-          : SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE,
-      path: ["gatewayId"]
-    });
-  }
-});
-
-export const UpdateKubernetesConnectionSchema = z
-  .object({
-    credentials: z
-      .union([
-        KubernetesServiceAccountTokenCredentialsSchema,
-        KubernetesGatewayServiceAccountCredentialsSchema.strict()
-      ])
-      .optional()
-      .describe(
-        "New credentials for a Service Account Token connection, required when the update changes its gateway or gateway pool. A Gateway Service Account connection stores none."
-      )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Kubernetes, { supportsGateways: true }));
-
-export const KubernetesConnectionListItemSchema = z
-  .object({
-    name: z.literal("Kubernetes"),
-    app: z.literal(AppConnectionProvider.Kubernetes),
-    methods: z.nativeEnum(KubernetesConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Kubernetes] }));

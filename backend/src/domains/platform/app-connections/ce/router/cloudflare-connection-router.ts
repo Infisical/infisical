@@ -7,12 +7,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import { CloudflareR2Jurisdiction } from "../models/providers/cloudflare/cloudflare-connection-enum";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateCloudflareConnectionSchema,
   SanitizedCloudflareConnectionSchema,
   UpdateCloudflareConnectionSchema
-} from "../models/providers/cloudflare/cloudflare-connection-schema";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/cloudflare-connection-schema";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerCloudflareConnectionRouter = async (

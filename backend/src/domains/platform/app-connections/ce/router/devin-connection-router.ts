@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateDevinConnectionSchema,
   SanitizedDevinConnectionSchema,
   UpdateDevinConnectionSchema
-} from "../models/providers/devin/devin-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/devin-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerDevinConnectionRouter = async (

@@ -5,7 +5,7 @@ import {
   CreateOracleDBConnectionSchema,
   SanitizedOracleDBConnectionSchema,
   UpdateOracleDBConnectionSchema
-} from "../models/providers/oracledb/oracledb-connection-schemas";
+} from "./schemas/oracledb-connection-schemas";
 
 export const registerOracleDBConnectionRouter = async (
   server: FastifyZodProvider,

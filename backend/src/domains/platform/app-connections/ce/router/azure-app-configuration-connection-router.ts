@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateAzureAppConfigurationConnectionSchema,
   SanitizedAzureAppConfigurationConnectionSchema,
   UpdateAzureAppConfigurationConnectionSchema
-} from "../models/providers/azure-app-configuration/azure-app-configuration-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/azure-app-configuration-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerAzureAppConfigurationConnectionRouter = async (

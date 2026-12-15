@@ -5,13 +5,13 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { BuildkiteOrganizationSlugSchema } from "../models/providers/buildkite/buildkite-connection-schemas";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
-  BuildkiteOrganizationSlugSchema,
   CreateBuildkiteConnectionSchema,
   SanitizedBuildkiteConnectionSchema,
   UpdateBuildkiteConnectionSchema
-} from "../models/providers/buildkite/buildkite-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/buildkite-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerBuildkiteConnectionRouter = async (

@@ -2,12 +2,7 @@ import z from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { KeeperConnectionMethod } from "./keeper-connection-enums";
 
 export const KeeperConnectionApiKeyCredentialsSchema = z.object({
@@ -33,13 +28,6 @@ export const KeeperConnectionSchema = BaseKeeperConnectionSchema.extend({
   credentials: KeeperConnectionApiKeyCredentialsSchema
 });
 
-export const SanitizedKeeperConnectionSchema = z.discriminatedUnion("method", [
-  BaseKeeperConnectionSchema.extend({
-    method: z.literal(KeeperConnectionMethod.ApiKey),
-    credentials: KeeperConnectionApiKeyCredentialsSchema.pick({ instanceUrl: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Keeper]} (API Key)` }))
-]);
-
 export const ValidateKeeperConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -50,23 +38,3 @@ export const ValidateKeeperConnectionCredentialsSchema = z.discriminatedUnion("m
     )
   })
 ]);
-
-export const CreateKeeperConnectionSchema = ValidateKeeperConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Keeper)
-);
-
-export const UpdateKeeperConnectionSchema = z
-  .object({
-    credentials: KeeperConnectionApiKeyCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Keeper).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Keeper));
-
-export const KeeperConnectionListItemSchema = z
-  .object({
-    name: z.literal("Keeper"),
-    app: z.literal(AppConnectionProvider.Keeper),
-    methods: z.nativeEnum(KeeperConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Keeper] }));

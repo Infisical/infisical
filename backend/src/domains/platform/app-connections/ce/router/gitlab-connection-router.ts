@@ -7,16 +7,16 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { AppConnections } from "../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import {
-  CreateGitLabConnectionSchema,
-  SanitizedGitLabConnectionSchema,
-  UpdateGitLabConnectionSchema
-} from "../models/providers/gitlab/gitlab-connection-schemas";
-import {
   TGitLabGroup,
   TGitLabProject,
   TGitLabServiceAccount
 } from "../models/providers/gitlab/gitlab-connection-types";
 import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+import {
+  CreateGitLabConnectionSchema,
+  SanitizedGitLabConnectionSchema,
+  UpdateGitLabConnectionSchema
+} from "./schemas/gitlab-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerGitLabConnectionRouter = async (

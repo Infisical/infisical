@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { Auth0ConnectionMethod } from "./auth0-connection-enums";
 
 export const Auth0ConnectionClientCredentialsInputCredentialsSchema = z.object({
@@ -51,17 +46,6 @@ export const Auth0ConnectionSchema = z.intersection(
   ])
 );
 
-export const SanitizedAuth0ConnectionSchema = z.discriminatedUnion("method", [
-  BaseAuth0ConnectionSchema.extend({
-    method: z.literal(Auth0ConnectionMethod.ClientCredentials),
-    credentials: Auth0ConnectionClientCredentialsInputCredentialsSchema.pick({
-      domain: true,
-      clientId: true,
-      audience: true
-    })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.Auth0]} (Client Credentials)` }))
-]);
-
 export const ValidateAuth0ConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -72,25 +56,3 @@ export const ValidateAuth0ConnectionCredentialsSchema = z.discriminatedUnion("me
     )
   })
 ]);
-
-export const CreateAuth0ConnectionSchema = ValidateAuth0ConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.Auth0)
-);
-
-export const UpdateAuth0ConnectionSchema = z
-  .object({
-    credentials: Auth0ConnectionClientCredentialsInputCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.Auth0).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.Auth0));
-
-export const Auth0ConnectionListItemSchema = z
-  .object({
-    name: z.literal("Auth0"),
-    app: z.literal(AppConnectionProvider.Auth0),
-    // the below is preferable but currently breaks with our zod to json schema parser
-    // methods: z.tuple([z.literal(AwsConnectionMethod.ServicePrincipal), z.literal(AwsConnectionMethod.AccessKey)]),
-    methods: z.nativeEnum(Auth0ConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.Auth0] }));

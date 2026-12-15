@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateWinRMConnectionSchema,
   SanitizedWinRMConnectionSchema,
   UpdateWinRMConnectionSchema
-} from "../models/providers/winrm/winrm-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/winrm-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerWinRMConnectionRouter = async (

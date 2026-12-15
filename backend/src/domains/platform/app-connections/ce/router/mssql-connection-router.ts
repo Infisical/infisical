@@ -1,10 +1,10 @@
 import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
 import {
   CreateMsSqlConnectionSchema,
   SanitizedMsSqlConnectionSchema,
   UpdateMsSqlConnectionSchema
-} from "../models/providers/mssql/mssql-connection-schemas";
-import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+} from "./schemas/mssql-connection-schemas";
 import { TAppConnectionRouterServices } from "./types";
 
 export const registerMsSqlConnectionRouter = async (

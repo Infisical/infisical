@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import { AppConnections } from "../../app-connection-api-docs";
 import { AppConnectionProvider } from "../../app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";
-import {
-  BaseAppConnectionSchema,
-  GenericCreateAppConnectionFieldsSchema,
-  GenericUpdateAppConnectionFieldsSchema
-} from "../../app-connection-schemas";
+import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { MicrosoftIntuneConnectionMethod } from "./microsoft-intune-connection-enums";
 
 export const MicrosoftIntuneConnectionClientSecretInputCredentialsSchema = z.object({
@@ -33,18 +28,6 @@ export const ValidateMicrosoftIntuneConnectionCredentialsSchema = z.discriminate
   })
 ]);
 
-export const CreateMicrosoftIntuneConnectionSchema = ValidateMicrosoftIntuneConnectionCredentialsSchema.and(
-  GenericCreateAppConnectionFieldsSchema(AppConnectionProvider.MicrosoftIntune)
-);
-
-export const UpdateMicrosoftIntuneConnectionSchema = z
-  .object({
-    credentials: MicrosoftIntuneConnectionClientSecretInputCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnectionProvider.MicrosoftIntune).credentials
-    )
-  })
-  .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.MicrosoftIntune));
-
 const BaseMicrosoftIntuneConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.MicrosoftIntune)
 });
@@ -58,23 +41,3 @@ export const MicrosoftIntuneConnectionSchema = z.intersection(
     })
   ])
 );
-
-export const SanitizedMicrosoftIntuneConnectionSchema = z.discriminatedUnion("method", [
-  BaseMicrosoftIntuneConnectionSchema.extend({
-    method: z.literal(MicrosoftIntuneConnectionMethod.ClientSecret),
-    credentials: MicrosoftIntuneConnectionClientSecretOutputCredentialsSchema.pick({
-      tenantId: true,
-      clientId: true
-    })
-  }).describe(
-    JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnectionProvider.MicrosoftIntune]} (Client Secret)` })
-  )
-]);
-
-export const MicrosoftIntuneConnectionListItemSchema = z
-  .object({
-    name: z.literal("Microsoft Intune"),
-    app: z.literal(AppConnectionProvider.MicrosoftIntune),
-    methods: z.nativeEnum(MicrosoftIntuneConnectionMethod).array()
-  })
-  .describe(JSON.stringify({ title: APP_CONNECTION_NAME_MAP[AppConnectionProvider.MicrosoftIntune] }));
