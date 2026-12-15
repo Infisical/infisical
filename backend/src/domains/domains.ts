@@ -185,12 +185,14 @@ export {
   registerProjectPermissionsRouter,
   registerProjectRoleRouter,
   registerProjectTemplateRouter,
+  registerProjectTemplateV2Router,
   registerUserProjectPrivilegeRouter
 } from "./platform/project-management/ee/module";
 export type {
   TProjectPrivilegeService,
   TProjectTemplateForProject,
-  TProjectTemplateService
+  TProjectTemplateService,
+  TProjectTemplateV2Service
 } from "./platform/project-management/ee/module";
 
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.

@@ -6,7 +6,9 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectTemplate } from "../models/project-template";
 import { TProjectManagementEeStores } from "../services/dependencies";
 import { projectTemplateStoreContract } from "../testing/project-template-store-contract";
+import { ProjectTemplateLinkStore } from "./project-template-link-store";
 import { ProjectTemplateStore } from "./project-template-store";
+import { ProjectTemplateV2Store } from "./project-template-v2-store";
 
 describe("ProjectTemplateStore on Postgres", () => {
   const h = setupIntegration();
@@ -61,6 +63,8 @@ describe("ProjectTemplateStore on Postgres", () => {
     });
     const runner = new TransactionRunner<TProjectManagementEeStores>(h.db, (trx, locks) => ({
       projectTemplateStore: new ProjectTemplateStore(singleStoreConnection(trx)),
+      projectTemplateV2Store: new ProjectTemplateV2Store(singleStoreConnection(trx)),
+      projectTemplateLinkStore: new ProjectTemplateLinkStore(singleStoreConnection(trx)),
       locks
     }));
 

@@ -335,6 +335,60 @@ export interface DeleteProjectTemplateEvent {
   };
 }
 
+export interface GetProjectTemplatesV2Event {
+  type: EventType.GET_PROJECT_TEMPLATES_V2;
+  metadata: {
+    count: number;
+    templateIds: string[];
+  };
+}
+
+export interface GetProjectTemplateV2Event {
+  type: EventType.GET_PROJECT_TEMPLATE_V2;
+  metadata: {
+    templateId: string;
+    templateName: string;
+  };
+}
+
+export interface CreateProjectTemplateV2Event {
+  type: EventType.CREATE_PROJECT_TEMPLATE_V2;
+  metadata: {
+    templateId: string;
+    templateName: string;
+    type: string;
+    revision: number;
+  };
+}
+
+export interface UpdateProjectTemplateV2Event {
+  type: EventType.UPDATE_PROJECT_TEMPLATE_V2;
+  metadata: {
+    templateId: string;
+    templateName: string;
+    // Unchanged when the save changed nothing.
+    revision: number;
+    previousRevision: number;
+  };
+}
+
+export interface DeleteProjectTemplateV2Event {
+  type: EventType.DELETE_PROJECT_TEMPLATE_V2;
+  metadata: {
+    templateId: string;
+    templateName: string;
+  };
+}
+
+export interface GetProjectTemplateV2LinkedProjectsEvent {
+  type: EventType.GET_PROJECT_TEMPLATE_V2_LINKED_PROJECTS;
+  metadata: {
+    templateId: string;
+    templateName: string;
+    count: number;
+  };
+}
+
 export interface GetProjectPitCommitsEvent {
   type: EventType.GET_PROJECT_PIT_COMMITS;
   metadata: {
@@ -787,6 +841,12 @@ export type TProjectAuditLogEvent =
   | CreateProjectTemplateEvent
   | UpdateProjectTemplateEvent
   | DeleteProjectTemplateEvent
+  | GetProjectTemplatesV2Event
+  | GetProjectTemplateV2Event
+  | CreateProjectTemplateV2Event
+  | UpdateProjectTemplateV2Event
+  | DeleteProjectTemplateV2Event
+  | GetProjectTemplateV2LinkedProjectsEvent
   | GetProjectPitCommitsEvent
   | GetProjectPitCommitAuthorsEvent
   | GetProjectPitCommitChangesEvent

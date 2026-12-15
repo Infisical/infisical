@@ -5,6 +5,7 @@ import {
   registerProjectPermissionsRouter,
   registerProjectRoleRouter,
   registerProjectTemplateRouter,
+  registerProjectTemplateV2Router,
   registerUserProjectPrivilegeRouter,
   TDomains
 } from "@app/domains/domains";
@@ -56,7 +57,7 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
   });
 };
 
-// The deprecated /api/v2/workspace role routes, which answer like /api/v1/projects.
+// Project templates v2, and the deprecated /api/v2/workspace role routes, which answer like /api/v1/projects.
 export const registerProjectsEeV2Routers = async (server: FastifyZodProvider, domains: TDomains) => {
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { auditLogRecorderService } = domains.auditLog;
@@ -66,5 +67,10 @@ export const registerProjectsEeV2Routers = async (server: FastifyZodProvider, do
     projectRoleService,
     auditLogRecorderService,
     telemetry
+  });
+  await server.register(registerProjectTemplateV2Router, {
+    prefix: "/project-templates",
+    projectTemplateV2Service: domains.projectManagementEe.projectTemplateV2Service,
+    auditLogRecorderService
   });
 };

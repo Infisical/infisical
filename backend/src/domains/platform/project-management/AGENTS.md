@@ -72,6 +72,15 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
   (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,
   `groups` and `identities` to resolve the members a template names.
+- **Project templates v2 (`projectTemplateV2Service`, EE, `/api/v2/project-templates`):** a template is one
+  `definition` document (`ProjectTemplateDefinition`), validated whole so every problem is refused at once, with a
+  server-generated id per item that apply follows across saves. Members are stored by user, group and identity id and
+  named on read. Every save that changes it moves `revision`; an update names the revision it started from and is
+  refused with a 409 when the template moved on, checked on the model and again by `saveIfUnchangedSince` (compare and
+  swap, no lock). v1 and v2 templates share names and the Cloud template cap. Linked projects live in
+  `project_template_v2_project_links` (`ProjectTemplateLinkStore`), which cascade from both the template and the
+  project. `ProjectTemplateMemberLookupStore` reads `memberships`, `users`, `groups` and `identities` as a declared
+  exception until those domains expose them.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
   `isLegacyAdditionalPrivilegesEnabled` accept new ones. The grant check reads the actor's and the target's

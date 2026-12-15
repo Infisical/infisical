@@ -3455,6 +3455,42 @@ export const ProjectTemplates = {
   }
 };
 
+export const ProjectTemplatesV2 = {
+  LIST: {
+    type: "The type of project templates to list.",
+    offset: "The number of project templates to skip.",
+    limit: "The maximum number of project templates to return."
+  },
+  GET: {
+    templateId: "The ID of the project template to get."
+  },
+  LIST_PROJECTS: {
+    templateId: "The ID of the project template whose linked projects to list.",
+    offset: "The number of linked projects to skip.",
+    limit: "The maximum number of linked projects to return."
+  },
+  CONTENT: {
+    name: "The name of the project template. Must be slug-friendly and unique in the organization.",
+    description: "An optional description of the project template.",
+    type: "The type of projects the template creates.",
+    revision:
+      "The revision of the template your changes are based on. If someone else saved the template since, the update is refused with a 409.",
+    itemId:
+      "The ID of an existing item in the template. Leave it out to add a new item; items left out of the request are removed.",
+    strict:
+      "When true, linked projects must have exactly the items in this section and cannot add their own. When false, they must have at least these items and can add their own.",
+    environments: "The environments every linked project has.",
+    roles: "The custom roles every linked project has. Members can hold these or the built-in roles.",
+    users: "The users added to every linked project, identified by username, with the roles they hold.",
+    groups: "The groups added to every linked project, identified by slug, with the roles they hold.",
+    identities:
+      "The machine identities added to every linked project. Set identityId for an existing organization identity, or identityName for a project-managed identity created in each project."
+  },
+  DELETE: {
+    templateId: "The ID of the project template to delete. Linked projects keep their environments, roles and members."
+  }
+};
+
 const describeCaOfType = (type: CaType) =>
   type === CaType.INTERNAL
     ? "an internal certificate authority"

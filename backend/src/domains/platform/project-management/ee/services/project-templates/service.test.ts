@@ -16,7 +16,9 @@ import {
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
 import { ProjectTemplate } from "../../models/project-template";
+import { InMemoryProjectTemplateLinkStore } from "../../testing/in-memory-project-template-link-store";
 import { InMemoryProjectTemplateStore } from "../../testing/in-memory-project-template-store";
+import { InMemoryProjectTemplateV2Store } from "../../testing/in-memory-project-template-v2-store";
 import { TProjectManagementEeStores } from "../dependencies";
 import { ProjectTemplateService, TCreateProjectTemplateInput } from "./service";
 
@@ -72,7 +74,12 @@ const arrange = async ({
       snapshot: () => store.snapshot(),
       restore: (snapshot) => store.restoreSnapshot(snapshot as ReturnType<InMemoryProjectTemplateStore["snapshot"]>)
     },
-    (locks) => ({ projectTemplateStore: store, locks })
+    (locks) => ({
+      projectTemplateStore: store,
+      projectTemplateV2Store: new InMemoryProjectTemplateV2Store(),
+      projectTemplateLinkStore: new InMemoryProjectTemplateLinkStore(),
+      locks
+    })
   );
   const service = new ProjectTemplateService(orgPermissionService, licenseService, store, runner, isCloud);
   const actor = actorContext({ principal: userPrincipal({ id: userId }), org });
