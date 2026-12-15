@@ -2,15 +2,78 @@
 title: "Fetch secrets in Pulumi"
 sidebarTitle: "Pulumi"
 icon: "/images/integrations/logos/pulumi.png"
-description: "Fetch secrets from Infisical in Pulumi through the Terraform Bridge."
+description: "Read an Infisical secret in a Python Pulumi program."
 ---
 
-Infisical can be integrated with Pulumi by leveraging Pulumi’s [Terraform Bridge](https://www.pulumi.com/blog/any-terraform-provider/), 
-which allows Terraform providers to be used seamlessly within Pulumi projects. This enables infrastructure and platform teams to manage Infisical secrets and resources 
-using Pulumi’s familiar programming languages (including TypeScript, Python, Go, and C#), without any change to existing workflows.
+Use Pulumi's [Any Terraform Provider](https://www.pulumi.com/docs/iac/concepts/providers/any-terraform-provider/) to generate a Python SDK for the [Infisical Terraform provider](https://registry.terraform.io/providers/Infisical/infisical/latest/docs). You'll fetch `API_KEY` from Infisical and mark it as a [Pulumi secret](https://www.pulumi.com/docs/iac/concepts/secrets/) to hide its value in the preview.
 
-The Terraform Bridge wraps the [Infisical Terraform provider](https://registry.terraform.io/providers/Infisical/infisical/latest/docs) and exposes its resources (such as `infisical_secret`, `infisical_project`, and `infisical_service_token`) 
-in a Pulumi-compatible interface. This makes it easy to integrate secret management directly into Pulumi-based IaC pipelines, ensuring secrets stay in sync with 
-the rest of your cloud infrastructure. Authentication is handled through the same methods as Terraform: using environment variables such as `INFISICAL_TOKEN` and `INFISICAL_SITE_URL`.
+## Prerequisites
 
-By bridging the Infisical provider, teams using Pulumi can adopt secure, centralized secrets management without compromising on their toolchain or language preferences.
+- The [Pulumi CLI](https://www.pulumi.com/docs/iac/download-install/) and [Python](https://www.pulumi.com/docs/iac/languages-sdks/python/)
+- An [Infisical project](/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret) with a test secret named `API_KEY` in the root folder of the `dev` environment
+- An [access token](/documentation/platform/identities/token-auth#guide) for a [machine identity](/documentation/platform/identities/machine-identities) with read access to secrets in that folder
+
+## Step 1: Set up the Pulumi project
+
+In an empty directory, create a Python project. Follow the prompts to name the project and create a stack.
+
+```bash
+pulumi new python
+```
+
+Generate the Python SDK in the project directory.
+
+```bash
+pulumi package add terraform-provider infisical/infisical 0.20.32
+```
+
+## Step 2: Connect to Infisical
+
+In your Infisical project, go to **Settings** > **General** and copy the **Project ID**. Save it in your Pulumi stack configuration.
+
+```bash
+pulumi config set projectId "<project-id>"
+```
+
+In Bash, enter the machine identity's access token at the prompt to keep it out of your shell history.
+
+```bash
+export INFISICAL_AUTH_METHOD=token
+read -rsp "Infisical access token: " INFISICAL_TOKEN
+export INFISICAL_TOKEN
+```
+
+The provider connects to `https://app.infisical.com` by default. If you use another region or a self-hosted instance, set `INFISICAL_HOST` to its base URL without `/api`. For example, run `export INFISICAL_HOST=https://eu.infisical.com` for Infisical Cloud in Europe.
+
+## Step 3: Fetch the secret
+
+Replace the contents of `__main__.py` with the following code. Pass your Infisical project ID as `workspace_id` to `get_secrets`.
+
+```python
+import pulumi
+import pulumi_infisical as infisical
+
+config = pulumi.Config()
+result = infisical.get_secrets(
+    workspace_id=config.require("projectId"),
+    env_slug="dev",
+    folder_path="/",
+)
+
+api_key = pulumi.Output.secret(result.secrets["API_KEY"].value)
+pulumi.export("apiKey", api_key)
+```
+
+`get_secrets` reads all the secrets in the folder. The program exports only `API_KEY` as a secret stack output.
+
+## Step 4: Verify the output
+
+In the same shell, preview the stack.
+
+```bash
+pulumi preview
+```
+
+<Check>
+  The preview shows `apiKey: [secret]` under `Outputs`.
+</Check>
