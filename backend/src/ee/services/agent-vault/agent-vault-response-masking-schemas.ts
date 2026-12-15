@@ -215,8 +215,14 @@ export type TAgentVaultResponseMasking = {
   jsonKeys: string[];
 };
 
-// What the proxy is sent: presets expanded into patterns, except card numbers, which it finds itself.
-export type TAgentVaultResolvedResponseMasking = { patterns: string[]; jsonKeys: string[]; cardNumbers: boolean };
+// What the proxy is sent: presets expanded into patterns, except card numbers, which it finds itself. The resolve
+// response serializes through this schema, which drops any field it doesn't list, so the type comes from it.
+export const agentVaultResolvedResponseMaskingSchema = z.object({
+  patterns: z.string().array(),
+  jsonKeys: z.string().array(),
+  cardNumbers: z.boolean()
+});
+export type TAgentVaultResolvedResponseMasking = z.infer<typeof agentVaultResolvedResponseMaskingSchema>;
 
 const StoredResponseMaskingSchema = z.object({
   presets: z.array(z.nativeEnum(AgentVaultResponseMaskingPreset)).default([]),

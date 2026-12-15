@@ -5,6 +5,7 @@ import { AgentVaultCredentialType } from "./agent-vault-enums";
 import {
   AGENT_VAULT_RESPONSE_MASKING_PRESET_PATTERNS,
   AgentVaultResponseMaskingPreset,
+  agentVaultResolvedResponseMaskingSchema,
   agentVaultResponseMaskingSchema,
   withResolvedResponseMasking
 } from "./agent-vault-response-masking-schemas";
@@ -161,6 +162,19 @@ describe("agent vault resolved response masking", () => {
         jsonKeys: ["serial"],
         cardNumbers: true
       }
+    });
+  });
+
+  it("keeps the card number switch through the resolve response's schema", () => {
+    const { responseMasking } = withResolvedResponseMasking(
+      service,
+      { presets: [AgentVaultResponseMaskingPreset.CreditCard], patterns: [], jsonKeys: [] },
+      true
+    );
+    expect(agentVaultResolvedResponseMaskingSchema.nullable().parse(responseMasking)).toEqual({
+      patterns: [],
+      jsonKeys: [],
+      cardNumbers: true
     });
   });
 

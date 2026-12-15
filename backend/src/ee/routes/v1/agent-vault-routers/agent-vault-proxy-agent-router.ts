@@ -18,7 +18,10 @@ import {
   AgentVaultServiceType,
   AgentVaultTrafficPolicy
 } from "@app/ee/services/agent-vault/agent-vault-enums";
-import { AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING } from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
+import {
+  AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING,
+  agentVaultResolvedResponseMaskingSchema
+} from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -258,8 +261,8 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
               credentialNotConnected: z.boolean().optional(),
               // Proxies use it to tell the agent that a rejected credential is the member's own to fix.
               memberProvided: z.boolean(),
-              // Presets arrive expanded into patterns. Null masks nothing.
-              responseMasking: z.object({ patterns: z.string().array(), jsonKeys: z.string().array() }).nullable(),
+              // Presets arrive expanded into patterns, except card numbers. Null masks nothing.
+              responseMasking: agentVaultResolvedResponseMaskingSchema.nullable(),
               // The stored rules couldn't be read, and the proxy refuses the service. Sent only to a proxy that announced
               // masking; any other proxy gets a masked service with no allowed methods.
               responseMaskingUnavailable: z.boolean().optional(),
