@@ -19,10 +19,10 @@ import {
   SelectValue
 } from "@app/components/v3";
 import { useSubscription } from "@app/context";
-import { CertSubjectAlternativeNameType } from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
+import { CertSubjectAlternativeNameType } from "@app/helpers/certificateConstants";
+import { PolicyNotice, PolicyRowGuidance } from "@app/helpers/certificatePolicyGuidance";
+import { getSanPlaceholder, getSanTypeLabels, SubjectAltName } from "@app/helpers/certificateUtils";
 
-import { PolicyNotice, PolicyRowGuidance } from "./certificatePolicyGuidance";
-import { getSanPlaceholder, getSanTypeLabels, SubjectAltName } from "./certificateUtils";
 import { PolicyNoticeList } from "./PolicyNoticeList";
 import { PolicyRowMessage } from "./PolicyRowMessage";
 
@@ -39,6 +39,9 @@ type SubjectAltNamesFieldProps = {
   revealPolicyErrors?: boolean;
   shouldUnregister?: boolean;
   namePrefix?: string;
+  onDismissCommonNameSan?: (type: CertSubjectAlternativeNameType) => void;
+  /** False when the profile's policy refuses wildcard common names and DNS SANs. */
+  allowsWildcards?: boolean;
 };
 
 export const SubjectAltNamesField = ({
@@ -50,7 +53,9 @@ export const SubjectAltNamesField = ({
   policyNotices,
   revealPolicyErrors,
   shouldUnregister,
-  namePrefix = "subjectAltNames"
+  namePrefix = "subjectAltNames",
+  onDismissCommonNameSan,
+  allowsWildcards = true
 }: SubjectAltNamesFieldProps) => {
   const sanTypeLabels = getSanTypeLabels();
   const { subscription } = useSubscription();
@@ -99,7 +104,10 @@ export const SubjectAltNamesField = ({
                           onChange(newValue);
                         }}
                       >
-                        <SelectTrigger className="w-32" disabled={policy?.isLocked}>
+                        <SelectTrigger
+                          className="w-32"
+                          disabled={policy?.isLocked || san.isFromCommonName}
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent position="popper">
@@ -130,21 +138,38 @@ export const SubjectAltNamesField = ({
                             newValue[index] = { ...san, value: nextSanValue };
                             onChange(newValue);
                           }}
-                          placeholder={getSanPlaceholder(san.type)}
+                          placeholder={getSanPlaceholder(
+                            san.type,
+                            allowsWildcards && !areWildcardsUnavailable
+                          )}
                           isError={Boolean(rowError)}
+                          readOnly={san.isFromCommonName}
                           className="w-full"
                         />
                         {rowError && <PolicyRowMessage isError lines={[rowError]} />}
-                        {!rowError && policy?.hint && <PolicyRowMessage lines={policy.hint} />}
+                        {!rowError && san.isFromCommonName && (
+                          <PolicyRowMessage lines={["Same as common name, added by the profile"]} />
+                        )}
+                        {!rowError && !san.isFromCommonName && policy?.hint && (
+                          <PolicyRowMessage lines={policy.hint} />
+                        )}
                       </div>
-                      {policy?.isLocked ? (
+                      {policy?.isLocked ||
+                      (san.isFromCommonName &&
+                        currentValues.filter((row) => row.value.trim()).length === 1) ? (
                         <span className="w-9 shrink-0" />
                       ) : (
                         <IconButton
                           type="button"
                           variant="ghost"
                           aria-label="Remove entry"
-                          onClick={() => onChange(currentValues.filter((_, i) => i !== index))}
+                          onClick={() => {
+                            if (san.isFromCommonName) {
+                              onDismissCommonNameSan?.(san.type);
+                              return;
+                            }
+                            onChange(currentValues.filter((_, i) => i !== index));
+                          }}
                         >
                           <Trash2 />
                         </IconButton>
@@ -161,14 +186,25 @@ export const SubjectAltNamesField = ({
                       allowedSanTypes.length > 0
                         ? allowedSanTypes[0]
                         : CertSubjectAlternativeNameType.DNS_NAME;
-                    if (isAtSanLimit) {
+                    const droppable = currentValues.filter(
+                      (row, index) => row.isFromCommonName && !policyRows?.[index]?.isLocked
+                    );
+                    if (
+                      isAtSanLimit &&
+                      currentValues.length - droppable.length >= (maxSansPerCertificate ?? 0)
+                    ) {
                       openUpgradeGate({
                         intent: CertificateIssuanceLimitsUpgradeIntent,
                         paywallKey: "cert-manager.certificate-san-limit"
                       });
                       return;
                     }
-                    onChange([...currentValues, { type: defaultType, value: "" }]);
+                    const dropped = new Set(isAtSanLimit ? droppable : []);
+                    dropped.forEach((row) => onDismissCommonNameSan?.(row.type));
+                    onChange([
+                      ...currentValues.filter((row) => !dropped.has(row)),
+                      { type: defaultType, value: "" }
+                    ]);
                   }}
                 >
                   <Plus className="size-4" /> Add SAN

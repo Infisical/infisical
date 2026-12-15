@@ -228,6 +228,54 @@ const secretManagerMappings: TFeatureMapping[] = [
   {
     v2Key: "secrets_folder_rbac",
     v1Field: "secretsFolderRbac"
+  },
+  {
+    v2Key: "secrets_projects_per_org_limit",
+    v1Field: "secretsProjectsPerOrgLimit"
+  },
+  {
+    v2Key: "secrets_tags_per_project_limit",
+    v1Field: "secretsTagsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_imports_per_folder_limit",
+    v1Field: "secretsImportsPerFolderLimit"
+  },
+  {
+    v2Key: "secrets_syncs_per_project_limit",
+    v1Field: "secretsSyncsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_rotations_per_project_limit",
+    v1Field: "secretsRotationsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_webhooks_per_project_limit",
+    v1Field: "secretsWebhooksPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_service_tokens_per_project_limit",
+    v1Field: "secretsServiceTokensPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_integration_auths_per_project_limit",
+    v1Field: "secretsIntegrationAuthsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_approval_policies_per_environment_limit",
+    v1Field: "secretsApprovalPoliciesPerEnvironmentLimit"
+  },
+  {
+    v2Key: "secrets_project_templates_per_org_limit",
+    v1Field: "secretsProjectTemplatesPerOrgLimit"
+  },
+  {
+    v2Key: "secrets_validation_rules_per_environment_limit",
+    v1Field: "secretsValidationRulesPerEnvironmentLimit"
+  },
+  {
+    v2Key: "secrets_folders_per_environment_limit",
+    v1Field: "secretsFoldersPerEnvironmentLimit"
   }
 ];
 
@@ -260,6 +308,10 @@ const certManagerMappings: TFeatureMapping[] = [
   {
     v2Key: "pki_scep",
     v1Field: "pkiScep"
+  },
+  {
+    v2Key: "pki_microsoft_autoenrollment",
+    v1Field: "pkiMicrosoftAutoenrollment"
   },
   {
     v2Key: "pki_pqc",
@@ -341,7 +393,7 @@ const certManagerMappings: TFeatureMapping[] = [
   }
 ];
 
-// PAM: the product entitlement, its add-ons, and the account cap.
+// PAM: the product entitlement, its add-ons, the account cap, and the Cloud resource caps.
 const pamMappings: TFeatureMapping[] = [
   {
     v2Key: "pam",
@@ -360,13 +412,66 @@ const pamMappings: TFeatureMapping[] = [
     // Max PAM accounts allowed. null (v1 default) means uncapped.
     v2Key: "max_pam_accounts",
     v1Field: "maxPamAccounts"
+  },
+  {
+    v2Key: "pam_folders_per_org_limit",
+    v1Field: "pamFoldersPerOrgLimit"
+  },
+  {
+    v2Key: "pam_accounts_per_folder_limit",
+    v1Field: "pamAccountsPerFolderLimit"
+  },
+  {
+    v2Key: "pam_account_templates_per_org_limit",
+    v1Field: "pamAccountTemplatesPerOrgLimit"
+  },
+  {
+    v2Key: "pam_discovery_sources_per_org_limit",
+    v1Field: "pamDiscoverySourcesPerOrgLimit"
+  },
+  {
+    v2Key: "pam_members_per_folder_limit",
+    v1Field: "pamMembersPerFolderLimit"
+  },
+  {
+    v2Key: "pam_members_per_account_limit",
+    v1Field: "pamMembersPerAccountLimit"
+  },
+  {
+    v2Key: "pam_pending_access_requests_per_user_limit",
+    v1Field: "pamPendingAccessRequestsPerUserLimit"
+  },
+  {
+    v2Key: "pam_postgres_recording_storage_gb_per_org_limit",
+    v1Field: "pamPostgresRecordingStorageGbPerOrgLimit"
+  },
+  {
+    v2Key: "pam_active_postgres_recording_sessions_per_org_limit",
+    v1Field: "pamActivePostgresRecordingSessionsPerOrgLimit"
+  },
+  {
+    v2Key: "pam_discovered_accounts_per_source_limit",
+    v1Field: "pamDiscoveredAccountsPerSourceLimit"
+  },
+  {
+    v2Key: "pam_dependencies_per_account_limit",
+    v1Field: "pamDependenciesPerAccountLimit"
+  },
+  {
+    v2Key: "pam_cli_sessions_per_user_limit",
+    v1Field: "pamCliSessionsPerUserLimit"
   }
 ];
 
-// Agent Vault session logs: external storage (the customer's own bucket), default storage (the instance's bucket),
-// how many days default storage keeps them, and whether hooks can be added or changed (on for every plan). The
-// retention key is a placeholder until the License Server has it.
+// Agent Vault: the product entitlement (null leaves it open, like pam), then session logs: external storage (the
+// customer's own bucket), default storage (the instance's bucket), how many days default storage keeps them, and
+// whether hooks can be added or changed (on for every plan). The retention key is a placeholder until the License
+// Server has it.
 const agentVaultMappings: TFeatureMapping[] = [
+  {
+    v2Key: "agent_vault",
+    v1Field: "agentVault"
+  },
   {
     v2Key: "agent_vault_byo_s3",
     v1Field: "agentVaultByoS3"
@@ -402,7 +507,6 @@ export const EXCLUDED_FIELDS: ReadonlySet<string> = new Set([
   "status",
   "trial_end",
   "has_used_trial",
-  "workspacesUsed",
   "environmentsUsed",
   "workspaceLimit",
   "memberLimit",

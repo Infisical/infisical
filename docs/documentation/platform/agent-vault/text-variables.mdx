@@ -1,0 +1,103 @@
+---
+title: "Text variables"
+description: "Values, such as API keys, that any service in an Agent Vault project can reference by key."
+---
+
+<Warning>
+  Agent Vault is retiring variables. Your existing variables keep working, but a project can't add text variables unless it already has one. [Replace each variable](/documentation/platform/agent-vault/moving-off-variables) with its value in the services that use it.
+</Warning>
+
+A text variable is a [global variable](/documentation/platform/agent-vault/variables) that holds a value, such as an API key. You give the variable a key, such as `GITHUB_TOKEN`, and any [service](/documentation/platform/agent-vault/services) in the project can use the variable by referencing the key within double braces: `{{GITHUB_TOKEN}}`. When an agent sends a request, the [proxy](/documentation/platform/agent-vault/proxies) replaces each reference with the variable's value.
+
+<Info>
+  Only [admins of the project](/documentation/platform/agent-vault/access-control#product-membership) can view and update global variables.
+</Info>
+
+## Fields that accept variables
+
+A service can reference a variable in the following fields of its **Credential** step:
+
+- **Token** in a [Bearer](/documentation/platform/agent-vault/http-apis#bearer) credential, or in an MCP server's [Bearer token](/documentation/platform/agent-vault/mcp-servers#bearer-token)
+- **Username** and **Password** in a [Basic](/documentation/platform/agent-vault/http-apis#basic) credential
+- **Value** in a custom header, for an [HTTP API](/documentation/platform/agent-vault/http-apis#custom-headers) or an [MCP server](/documentation/platform/agent-vault/mcp-servers#custom-headers)
+- **With** in a [substitution](/documentation/platform/agent-vault/http-apis#substitutions)
+
+A reference can fill a whole field or part of one. For example, if a custom header's **Value** is `org-{{ORG_ID}}`, the proxy sends `org-` followed by the value of `ORG_ID`.
+
+These fields take only text variables. To use an OAuth variable, set the service's credential type to OAuth and [pick the variable](/documentation/platform/agent-vault/oauth-variables#use-an-oauth-variable-in-a-service).
+
+## Check variable usage
+
+To check which services are using a variable:
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Variables**.
+  </Step>
+  <Step>
+    The variable's **Used By** column lists the services that use the variable. Hover over a service to see which access bundles it's in.
+
+    <Frame>
+      <img src="/images/platform/agent-vault/variables.png" alt="The Variables page with the pointer over the slack badge of SLACK_BOT_TOKEN, and a tooltip listing the on-call, release, and support access bundles" />
+    </Frame>
+  </Step>
+</Steps>
+
+## Update a variable
+
+To update a variable:
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Variables**.
+  </Step>
+  <Step>
+    Open the variable's actions menu and select **Edit**.
+  </Step>
+  <Step>
+    Update the key or the value. Leave **Value** blank to keep the current value.
+  </Step>
+  <Step>
+    Select **Save**.
+  </Step>
+</Steps>
+
+<Note>
+If you rename a variable, the services that use it keep working without changes. If you change a variable's value, the proxy starts using the new value within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default), so you don't need to restart running agents.
+</Note>
+
+## Delete a variable
+
+To delete a variable:
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Variables**.
+  </Step>
+  <Step>
+    Open the variable's actions menu and select **Delete**.
+  </Step>
+  <Step>
+    Select **Delete Variable**.
+  </Step>
+</Steps>
+
+<Note>
+If any service still uses the variable, the dialog lists those services, and you can't delete the variable until you [replace the reference with the value](/documentation/platform/agent-vault/moving-off-variables#move-a-text-variable-into-its-services) in each one.
+</Note>
+
+<Frame>
+  <img src="/images/platform/agent-vault/variable-delete-blocked.png" alt="The Delete GITHUB_TOKEN dialog, listing the github services in code-review and release-notes that use the variable, with Delete Variable disabled" />
+</Frame>
+
+## Personal variables
+
+A personal variable works like a global variable, with two differences: only your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) can use it, and only you can read it.
+
+To see your personal variables, go to **Variables** in your Agent Vault project. If you're an admin, select the **Personal Variables** tab.
+
+<Frame>
+  <img src="/images/platform/agent-vault/variables-personal.png" alt="The Personal Variables tab, listing the personal variables GITHUB_PAT and SLACK_USER_TOKEN" />
+</Frame>
+
+You [update](#update-a-variable) and [delete](#delete-a-variable) personal variables the same way as global variables. If your personal values for a service use a personal variable, you can't delete the variable until you [replace the reference with the value](/documentation/platform/agent-vault/moving-off-variables#move-personal-variables-into-your-personal-values) in the service.

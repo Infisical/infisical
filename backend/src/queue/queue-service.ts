@@ -11,6 +11,7 @@ import {
 } from "bullmq";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
+import type { TCreateUserNotificationInput } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAuditLogStreamFlushJobData } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-types";
 import { TAuditLogCollapsedFlushJobData } from "@app/ee/services/audit-log/audit-log-types";
 import {
@@ -46,11 +47,11 @@ import {
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "@app/services/app-connection/credential-rotation/app-connection-credential-rotation-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { TZeroSslDcvRecord } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-types";
 import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
 } from "@app/services/external-migration/external-migration-types";
-import { TCreateUserNotificationDTO } from "@app/services/notification/notification-types";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import {
   TQueuePkiSyncImportCertificatesByIdDTO,
@@ -120,6 +121,7 @@ export enum QueueName {
   AuditReportGeneration = "audit-report-generation",
   PamSessionExpiration = "pam-session-expiration",
   PamDiscoveryScan = "pam-discovery-scan",
+  PamSessionActivityExport = "pam-session-activity-export",
   PkiAcmeChallengeValidation = "pki-acme-challenge-validation",
   PkiDiscoveryScan = "pki-discovery-scan",
   PkiDiscoveryRescan = "pki-discovery-rescan",
@@ -137,7 +139,8 @@ export enum QueueName {
   UsageEvent = "usage-event",
   MeteringEvent = "metering-event",
   IntegrationDeprecationNotice = "integration-deprecation-notice",
-  LegacyPkiDeprecationNotice = "legacy-pki-deprecation-notice"
+  LegacyPkiDeprecationNotice = "legacy-pki-deprecation-notice",
+  ZeroSslDcvCleanup = "zerossl-dcv-cleanup"
 }
 
 export enum QueueJobs {
@@ -207,6 +210,7 @@ export enum QueueJobs {
   CertificateV3DailyAutoRenewal = "certificate-v3-daily-auto-renewal",
   PamSessionExpiration = "pam-session-expiration",
   PamDiscoverySourceScan = "pam-discovery-source-scan",
+  PamSessionActivityExport = "pam-session-activity-export",
   PkiAcmeChallengeValidation = "pki-acme-challenge-validation",
   PkiDiscoveryRunScan = "pki-discovery-run-scan",
   PkiDiscoveryScheduledScan = "pki-discovery-scheduled-scan",
@@ -225,6 +229,8 @@ export enum QueueJobs {
   DailySecretSyncRetry = "daily-secret-sync-retry-job",
   DigiCertOrderPolling = "digicert-order-polling-job",
   GoDaddyOrderPolling = "godaddy-order-polling-job",
+  ZeroSslOrderPolling = "zerossl-order-polling-job",
+  ZeroSslDcvCleanup = "zerossl-dcv-cleanup-job",
   ProjectHardDelete = "project-hard-delete-job",
   ProjectEnvHardDelete = "project-env-hard-delete-job",
   HoneyTokenCleanup = "honey-token-cleanup-job",
@@ -529,7 +535,7 @@ export type TQueueJobTypes = {
       caId: string;
       commonName?: string;
       altNames?: Array<{ type: string; value: string }>;
-      ttl: string;
+      ttl?: string;
       signatureAlgorithm: string;
       keyAlgorithm: string;
       keyUsages?: string[];
@@ -552,7 +558,7 @@ export type TQueueJobTypes = {
   };
   [QueueName.UserNotification]: {
     name: QueueJobs.UserNotification;
-    payload: { notifications: TCreateUserNotificationDTO[] };
+    payload: { notifications: TCreateUserNotificationInput[] };
   };
   [QueueName.AlertDispatch]: {
     name: QueueJobs.AlertDispatch;
@@ -574,6 +580,10 @@ export type TQueueJobTypes = {
     name: QueueJobs.PamDiscoverySourceScan;
     payload: { sourceId: string; triggeredBy: string };
   };
+  [QueueName.PamSessionActivityExport]: {
+    name: QueueJobs.PamSessionActivityExport;
+    payload: { orgId: string; sessionId: string; chunkIndex: number };
+  };
   [QueueName.PkiAcmeChallengeValidation]: {
     name: QueueJobs.PkiAcmeChallengeValidation;
     payload: { challengeId: string };
@@ -590,6 +600,10 @@ export type TQueueJobTypes = {
   [QueueName.PkiDiscoveryRescan]: {
     name: QueueJobs.PkiDiscoveryRescanInstallation;
     payload: { installationId: string };
+  };
+  [QueueName.ZeroSslDcvCleanup]: {
+    name: QueueJobs.ZeroSslDcvCleanup;
+    payload: { records: TZeroSslDcvRecord[] };
   };
   [QueueName.AppConnectionCredentialRotation]:
     | {

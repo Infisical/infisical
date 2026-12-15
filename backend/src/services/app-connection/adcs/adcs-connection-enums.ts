@@ -1,3 +1,4 @@
 export enum ADCSConnectionMethod {
-  UsernamePassword = "username-password"
+  UsernamePassword = "username-password",
+  Kerberos = "kerberos"
 }

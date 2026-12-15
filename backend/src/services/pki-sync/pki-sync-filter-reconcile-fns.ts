@@ -2,9 +2,9 @@ import { Knex } from "knex";
 
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -14,6 +14,7 @@ import { hasAnyPkiSyncFilter } from "./pki-sync-filter-fns";
 import { assertPkiSyncCanHoldCertificateCount, getPkiSyncUnlinkAssertion } from "./pki-sync-fns";
 import {
   TPkiSyncCertificateDiff,
+  TPkiSyncCertificateKeyDeps,
   TPkiSyncCertificateRef,
   TPkiSyncFilters,
   TPkiSyncRemovalOptions,
@@ -116,6 +117,7 @@ export const assertPkiSyncUnlinkAllowed = async (
   pkiSync: TPkiSyncReconcileTarget,
   diff: TPkiSyncCertificateDiff,
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "primaryNode">,
+  certificateKeyDeps: TPkiSyncCertificateKeyDeps,
   removalOptions?: TPkiSyncRemovalOptions
 ) => {
   const assertion = getPkiSyncUnlinkAssertion(pkiSync.destination as PkiSync);
@@ -126,11 +128,13 @@ export const assertPkiSyncUnlinkAllowed = async (
     new Set(diff.toUnlink.map((certificate) => certificate.id)),
     certificateSyncDAL
   );
-  assertion({
+  await assertion({
     pkiSync,
     remainingCertificateCount: diff.matched.length,
+    remainingCertificateIds: diff.matched.map((certificate) => certificate.id),
     unlinkedAtDestinationCount: idsAtDestination.length,
-    removalOptions
+    removalOptions,
+    certificateKeyDeps
   });
 };
 

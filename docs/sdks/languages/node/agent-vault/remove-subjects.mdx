@@ -1,0 +1,55 @@
+---
+title: "Remove users and groups"
+description: "Remove users and groups from an Agent Vault delegation with the Node.js SDK."
+---
+
+`client.agentVault().delegations.removeSubjects()` removes users and groups from a machine identity's delegation. Pass at least one ID. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+- If the delegation no longer covers a user, the proxy refuses the sessions that the machine identity created on behalf of the user until the delegation covers the user again (to end those sessions for good, [revoke them](/sdks/languages/node/agent-vault/revoke-session))
+- If you remove the last user or group, Infisical deletes the delegation
+
+## Parameters
+
+<ResponseField name="machineIdentityId" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="options" type="object" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) that the delegation is in.
+    </ResponseField>
+    <ResponseField name="userIds" type="string[]">
+      The IDs of the users to remove (up to 100).
+    </ResponseField>
+    <ResponseField name="groupIds" type="string[]">
+      The IDs of the groups to remove (up to 100).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="delegation" type="AgentVaultDelegationDetail | null">
+  The delegation after the change, with `missingAccessBundles`, or `null` if Infisical deleted the delegation.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const delegation = await client.agentVault().delegations.removeSubjects("<machine-identity-id>", {
+  projectId: "<project-id>",
+  userIds: ["<user-id>"], // Optional
+  groupIds: ["<group-id>"] // Optional
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+null
+```
+
+</ResponseExample>

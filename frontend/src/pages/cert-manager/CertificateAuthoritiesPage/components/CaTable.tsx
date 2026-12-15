@@ -39,6 +39,8 @@ import {
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
+import { DeleteCaMenuItem } from "./DeleteCaMenuItem";
+
 type Props = {
   handlePopUpOpen: (
     popUpName: keyof UsePopUpState<["installCaCert", "caCert", "deleteCa", "caStatus"]>,
@@ -214,9 +216,9 @@ export const CaTable = ({ handlePopUpOpen }: Props) => {
                       })}
                     >
                       {(isAllowed) => (
-                        <DropdownMenuItem
-                          variant="danger"
-                          isDisabled={!isAllowed}
+                        <DeleteCaMenuItem
+                          isAllowed={isAllowed}
+                          hasDeleteProtection={ca.hasDeleteProtection}
                           onClick={(e) => {
                             e.stopPropagation();
                             handlePopUpOpen("deleteCa", {
@@ -226,7 +228,7 @@ export const CaTable = ({ handlePopUpOpen }: Props) => {
                         >
                           <Trash2Icon />
                           Delete CA
-                        </DropdownMenuItem>
+                        </DeleteCaMenuItem>
                       )}
                     </ProjectPermissionCan>
                   </DropdownMenuContent>

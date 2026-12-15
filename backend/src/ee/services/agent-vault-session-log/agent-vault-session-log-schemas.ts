@@ -5,6 +5,7 @@ import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { keyPrefixSchema, s3BucketNameSchema } from "@app/services/object-storage/object-storage-path-fns";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
+import { AgentVaultSessionLogLlmUsageSchema } from "../agent-vault-llm-usage/agent-vault-llm-usage-schemas";
 import {
   AGENT_VAULT_SESSION_LOG_CHUNK_ID_REGEX,
   AGENT_VAULT_SESSION_LOG_MAX_CHUNK_BYTES,
@@ -49,6 +50,7 @@ export const AgentVaultSessionLogChunkCreateSchema = z.object({
     })
     .optional()
     .describe(AGENT_VAULT.SESSION_LOGS.decisionCounts),
+  llmUsage: AgentVaultSessionLogLlmUsageSchema,
   iv: z.string().max(64).optional().describe(AGENT_VAULT.SESSION_LOGS.legacyIv)
 });
 

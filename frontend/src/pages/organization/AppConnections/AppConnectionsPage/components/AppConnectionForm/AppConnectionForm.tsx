@@ -3,7 +3,7 @@ import { InfoIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import { Button } from "@app/components/v3";
-import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
+import { APP_CONNECTION_MAP, isFederatedAppConnection } from "@app/helpers/appConnections";
 import { useScopeVariant } from "@app/hooks";
 import {
   TAppConnection,
@@ -11,7 +11,6 @@ import {
   useUpdateAppConnection
 } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import { AzureKeyVaultConnectionMethod } from "@app/hooks/api/appConnections/types/azure-key-vault-connection";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { DiscriminativePick } from "@app/types";
 
@@ -23,12 +22,14 @@ import { Auth0ConnectionForm } from "./Auth0ConnectionForm";
 import { AwsConnectionForm } from "./AwsConnectionForm";
 import { AzureADCSConnectionForm } from "./AzureADCSConnectionForm";
 import { AzureAppConfigurationConnectionForm } from "./AzureAppConfigurationConnectionForm";
+import { AzureBlobStorageConnectionForm } from "./AzureBlobStorageConnectionForm";
 import { AzureClientSecretsConnectionForm } from "./AzureClientSecretsConnectionForm";
 import { AzureDevOpsConnectionForm } from "./AzureDevOpsConnectionForm";
 import { AzureDNSConnectionForm } from "./AzureDNSConnectionForm";
 import { AzureEntraIdConnectionForm } from "./AzureEntraIdConnectionForm";
 import { AzureKeyVaultConnectionForm } from "./AzureKeyVaultConnectionForm";
 import { BitbucketConnectionForm } from "./BitbucketConnectionForm";
+import { BuildkiteConnectionForm } from "./BuildkiteConnectionForm";
 import { CamundaConnectionForm } from "./CamundaConnectionForm";
 import { ChecklyConnectionForm } from "./ChecklyConnectionForm";
 import { ChefConnectionForm } from "./ChefConnectionForm";
@@ -37,6 +38,7 @@ import { ClickHouseConnectionForm } from "./ClickHouseConnectionForm";
 import { Cloud66ConnectionForm } from "./Cloud66ConnectionForm";
 import { CloudflareConnectionForm } from "./CloudflareConnectionForm";
 import { ConvexConnectionForm } from "./ConvexConnectionForm";
+import { CoolifyConnectionForm } from "./CoolifyConnectionForm";
 import { DatabricksConnectionForm } from "./DatabricksConnectionForm";
 import { DatadogConnectionForm } from "./DatadogConnectionForm";
 import { DaytonaConnectionForm } from "./DaytonaConnectionForm";
@@ -58,15 +60,17 @@ import { GoDaddyConnectionForm } from "./GoDaddyConnectionForm";
 import { HasuraCloudConnectionForm } from "./HasuraCloudConnectionForm";
 import { HCVaultConnectionForm } from "./HCVaultConnectionForm";
 import { HerokuConnectionForm } from "./HerokuAppConnectionForm";
-import { HpeIloConnectionForm } from "./HpeIloConnectionForm";
 import { HumanitecConnectionForm } from "./HumanitecConnectionForm";
 import { ImpervaConnectionForm } from "./ImpervaConnectionForm";
+import { IncidentIoConnectionForm } from "./IncidentIoConnectionForm";
 import { JenkinsConnectionForm } from "./JenkinsConnectionForm";
 import { JiraConnectionForm } from "./JiraConnectionForm";
 import { KeeperConnectionForm } from "./KeeperConnectionForm";
 import { KempLoadMasterConnectionForm } from "./KempLoadMasterConnectionForm";
+import { KubernetesConnectionForm } from "./KubernetesConnectionForm";
 import { LaravelForgeConnectionForm } from "./LaravelForgeConnectionForm";
 import { LdapConnectionForm } from "./LdapConnectionForm";
+import { LinearConnectionForm } from "./LinearConnectionForm";
 import { LiteLLMConnectionForm } from "./LiteLLMConnectionForm";
 import { MicrosoftIntuneConnectionForm } from "./MicrosoftIntuneConnectionForm";
 import { MongoDBConnectionForm } from "./MongoDBConnectionForm";
@@ -90,11 +94,14 @@ import { PostgresConnectionForm } from "./PostgresConnectionForm";
 import { PowerDnsConnectionForm } from "./PowerDnsConnectionForm";
 import { QoveryConnectionForm } from "./QoveryConnectionForm";
 import { RailwayConnectionForm } from "./RailwayConnectionForm";
+import { RedfishConnectionForm } from "./RedfishConnectionForm";
 import { RedisConnectionForm } from "./RedisConnectionForm";
 import { RenderConnectionForm } from "./RenderConnectionForm";
+import { Rfc2136ConnectionForm } from "./Rfc2136ConnectionForm";
 import { RundeckConnectionForm } from "./RundeckConnectionForm";
 import { S3CompatibleConnectionForm } from "./S3CompatibleConnectionForm";
 import { SalesforceConnectionForm } from "./SalesforceConnectionForm";
+import { SentinelOneConnectionForm } from "./SentinelOneConnectionForm";
 import { ServiceNowConnectionForm } from "./ServiceNowConnectionForm";
 import { SmbConnectionForm } from "./SmbConnectionForm";
 import { SnowflakeConnectionForm } from "./SnowflakeConnectionForm";
@@ -113,6 +120,7 @@ import { VercelConnectionForm } from "./VercelConnectionForm";
 import { WindmillConnectionForm } from "./WindmillConnectionForm";
 import { WinRMConnectionForm } from "./WinRMConnectionForm";
 import { ZabbixConnectionForm } from "./ZabbixConnectionForm";
+import { ZeroSslConnectionForm } from "./ZeroSslConnectionForm";
 
 type AppConnectionFormData = DiscriminativePick<
   TAppConnection,
@@ -176,13 +184,6 @@ type FormProps = {
   onComplete: (appConnection: TAppConnection) => void;
 } & ({ appConnection: TAppConnection } | { app: AppConnection });
 
-// Created before it can be verified, so creating it is a step of the form rather than the end of it
-const isAzureManagedIdentityConnection = ({
-  app,
-  method
-}: Pick<TAppConnection, "app" | "method">) =>
-  app === AppConnection.AzureKeyVault && method === AzureKeyVaultConnectionMethod.ManagedIdentity;
-
 type CreateFormProps = FormProps & {
   app: AppConnection;
   projectId?: string;
@@ -206,7 +207,7 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         ...formData,
         projectId
       });
-      if (!isAzureManagedIdentityConnection(connection)) {
+      if (!isFederatedAppConnection(connection)) {
         createNotification({
           text: `Successfully added ${appName} Connection`,
           type: "success"
@@ -310,6 +311,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <SpaceliftConnectionForm onSubmit={onSubmit} />;
       case AppConnection.S3Compatible:
         return <S3CompatibleConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.AzureBlobStorage:
+        return <AzureBlobStorageConnectionForm onSubmit={onSubmit} />;
       case AppConnection.AzureDNS:
         return <AzureDNSConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Bitbucket:
@@ -360,6 +363,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <FireworksConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Devin:
         return <DevinConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.SentinelOne:
+        return <SentinelOneConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Daytona:
         return <DaytonaConnectionForm onSubmit={onSubmit} />;
       case AppConnection.ServiceNow:
@@ -398,6 +403,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <DigiCertConnectionForm onSubmit={onSubmit} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Salesforce:
@@ -408,10 +415,14 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <DatadogConnectionForm onSubmit={onSubmit} />;
       case AppConnection.F5BigIp:
         return <F5BigIpConnectionForm onSubmit={onSubmit} />;
-      case AppConnection.HpeIloRedFish:
-        return <HpeIloConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Redfish:
+        return <RedfishConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Jira:
         return <JiraConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.IncidentIo:
+        return <IncidentIoConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Linear:
+        return <LinearConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Convex:
         return <ConvexConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Rundeck:
@@ -420,10 +431,18 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <PortainerConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Jenkins:
         return <JenkinsConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Coolify:
+        return <CoolifyConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Buildkite:
+        return <BuildkiteConnectionForm onSubmit={onSubmit} />;
       case AppConnection.NutanixPrismCentral:
         return <NutanixPrismCentralConnectionForm onSubmit={onSubmit} />;
       case AppConnection.PowerDns:
         return <PowerDnsConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Rfc2136:
+        return <Rfc2136ConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} />;
       default:
         throw new Error(`Unhandled App ${app}`);
     }
@@ -467,7 +486,7 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
   const { layout, onPendingChange } = useAppConnectionForm();
   const [pendingFormData, setPendingFormData] = useState<AppConnectionFormData | null>(null);
   const [isConfirmSubmitting, setIsConfirmSubmitting] = useState(false);
-  const isManagedIdentity = isAzureManagedIdentityConnection(appConnection);
+  const isFederated = isFederatedAppConnection(appConnection);
   const updateAppConnection = useUpdateAppConnection();
   const { name: appName } = APP_CONNECTION_MAP[appConnection.app];
 
@@ -479,7 +498,7 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         ...formData
       });
       createNotification({
-        text: isManagedIdentity
+        text: isFederated
           ? `Connection ${connection.name} verified`
           : `Successfully updated ${appName} Connection`,
         type: "success"
@@ -640,6 +659,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <SpaceliftConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.S3Compatible:
         return <S3CompatibleConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.AzureBlobStorage:
+        return <AzureBlobStorageConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.AzureDNS:
         return <AzureDNSConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Bitbucket:
@@ -688,6 +709,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <FireworksConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Devin:
         return <DevinConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.SentinelOne:
+        return <SentinelOneConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Daytona:
         return <DaytonaConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.ServiceNow:
@@ -720,6 +743,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <DigiCertConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Salesforce:
@@ -730,10 +755,14 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <DatadogConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.F5BigIp:
         return <F5BigIpConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
-      case AppConnection.HpeIloRedFish:
-        return <HpeIloConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Redfish:
+        return <RedfishConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Jira:
         return <JiraConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.IncidentIo:
+        return <IncidentIoConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Linear:
+        return <LinearConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Convex:
         return <ConvexConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Rundeck:
@@ -742,18 +771,28 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <PortainerConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Jenkins:
         return <JenkinsConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Coolify:
+        return <CoolifyConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Buildkite:
+        return <BuildkiteConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.NutanixPrismCentral:
         return (
           <NutanixPrismCentralConnectionForm onSubmit={onSubmit} appConnection={appConnection} />
         );
       case AppConnection.PowerDns:
         return <PowerDnsConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Rfc2136:
+        return <Rfc2136ConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Venafi:
         return <VenafiConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.VenafiTpp:
         return <VenafiTppConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Netlify:
         return <NetlifyConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.AzureEntraId:
+        return <AzureEntraIdConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.MicrosoftIntune:
         return <MicrosoftIntuneConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       default:

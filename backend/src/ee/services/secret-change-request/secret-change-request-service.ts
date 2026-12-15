@@ -1,12 +1,20 @@
 import { Knex } from "knex";
 
-import { AccessScope, ActionProjectType, ProjectMembershipRole, TApprovalRequests } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
+import {
+  ProjectPermissionSecretApprovalRequestActions,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy, groupByUnique, unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { EnforcementLevel } from "@app/lib/types";
+import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
+import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { EnforcementLevel, TActorInput } from "@app/lib/types";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
@@ -14,24 +22,33 @@ import {
 } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import {
+  claimUnusedAutoApprovalRecords,
   createApprovalRequestWithSteps,
   isEligibleStepApprover,
   resolveStepApproverUserIds,
   upsertApprovalRequestStepDecision
 } from "@app/services/approval-policy/approval-request-fns";
-import { ActorAuthMethod, ActorType } from "@app/services/auth/auth-type";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { createSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
+import { toAutoApprovalOutcome } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
+import {
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
+  TStoredAutoApproval
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
+import { assertSecretValuesWithinSizeLimit } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
+import { SecretOperations } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
+import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
+import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
 import { BypasserType } from "../access-approval-policy/access-approval-policy-types";
-import { ProjectPermissionSecretApprovalRequestActions, ProjectPermissionSub } from "../permission/project-permission";
+import { TSecretChangePolicy } from "../secret-change-policy/secret-change-policy-types";
 import { pickApprovalCommitColumns, secretApprovalRequestCommitFnsFactory } from "./secret-change-request-commit-fns";
 import {
   buildSecretApprovalCommitValueAccess,
   formatSecretApprovalCommitsV2Bridge
 } from "./secret-change-request-details-fns";
 import {
+  buildAutoApprovalAuditMetadata,
   groupUserIdsByGroupId,
   isGroupActor,
   resolveActorUserIds,
@@ -56,6 +73,7 @@ import {
   TApprovalRequestUser,
   TListApprovalsDTO,
   TSecretChangeRequestCommitInsert,
+  TSecretChangeRequestAutoApprovalResult,
   TSecretChangeRequestMethods,
   TSecretChangeRequestPolicySummary,
   TSecretChangeRequestServiceFactoryDep
@@ -76,13 +94,14 @@ export const secretChangeRequestServiceFactory = ({
   secretChangeRequestDAL,
   membershipUserDAL,
   secretChangePolicyService,
-  permissionService,
+  autoApprovalService,
+  secretsPermissionService,
   licenseService,
   userGroupMembershipDAL,
   folderDAL,
   projectDAL,
   projectEnvDAL,
-  kmsService,
+  kmsDataKeyService,
   secretV2BridgeDAL,
   secretVersionV2BridgeDAL,
   secretVersionTagV2BridgeDAL,
@@ -94,19 +113,17 @@ export const secretChangeRequestServiceFactory = ({
   secretValidationRuleService,
   userDAL,
   identityDAL,
-  projectSlackConfigDAL,
-  projectMicrosoftTeamsConfigDAL,
-  microsoftTeamsService,
+  secretsChatNotificationService,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   queueService,
   telemetryService
 }: TSecretChangeRequestServiceFactoryDep) => {
   const { buildSecretApprovalCommits, validateSecrets } = secretApprovalRequestCommitFnsFactory({
-    permissionService,
+    secretsPermissionService,
     folderDAL,
     projectDAL,
-    kmsService,
+    kmsDataKeyService,
     secretV2BridgeDAL,
     secretVersionV2BridgeDAL,
     secretTagDAL,
@@ -132,7 +149,7 @@ export const secretChangeRequestServiceFactory = ({
     secretChangeRequestDAL,
     validateSecrets,
     userDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService
   });
 
@@ -142,12 +159,9 @@ export const secretChangeRequestServiceFactory = ({
       identityDAL,
       projectDAL,
       projectEnvDAL,
-      kmsService,
-      projectSlackConfigDAL,
-      projectMicrosoftTeamsConfigDAL,
-      microsoftTeamsService,
+      secretsChatNotificationService,
       smtpService,
-      notificationService,
+      inAppNotificationService,
       queueService,
       telemetryService
     });
@@ -168,7 +182,13 @@ export const secretChangeRequestServiceFactory = ({
   };
 
   const $findSecretChangePolicyOrThrow = async (policyId: string | null | undefined, tx?: Knex) => {
-    const policy = policyId ? await secretChangePolicyService.findSecretChangePolicyById(policyId, tx) : undefined;
+    const findPolicy = (id: string) => secretChangePolicyService.findSecretChangePolicyById(id, tx);
+    let policy;
+    if (policyId) {
+      policy = tx
+        ? await findPolicy(policyId)
+        : await requestMemoize(requestMemoKeys.secretChangePolicyFindById(policyId), () => findPolicy(policyId));
+    }
     if (!policy) {
       throw new BadRequestError({ message: POLICY_DELETED_MESSAGE });
     }
@@ -177,24 +197,15 @@ export const secretChangeRequestServiceFactory = ({
 
   const $assertCanActOnRequest = async ({
     approvalRequest,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
+    actor,
     action
   }: {
     approvalRequest: TApprovalRequests;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
     action: "review" | "merge" | "update";
-  }) => {
-    const { hasRole, permission } = await permissionService.getProjectPermission({
-      actor: ActorType.USER,
-      actorId,
-      projectId: approvalRequest.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
+  } & TActorInput) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({
+      actor,
+      projectId: approvalRequest.projectId
     });
 
     const steps = await approvalRequestDAL.findStepsByRequestId(approvalRequest.id);
@@ -205,17 +216,20 @@ export const secretChangeRequestServiceFactory = ({
       });
     }
 
-    const userGroups = await userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg(actorId, actorOrgId);
+    const userGroups = await requestMemoize(
+      requestMemoKeys.userGroupMembershipsInOrg(actor.principal.id, actor.org.id),
+      () => userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg(actor.principal.id, actor.org.id)
+    );
     const userGroupIds = new Set(userGroups.map((group) => group.groupId));
     if (
-      !hasRole(ProjectMembershipRole.Admin) &&
-      approvalRequest.requesterId !== actorId &&
-      !isEligibleStepApprover(currentStep, actorId, userGroupIds)
+      !permission.hasRole({ slug: ProjectMembershipRole.Admin }) &&
+      approvalRequest.requesterId !== actor.principal.id &&
+      !isEligibleStepApprover(currentStep, actor.principal.id, userGroupIds)
     ) {
       throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
     }
 
-    return { hasRole, permission, steps, currentStep, userGroupIds };
+    return { permission, steps, currentStep, userGroupIds };
   };
 
   const $findUnmetStep = (steps: TRequestSteps, eligibleByStepId: Map<string, Set<string>>) =>
@@ -289,6 +303,13 @@ export const secretChangeRequestServiceFactory = ({
     },
     tx: Knex
   ) => {
+    // Replicated changes copy secrets already checked in their own folders, see replicatedValues.
+    if (!isReplicated) {
+      assertSecretValuesWithinSizeLimit(
+        commits.filter(({ op }) => op !== SecretOperations.Delete),
+        { scope: { projectId } }
+      );
+    }
     const lockedPolicy = await approvalPolicyDAL.findByIdForShare(policyId, tx);
     const policy = lockedPolicy ? await secretChangePolicyService.findSecretChangePolicyById(policyId, tx) : null;
     if (!policy) {
@@ -351,8 +372,7 @@ export const secretChangeRequestServiceFactory = ({
 
   const generateSecretApprovalRequestV2Bridge: TSecretChangeRequestMethods["generateSecretApprovalRequestV2Bridge"] =
     async (dto) => {
-      const { actor, actorId, actorOrgId, projectId, environment, secretPath, commitMessage, trx, skipPostProcessing } =
-        dto;
+      const { actor, projectId, environment, secretPath, commitMessage, trx, skipPostProcessing } = dto;
       const { folderId, project, commits, commitTagIds, secretKeys } = await buildSecretApprovalCommits(dto);
 
       const write = (tx: Knex) =>
@@ -362,8 +382,8 @@ export const secretChangeRequestServiceFactory = ({
             folderId,
             projectId,
             orgId: project.orgId,
-            actor,
-            actorId,
+            actor: actor.principal.type,
+            actorId: actor.principal.id,
             commitMessage,
             commits: commits.map((commit) => pickApprovalCommitColumns(commit)),
             commitTags: commitTagIds
@@ -381,9 +401,9 @@ export const secretChangeRequestServiceFactory = ({
           environment,
           secretPath,
           secretKeys,
-          actor,
-          actorId,
-          actorOrgId,
+          actor: actor.principal.type,
+          actorId: actor.principal.id,
+          actorOrgId: actor.org.id,
           tx: trx
         });
       }
@@ -465,14 +485,11 @@ export const secretChangeRequestServiceFactory = ({
   const mergeSecretApprovalRequest: TSecretChangeRequestMethods["mergeSecretApprovalRequest"] = async ({
     approvalId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     bypassReason,
     requireApprovals
   }) => {
     const { approvalRequest, secretChangeRequest } = await $findSecretChangeRequestOrThrow(approvalId);
-    if (actor !== ActorType.USER) throw new BadRequestError({ message: "Must be a user" });
+    if (actor.principal.type !== ActorType.USER) throw new BadRequestError({ message: "Must be a user" });
 
     if (secretChangeRequest.hasMerged) {
       throw new BadRequestError({ message: "This secret approval request has already been merged." });
@@ -486,9 +503,7 @@ export const secretChangeRequestServiceFactory = ({
 
     const { permission, steps, userGroupIds } = await $assertCanActOnRequest({
       approvalRequest,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
+      actor,
       action: "merge"
     });
 
@@ -502,20 +517,22 @@ export const secretChangeRequestServiceFactory = ({
       !policy.bypassers.length ||
       policy.bypassers.some(
         (bypasser) =>
-          (bypasser.type === BypasserType.User && bypasser.id === actorId) ||
+          (bypasser.type === BypasserType.User && bypasser.id === actor.principal.id) ||
           (bypasser.type === BypasserType.Group && userGroupIds.has(bypasser.id))
       );
-    const resolveBypass = (requestSteps: TRequestSteps) =>
+    const resolveBypass = (request: Pick<TApprovalRequests, "autoApprovedAt">, requestSteps: TRequestSteps) =>
       $resolveMergeBypass({
-        unmetStep: $findUnmetStep(requestSteps, eligibleByStepId),
+        unmetStep: request.autoApprovedAt ? undefined : $findUnmetStep(requestSteps, eligibleByStepId),
         slug: secretChangeRequest.slug,
         isSoftEnforcement: isSoftEnforcement && !requireApprovals,
         canBypass,
         bypassReason
       });
-    resolveBypass(steps);
+    resolveBypass(approvalRequest, steps);
 
-    const project = await projectDAL.findById(projectId);
+    const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
+      projectDAL.findById(projectId)
+    );
     if (!project) throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
     const folder = await findMergedFolder(projectId, secretChangeRequest.folderId);
     if (!policy.environments.some((env) => env.id === folder.envId)) {
@@ -528,16 +545,20 @@ export const secretChangeRequestServiceFactory = ({
       folderId: folder.id,
       commits
     });
-    const cipher = await kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
-    const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: actorOrgId, kmsService });
+    const { secretManager: cipher, blindIndexer } = await prepareSecretWriteCiphers({
+      kmsDataKeyService,
+      projectId,
+      orgId: actor.org.id
+    });
 
+    const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
     const merged = await approvalRequestDAL.transaction(async (tx) => {
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
         throw new BadRequestError({ message: "You can only merge open approval requests" });
       }
       const lockedSteps = await approvalRequestDAL.findStepsByRequestId(approvalRequest.id, tx);
-      const bypass = resolveBypass(lockedSteps);
+      const bypass = resolveBypass(locked, lockedSteps);
 
       const secrets = await applySecretApprovalCommitsV2Bridge({
         projectId,
@@ -545,16 +566,18 @@ export const secretChangeRequestServiceFactory = ({
         environment: folder.environmentSlug,
         envId: folder.envId,
         secretPath: folder.path,
-        actor,
-        actorId,
-        actorOrgId,
-        permission,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        actorOrgId: actor.org.id,
+        permission: permission.toAbility(),
         cipher,
         blindIndexer,
         creates,
         updates,
         deletes,
-        tx
+        tx,
+        deferredReferenceSyncs: referenceSyncs,
+        isReplicated: Boolean(secretChangeRequest.isReplicated)
       });
 
       const mergedChangeRequest = await secretChangeRequestDAL.updateById(
@@ -562,7 +585,7 @@ export const secretChangeRequestServiceFactory = ({
         {
           conflicts: JSON.stringify(conflicts),
           hasMerged: true,
-          statusChangedByUserId: actorId,
+          statusChangedByUserId: actor.principal.id,
           bypassReason: bypass.bypassReason
         },
         tx
@@ -577,7 +600,15 @@ export const secretChangeRequestServiceFactory = ({
       return { secrets, approvalRequest: mergedApprovalRequest, secretChangeRequest: mergedChangeRequest, bypass };
     });
 
-    await syncMergedSecrets({ projectId, actorOrgId, actor, actorId, folder, secrets: merged.secrets });
+    await syncMergedSecrets({
+      projectId,
+      actorOrgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      folder,
+      secrets: merged.secrets,
+      referenceSyncs
+    });
 
     try {
       await queueChangeRequestWebhook({
@@ -603,7 +634,7 @@ export const secretChangeRequestServiceFactory = ({
         project,
         environmentName: folder.environmentName,
         secretPath: folder.path,
-        actorId,
+        actorId: actor.principal.id,
         approverUserIds: unique(policy.userApprovers.map((approver) => approver.userId)),
         bypassReason: merged.bypass.bypassReason
       });
@@ -637,21 +668,18 @@ export const secretChangeRequestServiceFactory = ({
   const reviewApproval: TSecretChangeRequestMethods["reviewApproval"] = async ({
     approvalId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     status,
     comment
   }) => {
     const { approvalRequest, secretChangeRequest } = await $findSecretChangeRequestOrThrow(approvalId);
-    if (actor !== ActorType.USER) throw new BadRequestError({ message: "Must be a user" });
+    if (actor.principal.type !== ActorType.USER) throw new BadRequestError({ message: "Must be a user" });
 
     if (approvalRequest.status !== ApprovalRequestStatus.Open) {
       throw new BadRequestError({ message: "You can only review open approval requests" });
     }
 
     const policy = await $findSecretChangePolicyOrThrow(approvalRequest.policyId);
-    if (!policy.allowedSelfApprovals && actorId === approvalRequest.requesterId) {
+    if (!policy.allowedSelfApprovals && actor.principal.id === approvalRequest.requesterId) {
       throw new BadRequestError({
         message: "Failed to review secret approval request. Users are not authorized to review their own request."
       });
@@ -659,9 +687,7 @@ export const secretChangeRequestServiceFactory = ({
 
     const { currentStep } = await $assertCanActOnRequest({
       approvalRequest,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
+      actor,
       action: "review"
     });
 
@@ -675,18 +701,27 @@ export const secretChangeRequestServiceFactory = ({
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
         throw new BadRequestError({ message: "You can only review open approval requests" });
       }
-      return upsertApprovalRequestStepDecision(
-        { stepId: currentStep.id, approverUserId: actorId, decision, comment },
+      const upserted = await upsertApprovalRequestStepDecision(
+        { stepId: currentStep.id, approverUserId: actor.principal.id, decision, comment },
         { approvalRequestApprovalsDAL },
         tx
       );
+      if (decision === ApprovalRequestApprovalDecision.Rejected && locked.autoApprovedAt) {
+        // a decision that is rejected takes precedence, even when a request is auto-approved
+        await approvalRequestDAL.updateById(approvalRequest.id, { autoApprovedAt: null }, tx);
+      }
+      return upserted;
     });
 
     try {
-      const project = await projectDAL.findById(approvalRequest.projectId);
-      const [folder] = await folderDAL.findSecretPathByFolderIds(approvalRequest.projectId, [
-        secretChangeRequest.folderId
-      ]);
+      const { projectId } = approvalRequest;
+      const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
+        projectDAL.findById(projectId)
+      );
+      const [folder] = await requestMemoize(
+        requestMemoKeys.folderSecretPath(projectId, secretChangeRequest.folderId),
+        () => folderDAL.findSecretPathByFolderIds(projectId, [secretChangeRequest.folderId])
+      );
       if (project && folder) {
         await queueChangeRequestWebhook({
           action: ChangeRequestWebhookAction.Reviewed,
@@ -716,12 +751,9 @@ export const secretChangeRequestServiceFactory = ({
   const updateApprovalStatus: TSecretChangeRequestMethods["updateApprovalStatus"] = async ({
     approvalId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     status
   }) => {
-    const plan = await licenseService.getPlan(actorOrgId);
+    const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.SecretApproval) && status === RequestState.Open) {
       throw new BadRequestError({
         message:
@@ -730,10 +762,10 @@ export const secretChangeRequestServiceFactory = ({
     }
 
     const { approvalRequest, secretChangeRequest } = await $findSecretChangeRequestOrThrow(approvalId);
-    if (actor !== ActorType.USER) throw new BadRequestError({ message: "Must be a user" });
+    if (actor.principal.type !== ActorType.USER) throw new BadRequestError({ message: "Must be a user" });
 
     const policy = await $findSecretChangePolicyOrThrow(approvalRequest.policyId);
-    await $assertCanActOnRequest({ approvalRequest, actorId, actorAuthMethod, actorOrgId, action: "update" });
+    await $assertCanActOnRequest({ approvalRequest, actor, action: "update" });
 
     const alreadyInStatusMessage =
       status === RequestState.Open ? "Approval request is already open" : "Approval request is already closed";
@@ -784,7 +816,7 @@ export const secretChangeRequestServiceFactory = ({
       const updatedApprovalRequest = await approvalRequestDAL.updateById(approvalRequest.id, { status }, tx);
       const updatedChangeRequest = await secretChangeRequestDAL.updateById(
         lockedChangeRequest.id,
-        { statusChangedByUserId: actorId },
+        { statusChangedByUserId: actor.principal.id },
         tx
       );
       return { approvalRequest: updatedApprovalRequest, secretChangeRequest: updatedChangeRequest };
@@ -823,28 +855,198 @@ export const secretChangeRequestServiceFactory = ({
     return { ...toSecretChangeRequestBase(updated), policyId: policy.id, projectId: approvalRequest.projectId };
   };
 
-  const getSecretApprovalDetails: TSecretChangeRequestMethods["getSecretApprovalDetails"] = async ({
-    id,
+  const $wasOpenedByUser = (approvalRequest: Pick<TApprovalRequests, "requesterId">, actor: TActorInput["actor"]) =>
+    actor.principal.type === ActorType.USER && approvalRequest.requesterId === actor.principal.id;
+
+  const $hasRejectedReview = async (approvalRequestId: string, db?: Knex) =>
+    (await approvalRequestDAL.findStepsByRequestId(approvalRequestId, db)).some((step) =>
+      step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
+    );
+
+  const $findAutoApprovalBlocker = (
+    approvalRequest: Pick<
+      TApprovalRequests,
+      "status" | "autoApprovedAt" | "autoApprovalEvidence" | "requesterId" | "machineIdentityId"
+    >,
+    secretChangeRequest: Pick<TSecretChangeRequests, "hasMerged">,
+    hasRejectedReview: boolean
+  ) => {
+    if (secretChangeRequest.hasMerged) return "This secret approval request has already been merged.";
+    if (approvalRequest.status !== ApprovalRequestStatus.Open) {
+      return "Only open secret approval requests can be auto-approved. Reopen the request first.";
+    }
+    if (approvalRequest.autoApprovedAt) {
+      return "This secret approval request is already auto-approved. Merge it to apply its changes.";
+    }
+    if (hasRejectedReview) {
+      return "An approver rejected this secret approval request, so it can't be auto-approved. It needs a review from its approvers.";
+    }
+    if (approvalRequest.autoApprovalEvidence) {
+      return "This secret approval request was already checked against its auto-approval rules and none approved it, so it needs a review from its approvers.";
+    }
+    if (approvalRequest.machineIdentityId) {
+      return "Requests opened by a machine identity can't be auto-approved, so this request needs a review from its approvers.";
+    }
+    if (!approvalRequest.requesterId) {
+      return "The user who opened this secret approval request no longer exists, so it can't be auto-approved.";
+    }
+    return null;
+  };
+
+  const $runAutoApproval = async ({
+    approvalRequest,
+    secretChangeRequest,
+    policy,
+    stored,
+    values,
+    db
+  }: {
+    approvalRequest: TApprovalRequests;
+    secretChangeRequest: TSecretChangeRequests;
+    policy: TSecretChangePolicy;
+    stored: TStoredAutoApproval;
+    values: TAutoApprovalInputValue[];
+    db?: Knex;
+  }): Promise<TSecretChangeRequestAutoApprovalResult> => {
+    const { projectId, organizationId: orgId } = approvalRequest;
+    const { requesterId } = approvalRequest;
+    const [folder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretChangeRequest.folderId], db);
+    if (!folder || !requesterId) {
+      throw new BadRequestError({
+        message: "This secret approval request can't be auto-approved because its folder or requester no longer exists."
+      });
+    }
+
+    const parsedInputs = await autoApprovalService.parseInputValues({ stored, values, orgId, projectId });
+    const changes = await secretChangeRequestDAL.findCommitSummariesBySecretChangeId(secretChangeRequest.id, db);
+    const requesterEmail = approvalRequest.requesterEmail || null;
+
+    const evidence = await autoApprovalService.evaluate({
+      stored,
+      parsedInputs,
+      isRecordUsed: (record) =>
+        approvalRequestDAL.hasAutoApprovedRequestLinkingRecord({ policyId: policy.id, ...record }, db),
+      orgId,
+      projectId,
+      requesterId,
+      tx: db,
+      ctx: {
+        requester: { email: requesterEmail },
+        request: {
+          policyType: ApprovalPolicyType.SecretChange,
+          policyName: policy.name,
+          requester: { name: approvalRequest.requesterName || null, email: requesterEmail },
+          justification: secretChangeRequest.commitMessage ?? null,
+          duration: null,
+          details: { environment: folder.environmentSlug, secretPath: folder.path, changes }
+        },
+        changeRequestedAt: approvalRequest.createdAt
+      }
+    });
+
+    const updated = await approvalRequestDAL.transaction(async (tx) => {
+      const lockedPolicy = await approvalPolicyDAL.findByIdForShare(policy.id, tx);
+      const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
+      const lockedChangeRequest = await secretChangeRequestDAL.findOne({ approvalRequestId: approvalRequest.id }, tx);
+      if (!locked || !lockedChangeRequest) {
+        throw new NotFoundError({ message: `Secret approval request with ID '${approvalRequest.id}' not found` });
+      }
+      if (!lockedPolicy || locked.policyId !== policy.id)
+        throw new BadRequestError({ message: POLICY_DELETED_MESSAGE });
+      const blocker = $findAutoApprovalBlocker(
+        locked,
+        lockedChangeRequest,
+        await $hasRejectedReview(approvalRequest.id, tx)
+      );
+      if (blocker) throw new BadRequestError({ message: blocker });
+
+      if (evidence.approvedByRuleId) {
+        const current = (await autoApprovalService.findByPolicyIds([policy.id], tx)).get(policy.id);
+        if (!current?.rules.some((rule) => rule.id === evidence.approvedByRuleId)) {
+          throw new BadRequestError({
+            message: `The auto-approval rules of secret approval policy '${policy.name}' changed while this request was being checked. Submit it again.`
+          });
+        }
+        await claimUnusedAutoApprovalRecords(
+          { policyId: policy.id, evidence, isRecordUsed: approvalRequestDAL.hasAutoApprovedRequestLinkingRecord },
+          tx
+        );
+      }
+
+      const updatedApprovalRequest = await approvalRequestDAL.updateById(
+        approvalRequest.id,
+        { autoApprovalEvidence: evidence, ...(evidence.approvedByRuleId && { autoApprovedAt: new Date() }) },
+        tx
+      );
+      return { approvalRequest: updatedApprovalRequest, secretChangeRequest: lockedChangeRequest };
+    });
+
+    return {
+      approval: { ...toSecretChangeRequestBase(updated), policyId: policy.id },
+      projectId,
+      orgId,
+      isApproved: Boolean(evidence.approvedByRuleId),
+      autoApprovedAt: updated.approvalRequest.autoApprovedAt ?? null,
+      auditMetadata: buildAutoApprovalAuditMetadata({ ...updated, evidence })
+    };
+  };
+
+  const submitAutoApproval: TSecretChangeRequestMethods["submitAutoApproval"] = async ({
+    approvalId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    autoApprovalInputs
   }) => {
-    if (actor === ActorType.SERVICE) throw new BadRequestError({ message: "Cannot use service token" });
+    const { approvalRequest, secretChangeRequest } = await $findSecretChangeRequestOrThrow(approvalId);
+    if (approvalRequest.organizationId !== actor.org.id) {
+      throw new NotFoundError({ message: `Secret approval request with ID '${approvalId}' not found` });
+    }
+    await secretsPermissionService.getSecretsPermission({ actor, projectId: approvalRequest.projectId });
+    if (!$wasOpenedByUser(approvalRequest, actor)) {
+      throw new ForbiddenRequestError({
+        message: "Only the user who opened this secret approval request can submit it for auto-approval."
+      });
+    }
+
+    const blocker = $findAutoApprovalBlocker(
+      approvalRequest,
+      secretChangeRequest,
+      await $hasRejectedReview(approvalRequest.id)
+    );
+    if (blocker) throw new BadRequestError({ message: blocker });
+
+    const policy = await $findSecretChangePolicyOrThrow(approvalRequest.policyId);
+    const stored = (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id);
+    if (!stored?.rules.length) {
+      throw new BadRequestError({
+        message: `Secret approval policy '${policy.name}' has no auto-approval rules, so this request needs a review from its approvers.`
+      });
+    }
+    if (!autoApprovalInputs.some((input) => input.value) && !autoApprovalService.hasRuleWithoutInputs(stored)) {
+      throw new BadRequestError({
+        message: `Every auto-approval rule of secret approval policy '${policy.name}' checks a request form field, such as a Jira ticket. Enter one and submit again.`
+      });
+    }
+
+    const primary = secretChangeRequestDAL.primaryNode();
+    return $runAutoApproval({
+      approvalRequest,
+      secretChangeRequest,
+      policy,
+      stored,
+      values: autoApprovalInputs,
+      db: primary
+    });
+  };
+
+  const getSecretApprovalDetails: TSecretChangeRequestMethods["getSecretApprovalDetails"] = async ({ id, actor }) => {
+    if (actor.principal.type === ActorType.SERVICE) throw new BadRequestError({ message: "Cannot use service token" });
 
     const { approvalRequest, secretChangeRequest } = await $findSecretChangeRequestOrThrow(id);
     const { projectId } = approvalRequest;
     const [folder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretChangeRequest.folderId]);
     if (!folder) throw new NotFoundError({ message: `Secret approval request with ID '${id}' not found` });
 
-    const { hasRole, permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const steps = await approvalRequestDAL.findStepsByRequestId(approvalRequest.id);
     const policy = approvalRequest.policyId
@@ -863,17 +1065,17 @@ export const secretChangeRequestServiceFactory = ({
       userIdsByGroupId
     );
     const bypasserUserIds = resolveActorUserIds(bypassers, userIdsByGroupId);
-    const isReviewer = approverUserIds.includes(actorId);
+    const isReviewer = approverUserIds.includes(actor.principal.id);
 
-    const canReadApprovalRequests = permission.can(
-      ProjectPermissionSecretApprovalRequestActions.Read,
-      ProjectPermissionSub.SecretApprovalRequest
-    );
+    const canReadApprovalRequests = permission.can({
+      action: ProjectPermissionSecretApprovalRequestActions.Read,
+      subject: ProjectPermissionSub.SecretApprovalRequest
+    });
     if (
       !canReadApprovalRequests &&
-      !hasRole(ProjectMembershipRole.Admin) &&
-      approvalRequest.requesterId !== actorId &&
-      approvalRequest.machineIdentityId !== actorId &&
+      !permission.hasRole({ slug: ProjectMembershipRole.Admin }) &&
+      approvalRequest.requesterId !== actor.principal.id &&
+      approvalRequest.machineIdentityId !== actor.principal.id &&
       !isReviewer
     ) {
       throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
@@ -930,7 +1132,36 @@ export const secretChangeRequestServiceFactory = ({
       : toDeletedSecretChangePolicyStub(approvalRequest, steps);
 
     const commits = await secretChangeRequestDAL.findBySecretChangeIdBridgeSecretV2(secretChangeRequest.id);
-    const { decryptor } = await kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.SecretManager,
+      projectId
+    });
+
+    const isOpener = $wasOpenedByUser(approvalRequest, actor);
+    const canViewAutoApprovalResults = isReviewer || permission.hasRole({ slug: ProjectMembershipRole.Admin });
+    const storedAutoApproval =
+      policy && isOpener ? (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id) : undefined;
+    const canSubmitAutoApproval = Boolean(
+      storedAutoApproval?.rules.length &&
+      !$findAutoApprovalBlocker(
+        approvalRequest,
+        secretChangeRequest,
+        reviews.some((review) => review.decision === ApprovalRequestApprovalDecision.Rejected)
+      )
+    );
+    const autoApprovalInputs =
+      canSubmitAutoApproval && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
+    const lastAutoApprovalCheck = toAutoApprovalOutcome(approvalRequest);
+    const isAutoApprovalInputRequired =
+      canSubmitAutoApproval && !autoApprovalService.hasRuleWithoutInputs(storedAutoApproval);
+    const autoApprovalInputsRequiredTogether =
+      canSubmitAutoApproval && autoApprovalService.areInputsRequiredTogether(storedAutoApproval);
+    let autoApproval: TAutoApprovalOutcome | undefined;
+    if (canViewAutoApprovalResults) {
+      autoApproval = toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined;
+    } else if (approvalRequest.autoApprovedAt) {
+      autoApproval = { approvedAt: approvalRequest.autoApprovedAt, approvedByRuleId: null, inputs: [], rules: [] };
+    }
 
     return {
       ...toSecretChangeRequestBase({ approvalRequest, secretChangeRequest }),
@@ -939,6 +1170,8 @@ export const secretChangeRequestServiceFactory = ({
       secretPath: folder.path,
       policy: {
         ...policySummary,
+        isAutoApprovalInputRequired,
+        autoApprovalInputsRequiredTogether,
         approvers: approverUserIds.flatMap((userId) => {
           const user = findUser(userId);
           return user ? [withOrgMembership(user)] : [];
@@ -986,20 +1219,37 @@ export const secretChangeRequestServiceFactory = ({
           environment: folder.environmentSlug,
           secretPath: folder.path
         })
-      })
+      }),
+      autoApproval,
+      canSubmitAutoApproval,
+      hasFailedAutoApproval: Boolean(lastAutoApprovalCheck && !lastAutoApprovalCheck.approvedByRuleId),
+      autoApprovalInputs
     };
   };
 
-  const listSecretChangeRequests: TSecretChangeRequestMethods["listSecretChangeRequests"] = async (filter) => {
+  const listSecretChangeRequests: TSecretChangeRequestMethods["listSecretChangeRequests"] = async ({
+    viewerUserId,
+    ...filter
+  }) => {
     const { rows, totalCount } = await secretChangeRequestDAL.findByProjectId(filter);
     if (!rows.length) return { approvals: [], totalCount };
 
-    const [stepsByRequestId, commits, bypassersByPolicyId] = await Promise.all([
+    const autoApprovalPolicyIds = unique(
+      rows.flatMap((row) =>
+        viewerUserId && row.requesterId === viewerUserId && row.policyId && row.status === ApprovalRequestStatus.Open
+          ? [row.policyId]
+          : []
+      )
+    );
+    const [stepsByRequestId, commits, bypassersByPolicyId, autoApprovalByPolicyId] = await Promise.all([
       approvalRequestDAL.findStepsByRequestIds(rows.map((row) => row.id)),
       secretChangeRequestDAL.findCommitsBySecretChangeIds(rows.map((row) => row.secretChangeId)),
       approvalPolicyDAL.findBypassersByPolicyIds(
         unique(rows.map((row) => row.policyId).filter((policyId): policyId is string => Boolean(policyId)))
-      )
+      ),
+      autoApprovalPolicyIds.length
+        ? autoApprovalService.findByPolicyIds(autoApprovalPolicyIds)
+        : new Map<string, TStoredAutoApproval>()
     ]);
     const steps = Object.values(stepsByRequestId).flat();
     const groupIds = unique(
@@ -1018,7 +1268,20 @@ export const secretChangeRequestServiceFactory = ({
           steps: stepsByRequestId[row.id] ?? [],
           commits: commitsBySecretChangeId[row.secretChangeId] ?? [],
           bypassers: row.policyId ? (bypassersByPolicyId[row.policyId] ?? []) : [],
-          userIdsByGroupId
+          userIdsByGroupId,
+          canSubmitAutoApproval: Boolean(
+            viewerUserId &&
+            row.requesterId === viewerUserId &&
+            row.policyId &&
+            autoApprovalByPolicyId.get(row.policyId)?.rules.length &&
+            !$findAutoApprovalBlocker(
+              row,
+              row,
+              (stepsByRequestId[row.id] ?? []).some((step) =>
+                step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
+              )
+            )
+          )
         })
       ),
       totalCount
@@ -1031,29 +1294,16 @@ export const secretChangeRequestServiceFactory = ({
     policyId
   }) => secretChangeRequestDAL.countByProjectId(projectId, userId, policyId);
 
-  const $resolveRequestAccessFilter = async ({
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: Pick<TListApprovalsDTO, "projectId" | "actor" | "actorId" | "actorAuthMethod" | "actorOrgId">) => {
-    if (actor === ActorType.SERVICE) throw new BadRequestError({ message: "Cannot use service token" });
+  const $resolveRequestAccessFilter = async ({ projectId, actor }: Pick<TListApprovalsDTO, "projectId" | "actor">) => {
+    if (actor.principal.type === ActorType.SERVICE) throw new BadRequestError({ message: "Cannot use service token" });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    const canReadAllApprovalRequests = permission.can({
+      action: ProjectPermissionSecretApprovalRequestActions.Read,
+      subject: ProjectPermissionSub.SecretApprovalRequest
     });
-
-    const canReadAllApprovalRequests = permission.can(
-      ProjectPermissionSecretApprovalRequestActions.Read,
-      ProjectPermissionSub.SecretApprovalRequest
-    );
-    return canReadAllApprovalRequests ? undefined : actorId;
+    return canReadAllApprovalRequests ? undefined : actor.principal.id;
   };
 
   const requestCount = async ({ projectId, policyId, ...actorDto }: TApprovalRequestCountDTO) => {
@@ -1063,10 +1313,7 @@ export const secretChangeRequestServiceFactory = ({
 
   const getSecretApprovals = async ({
     projectId,
-    actorId,
     actor,
-    actorAuthMethod,
-    actorOrgId,
     status,
     environment,
     committer,
@@ -1076,7 +1323,7 @@ export const secretChangeRequestServiceFactory = ({
     orderBy,
     orderDirection
   }: TListApprovalsDTO) => {
-    const userId = await $resolveRequestAccessFilter({ projectId, actor, actorId, actorAuthMethod, actorOrgId });
+    const userId = await $resolveRequestAccessFilter({ projectId, actor });
 
     const page = await listSecretChangeRequests({
       projectId,
@@ -1088,7 +1335,8 @@ export const secretChangeRequestServiceFactory = ({
       orderBy,
       orderDirection,
       limit,
-      offset
+      offset,
+      viewerUserId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined
     });
 
     const folderIds = unique(page.approvals.map((el) => el.folderId));
@@ -1115,6 +1363,7 @@ export const secretChangeRequestServiceFactory = ({
     mergeSecretApprovalRequest,
     reviewApproval,
     updateApprovalStatus,
+    submitAutoApproval,
     getSecretApprovalDetails,
     getSecretApprovals,
     requestCount

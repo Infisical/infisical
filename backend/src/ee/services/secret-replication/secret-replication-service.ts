@@ -1,6 +1,8 @@
 import path from "node:path";
 
 import { SecretType, TSecrets, TSecretsV2 } from "@app/db/schemas";
+import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
@@ -8,13 +10,10 @@ import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/
 import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
 import { NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { QueueName, TQueueServiceFactory } from "@app/queue";
-import { EventModificationType } from "@app/services/event-outbox/event-definition";
-import { TEventEmitter } from "@app/services/event-outbox/event-outbox-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
 import { TProjectFolderGrantDALFactory } from "@app/services/project-folder-grant/project-folder-grant-dal";
@@ -25,7 +24,6 @@ import { FolderModifiedEventV1 } from "@app/services/secret-folder/secret-folder
 import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { fnSecretsFromImports, fnSecretsV2FromImports } from "@app/services/secret-import/secret-import-fns";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
-import { createSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
@@ -35,6 +33,7 @@ import {
 } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
+import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 import { TSecretDALFactory } from "@app/services/secret/secret-dal";
 import { fnSecretBulkInsert, fnSecretBulkUpdate } from "@app/services/secret/secret-fns";
 import { TSecretQueueFactory, uniqueSecretQueueKey } from "@app/services/secret/secret-queue";
@@ -42,7 +41,7 @@ import { SecretOperations } from "@app/services/secret/secret-types";
 import { TSecretVersionDALFactory } from "@app/services/secret/secret-version-dal";
 import { TSecretVersionTagDALFactory } from "@app/services/secret/secret-version-tag-dal";
 
-import { MAX_REPLICATION_DEPTH } from "./secret-replication-constants";
+import { MAX_REPLICATION_DEPTH, SECRET_IMPORT_REPLICATION_QUEUED } from "./secret-replication-constants";
 import { findOrCreateReplicationFolder, getReplicationFolderName } from "./secret-replication-fns";
 
 type TSecretReplicationServiceFactoryDep = {
@@ -60,6 +59,7 @@ type TSecretReplicationServiceFactoryDep = {
     | "bulkUpdate"
     | "delete"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "transaction"
     | "invalidateSecretCacheByProjectId"
   >;
@@ -81,7 +81,7 @@ type TSecretReplicationServiceFactoryDep = {
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "replicateSecrets">;
   queueService: Pick<TQueueServiceFactory, "start" | "listen" | "queue" | "stopJobById">;
   secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
-  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem">;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem" | "deleteItemIfValue">;
   secretTagDAL: Pick<
     TSecretTagDALFactory,
     | "findManyTagsById"
@@ -94,7 +94,7 @@ type TSecretReplicationServiceFactoryDep = {
   secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "createSecretApprovalRequestV2Bridge">;
 
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
@@ -142,7 +142,7 @@ export const secretReplicationServiceFactory = ({
   secretVersionV2TagBridgeDAL,
   secretVersionV2BridgeDAL,
   secretV2BridgeDAL,
-  kmsService,
+  kmsDataKeyService,
   folderCommitService,
   eventEmitter,
   projectFolderGrantDAL,
@@ -163,7 +163,7 @@ export const secretReplicationServiceFactory = ({
         return { ...el, secretKey: decryptedSecret.key, secretValue: decryptedSecret.value };
       });
 
-    for (let i = importedSecrets.length - 1; i >= 0; i = -1) {
+    for (let i = importedSecrets.length - 1; i >= 0; i -= 1) {
       importedSecrets[i].secrets.forEach((el) => {
         const decryptedSecret = getDecryptedKeyValue(botKey, el);
         if (deDupe.has(decryptedSecret.key) || !el.secretBlindIndex) {
@@ -194,7 +194,7 @@ export const secretReplicationServiceFactory = ({
     const deDupe = new Set<string>(localSecrets.map(({ key }) => key));
     const secrets = [...localSecrets];
 
-    for (let i = importedSecrets.length - 1; i >= 0; i = -1) {
+    for (let i = importedSecrets.length - 1; i >= 0; i -= 1) {
       importedSecrets[i].secrets.forEach((el) => {
         if (deDupe.has(el.key)) {
           return;
@@ -231,7 +231,7 @@ export const secretReplicationServiceFactory = ({
 
     // the the replicated imports made to the source. These are the destinations
     const destinationSecretImports = await secretImportDAL.find({
-      importPath: secretPath,
+      importPath: folder.path,
       importEnv: folder.envId
     });
 
@@ -281,13 +281,29 @@ export const secretReplicationServiceFactory = ({
       ? destinationReplicatedSecretImports.filter(({ id }) => pickOnlyImportIds?.includes(id))
       : destinationReplicatedSecretImports;
     if (!destinationReplicatedSecretImports.length) return;
+    const jobToken = String(job.id);
+    const markReplicationRunning = () =>
+      Promise.all(
+        destinationReplicatedSecretImports.map(({ id }) =>
+          keyStore.setItemWithExpiry(
+            KeyStorePrefixes.SecretImportReplicationRunning(id),
+            KeyStoreTtls.SecretImportReplicationRunningInSeconds,
+            jobToken
+          )
+        )
+      ).catch((error) => logger.warn(error, `Failed to set replication running markers [jobId=${jobToken}]`));
+    const clearReplicationRunning = (importIds: string[]) =>
+      Promise.all(
+        importIds.map((id) => keyStore.deleteItemIfValue(KeyStorePrefixes.SecretImportReplicationRunning(id), jobToken))
+      ).catch((error) => logger.warn(error, `Failed to clear replication running markers [jobId=${jobToken}]`));
 
     if (shouldUseSecretV2Bridge) {
-      const { decryptor: secretManagerDecryptor } = await kmsService.createCipherPairWithDataKey({
-        type: KmsDataKey.SecretManager,
-        projectId
+      const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+        kmsDataKeyService,
+        projectId,
+        orgId
       });
-      const blindIndexer = await createSecretBlindIndexer({ projectId, orgId, kmsService });
+      const { decryptor: secretManagerDecryptor } = projectCipher;
 
       // these are the secrets to be added in replicated folders
       const sourceLocalSecrets = await secretV2BridgeDAL.find({ folderId: folder.id, type: SecretType.Shared });
@@ -304,7 +320,7 @@ export const secretReplicationServiceFactory = ({
         projectFolderGrantDAL,
         actorOrgId: orgId,
         orgDAL,
-        kmsService
+        kmsDataKeyService
       });
       // secrets that gets replicated across imports
       const sourceDecryptedLocalSecrets = sourceLocalSecrets.map((el) => ({
@@ -340,11 +356,12 @@ export const secretReplicationServiceFactory = ({
       );
 
       const lock = await keyStore.acquireLock(
-        [getReplicationKeyLockPrefix(projectId, environmentSlug, secretPath)],
+        [getReplicationKeyLockPrefix(projectId, environmentSlug, folder.path)],
         5000
       );
 
       try {
+        await markReplicationRunning();
         /*  eslint-disable no-await-in-loop */
         for (const destinationSecretImport of destinationReplicatedSecretImports) {
           try {
@@ -379,15 +396,16 @@ export const secretReplicationServiceFactory = ({
               destinationSecretImportId: destinationSecretImport.id,
               destinationFolder,
               onCreate: (createdFolder, tx) =>
-                FolderModifiedEventV1.emit(
-                  eventEmitter,
-                  {
-                    folderId: createdFolder.id,
-                    projectId,
-                    environment: destinationFolder.environmentSlug,
-                    secretPath: destinationReplicationFolderPath,
-                    modificationType: EventModificationType.Created
-                  },
+                eventEmitter.emit(
+                  [
+                    FolderModifiedEventV1.build({
+                      folderId: createdFolder.id,
+                      projectId,
+                      environment: destinationFolder.environmentSlug,
+                      secretPath: destinationReplicationFolderPath,
+                      modificationType: EventModificationType.Created
+                    })
+                  ],
                   tx
                 )
             });
@@ -519,6 +537,7 @@ export const secretReplicationServiceFactory = ({
               await secretDAL.transaction(async (tx) => {
                 if (locallyCreatedSecrets.length) {
                   await fnSecretV2BridgeBulkInsert({
+                    replicatedValues: true,
                     folderId: destinationReplicationFolderId,
                     eventEmitter,
                     eventScope: replicationEventScope,
@@ -552,6 +571,7 @@ export const secretReplicationServiceFactory = ({
                 }
                 if (locallyUpdatedSecrets.length) {
                   await fnSecretV2BridgeBulkUpdate({
+                    replicatedValues: true,
                     orgId,
                     folderId: destinationReplicationFolderId,
                     eventEmitter,
@@ -646,11 +666,14 @@ export const secretReplicationServiceFactory = ({
               replicationStatus: (err as Error)?.message.slice(0, 500),
               isReplicationSuccess: false
             });
+          } finally {
+            await clearReplicationRunning([destinationSecretImport.id]);
           }
         }
         /*  eslint-enable no-await-in-loop */
       } finally {
         await lock.release();
+        await clearReplicationRunning(destinationReplicatedSecretImports.map(({ id }) => id));
         logger.info(job.data, "Replication finished");
       }
       return;
@@ -671,11 +694,12 @@ export const secretReplicationServiceFactory = ({
     const sourceSecretsGroupByBlindIndex = groupBy(sourceSecrets, (i) => i.secretBlindIndex as string);
 
     const lock = await keyStore.acquireLock(
-      [getReplicationKeyLockPrefix(projectId, environmentSlug, secretPath)],
+      [getReplicationKeyLockPrefix(projectId, environmentSlug, folder.path)],
       5000
     );
 
     try {
+      await markReplicationRunning();
       /*  eslint-disable no-await-in-loop */
       for (const destinationSecretImport of destinationReplicatedSecretImports) {
         try {
@@ -873,16 +897,28 @@ export const secretReplicationServiceFactory = ({
             replicationStatus: (err as Error)?.message.slice(0, 500),
             isReplicationSuccess: false
           });
+        } finally {
+          await clearReplicationRunning([destinationSecretImport.id]);
         }
       }
       /*  eslint-enable no-await-in-loop */
     } finally {
       await lock.release();
+      await clearReplicationRunning(destinationReplicatedSecretImports.map(({ id }) => id));
       logger.info(job.data, "Replication finished");
     }
   });
 
   queueService.listen(QueueName.SecretReplication, "failed", (job, err) => {
     logger.error(err, "Failed to replicate secret", job?.data);
+    if (!job || job.attemptsMade < (job.opts.attempts || 1)) return;
+    void Promise.all(
+      (job.data.pickOnlyImportIds ?? []).map((id) =>
+        keyStore.deleteItemIfValue(
+          KeyStorePrefixes.SecretImportReplicationRunning(id),
+          SECRET_IMPORT_REPLICATION_QUEUED
+        )
+      )
+    ).catch((error) => logger.error(error, `Failed to clear replication running markers [jobId=${job.id}]`));
   });
 };

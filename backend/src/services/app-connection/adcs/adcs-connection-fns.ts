@@ -1,24 +1,146 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError } from "@app/lib/errors";
-import { AdcsRpcEndpoint, AdcsTemplatesResult, callAdcsEndpoint } from "@app/lib/gateway-v2/adcs-rpc";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+import RE2 from "re2";
+
+import { RuleViolationError } from "@app/domains/lib/errors";
+import {
+  AdcsErrorCode,
+  AdcsRpcAuthMethod,
+  AdcsRpcEndpoint,
+  AdcsRpcFailure,
+  AdcsRpcRequestBody,
+  AdcsTemplatesResult,
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayPoolMemberFilter,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
-import { TADCSConnectionConfig } from "./adcs-connection-types";
+import { AdcsNoAnswerError } from "./adcs-connection-errors";
+import { ValidateADCSConnectionCredentialsSchema } from "./adcs-connection-schemas";
+import {
+  TADCSConnectionAuth,
+  TADCSConnectionConfig,
+  TADCSConnectionTarget,
+  TADCSKerberosCredentials
+} from "./adcs-connection-types";
 
 export type TADCSGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const getADCSConnectionListItem = () => ({
   name: "ADCS" as const,
   app: AppConnection.ADCS as const,
-  methods: Object.values(ADCSConnectionMethod) as [ADCSConnectionMethod.UsernamePassword]
+  methods: Object.values(ADCSConnectionMethod) as [ADCSConnectionMethod.UsernamePassword, ADCSConnectionMethod.Kerberos]
 });
+
+/**
+ * A sign-in the AD CS side refused (a Kerberos failure, NTLM refused by a domain that restricts it) or a gateway too
+ * old for Kerberos. Its message already tells the user what to fix, so callers that add their own guidance pass it
+ * through instead.
+ */
+export class AdcsSignInError extends BadRequestError {}
+
+const hasAdcsKerberosCapability = (capabilities: unknown) =>
+  (capabilities as Record<string, unknown> | null)?.adcsKerberos === true;
+
+export const ADCS_KERBEROS_GATEWAY_POOL_FILTER: {
+  filter: TGatewayPoolMemberFilter;
+  unavailableMessage: string;
+} = {
+  filter: (gateway) => hasAdcsKerberosCapability(gateway.capabilities),
+  unavailableMessage:
+    "No online gateway in the connection's pool supports Kerberos for ADCS. Check that the pool's gateways are online and on the latest version."
+};
+
+export const getAdcsKerberosGatewayTooOldMessage = (gatewayName: string) =>
+  `Gateway '${gatewayName}' is too old for Kerberos. Update it to the latest version.`;
+
+const KRB_ERROR_NAME_REGEX = new RE2(/^[A-Za-z0-9_]{1,64}$/);
+
+const describeAdcsKerberosFailure = (
+  failure: Pick<AdcsRpcFailure, "errorCode" | "errorDetails" | "errorMessage">,
+  credentials: TADCSKerberosCredentials
+): string => {
+  const details = failure.errorDetails ?? {};
+  const { username, realm } = credentials;
+
+  switch (failure.errorCode) {
+    case AdcsErrorCode.KerberosUserUnknown:
+      return `User '${username}' not found in '${realm}'. Use the pre-Windows 2000 logon name.`;
+    case AdcsErrorCode.KerberosSpnUnknown: {
+      const spn =
+        typeof details.spn === "string" && details.spn ? details.spn : (credentials.spn ?? `host/${credentials.host}`);
+      return `The domain controller doesn't recognize SPN '${spn}'. Set SPN to the CA server's name.`;
+    }
+    case AdcsErrorCode.KerberosBadPassword:
+      return `Incorrect password for '${username}'.`;
+    case AdcsErrorCode.KerberosAccountRevoked:
+      return `Account '${username}' is disabled, locked out, or outside its logon hours.`;
+    case AdcsErrorCode.KerberosPasswordExpired:
+      return `The password for '${username}' has expired or must be changed.`;
+    case AdcsErrorCode.KerberosNoAesKeys:
+      return `Account '${username}' has no AES Kerberos keys. Change its password in Active Directory to create them.`;
+    case AdcsErrorCode.KerberosSpnNoAes: {
+      const spn =
+        typeof details.spn === "string" && details.spn ? details.spn : (credentials.spn ?? `host/${credentials.host}`);
+      return `The CA server's account for SPN '${spn}' doesn't allow AES. Enable AES for that account in Active Directory.`;
+    }
+    case AdcsErrorCode.KerberosClockSkew:
+      return "The Gateway's clock is more than 5 minutes off the domain controller's.";
+    case AdcsErrorCode.KerberosWrongRealm:
+      return `Realm '${realm}' is wrong. Use the domain's DNS name, such as CORP.EXAMPLE.COM.`;
+    case AdcsErrorCode.KerberosKdcNotFound:
+      return `No domain controller found in DNS for '${realm}'. Check Realm or set KDC Address.`;
+    case AdcsErrorCode.KerberosKdcUnreachable:
+      return typeof details.kdcAddress === "string" && details.kdcAddress
+        ? `Couldn't reach the domain controller at '${details.kdcAddress}'.`
+        : "Couldn't reach the domain controller on TCP port 88.";
+    case AdcsErrorCode.KerberosFailed: {
+      const krbCode = Number.isInteger(details.krbCode) ? (details.krbCode as number) : undefined;
+      const krbName =
+        typeof details.krbName === "string" && KRB_ERROR_NAME_REGEX.test(details.krbName) ? details.krbName : undefined;
+      const reason = [krbCode, krbName].filter((part) => part !== undefined).join(" ");
+      return reason ? `Kerberos sign-in failed (${reason}).` : "Kerberos sign-in failed.";
+    }
+    default:
+      return failure.errorMessage || "Kerberos sign-in failed.";
+  }
+};
+
+const buildAdcsRequestAuth = (
+  auth: TADCSConnectionAuth
+): Pick<AdcsRpcRequestBody, "authMethod" | "username" | "password" | "realm" | "kdcAddress" | "spn"> => {
+  switch (auth.method) {
+    case ADCSConnectionMethod.UsernamePassword:
+      return {
+        authMethod: AdcsRpcAuthMethod.UsernamePassword,
+        username: auth.credentials.username,
+        password: auth.credentials.password
+      };
+    case ADCSConnectionMethod.Kerberos:
+      return {
+        authMethod: AdcsRpcAuthMethod.Kerberos,
+        username: auth.credentials.username,
+        password: auth.credentials.password,
+        realm: auth.credentials.realm,
+        ...(auth.credentials.kdcAddress ? { kdcAddress: auth.credentials.kdcAddress } : {}),
+        ...(auth.credentials.spn ? { spn: auth.credentials.spn } : {})
+      };
+    default:
+      throw new BadRequestError({
+        message: `Unsupported ADCS connection method '${(auth as { method: string }).method}'`
+      });
+  }
+};
 
 /**
  * Runs a single MS-WCCE operation on the gateway that sits inside the customer
@@ -26,29 +148,36 @@ export const getADCSConnectionListItem = () => ({
  * a gateway is always required for this connection.
  */
 export const executeAdcsGatewayOperation = async <T>(
-  args: {
-    gatewayId?: string | null;
-    gatewayPoolId?: string | null;
-    credentials: { host: string; username: string; password: string };
+  args: TADCSConnectionTarget & {
     endpoint: AdcsRpcEndpoint;
     caName?: string;
     params?: Record<string, unknown>;
   },
   deps: TADCSGatewayDeps
 ): Promise<T> => {
-  const { gatewayV2Service, gatewayPoolService } = deps;
+  const { gatewayConnectionService, gatewayReadService, gatewayRoutingService } = deps;
+  const isKerberos = args.method === ADCSConnectionMethod.Kerberos;
 
-  if (args.gatewayPoolId && !gatewayPoolService) {
-    throw new BadRequestError({ message: "Pool-backed connections require gatewayPoolService at the call site" });
+  if (args.gatewayPoolId && !gatewayRoutingService) {
+    throw new BadRequestError({ message: "Pool-backed connections require gatewayRoutingService at the call site" });
   }
 
-  const gatewayId =
-    args.gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({
-          gatewayId: args.gatewayId,
-          gatewayPoolId: args.gatewayPoolId
-        })
-      : args.gatewayId;
+  let { gatewayId } = args;
+  if (args.gatewayPoolId && gatewayRoutingService) {
+    try {
+      gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
+        gatewayId: args.gatewayId,
+        gatewayPoolId: args.gatewayPoolId,
+        ...(isKerberos ? ADCS_KERBEROS_GATEWAY_POOL_FILTER : {})
+      });
+    } catch (error) {
+      // The pool reports a missing Kerberos-capable member through our unavailableMessage as a plain BadRequestError.
+      if (isKerberos && (error instanceof BadRequestError || error instanceof RuleViolationError)) {
+        throw new AdcsSignInError({ message: error.message });
+      }
+      throw error;
+    }
+  }
 
   if (!gatewayId) {
     throw new BadRequestError({
@@ -56,7 +185,14 @@ export const executeAdcsGatewayOperation = async <T>(
     });
   }
 
-  const connectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  if (isKerberos && args.gatewayId) {
+    const gateway = await gatewayReadService.getGatewayById(gatewayId);
+    if (!hasAdcsKerberosCapability(gateway.capabilities)) {
+      throw new AdcsSignInError({ message: getAdcsKerberosGatewayTooOldMessage(gateway.name) });
+    }
+  }
+
+  const connectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: args.credentials.host,
     targetPort: 0
@@ -65,25 +201,46 @@ export const executeAdcsGatewayOperation = async <T>(
     throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
-  const response = await withGatewayV2Proxy(
-    async (port) =>
-      callAdcsEndpoint<T>({
-        port,
-        endpoint: args.endpoint,
-        body: {
-          username: args.credentials.username,
-          password: args.credentials.password,
-          caName: args.caName,
-          params: args.params
-        }
-      }),
-    {
-      protocol: GatewayProxyProtocol.Adcs,
-      ...connectionDetails
-    }
-  );
+  let isRequestUnanswered = false;
+  const response = await gatewayConnectionService
+    .withProxy(
+      async (port) =>
+        gatewayConnectionService.agent
+          .adcs<T>({
+            port,
+            endpoint: args.endpoint,
+            body: {
+              ...buildAdcsRequestAuth(args),
+              caName: args.caName,
+              params: args.params
+            }
+          })
+          .catch((error: unknown) => {
+            isRequestUnanswered = true;
+            throw error;
+          }),
+      {
+        protocol: GatewayProxyProtocol.Adcs,
+        ...connectionDetails
+      }
+    )
+    .catch((error: unknown) => {
+      if (isRequestUnanswered && !(error instanceof GatewayTransportError) && error instanceof Error) {
+        throw new AdcsNoAnswerError({ message: error.message });
+      }
+      throw error;
+    });
 
   if (!response.ok) {
+    if (args.method === ADCSConnectionMethod.Kerberos && response.errorCode) {
+      throw new AdcsSignInError({ message: describeAdcsKerberosFailure(response, args.credentials) });
+    }
+    if (args.method === ADCSConnectionMethod.UsernamePassword && response.errorCode === AdcsErrorCode.NtlmRefused) {
+      throw new AdcsSignInError({
+        message: "The AD CS server refused NTLM sign-in. If your domain restricts NTLM, use the Kerberos method."
+      });
+    }
+
     const errorMessage = response.errorMessage ?? "";
     // E_INVALIDARG (0x80070057) from the CA almost always means the CA authority name
     // or the requested template is wrong, rather than a transport-level failure.
@@ -98,12 +255,6 @@ export const executeAdcsGatewayOperation = async <T>(
   return response.result;
 };
 
-type TAdcsConnectionTarget = {
-  gatewayId?: string | null;
-  gatewayPoolId?: string | null;
-  credentials: { host: string; username: string; password: string };
-};
-
 /**
  * Confirms the certificate authority name is correct and reachable by listing its templates over
  * the gateway. AD CS rejects an unknown authority name with E_INVALIDARG, so a successful listing
@@ -112,13 +263,14 @@ type TAdcsConnectionTarget = {
  */
 const assertAdcsCaIsReachable = async (
   caName: string,
-  target: TAdcsConnectionTarget,
+  target: TADCSConnectionTarget,
   deps: TADCSGatewayDeps,
   wasDiscovered: boolean
 ): Promise<void> => {
   try {
     await executeAdcsGatewayOperation<AdcsTemplatesResult>({ ...target, endpoint: "/v1/templates", caName }, deps);
   } catch (error) {
+    if (error instanceof AdcsSignInError) throw error;
     // A wrong name surfaces as E_INVALIDARG, whose message repeats the same guidance, so only append
     // the underlying detail when it adds something (e.g. a transport failure like an SMB/DCOM timeout).
     const detail = (error as Error)?.message ?? "";
@@ -139,7 +291,7 @@ const assertAdcsCaIsReachable = async (
  */
 export const resolveAdcsCaName = async (
   caName: string | undefined,
-  getTarget: () => Promise<TAdcsConnectionTarget>,
+  getTarget: () => Promise<TADCSConnectionTarget>,
   deps: TADCSGatewayDeps,
   options?: { ensureReachable?: boolean }
 ): Promise<string> => {
@@ -174,27 +326,62 @@ export const resolveAdcsCaName = async (
   return discovered.caName;
 };
 
+// The gateway drops a DOMAIN\ prefix or UPN suffix and signs in as <name>@<realm>, so another domain's name would
+// silently name a different account. The NetBIOS domain name differs from the realm, so a prefix can't be compared.
+const assertKerberosUsernameMatchesRealm = (username: string, realm: string) => {
+  if (username.includes("\\")) {
+    throw new BadRequestError({ message: "Enter the pre-Windows 2000 logon name without a domain, such as svc-pki." });
+  }
+  const atIndex = username.lastIndexOf("@");
+  if (atIndex === -1) return;
+
+  if (username.slice(atIndex + 1).toUpperCase() !== realm.toUpperCase()) {
+    throw new BadRequestError({
+      message: `Username '${username}' doesn't match Realm '${realm}'. Use the pre-Windows 2000 logon name.`
+    });
+  }
+};
+
 export const validateADCSConnectionCredentials = async (
   config: TADCSConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >,
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">
 ) => {
+  // An update body is parsed without knowing the connection's method, so keep only this method's fields.
+  const parsed = ValidateADCSConnectionCredentialsSchema.safeParse({
+    method: config.method,
+    credentials: config.credentials
+  });
+  if (!parsed.success) {
+    throw new BadRequestError({
+      message: `Invalid credential format for ADCS Connection with method '${config.method}'`
+    });
+  }
+  const auth = parsed.data;
+
+  if (auth.method === ADCSConnectionMethod.Kerberos) {
+    assertKerberosUsernameMatchesRealm(auth.credentials.username, auth.credentials.realm);
+  }
+
   try {
     await executeAdcsGatewayOperation<{ ok: boolean }>(
       {
         gatewayId: config.gatewayId,
         gatewayPoolId: config.gatewayPoolId,
-        credentials: config.credentials,
+        ...auth,
         endpoint: "/v1/test"
       },
-      { gatewayV2Service }
+      { gatewayConnectionService, gatewayReadService }
     );
 
-    return config.credentials;
+    return auth.credentials;
   } catch (error) {
     throw new BadRequestError({
       message: `Unable to validate connection: ${
-        (error as Error)?.message?.replaceAll(config.credentials.password, "********************") ??
-        "verify credentials"
+        (error as Error)?.message?.replaceAll(auth.credentials.password, "********************") ?? "verify credentials"
       }`
     });
   }

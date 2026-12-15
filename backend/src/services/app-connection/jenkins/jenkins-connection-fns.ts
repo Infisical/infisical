@@ -1,14 +1,13 @@
 import { AxiosRequestConfig, isAxiosError } from "axios";
 
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnection } from "../app-connection-enums";
 import { JenkinsConnectionMethod } from "./jenkins-connection-enums";
@@ -89,22 +88,22 @@ export const getJenkinsErrorMessage = (error: unknown, fallback: string) => {
 export const jenkinsRequest = async <T>(
   config: TJenkinsRequestConfig,
   { method, path, data, params }: TJenkinsRequest,
-  { gatewayV2Service, gatewayPoolService }: TJenkinsGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TJenkinsGatewayDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This Jenkins connection uses a Gateway pool, which is not supported on this operation"
     });
   }
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
-  if (gatewayId && !gatewayV2Service) {
+  if (gatewayId && !gatewayConnectionService) {
     throw new BadRequestError({
       message: "This Jenkins connection uses a Gateway, which is not supported on this operation"
     });
@@ -130,7 +129,7 @@ export const jenkinsRequest = async <T>(
     maxBodyLength: JENKINS_MAX_RESPONSE_BYTES
   };
 
-  if (!gatewayId || !gatewayV2Service) {
+  if (!gatewayId || !gatewayConnectionService) {
     // URL validation and private-IP blocking happen inside `safeRequest`, which also pins the
     // connection to the validated IPs so DNS rebinding cannot redirect the request after the check
     const { data: responseData } = await safeRequest.request<T>({
@@ -146,7 +145,7 @@ export const jenkinsRequest = async <T>(
   const isHttps = url.protocol === "https:";
   const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
 
-  const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort
@@ -156,7 +155,7 @@ export const jenkinsRequest = async <T>(
     throw new BadRequestError({ message: "Unable to connect to the Gateway assigned to this Jenkins connection" });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
       const proxiedUrl = new URL(url.toString());
       proxiedUrl.host = `localhost:${proxyPort}`;
@@ -212,7 +211,7 @@ export const paginateJenkins = async <T>(
 
 export const validateJenkinsConnectionCredentials = async (
   config: TJenkinsConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   let user: { id?: string } | undefined;
 
@@ -223,10 +222,10 @@ export const validateJenkinsConnectionCredentials = async (
     user = await jenkinsRequest<{ id?: string }>(
       config,
       { method: "POST", path: "/me/api/json", params: { tree: "id" } },
-      { gatewayV2Service }
+      { gatewayConnectionService }
     );
   } catch (error) {
-    if (error instanceof BadRequestError) throw error;
+    if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
 
     logger.error(toLoggableError(error), "Failed to validate Jenkins connection credentials");
     throw new BadRequestError({
@@ -266,7 +265,7 @@ export const listJenkinsFolders = async (
       deps
     );
   } catch (error) {
-    if (error instanceof BadRequestError) throw error;
+    if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
 
     logger.error(toLoggableError(error), `Failed to list Jenkins folders [appConnectionId=${appConnection.id}]`);
     throw new BadRequestError({

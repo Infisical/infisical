@@ -1,9 +1,12 @@
 import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
 
-import { AccessScope, TemporaryPermissionMode } from "@app/db/schemas";
-import { backfillPermissionV1SchemaToV2Schema } from "@app/ee/services/permission/project-permission";
+import { TemporaryPermissionMode } from "@app/db/schemas";
+import { TProjectPrivilegeService } from "@app/domains/domains";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { backfillPermissionV1SchemaToV2Schema } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, IDENTITY_ADDITIONAL_PRIVILEGE } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
@@ -15,9 +18,12 @@ import {
   ProjectSpecificPrivilegePermissionSchema,
   SanitizedIdentityPrivilegeSchema
 } from "@app/server/routes/sanitizedSchemas";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
 
-export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: FastifyZodProvider) => {
+// Outside the Projects domain because a request without permissions answers 401, which a domain error can't express.
+export const registerIdentityProjectAdditionalPrivilegeRouter = async (
+  server: FastifyZodProvider,
+  { projectPrivilegeService }: { projectPrivilegeService: TProjectPrivilegeService }
+) => {
   server.route({
     method: "POST",
     url: "/permanent",
@@ -57,8 +63,8 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: F
       if (!permissions && !privilegePermission) {
         throw new UnauthorizedError({ message: "Permission or privilegePermission must be provided" });
       }
-      const { id: projectId } = await server.services.convertor.projectSlugToId({
-        orgId: req.permission.orgId,
+      const projectId = await projectPrivilegeService.findProjectIdBySlug({
+        orgId: req.actor.orgId,
         slug: req.body.projectSlug
       });
 
@@ -70,23 +76,15 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: F
           }))
         : permissions!;
 
-      const { additionalPrivilege: privilege } = await server.services.additionalPrivilege.createAdditionalPrivilege({
-        permission: req.permission,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId,
-          orgId: req.permission.orgId
-        },
-        data: {
-          actorId: req.body.identityId,
-          actorType: ActorType.IDENTITY,
-          ...req.body,
-          isTemporary: false,
-          name: req.body.slug || slugify(alphaNumericNanoId(8)),
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-ignore-error this is valid ts
-          permissions: backfillPermissionV1SchemaToV2Schema(permission)
-        }
+      const privilege = await projectPrivilegeService.createPrivilege({
+        actor: req.actor,
+        projectId,
+        target: Actor.identity(req.body.identityId),
+        name: req.body.slug || slugify(alphaNumericNanoId(8)),
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore-error this is valid ts
+        permissions: backfillPermissionV1SchemaToV2Schema(permission),
+        temporary: { isTemporary: false }
       });
 
       return {
@@ -160,27 +158,23 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: F
           }))
         : permissions!;
 
-      const { id: projectId } = await server.services.convertor.projectSlugToId({
-        orgId: req.permission.orgId,
+      const projectId = await projectPrivilegeService.findProjectIdBySlug({
+        orgId: req.actor.orgId,
         slug: req.body.projectSlug
       });
 
-      const { additionalPrivilege: privilege } = await server.services.additionalPrivilege.createAdditionalPrivilege({
-        permission: req.permission,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId,
-          orgId: req.permission.orgId
-        },
-        data: {
-          actorId: req.body.identityId,
-          actorType: ActorType.IDENTITY,
-          ...req.body,
+      const privilege = await projectPrivilegeService.createPrivilege({
+        actor: req.actor,
+        projectId,
+        target: Actor.identity(req.body.identityId),
+        name: req.body.slug || slugify(alphaNumericNanoId(8)),
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore-error this is valid ts
+        permissions: backfillPermissionV1SchemaToV2Schema(permission),
+        temporary: {
           isTemporary: true,
-          name: req.body.slug || slugify(alphaNumericNanoId(8)),
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-ignore-error this is valid ts
-          permissions: backfillPermissionV1SchemaToV2Schema(permission)
+          temporaryRange: req.body.temporaryRange,
+          temporaryAccessStartTime: req.body.temporaryAccessStartTime
         }
       });
 
@@ -260,40 +254,29 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: F
           }))
         : permissions!;
 
-      const { id: projectId } = await server.services.convertor.projectSlugToId({
-        orgId: req.permission.orgId,
+      const projectId = await projectPrivilegeService.findProjectIdBySlug({
+        orgId: req.actor.orgId,
         slug: req.body.projectSlug
       });
 
-      const { privilege: privilegeDoc } = await server.services.convertor.additionalPrivilegeNameToDoc(
-        req.body.privilegeSlug,
+      const privilegeDoc = await projectPrivilegeService.findPrivilegeByName({
+        name: req.body.privilegeSlug,
         projectId
-      );
+      });
 
-      const { additionalPrivilege: privilege } = await server.services.additionalPrivilege.updateAdditionalPrivilege({
-        permission: req.permission,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId,
-          orgId: req.permission.orgId
-        },
-        selector: {
-          actorId: req.body.identityId,
-          actorType: ActorType.IDENTITY,
-          id: privilegeDoc.id
-        },
-        data: {
-          ...req.body,
-          ...updatedInfo,
+      // privilegeDetails.slug is ignored on purpose: this route doesn't rename the privilege.
+      const privilege = await projectPrivilegeService.updatePrivilege({
+        actor: req.actor,
+        projectId,
+        target: Actor.identity(req.body.identityId),
+        privilegeId: privilegeDoc.id,
+        changes: {
+          isTemporary: updatedInfo.isTemporary,
+          temporaryRange: updatedInfo.temporaryRange,
+          temporaryAccessStartTime: updatedInfo.temporaryAccessStartTime,
           // eslint-disable-next-line @typescript-eslint/ban-ts-comment
           // @ts-ignore-error this is valid ts
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-ignore-error this is valid ts
-          permissions: permission
-            ? // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-              // @ts-ignore-error this is valid ts
-              backfillPermissionV1SchemaToV2Schema(permission)
-            : undefined
+          permissions: permission ? backfillPermissionV1SchemaToV2Schema(permission) : undefined
         }
       });
 
@@ -338,28 +321,21 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: F
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { id: projectId } = await server.services.convertor.projectSlugToId({
-        orgId: req.permission.orgId,
+      const projectId = await projectPrivilegeService.findProjectIdBySlug({
+        orgId: req.actor.orgId,
         slug: req.body.projectSlug
       });
 
-      const { privilegeId } = await server.services.convertor.additionalPrivilegeNameToDoc(
-        req.body.privilegeSlug,
+      const { id: privilegeId } = await projectPrivilegeService.findPrivilegeByName({
+        name: req.body.privilegeSlug,
         projectId
-      );
+      });
 
-      const { additionalPrivilege: privilege } = await server.services.additionalPrivilege.deleteAdditionalPrivilege({
-        permission: req.permission,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId,
-          orgId: req.permission.orgId
-        },
-        selector: {
-          actorId: req.body.identityId,
-          actorType: ActorType.IDENTITY,
-          id: privilegeId
-        }
+      const privilege = await projectPrivilegeService.deletePrivilege({
+        actor: req.actor,
+        projectId,
+        target: Actor.identity(req.body.identityId),
+        privilegeId
       });
 
       return {
@@ -405,28 +381,21 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: F
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { id: projectId } = await server.services.convertor.projectSlugToId({
-        orgId: req.permission.orgId,
+      const projectId = await projectPrivilegeService.findProjectIdBySlug({
+        orgId: req.actor.orgId,
         slug: req.query.projectSlug
       });
 
-      const { privilegeId } = await server.services.convertor.additionalPrivilegeNameToDoc(
-        req.params.privilegeSlug,
+      const { id: privilegeId } = await projectPrivilegeService.findPrivilegeByName({
+        name: req.params.privilegeSlug,
         projectId
-      );
+      });
 
-      const { additionalPrivilege: privilege } = await server.services.additionalPrivilege.getAdditionalPrivilegeById({
-        permission: req.permission,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId,
-          orgId: req.permission.orgId
-        },
-        selector: {
-          actorId: req.query.identityId,
-          actorType: ActorType.IDENTITY,
-          id: privilegeId
-        }
+      const privilege = await projectPrivilegeService.getPrivilege({
+        actor: req.actor,
+        projectId,
+        target: Actor.identity(req.query.identityId),
+        privilegeId
       });
 
       return {
@@ -469,22 +438,15 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (server: F
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { id: projectId } = await server.services.convertor.projectSlugToId({
-        orgId: req.permission.orgId,
+      const projectId = await projectPrivilegeService.findProjectIdBySlug({
+        orgId: req.actor.orgId,
         slug: req.query.projectSlug
       });
 
-      const { additionalPrivileges: privileges } = await server.services.additionalPrivilege.listAdditionalPrivileges({
-        permission: req.permission,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId,
-          orgId: req.permission.orgId
-        },
-        selector: {
-          actorId: req.query.identityId,
-          actorType: ActorType.IDENTITY
-        }
+      const privileges = await projectPrivilegeService.listPrivileges({
+        actor: req.actor,
+        projectId,
+        target: Actor.identity(req.query.identityId)
       });
 
       return {

@@ -29,6 +29,10 @@ import {
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuTrigger,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
   IconButton,
   Pagination,
   Table,
@@ -37,6 +41,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -48,11 +53,13 @@ import {
   PreferenceKey,
   setUserTablePreference
 } from "@app/helpers/userTablePreferences";
+import { useListWorkspaceGroups } from "@app/hooks/api";
 import { AlertChannelType, AlertResourceType } from "@app/hooks/api/alerts";
 import {
   approvalPolicyQuery,
   ApprovalPolicyScope,
-  ApprovalPolicyType
+  ApprovalPolicyType,
+  ApproverType
 } from "@app/hooks/api/approvalPolicies";
 import { useGetOrganizationGroups } from "@app/hooks/api/organization/queries";
 import {
@@ -61,6 +68,7 @@ import {
   PamResourcePermissionActions,
   PamResourcePermissionSub,
   useGetPamApprovalConfig,
+  useGetPamSlackApproverMatches,
   useListFolderMembers,
   useListPamAccessRequests,
   usePamFolderPermission,
@@ -80,13 +88,19 @@ import {
   serializeAutoApprovalDraft,
   TAutoApprovalDraft,
   toAutoApprovalConfig,
-  toAutoApprovalDraft
+  toAutoApprovalDraft,
+  toRequesterCheckValue,
+  TRequesterCheckOptions
 } from "../../components/auto-approval/autoApprovalDraft";
 import { getRequesterSubtitle } from "../../components/requesterDisplay";
 import { usePamProductUsers } from "../../components/usePamProductUsers";
+import { ApprovalRequestDetailSheet } from "../../PamApprovalRequestsPage/components/ApprovalRequestDetailSheet";
 import { FolderNotificationsSection } from "./FolderNotificationsSection";
+import { SlackApproverSettings, TSlackApproverDraft } from "./SlackApproverSettings";
 
 type ApproverEntry = { type: PamApproverType; id: string };
+
+const MAX_SLACK_MATCH_APPROVERS = 50;
 
 type ApproverOption = {
   value: string;
@@ -128,6 +142,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   const { users: productUsers, userMap: productUserMap } = usePamProductUsers();
   const { data: orgGroups } = useGetOrganizationGroups(currentOrg.id);
   const { data: folderMembers } = useListFolderMembers(folderId);
+  const { data: productGroups } = useListWorkspaceGroups(currentProject.id, currentProject.type);
   const setConfig = useSetPamApprovalConfig();
 
   const [requestsPage, setRequestsPage] = useState(1);
@@ -151,6 +166,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   );
   const revokeMutation = useRevokePamAccessRequest();
   const [requestToRevoke, setRequestToRevoke] = useState<TPamAccessRequest | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<TPamAccessRequest | null>(null);
 
   const confirmRevoke = async () => {
     if (!requestToRevoke) return;
@@ -166,6 +182,17 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   const [autoApprovalDraft, setAutoApprovalDraft] =
     useState<TAutoApprovalDraft>(EMPTY_AUTO_APPROVAL_DRAFT);
   const [showAutoApprovalErrors, setShowAutoApprovalErrors] = useState(false);
+  const savedEmailApprovers = config?.emailApproversOnRequest ?? true;
+  const [emailApprovers, setEmailApprovers] = useState(savedEmailApprovers);
+  const savedSlackApprovers = useMemo<TSlackApproverDraft>(
+    () => ({
+      enabled: Boolean(config?.slackApprovers?.workflowIntegrationId),
+      workflowIntegrationId: config?.slackApprovers?.workflowIntegrationId ?? null,
+      allowDecisions: config?.slackApprovers?.allowDecisions ?? false
+    }),
+    [config]
+  );
+  const [slackApprovers, setSlackApprovers] = useState<TSlackApproverDraft>(savedSlackApprovers);
 
   const autoApprovalScope = {
     policyType: ApprovalPolicyType.PamAccess,
@@ -221,6 +248,14 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   }, [savedNotificationConfigs]);
 
   useEffect(() => {
+    setEmailApprovers(savedEmailApprovers);
+  }, [savedEmailApprovers]);
+
+  useEffect(() => {
+    setSlackApprovers(savedSlackApprovers);
+  }, [savedSlackApprovers]);
+
+  useEffect(() => {
     setAutoApprovalDraft(savedAutoApprovalDraft);
     setShowAutoApprovalErrors(false);
   }, [savedAutoApprovalDraft]);
@@ -239,7 +274,24 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
       serializeAutoApprovalDraft(savedAutoApprovalDraft),
     [autoApprovalDraft, savedAutoApprovalDraft]
   );
-  const isAnyDirty = isDirty || isNotifDirty || isBreakGlassDirty || isAutoApprovalDirty;
+  const isEmailApproversDirty = emailApprovers !== savedEmailApprovers;
+  const isSlackApproversDirty =
+    JSON.stringify(slackApprovers) !== JSON.stringify(savedSlackApprovers);
+  const isAnyDirty =
+    isDirty ||
+    isNotifDirty ||
+    isBreakGlassDirty ||
+    isAutoApprovalDirty ||
+    isEmailApproversDirty ||
+    isSlackApproversDirty;
+
+  const isSlackIntegrationSelected =
+    slackApprovers.enabled && Boolean(slackApprovers.workflowIntegrationId);
+  const { data: slackMatches } = useGetPamSlackApproverMatches({
+    folderId,
+    workflowIntegrationId: isSlackIntegrationSelected ? slackApprovers.workflowIntegrationId : null,
+    approvers: approvers.slice(0, MAX_SLACK_MATCH_APPROVERS)
+  });
 
   useEffect(() => {
     onDirtyChange?.(isAnyDirty);
@@ -265,6 +317,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     () => new Map((orgGroups ?? []).map((g) => [g.id, g.name])),
     [orgGroups]
   );
+
+  const isSlackCheckPartial = (slackMatches?.approvers ?? []).some((match) => !match.checked);
+  const unmatchedSlackApprovers = (slackMatches?.approvers ?? [])
+    .filter((match) => match.checked && match.matched < match.total)
+    .map((match) =>
+      match.type === PamApproverType.User
+        ? (userMap.get(match.id)?.label ?? match.id)
+        : `${groupMap.get(match.id) ?? match.id} (${match.total - match.matched} of ${match.total} members)`
+    );
 
   // Approvers must be members of the folder, so the picker only offers folder members.
   const memberUserIds = useMemo(
@@ -300,6 +361,26 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     return [...groups, ...users];
   }, [orgGroups, productUsers, selectedBreakGlassIds, memberUserIds, memberGroupIds]);
 
+  // Unlike approvers, requester checks can name any of the product's users and groups, not only folder
+  // members: a requester can reach the folder through a group the rule doesn't name
+  const requesterOptions = useMemo<TRequesterCheckOptions>(
+    () => [
+      ...(productGroups ?? []).map(({ group }) => ({
+        value: toRequesterCheckValue(ApproverType.Group, group.id),
+        label: group.name,
+        subtitle: "Group",
+        kind: ApproverType.Group
+      })),
+      ...productUsers.map((u) => ({
+        value: toRequesterCheckValue(ApproverType.User, u.id),
+        label: u.name,
+        subtitle: u.email,
+        kind: ApproverType.User
+      }))
+    ],
+    [productUsers, productGroups]
+  );
+
   const addApprover = (opt: ApproverOption | null) => {
     if (!opt) return;
     setApprovers((prev) => [...prev, { type: opt.kind, id: opt.value }]);
@@ -333,6 +414,11 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
       return;
     }
 
+    if (slackApprovers.enabled && !slackApprovers.workflowIntegrationId) {
+      createNotification({ type: "error", text: "Select a Slack integration for Slack Approvers" });
+      return;
+    }
+
     if (autoApprovalDraft.rules.some((rule) => !isRuleComplete(rule, autoApprovalCatalog))) {
       setShowAutoApprovalErrors(true);
       createNotification({ type: "error", text: "Finish the auto-approval rules before saving" });
@@ -346,15 +432,21 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         breakGlassUsers,
         // Legacy Slack configs can only be removed, so they're sent only when one was.
         notificationConfigs: isNotifDirty ? notificationConfigs : undefined,
-        autoApproval: isAutoApprovalDirty ? toAutoApprovalConfig(autoApprovalDraft) : undefined
+        autoApproval: isAutoApprovalDirty ? toAutoApprovalConfig(autoApprovalDraft) : undefined,
+        emailApproversOnRequest: isEmailApproversDirty ? emailApprovers : undefined,
+        slackApprovers: isSlackApproversDirty
+          ? {
+              workflowIntegrationId: slackApprovers.enabled
+                ? slackApprovers.workflowIntegrationId
+                : null,
+              allowDecisions: slackApprovers.allowDecisions
+            }
+          : undefined
       },
       {
         onSuccess: () => {
           createNotification({ type: "success", text: "Approval configuration saved" });
           setIsDirty(false);
-        },
-        onError: () => {
-          createNotification({ type: "error", text: "Failed to save approval configuration" });
         }
       }
     );
@@ -366,6 +458,8 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     setNotificationConfigs(savedNotificationConfigs);
     setAutoApprovalDraft(savedAutoApprovalDraft);
     setShowAutoApprovalErrors(false);
+    setEmailApprovers(savedEmailApprovers);
+    setSlackApprovers(savedSlackApprovers);
     setIsDirty(false);
   };
 
@@ -386,6 +480,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         onChange={setAutoApprovalDraft}
         showErrors={showAutoApprovalErrors}
         hasApprovers={approvers.length > 0}
+        requesterOptions={requesterOptions}
       />
 
       <Card>
@@ -400,6 +495,39 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="email-approvers-on-request">Email Approvers</FieldLabel>
+              <FieldDescription id="email-approvers-on-request-description">
+                Approvers get an email for each new access request, in addition to the in-app
+                notification.
+              </FieldDescription>
+            </FieldContent>
+            <Toggle
+              id="email-approvers-on-request"
+              variant="pam"
+              aria-describedby="email-approvers-on-request-description"
+              checked={emailApprovers}
+              onCheckedChange={setEmailApprovers}
+            />
+          </Field>
+          <SlackApproverSettings
+            draft={slackApprovers}
+            onChange={setSlackApprovers}
+            matches={slackMatches}
+            unmatchedApprovers={unmatchedSlackApprovers}
+            isCheckPartial={isSlackCheckPartial}
+            isEmailOn={emailApprovers}
+            hasUnsavedChanges={isAnyDirty}
+            savedIntegration={
+              config?.slackApprovers?.workflowIntegrationId && config.slackApprovers.integrationSlug
+                ? {
+                    value: config.slackApprovers.workflowIntegrationId,
+                    label: config.slackApprovers.integrationSlug
+                  }
+                : undefined
+            }
+          />
           <Combobox
             isClearable={false}
             value={null}
@@ -564,8 +692,8 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         <CardHeader>
           <CardTitle>Alerts</CardTitle>
           <CardDescription>
-            Notify email, Slack, webhook, or PagerDuty channels about access request activity for
-            accounts in this folder.
+            Notify email, Slack, Microsoft Teams, webhook, or PagerDuty channels about access
+            request activity for accounts in this folder.
           </CardDescription>
           <CardAction>
             <AlertAction
@@ -577,7 +705,9 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                   ? undefined
                   : {
                       lockedChannelTypes: [
+                        AlertChannelType.SlackApp,
                         AlertChannelType.Slack,
+                        AlertChannelType.MicrosoftTeams,
                         AlertChannelType.Webhook,
                         AlertChannelType.PagerDuty
                       ],
@@ -662,8 +792,13 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                 <TableBody>
                   {folderRequests.map((request) => {
                     const status = getRequestStatusInfo(request);
+                    const isApproved = request.status === PamAccessRequestStatus.Approved;
                     return (
-                      <TableRow key={request.id}>
+                      <TableRow
+                        key={request.id}
+                        className={isApproved ? "cursor-pointer" : undefined}
+                        onClick={isApproved ? () => setSelectedRequest(request) : undefined}
+                      >
                         <TableCell className="h-[50px]">
                           <div className="flex flex-col">
                             <span className="text-sm font-medium">{request.requesterName}</span>
@@ -766,6 +901,12 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         </CardContent>
       </Card>
 
+      <ApprovalRequestDetailSheet
+        request={selectedRequest}
+        isOpen={!!selectedRequest}
+        onOpenChange={(open) => !open && setSelectedRequest(null)}
+        canRevokeGrants={canRevoke}
+      />
       <ConfirmationAlertDialog
         isOpen={!!requestToRevoke}
         onOpenChange={(open) => {

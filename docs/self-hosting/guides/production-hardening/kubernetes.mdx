@@ -1,0 +1,231 @@
+---
+title: "Harden a Kubernetes deployment"
+sidebarTitle: "Kubernetes"
+description: "Harden a Kubernetes deployment of Infisical for production."
+---
+
+Apply the [recommendations for all deployments](/self-hosting/guides/production-hardening) first, then the ones on this page.
+
+## Pod security
+
+Apply the restricted Pod Security Standard to the namespace:
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infisical
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+```
+
+Set a security context and resource limits on the deployment. A read-only root filesystem needs a writable `/tmp`, which Infisical uses for secret scanning, signing, and SSH certificates:
+
+```yaml expandable
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infisical
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      containers:
+        - name: infisical
+          image: infisical/infisical:v0.167.20
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1001
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            limits:
+              memory: 1000Mi
+              cpu: 500m
+            requests:
+              cpu: 350m
+              memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+```
+
+If you deploy with the [Helm chart](/self-hosting/deployment-options/kubernetes-helm), it already sets this security context, except for the read-only root filesystem. To turn that on, set `readOnlyRootFilesystem: true` in `infisical.containerSecurityContext` and mount the `emptyDir` at `/tmp` with `infisical.extraVolumes` and `infisical.extraVolumeMounts`.
+
+## Network security
+
+Restrict pod traffic with a network policy. Replace the labels with the ones on your ingress controller's namespace and your PostgreSQL and Redis pods, and add egress rules for the other services Infisical connects to, such as SMTP and the destinations of your integrations:
+
+```yaml expandable
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: infisical-netpol
+  namespace: infisical
+spec:
+  podSelector:
+    matchLabels:
+      app: infisical
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+```
+
+Restrict traffic at the infrastructure level too:
+
+- In the cloud, with AWS security groups, Azure NSGs, or GCP firewall rules: Allow ingress from the load balancer to the service and egress to managed databases, and block all other traffic
+- On premises: Allow ingress from the ingress controllers and egress to external services, such as databases and SMTP, in the node firewalls
+
+## Access control
+
+Run Infisical under a dedicated service account that doesn't mount its token:
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: infisical
+  namespace: infisical
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infisical
+spec:
+  template:
+    spec:
+      serviceAccountName: infisical
+```
+
+## Ingress security
+
+Serve Infisical through an ingress with TLS:
+
+```yaml expandable
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: infisical-ingress
+  namespace: infisical
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: infisical-tls
+      hosts:
+        - app.example.com
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: infisical
+                port:
+                  number: 8080
+```
+
+## Secret management
+
+Store the sensitive configuration in a Kubernetes secret:
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: infisical-secrets
+  namespace: infisical
+type: Opaque
+stringData:
+  AUTH_SECRET: "<generate-with-openssl-rand-base64-32>"
+  ENCRYPTION_KEY: "<generate-with-openssl-rand-base64-32>"
+  DB_CONNECTION_URI: "<your-postgres-connection-string>"
+  REDIS_URL: "<your-redis-connection-string>"
+  SITE_URL: "<your-site-url>"
+```
+
+Kubernetes only base64-encodes secrets, and doesn't encrypt them at rest unless you turn on etcd encryption. In production:
+
+- Turn on [etcd encryption at rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/)
+- Give only trusted administrators access to etcd and the Kubernetes API
+
+## Health monitoring
+
+Add readiness and liveness probes:
+
+```yaml
+containers:
+  - name: infisical
+    readinessProbe:
+      httpGet:
+        path: /api/status
+        port: 8080
+      initialDelaySeconds: 10
+      periodSeconds: 5
+    livenessProbe:
+      httpGet:
+        path: /api/status
+        port: 8080
+      initialDelaySeconds: 30
+      periodSeconds: 10
+```
+
+## Infrastructure considerations
+
+Use managed PostgreSQL and Redis services rather than in-cluster instances when you can, because they usually handle security, backups, and maintenance better.
+
+## Maintenance
+
+Watch [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags) for new releases, and update the image tags in your manifests regularly.

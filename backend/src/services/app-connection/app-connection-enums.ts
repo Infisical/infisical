@@ -73,6 +73,7 @@ export enum AppConnection {
   Datadog = "datadog",
   F5BigIp = "f5-big-ip",
   GoDaddy = "godaddy",
+  ZeroSSL = "zerossl",
   Convex = "convex",
   Rundeck = "rundeck",
   Portainer = "portainer",
@@ -90,12 +91,20 @@ export enum AppConnection {
   Daytona = "daytona",
   Stripe = "stripe",
   Keeper = "keeper",
-  HpeIloRedFish = "hpe-ilo",
+  Redfish = "redfish",
   ServiceNow = "servicenow",
   S3Compatible = "s3-compatible",
+  AzureBlobStorage = "azure-blob-storage",
   Jira = "jira",
   ClickHouse = "clickhouse",
-  Jenkins = "jenkins"
+  IncidentIo = "incident-io",
+  SentinelOne = "sentinelone",
+  Linear = "linear",
+  Jenkins = "jenkins",
+  Coolify = "coolify",
+  Buildkite = "buildkite",
+  Rfc2136 = "rfc2136",
+  Kubernetes = "kubernetes"
 }
 
 export enum AWSRegion {

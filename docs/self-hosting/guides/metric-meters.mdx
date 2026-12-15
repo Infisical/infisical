@@ -1,0 +1,37 @@
+---
+title: "Per-actor vs. bounded meters"
+description: "Choose which Infisical metrics to rely on as your instance grows."
+---
+
+Before you build dashboards and alerts on Infisical's metrics, it helps to know which kind of meter each metric comes from. Each metric Infisical exports comes from either a per-actor meter or a bounded meter. The kind of meter determines:
+
+- How much per-actor detail you get
+- How many [time series](https://prometheus.io/docs/concepts/data_model/) your metrics backend stores as your instance grows
+
+| | Per-actor meters | Bounded meter |
+| --- | --- | --- |
+| Meters | `Infisical`, `API`, `SecretSyncs`, `PkiSyncs`, and `Integrations` | `InfisicalCore` |
+| Labels | Values that identify the actor and resource, such as user emails, identity names, IP addresses, project names, and secret paths | Only values from a fixed set, such as the HTTP method, the route template, the error type, and the outcome |
+| Number of time series | Grows with your users, identities, and IP addresses | Stays the same as your instance grows |
+| Best for | Per-user detail in Grafana on smaller deployments | Dashboards and alerts on large or multi-tenant deployments |
+
+In the [metrics reference](/self-hosting/guides/metrics-reference), metrics on the bounded meter are marked InfisicalCore.
+
+<Tip>
+If you need per-actor detail on a large deployment, query the audit log table instead. Its `actorId`, `actorType`, `projectId`, `ip`, and `userAgent` columns record who made each request and from where.
+</Tip>
+
+## Turn off per-actor meters
+
+If you export metrics with `OTEL_EXPORT_TYPE=prometheus`, the per-actor meters use more memory for every new label value until the instance restarts. On a busy instance, the heap and garbage collection pauses grow with uptime. The memory grows fastest if:
+
+- Secrets are often created or renamed (`infisical.secret.path` and `infisical.secret.name`)
+- New users join often (`infisical.user.email`)
+- Clients connect from short-lived IP addresses, such as CI runners and autoscaled pods (`client.address`)
+- Clients upgrade often (`user_agent.original`)
+
+If any of these apply, set `OTEL_DROP_HIGH_CARDINALITY_METERS=true`. Infisical then records nothing on the per-actor meters, and keeps recording the InfisicalCore, Node.js runtime, and system metrics.
+
+<Note>
+If you export metrics with `OTEL_EXPORT_TYPE=otlp`, the per-actor meters don't build up memory in Infisical.
+</Note>

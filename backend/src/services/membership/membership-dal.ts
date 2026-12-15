@@ -2,9 +2,9 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { AccessScope, RESOURCE_SCOPE, TableName, TMemberships } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
-import { ActorType } from "@app/services/auth/auth-type";
 
 export type TMembershipDALFactory = ReturnType<typeof membershipDALFactory>;
 
@@ -177,7 +177,7 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Matches a user's project memberships the way permissionDAL.getPermission does, directly or through a
+  // Matches a user's project memberships the way GrantStore.findActorGrants does, directly or through a
   // group, so it answers whether a privilege granted to the user in the project would take effect.
   const isUserProjectMember = async ({ projectId, userId }: { projectId: string; userId: string }, tx?: Knex) => {
     try {
@@ -234,6 +234,48 @@ export const membershipDALFactory = (db: TDbClient) => {
       return Boolean(membership);
     } catch (error) {
       throw new DatabaseError({ error, name: "Lock user project memberships" });
+    }
+  };
+
+  // The project memberships of these users, identities and groups, taken FOR SHARE and returned only while they still
+  // exist. A removal takes them FOR UPDATE in id order before it deletes them, so the caller's transaction waits for
+  // one in flight and then sees the row gone, and a removal that starts later waits for the caller. The user, identity
+  // and group rows are taken FOR KEY SHARE first, the lock a foreign key to them takes anyway: deleting one deletes
+  // that row before the cascade reaches its memberships, so locking in that order keeps the two from deadlocking.
+  const lockProjectMembershipsForActors = async (
+    {
+      projectId,
+      userIds,
+      identityIds,
+      groupIds
+    }: { projectId: string; userIds: string[]; identityIds: string[]; groupIds: string[] },
+    tx: Knex
+  ) => {
+    if (!userIds.length && !identityIds.length && !groupIds.length) return [];
+    try {
+      if (userIds.length) await tx(TableName.Users).whereIn("id", userIds).orderBy("id").forKeyShare().select("id");
+      if (identityIds.length) {
+        await tx(TableName.Identity).whereIn("id", identityIds).orderBy("id").forKeyShare().select("id");
+      }
+      if (groupIds.length) await tx(TableName.Groups).whereIn("id", groupIds).orderBy("id").forKeyShare().select("id");
+      return (await tx(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where((actor) => {
+          if (userIds.length) void actor.orWhereIn(`${TableName.Membership}.actorUserId`, userIds);
+          if (identityIds.length) void actor.orWhereIn(`${TableName.Membership}.actorIdentityId`, identityIds);
+          if (groupIds.length) void actor.orWhereIn(`${TableName.Membership}.actorGroupId`, groupIds);
+        })
+        .orderBy(`${TableName.Membership}.id`)
+        .forShare()
+        .select(
+          `${TableName.Membership}.id`,
+          `${TableName.Membership}.actorUserId`,
+          `${TableName.Membership}.actorIdentityId`,
+          `${TableName.Membership}.actorGroupId`
+        )) as Pick<TMemberships, "id" | "actorUserId" | "actorIdentityId" | "actorGroupId">[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock project memberships for actors" });
     }
   };
 
@@ -303,14 +345,58 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  const countResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db;
+      const doc = await conn(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .whereIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .count({ count: `${TableName.Membership}.id` })
+        .first();
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountResourceMembers" });
+    }
+  };
+
+  const deleteLapsedResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db;
+      return await conn(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .whereNotIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .delete()
+        .returning(["actorUserId", "actorGroupId", "actorIdentityId"]);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DeleteLapsedResourceMembers" });
+    }
+  };
+
   return {
     ...orm,
     lockById,
+    countResourceMembers,
+    deleteLapsedResourceMembers,
     findResourceMembershipsForActor,
     findResourceMembershipsForActors,
     findResourceMembershipsForGroup,
     isUserProjectMember,
     lockUserProjectMemberships,
+    lockProjectMembershipsForActors,
     lockOrgMembershipForUser,
     lockResourceMembershipForActor
   };

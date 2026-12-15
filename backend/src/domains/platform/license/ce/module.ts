@@ -1,6 +1,5 @@
 import type { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
-import { TOrganizationsProjectsService } from "@app/domains/platform/organizations-projects/ce/module";
 import type { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { logger } from "@app/lib/logger";
 
@@ -8,8 +7,8 @@ import { InstanceEntitlementsCache } from "./data-access/instance-entitlements-c
 import { PlanCache } from "./data-access/plan-cache";
 import { UsageReportCache } from "./data-access/usage-report-cache";
 import { InstanceEntitlements } from "./models/instance-entitlements";
-import { TLicensePolicyService, TLicenseServer, TUsageCounter } from "./services/dependencies";
-import { CounterRegistry, seatUsageCounters } from "./services/helpers/usage-counters";
+import { TLicenseDependents, TLicensePolicyService, TLicenseServer } from "./services/dependencies";
+import { LicenseDependents } from "./services/helpers/license-dependents";
 import { UsageQueue, UsageQueues } from "./services/helpers/usage-queue";
 import { LicenseService, TLicenseService } from "./services/license/service";
 import { TUsageMeteringService, UsageMeteringService } from "./services/usage-metering/service";
@@ -20,10 +19,13 @@ export * from "./models/meter";
 export * from "./models/plan";
 export * from "./models/seat-usage";
 export type { TLicenseService, TRefreshPlanOptions } from "./services/license/service";
+export { BlocklistEntryType } from "./services/helpers/license-server-types";
 export type {
+  TBlocklistEntry,
   TCatalogProduct,
   TEntitlementOrg,
   TLicenseServerBilling,
+  TLicenseServerBlocklist,
   TProductLineItem,
   TSubscriptionPreviewPayload,
   TSubscriptionResponse
@@ -32,6 +34,9 @@ export type {
   TLicensePolicyService,
   TLicenseServer,
   TPlanCache,
+  TUsageAttribution,
+  TUsageBreakdown,
+  TProductUsageCounters,
   TUsageCounter,
   TUsageReportCache
 } from "./services/dependencies";
@@ -48,9 +53,8 @@ export type TLicenseDeps = {
   // From EE. Required: CE has no defaults of its own.
   licensePolicyService: TLicensePolicyService;
   licenseServer: TLicenseServer;
-  organizationsProjectsService: TOrganizationsProjectsService;
-  // One per product meter, from the domain that owns the data. Seat meters are built here.
-  usageCounters: TUsageCounter[];
+  // The plan cache's clock; tests pass the key store's.
+  now?: () => number;
 };
 
 export class LicenseModule {
@@ -58,7 +62,7 @@ export class LicenseModule {
 
   readonly usageMeteringService: TUsageMeteringService;
 
-  private readonly counterRegistry: CounterRegistry;
+  private readonly dependents = new LicenseDependents();
 
   private readonly usageReportService: TUsageReportService;
 
@@ -72,45 +76,48 @@ export class LicenseModule {
     private readonly deps: TLicenseDeps,
     instanceEntitlements: InstanceEntitlements
   ) {
-    const { keyStore, organizationsProjectsService, licensePolicyService, licenseServer } = deps;
+    const { keyStore, licensePolicyService, licenseServer } = deps;
     const usageReportCache = new UsageReportCache(keyStore);
-    this.counterRegistry = new CounterRegistry([
-      ...seatUsageCounters(organizationsProjectsService),
-      ...deps.usageCounters
-    ]);
 
-    const usageQueue = new UsageQueue(deps.queueService, licenseServer, usageReportCache, this.counterRegistry);
+    const usageQueue = new UsageQueue(deps.queueService, licenseServer, usageReportCache, this.dependents.counters);
 
     this.licenseService = new LicenseService(
       new InstanceEntitlementsCache(instanceEntitlements),
-      new PlanCache(keyStore),
+      new PlanCache(keyStore, deps.now),
       usageQueue,
-      organizationsProjectsService,
+      this.dependents.orgDirectory,
       licensePolicyService,
       licenseServer
     );
     this.usageMeteringService = new UsageMeteringService(
-      this.counterRegistry,
+      this.dependents.counters,
       usageQueue,
       this.licenseService,
-      organizationsProjectsService
+      this.dependents.orgDirectory
     );
     this.usageReportService = new UsageReportService(
-      this.counterRegistry,
+      this.dependents.counters,
       usageReportCache,
       usageQueue,
       this.licenseService,
       licenseServer,
-      organizationsProjectsService
+      this.dependents.orgDirectory
     );
   }
 
+  // License is built before the domains that own org and usage data, so createDomains hands them in here, once.
+  // start() refuses to run without it.
+  register(dependents: TLicenseDependents): void {
+    this.dependents.register(dependents);
+  }
+
   usageDimensions(): string[] {
-    return this.counterRegistry.all().map((counter) => counter.meter.key);
+    return this.dependents.counters.all().map((counter) => counter.meter.key);
   }
 
   // Call once at boot. Counts are DB-heavy, so the usage worker is rate limited to spare the read replica.
   start(): void {
+    this.dependents.assertRegistered();
     this.deps.queueService.start(
       UsageQueues.usageEvent,
       (job) => this.usageReportService.handleUsageEvent(job.data.orgId, job.data.dimensionKey),

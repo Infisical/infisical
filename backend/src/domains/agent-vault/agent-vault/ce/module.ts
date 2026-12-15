@@ -1,20 +1,17 @@
-import { ProjectType } from "@app/db/schemas";
-import { Meter, TUsageCounter } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsProjectsService } from "@app/domains/platform/organizations-projects/ce/module";
-
-export type TAgentVaultDeps = {
-  organizationsProjectsService: TOrganizationsProjectsService;
-};
-
-export class AgentVaultModule {
-  readonly usageCounters: TUsageCounter[];
-
-  constructor({ organizationsProjectsService }: TAgentVaultDeps) {
-    this.usageCounters = [
-      {
-        meter: Meter.AgentVaultIdentities,
-        count: (orgId) => organizationsProjectsService.countProjectIdentities(ProjectType.AgentVault, orgId)
-      }
-    ];
-  }
-}
+export { AgentVaultAccessState, AgentVaultFreeUsageThreshold } from "./models/agent-vault-access-state";
+export type { TAgentVaultAccessJSON, TAgentVaultFreeUsageJSON } from "./models/agent-vault-access-state";
+export { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "./models/agent-vault-grant-resource-types";
+export type { TAgentVaultGrantResourceType } from "./models/agent-vault-grant-resource-types";
+export type {
+  TAccessBundlePermissionService,
+  TAgentVaultAccessDecision,
+  TAgentVaultGrantedReachability,
+  TAgentVaultPermission,
+  TAgentVaultReach,
+  TAgentVaultReachability,
+  TAgentVaultAccessService,
+  TAgentVaultFreeUsageCrossing,
+  TAgentVaultUsageService,
+  TGetAccessBundlePermissionInput,
+  TRecordProxyUsageInput
+} from "./services/dependencies";

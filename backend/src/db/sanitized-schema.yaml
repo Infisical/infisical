@@ -170,6 +170,44 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: agent_vault_session_llm_usage
+    source: public.agent_vault_session_llm_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - model
+      - speed
+      - serviceTier
+      - inferenceGeo
+      - promptBand
+      - requests
+      - inputTokens
+      - outputTokens
+      - cacheReadInputTokens
+      - cacheWrite5mInputTokens
+      - cacheWrite1hInputTokens
+      - cacheWrite30mInputTokens
+      - cacheWrite12hInputTokens
+      - calls
+      - unpricedCalls
+      - webSearchRequests
+      - estimatedCostNanoUsd
+      - unpricedRequests
+      - createdAt
+      - updatedAt
+
+  - name: agent_vault_session_llm_unknown_usage
+    source: public.agent_vault_session_llm_unknown_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - reason
+      - requests
+      - createdAt
+      - updatedAt
+
   - name: agent_vault_variables
     source: public.agent_vault_variables
     columns:
@@ -178,6 +216,82 @@ tables:
       - userId
       - identityId
       - accessBundleId
+      - createdAt
+      - updatedAt
+
+  - name: alert_channel_memberships
+    source: public.alert_channel_memberships
+    columns:
+      - id
+      - alertId
+      - channelId
+      - createdAt
+      - updatedAt
+
+  - name: alert_channel_recipients
+    source: public.alert_channel_recipients
+    columns:
+      - id
+      - channelId
+      - principalType
+      - principalId
+      - createdAt
+      - updatedAt
+
+  - name: alert_channels
+    source: public.alert_channels
+    columns:
+      - id
+      - name
+      - channelType
+      - enabled
+      - orgId
+      - projectId
+      - createdByActorId
+      - createdByActorType
+      - createdAt
+      - updatedAt
+      - workflowIntegrationId
+
+  - name: alert_history
+    source: public.alert_history
+    columns:
+      - id
+      - alertId
+      - triggeredAt
+      - status
+      - createdAt
+      - updatedAt
+      - eventId
+
+  - name: alert_history_target
+    source: public.alert_history_target
+    columns:
+      - id
+      - alertHistoryId
+      - targetId
+      - channelId
+      - channelType
+      - status
+      - createdAt
+      - updatedAt
+
+  - name: alerts
+    source: public.alerts
+    columns:
+      - id
+      - name
+      - description
+      - resourceType
+      - resourceId
+      - eventType
+      - triggerType
+      - condition
+      - enabled
+      - orgId
+      - projectId
+      - createdByActorId
+      - createdByActorType
       - createdAt
       - updatedAt
 
@@ -197,6 +311,35 @@ tables:
       - gatewayId
       - projectId
 
+  - name: approval_policies
+    source: public.approval_policies
+    columns:
+      - id
+      - projectId
+      - organizationId
+      - type
+      - name
+      - isActive
+      - maxRequestTtl
+      - conditions
+      - constraints
+      - createdAt
+      - updatedAt
+      - bypassForMachineIdentities
+      - enforcementLevel
+      - scopeType
+      - scopeId
+
+  - name: approval_policy_secret_environments
+    source: public.approval_policy_secret_environments
+    columns:
+      - id
+      - policyId
+      - envId
+      - secretPath
+      - createdAt
+      - updatedAt
+
   - name: approval_requests
     source: public.approval_requests
     columns:
@@ -214,6 +357,24 @@ tables:
       - expiresAt
       - createdAt
       - updatedAt
+      - autoApprovedAt
+      - requestData
+      - machineIdentityId
+      - scopeType
+      - scopeId
+
+  - name: ca_signing_configs
+    source: public.ca_signing_configs
+    columns:
+      - id
+      - caId
+      - type
+      - parentCaId
+      - appConnectionId
+      - destinationConfig
+      - lastExternalCertificateId
+      - createdAt
+      - updatedAt
 
   - name: certificate_authorities
     source: public.certificate_authorities
@@ -225,6 +386,36 @@ tables:
       - status
       - enableDirectIssuance
       - name
+      - hasDeleteProtection
+
+  - name: certificate_cleanup_configs
+    source: public.certificate_cleanup_configs
+    columns:
+      - id
+      - projectId
+      - isEnabled
+      - postExpiryRetentionDays
+      - skipCertsWithActiveSyncs
+      - lastRunStatus
+      - lastRunAt
+      - lastRunCertsDeleted
+      - lastRunMessage
+      - createdAt
+      - updatedAt
+
+  - name: certificate_inventory_views
+    source: public.certificate_inventory_views
+    columns:
+      - id
+      - projectId
+      - name
+      - filters
+      - columns
+      - createdByUserId
+      - createdAt
+      - updatedAt
+      - isShared
+      - applicationId
 
   - name: certificate_requests
     source: public.certificate_requests
@@ -249,6 +440,24 @@ tables:
       - errorMessage
       - metadata
       - acmeOrderId
+      - basicConstraints
+      - approvalRequestId
+      - ttl
+      - enrollmentType
+      - organization
+      - organizationalUnit
+      - country
+      - state
+      - locality
+      - pendingMessage
+      - applicationId
+      - domainComponents
+      - customExtensions
+      - renewedFromCertificateId
+      - requestedByActorType
+      - requestedByActorId
+      - requestedByActorName
+      - requestedVia
 
   - name: certificate_syncs
     source: public.certificate_syncs
@@ -262,6 +471,7 @@ tables:
       - createdAt
       - updatedAt
       - externalIdentifier
+      - syncMetadata
 
   - name: certificates
     source: public.certificates
@@ -286,6 +496,43 @@ tables:
       - projectId
       - profileId
       - renewBeforeDays
+      - renewedFromCertificateId
+      - renewedByCertificateId
+      - renewalError
+      - keyAlgorithm
+      - signatureAlgorithm
+      - subjectOrganization
+      - subjectOrganizationalUnit
+      - subjectCountry
+      - subjectState
+      - subjectLocality
+      - fingerprintSha256
+      - fingerprintSha1
+      - isCA
+      - pathLength
+      - source
+      - discoveryMetadata
+      - externalMetadata
+      - applicationId
+      - keySource
+      - hsmConnectorId
+      - hsmKeyLabel
+      - hsmPublicKeySpki
+      - subjectDomainComponents
+      - orderId
+      - customExtensions
+      - quotaKey
+      - hasWildcard
+      - hsmKeyId
+      - deletedAt
+      - deletedByActorType
+      - deletedByActorId
+      - revokedByActorType
+      - revokedByActorId
+      - revokedByActorName
+      - revokedVia
+      - deletedByActorName
+      - deletedVia
 
   - name: dynamic_secret_leases
     source: public.dynamic_secret_leases
@@ -339,6 +586,67 @@ tables:
       - statusDetails
       - kmsKeyId
 
+  - name: folder_checkpoint_resources
+    source: public.folder_checkpoint_resources
+    columns:
+      - id
+      - folderCheckpointId
+      - secretVersionId
+      - folderVersionId
+      - createdAt
+      - updatedAt
+
+  - name: folder_checkpoints
+    source: public.folder_checkpoints
+    columns:
+      - id
+      - folderCommitId
+      - createdAt
+      - updatedAt
+
+  - name: folder_commit_changes
+    source: public.folder_commit_changes
+    columns:
+      - id
+      - folderCommitId
+      - changeType
+      - isUpdate
+      - secretVersionId
+      - folderVersionId
+      - createdAt
+      - updatedAt
+
+  - name: folder_commits
+    source: public.folder_commits
+    columns:
+      - id
+      - commitId
+      - actorMetadata
+      - actorType
+      - message
+      - folderId
+      - envId
+      - createdAt
+      - updatedAt
+
+  - name: folder_tree_checkpoint_resources
+    source: public.folder_tree_checkpoint_resources
+    columns:
+      - id
+      - folderTreeCheckpointId
+      - folderId
+      - folderCommitId
+      - createdAt
+      - updatedAt
+
+  - name: folder_tree_checkpoints
+    source: public.folder_tree_checkpoints
+    columns:
+      - id
+      - folderCommitId
+      - createdAt
+      - updatedAt
+
   - name: gateways_v2
     source: public.gateways_v2
     columns:
@@ -361,6 +669,18 @@ tables:
       - orgId
       - name
       - slug
+      - createdAt
+      - updatedAt
+
+  - name: hsm_connectors
+    source: public.hsm_connectors
+    columns:
+      - id
+      - name
+      - description
+      - projectId
+      - gatewayId
+      - gatewayPoolId
       - createdAt
       - updatedAt
 
@@ -604,6 +924,23 @@ tables:
       - lockoutDurationSeconds
       - lockoutCounterResetSeconds
 
+  - name: integration_auths
+    source: public.integration_auths
+    columns:
+      - id
+      - integration
+      - teamId
+      - url
+      - namespace
+      - accountId
+      - accessExpiresAt
+      - metadata
+      - algorithm
+      - keyEncoding
+      - projectId
+      - createdAt
+      - updatedAt
+
   - name: integrations
     source: public.integrations
     columns:
@@ -676,6 +1013,16 @@ tables:
       - notAfter
       - activeCaCertId
       - caId
+      - autoRenewalEnabled
+      - autoRenewalDaysBeforeExpiry
+      - lastRenewalStatus
+      - lastRenewalMessage
+      - lastRenewalAt
+      - crlDistributionPointUrls
+      - disableManagedCrlDistributionPointUrl
+      - isOcspEnabled
+      - ocspGeneration
+      - crlValidityDays
 
   - name: kmip_clients
     source: public.kmip_clients
@@ -750,6 +1097,8 @@ tables:
       - projectFavorites
       - createdAt
       - updatedAt
+      - scopeResourceType
+      - scopeResourceId
 
   - name: microsoft_teams_integrations
     source: public.microsoft_teams_integrations
@@ -804,7 +1153,7 @@ tables:
       - kmsDefaultKeyId
       - defaultMembershipRole
       - enforceMfa
-      - selectedMfaMethod
+      - allowedMfaMethods
       - allowSecretSharingOutsideOrganization
       - shouldUseNewPrivilegeSystem
       - privilegeUpgradeInitiatedByUsername
@@ -824,6 +1173,9 @@ tables:
       - rootOrgId
       - blockDuplicateSecretSyncDestinations
       - requireGatewayPools
+      - aiConnectionId
+      - aiModel
+      - mcpEnabled
 
   - name: pam_accounts
     source: public.pam_accounts
@@ -870,6 +1222,79 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: pki_acme_accounts
+    source: public.pki_acme_accounts
+    columns:
+      - id
+      - profileId
+      - emails
+      - publicKey
+      - publicKeyThumbprint
+      - alg
+      - createdAt
+      - updatedAt
+      - applicationProfileId
+
+  - name: pki_acme_auths
+    source: public.pki_acme_auths
+    columns:
+      - id
+      - accountId
+      - status
+      - identifierType
+      - identifierValue
+      - expiresAt
+      - certificateId
+      - createdAt
+      - updatedAt
+      - wildcard
+
+  - name: pki_acme_challenges
+    source: public.pki_acme_challenges
+    columns:
+      - id
+      - authId
+      - type
+      - status
+      - error
+      - validatedAt
+      - createdAt
+      - updatedAt
+
+  - name: pki_acme_enrollment_configs
+    source: public.pki_acme_enrollment_configs
+    columns:
+      - id
+      - createdAt
+      - updatedAt
+      - skipDnsOwnershipVerification
+      - skipEabBinding
+      - applicationProfileId
+
+  - name: pki_acme_order_auths
+    source: public.pki_acme_order_auths
+    columns:
+      - id
+      - orderId
+      - authId
+      - createdAt
+      - updatedAt
+
+  - name: pki_acme_orders
+    source: public.pki_acme_orders
+    columns:
+      - id
+      - accountId
+      - certificateId
+      - notBefore
+      - notAfter
+      - expiresAt
+      - csr
+      - error
+      - status
+      - createdAt
+      - updatedAt
+
   - name: pki_alerts_v2
     source: public.pki_alerts_v2
     columns:
@@ -883,6 +1308,85 @@ tables:
       - projectId
       - createdAt
       - updatedAt
+
+  - name: pki_api_enrollment_configs
+    source: public.pki_api_enrollment_configs
+    columns:
+      - id
+      - autoRenew
+      - renewBeforeDays
+      - createdAt
+      - updatedAt
+      - applicationProfileId
+
+  - name: pki_application_profiles
+    source: public.pki_application_profiles
+    columns:
+      - id
+      - applicationId
+      - profileId
+      - estConfigId
+      - apiConfigId
+      - acmeConfigId
+      - scepConfigId
+      - createdAt
+      - updatedAt
+      - microsoftAutoenrollmentConfigId
+
+  - name: pki_applications
+    source: public.pki_applications
+    columns:
+      - id
+      - projectId
+      - name
+      - description
+      - createdAt
+      - updatedAt
+
+  - name: pki_certificate_installation_certs
+    source: public.pki_certificate_installation_certs
+    columns:
+      - id
+      - installationId
+      - certificateId
+      - firstSeenAt
+      - lastSeenAt
+      - createdAt
+      - updatedAt
+
+  - name: pki_certificate_installations
+    source: public.pki_certificate_installations
+    columns:
+      - id
+      - projectId
+      - locationType
+      - locationDetails
+      - locationFingerprint
+      - name
+      - type
+      - metadata
+      - lastSeenAt
+      - createdAt
+      - updatedAt
+
+  - name: pki_certificate_policies
+    source: public.pki_certificate_policies
+    columns:
+      - id
+      - projectId
+      - name
+      - description
+      - subject
+      - sans
+      - keyUsages
+      - extendedKeyUsages
+      - algorithms
+      - validity
+      - createdAt
+      - updatedAt
+      - basicConstraints
+      - customExtensions
+      - allowWildcardCertificates
 
   - name: pki_certificate_profiles
     source: public.pki_certificate_profiles
@@ -900,7 +1404,206 @@ tables:
       - acmeConfigId
       - issuerType
       - externalConfigs
+      - certificatePolicyId
+      - defaults
+      - scepConfigId
 
+
+  - name: pki_discovery_configs
+    source: public.pki_discovery_configs
+    columns:
+      - id
+      - projectId
+      - name
+      - description
+      - discoveryType
+      - targetConfig
+      - isAutoScanEnabled
+      - scanIntervalDays
+      - gatewayId
+      - isActive
+      - lastScanStatus
+      - lastScanJobId
+      - lastScanMessage
+      - lastScannedAt
+      - createdAt
+      - updatedAt
+      - gatewayPoolId
+
+  - name: pki_discovery_installations
+    source: public.pki_discovery_installations
+    columns:
+      - id
+      - discoveryId
+      - installationId
+      - lastScannedAt
+      - createdAt
+      - updatedAt
+
+  - name: pki_discovery_scan_history
+    source: public.pki_discovery_scan_history
+    columns:
+      - id
+      - discoveryConfigId
+      - startedAt
+      - completedAt
+      - status
+      - targetsScannedCount
+      - certificatesFoundCount
+      - installationsFoundCount
+      - errorMessage
+      - createdAt
+      - updatedAt
+      - installationsRemovedCount
+
+  - name: pki_est_enrollment_configs
+    source: public.pki_est_enrollment_configs
+    columns:
+      - id
+      - disableBootstrapCaValidation
+      - createdAt
+      - updatedAt
+      - applicationProfileId
+
+  - name: pki_microsoft_autoenrollment_configs
+    source: public.pki_microsoft_autoenrollment_configs
+    columns:
+      - id
+      - applicationProfileId
+      - templateMajorRevision
+      - templateMinorRevision
+      - allowedGroups
+      - renewBeforeDays
+      - servicePrincipalName
+      - keyVersion
+      - appConnectionId
+      - allowAnyChannelBinding
+      - createdAt
+      - updatedAt
+
+  - name: pki_microsoft_autoenrollment_requests
+    source: public.pki_microsoft_autoenrollment_requests
+    columns:
+      - requestNumber
+      - certificateRequestId
+      - certificateRequestCreatedAt
+      - createdAt
+
+  - name: pki_scep_enrollment_configs
+    source: public.pki_scep_enrollment_configs
+    columns:
+      - id
+      - raCertificate
+      - raCertExpiresAt
+      - includeCaCertInResponse
+      - allowCertBasedRenewal
+      - createdAt
+      - updatedAt
+      - challengeType
+      - dynamicChallengeExpiryMinutes
+      - dynamicChallengeMaxPending
+      - applicationProfileId
+      - validationConnectionId
+      - signRaWithCa
+
+  - name: pki_scep_transactions
+    source: public.pki_scep_transactions
+    columns:
+      - id
+      - profileId
+      - transactionId
+      - senderNonce
+      - signerCertDer
+      - certificateRequestId
+      - clientCipherOid
+      - expiresAt
+      - createdAt
+      - updatedAt
+      - applicationId
+
+  - name: pki_signer_certificate_issuance_jobs
+    source: public.pki_signer_certificate_issuance_jobs
+    columns:
+      - id
+      - signerId
+      - caId
+      - caType
+      - status
+      - commonName
+      - certificateTtlDays
+      - keyAlgorithm
+      - externalOrderRef
+      - attempts
+      - maxAttempts
+      - nextPollAt
+      - lastAttemptAt
+      - failureReason
+      - certificateId
+      - createdAt
+      - updatedAt
+      - keySource
+      - hsmConnectorId
+      - hsmKeyLabel
+      - hsmPublicKeySpki
+      - hsmKeyId
+      - cancelReason
+
+  - name: pki_signer_certificate_revocations
+    source: public.pki_signer_certificate_revocations
+    columns:
+      - id
+      - signerId
+      - certificateId
+      - status
+      - revocationReason
+      - previousSignerStatus
+      - caRequestId
+      - failureReason
+      - createdAt
+      - updatedAt
+      - requestedByActorType
+      - requestedByActorId
+      - requestedByActorName
+      - requestedVia
+
+  - name: pki_signers
+    source: public.pki_signers
+    columns:
+      - id
+      - projectId
+      - name
+      - description
+      - status
+      - certificateId
+      - approvalPolicyId
+      - lastSignedAt
+      - createdAt
+      - updatedAt
+      - caId
+      - commonName
+      - certificateTtlDays
+      - certificateRenewBeforeDays
+      - certificateFailureReason
+      - keyAlgorithm
+      - externalCaConfig
+      - nextAutoRenewalAt
+
+  - name: pki_signing_operations
+    source: public.pki_signing_operations
+    columns:
+      - id
+      - signerId
+      - projectId
+      - status
+      - signingAlgorithm
+      - dataHash
+      - actorType
+      - actorId
+      - actorName
+      - approvalGrantId
+      - clientMetadata
+      - errorMessage
+      - createdAt
 
   - name: pki_syncs
     source: public.pki_syncs
@@ -930,6 +1633,22 @@ tables:
       - lastRemoveJobId
       - lastRemoveMessage
       - lastRemovedAt
+      - applicationId
+      - lastHealthCheckRanAt
+      - lastHealthCheckStatus
+      - lastHealthCheckMessage
+      - filters
+
+  - name: project_bots
+    source: public.project_bots
+    columns:
+      - id
+      - name
+      - projectId
+      - isActive
+      - senderId
+      - createdAt
+      - updatedAt
 
   - name: project_environments
     source: public.project_environments
@@ -941,6 +1660,7 @@ tables:
       - projectId
       - createdAt
       - updatedAt
+      - deleteAfter
 
   - name: project_gateways
     source: public.project_gateways
@@ -948,6 +1668,16 @@ tables:
       - id
       - projectId
       - gatewayId
+      - createdAt
+      - updatedAt
+
+  - name: project_keys
+    source: public.project_keys
+    columns:
+      - id
+      - projectId
+      - receiverId
+      - senderId
       - createdAt
       - updatedAt
 
@@ -1014,6 +1744,7 @@ tables:
       - showSnapshotsLegacy
       - defaultProduct
       - secretDetectionIgnoreValues
+      - deleteAfter
 
   - name: relays
     source: public.relays
@@ -1039,6 +1770,26 @@ tables:
       - createdAt
       - updatedAt
       - fromDate
+
+  - name: resource_metadata
+    source: public.resource_metadata
+    columns:
+      - id
+      - key
+      - orgId
+      - userId
+      - identityId
+      - secretId
+      - dynamicSecretId
+      - certificateId
+      - certificateRequestId
+      - certificateRequestCreatedAt
+      - pamResourceId
+      - pamAccountId
+      - pamDomainId
+      - agentVaultSessionId
+      - createdAt
+      - updatedAt
 
   - name: roles
     source: public.roles
@@ -1096,6 +1847,26 @@ tables:
       - statusChangedByUserId
       - bypassReason
 
+  - name: secret_blind_indexes
+    source: public.secret_blind_indexes
+    columns:
+      - id
+      - projectId
+      - createdAt
+      - updatedAt
+
+  - name: secret_folder_versions
+    source: public.secret_folder_versions
+    columns:
+      - id
+      - name
+      - version
+      - createdAt
+      - updatedAt
+      - envId
+      - folderId
+      - description
+
   - name: secret_folders
     source: public.secret_folders
     columns:
@@ -1126,6 +1897,16 @@ tables:
       - replicationStatus
       - lastReplicated
       - isReserved
+
+  - name: secret_references_v2
+    source: public.secret_references_v2
+    columns:
+      - id
+      - environment
+      - secretPath
+      - secretKey
+      - secretId
+      - targetProjectSlug
 
   - name: secret_rotations
     source: public.secret_rotations
@@ -1185,6 +1966,18 @@ tables:
       - isScanNewCommitsEnabled
       - isDiscoveryEnabled
 
+  - name: secret_scanning_finding_locations
+    source: public.secret_scanning_finding_locations
+    columns:
+      - id
+      - findingId
+      - resourceId
+      - scanId
+      - fingerprint
+      - rule
+      - details
+      - createdAt
+
   - name: secret_scanning_findings
     source: public.secret_scanning_findings
     columns:
@@ -1201,6 +1994,7 @@ tables:
       - fingerprint
       - details
       - scanId
+      - lastDetectedAt
       - createdAt
       - updatedAt
 
@@ -1293,6 +2087,56 @@ tables:
       - projectId
       - createdByActorType
 
+  - name: secret_validation_rules
+    source: public.secret_validation_rules
+    columns:
+      - id
+      - name
+      - description
+      - projectId
+      - envId
+      - secretPath
+      - type
+      - isActive
+      - createdAt
+      - updatedAt
+
+  - name: secret_versions
+    source: public.secret_versions
+    columns:
+      - id
+      - version
+      - type
+      - folderId
+      - secretId
+      - envId
+      - createdAt
+      - updatedAt
+
+  - name: secret_versions_v2
+    source: public.secret_versions_v2
+    columns:
+      - id
+      - version
+      - type
+      - key
+      - reminderNote
+      - reminderRepeatDays
+      - skipMultilineEncoding
+      - metadata
+      - secretId
+      - folderId
+      - userId
+      - createdAt
+      - updatedAt
+      - userActorId
+      - identityActorId
+      - actorType
+      - parentVersionId
+      - isRedacted
+      - redactedAt
+      - redactedByUserId
+
   - name: secrets
     source: public.secrets
     columns:
@@ -1340,6 +2184,23 @@ tables:
       - createdBy
       - projectId
       - expiryNotificationSent
+
+  - name: totp_configs
+    source: public.totp_configs
+    columns:
+      - id
+      - userId
+      - isVerified
+      - createdAt
+      - updatedAt
+
+  - name: user_encryption_keys
+    source: public.user_encryption_keys
+    columns:
+      - id
+      - userId
+      - encryptionVersion
+      - serverEncryptedPrivateKeyEncoding
 
   - name: user_group_membership
     source: public.user_group_membership

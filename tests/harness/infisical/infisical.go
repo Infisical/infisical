@@ -11,8 +11,10 @@ import (
 
 	"github.com/Infisical/infisical/tests/fakes/license"
 	"github.com/Infisical/infisical/tests/fakes/oauth"
+	"github.com/Infisical/infisical/tests/fakes/slack"
 	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/infra"
+	"github.com/Infisical/infisical/tests/infra/clickhouse"
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/infra/postgres"
 	"github.com/Infisical/infisical/tests/infra/redis"
@@ -50,10 +52,11 @@ var OAuthClients = map[string]string{
 }
 
 type module struct {
-	image    Image
-	env      map[string]string
-	files    []infra.File
-	runModes string
+	image      Image
+	env        map[string]string
+	files      []infra.File
+	runModes   string
+	clickhouse bool
 }
 
 type Option func(*module)
@@ -72,6 +75,10 @@ func WithFile(src, dst string) Option {
 // /api/status and no product routes, which is a thing worth asserting.
 func WithRunModes(modes string) Option { return func(m *module) { m.runModes = modes } }
 
+// WithClickHouse stores audit logs in the stack's ClickHouse instead of Postgres. Declare the clickhouse module
+// beside it (harness.WithClickHouse does both).
+func WithClickHouse() Option { return func(m *module) { m.clickhouse = true } }
+
 func Module(opts ...Option) infra.Module {
 	m := &module{env: map[string]string{}}
 	for _, o := range opts {
@@ -88,7 +95,11 @@ func (m *module) Key() infra.ModuleKey { return Key }
 // outbound calls, mail and entitlements controllable, and mail is what makes creating
 // a user possible at all.
 func (m *module) Requires() []infra.ModuleKey {
-	return []infra.ModuleKey{postgres.Key, redis.Key, fakenet.Key}
+	keys := []infra.ModuleKey{postgres.Key, redis.Key, fakenet.Key}
+	if m.clickhouse {
+		keys = append(keys, clickhouse.Key)
+	}
+	return keys
 }
 
 func (m *module) Name() infra.NameParts {
@@ -134,9 +145,14 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 		// again by Docker's log driver, for nothing a failing test reads. Warnings and
 		// errors still reach the container log.
 		"PINO_LOG_LEVEL": "warn",
+		// Where an RFC 9440 proxy such as Cloudflare puts a client certificate's intermediates.
+		"IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY": "x-identity-tls-cert-auth-client-cert-chain",
 	}
 	if m.runModes != "" {
 		env["INFISICAL_RUN_MODES"] = m.runModes
+	}
+	if m.clickhouse {
+		env["CLICKHOUSE_URL"] = clickhouse.MustFrom(d).URL(infra.Internal)
 	}
 
 	// Outbound interception is DNS, not a proxy. Every hostname resolves to fakenet,
@@ -162,6 +178,17 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 	for k, v := range OAuthClients {
 		env[k] = v
 	}
+
+	// The Slack app of the Slack workflow integration. The instance falls back to these
+	// when it has stored no Slack credentials; the slack fake checks oauth.v2.access
+	// against the same pair.
+	env["WORKFLOW_SLACK_CLIENT_ID"] = slack.ClientID
+	env["WORKFLOW_SLACK_CLIENT_SECRET"] = slack.ClientSecret
+
+	// The service account the instance impersonates GCP App Connections' accounts with,
+	// for the GCP Certificate Manager sync. Instance-wide, so it also enables GCP dynamic
+	// secrets and PAM GCP for every shared suite. The oauth fake verifies its signature.
+	env["INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL"] = oauth.GCPInstanceCredential()
 
 	// The License Server is one more fake, reached the same way as any other third
 	// party: by name, over TLS fakenet terminates. It is what makes entitlements

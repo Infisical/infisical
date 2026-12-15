@@ -1,5 +1,5 @@
 import { InstanceEntitlements } from "../models/instance-entitlements";
-import { Meter } from "../models/meter";
+import { Meter, TCountMeterKey } from "../models/meter";
 import { Plan } from "../models/plan";
 import { TEntitlementOrg, TOrgDeletedResult } from "./helpers/license-server-types";
 
@@ -10,13 +10,11 @@ export type TInstanceEntitlementsCache = {
 };
 
 export type TPlanCache = {
-  read(rootOrgId: string): Promise<{ plan: Plan | null; passThrough: boolean }>;
+  read(rootOrgId: string): Promise<{ plan: Plan | null; passThrough: boolean; stale: boolean }>;
   write(rootOrgId: string, plan: Plan): Promise<void>;
-  writeFallback(rootOrgId: string, plan: Plan): Promise<void>;
-  lastKnown(rootOrgId: string): Promise<{ plan: Plan; fetchedAt: number } | null>;
   markForRevalidation(rootOrgId: string, checkout: boolean): Promise<void>;
-  invalidate(rootOrgId: string): Promise<void>;
-  acquireRevalidateLock(rootOrgId: string): Promise<boolean>;
+  delete(rootOrgId: string): Promise<void>;
+  acquireRevalidateLock(rootOrgId: string): Promise<string | null>;
 };
 
 export type TUsageReportCache = {
@@ -26,26 +24,66 @@ export type TUsageReportCache = {
   recordReported(reportOrgId: string, meterKey: string, value: number): Promise<void>;
 };
 
-export type TUsageCounter = {
-  readonly meter: Meter;
+// Where a counted unit lives. projectId is null for units held at the org.
+export type TUsageAttribution = { orgId: string; projectId: string | null; count: number };
+
+// What a count is made of: rows add up to total minus users (users are counted but not attributed).
+export type TUsageBreakdown = { total: number; users: number; rows: TUsageAttribution[] };
+
+// A counter's type names its meter, so one handed in under another meter's key does not compile.
+export type TUsageCounter<K extends TCountMeterKey = TCountMeterKey> = {
+  readonly meter: Meter<K, "count">;
   // A null orgId counts the whole instance: a self-hosted license covers every org in the database.
   count(orgId: string | null): Promise<number>;
+  // Same scope and the same query rules as count (one shared query, or queries built on the same filter), so the
+  // billed figure and its explanation agree. Reads that run apart can differ by a change made between them.
+  breakdown(orgId: string | null): Promise<TUsageBreakdown>;
+};
+
+// License counts seats itself from the org directory (SeatUsage), so no domain hands them in.
+type TSeatMeterKey = typeof Meter.Identities.key | typeof Meter.UserIdentities.key;
+
+export type TProductCountMeterKey = Exclude<TCountMeterKey, TSeatMeterKey>;
+
+// Every key is required: a count meter added without a counter does not compile in domains.ts.
+export type TProductUsageCounters = { [K in TProductCountMeterKey]: TUsageCounter<K> };
+
+// Handed in by Organizations through LicenseModule.register, so License depends on no other domain.
+export type TLicenseOrgDirectory = {
+  // Null when the org doesn't exist.
+  findRootOrgId(orgId: string): Promise<string | null>;
+  // Falls back to the org itself when it doesn't exist.
+  resolveRootOrgId(orgId: string): Promise<string>;
+  // Null orgId counts the whole instance.
+  countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
+  // For the identities meter's breakdown. Null orgId covers the instance.
+  getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TUsageAttribution[]>;
+};
+
+export type TLicenseDependents = {
+  orgDirectory: TLicenseOrgDirectory;
+  usageCounters: TProductUsageCounters;
+};
+
+export type TUsageCounterRegistry = {
+  get(meter: Meter): TUsageCounter | undefined;
+  all(): TUsageCounter[];
 };
 
 // All licensing decisions go through EE. No CE fallback on purpose, so the free tier stays EE-licensed.
 export type TLicensePolicyService = {
   // What this instance is licensed for: Cloud, an online or offline license key, or the community edition.
   resolveInstanceEntitlements(): Promise<InstanceEntitlements>;
-  // Null when there's no online license; throws when the License Server fails.
-  refreshInstanceEntitlements(): Promise<InstanceEntitlements | null>;
+  // Null when there's no online license; throws when the License Server fails. renewToken exchanges the key again.
+  refreshInstanceEntitlements(opts?: { renewToken?: boolean }): Promise<InstanceEntitlements | null>;
   // Whether refreshInstanceEntitlements should run on a timer.
   hasOnlineLicense(): boolean;
   // Whether LICENSE_KEY or LICENSE_KEY_OFFLINE holds an offline key, whether or not it verifies.
   isOffline(): boolean;
   // Cloud only: a root org's plan. Throws when the License Server can't be read.
   fetchPlan(rootOrg: TEntitlementOrg): Promise<Plan>;
-  // Cloud only: what an org gets while the License Server is down.
-  fallbackPlan(): Plan;
+  // Cloud only: what an org gets when no plan is cached and none can be fetched.
+  freePlan(): Plan;
 };
 
 export type TUsageSource = "cloud" | "self-hosted";

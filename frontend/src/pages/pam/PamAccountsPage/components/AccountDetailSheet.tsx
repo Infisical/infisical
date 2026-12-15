@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
   DatabaseIcon,
@@ -47,6 +47,7 @@ import {
 } from "@app/components/v3";
 import { Skeleton } from "@app/components/v3/generic/Skeleton";
 import { useOrganization, useUser } from "@app/context";
+import { PAM_RECORDING_BACKEND_CONNECTION_APPS } from "@app/helpers/pamRecordingStorage";
 import { AppConnection, useListAppConnections } from "@app/hooks/api/appConnections";
 import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
@@ -89,6 +90,7 @@ import { RemoveMemberConfirm } from "../../components/RemoveMemberConfirm";
 import { SheetSaveBar } from "../../components/SheetSaveBar";
 import { TabWarningPing } from "../../components/TabWarningPing";
 import { usePamProductUsers } from "../../components/usePamProductUsers";
+import { PamDocsUrls } from "../../pam-docs-urls";
 import { AssignAccessModal, EditMemberTarget } from "./AssignAccessModal";
 import { EditAccountForm } from "./EditAccountForm";
 import { RecordingConnectionPicker } from "./RecordingConnectionPicker";
@@ -130,16 +132,21 @@ const PermissionsTab = ({
   const { currentOrg } = useOrganization();
   const { user } = useUser();
   const navigate = useNavigate();
+  const matchRoute = useMatchRoute();
   const { data: accountMembers, isLoading: isLoadingAccount } = useListAccountMembers(accountId);
   const { data: folderMembers, isLoading: isLoadingFolder } = useListFolderMembers(folderId);
 
-  // Only the Accounts root page opens the folder sheet from the URL.
   const goToFolderPermissions = () => {
-    navigate({
-      to: "/organizations/$orgId/pam/accounts",
-      params: { orgId: currentOrg.id },
-      search: { folderId, tab: PamSheetTab.Permissions }
-    });
+    const search = { folderId, tab: PamSheetTab.Permissions };
+    if (matchRoute({ to: "/organizations/$orgId/pam/accounts/my-accounts" })) {
+      navigate({
+        to: "/organizations/$orgId/pam/accounts",
+        params: { orgId: currentOrg.id },
+        search
+      });
+      return;
+    }
+    navigate({ to: ".", search });
   };
   const { data: resourceRoles } = useListPamResourceRoles();
   const { userMap } = usePamProductUsers();
@@ -507,9 +514,6 @@ const SettingsTab = ({
   const [showGatewayPicker, setShowGatewayPicker] = useState(false);
   const [showRecordingPicker, setShowRecordingPicker] = useState(false);
 
-  const { map: settingsTypeMap } = usePamAccountTypeMap();
-  const showGatewaySection =
-    settingsTypeMap[account?.accountType as PamAccountType]?.requiresGateway !== false;
   const showRecordingOverride = account && accountTypeRequiresRecording(account.accountType);
 
   const {
@@ -535,21 +539,27 @@ const SettingsTab = ({
     return () => onDirtyChange?.(false);
   }, [isDirty, onDirtyChange]);
 
+  const isAzureRecording =
+    (template?.settings as { recordingStorageBackend?: string } | undefined)
+      ?.recordingStorageBackend === "azure-blob";
+  const isTemplateLoaded = Boolean(template) || !account?.templateId;
+
   useEffect(() => {
-    if (account) {
+    if (account && isTemplateLoaded) {
       const s3 = account.settingsOverrides?.recordingS3Config;
+      const azure = account.settingsOverrides?.recordingAzureBlobConfig;
       reset({
         gatewayId: account.gatewayId,
         gatewayPoolId: account.gatewayPoolId,
         recordingConnectionId: account.recordingConnectionId,
-        recordingBucket: s3?.bucket ?? "",
-        recordingRegion: s3?.region ?? "",
-        recordingKeyPrefix: s3?.keyPrefix ?? ""
+        recordingBucket: (isAzureRecording ? azure?.container : s3?.bucket) ?? "",
+        recordingRegion: isAzureRecording ? "" : (s3?.region ?? ""),
+        recordingKeyPrefix: (isAzureRecording ? azure?.keyPrefix : s3?.keyPrefix) ?? ""
       });
       setShowGatewayPicker(false);
       setShowRecordingPicker(false);
     }
-  }, [account, reset]);
+  }, [account, isTemplateLoaded, isAzureRecording, reset]);
 
   if (isLoading) {
     return (
@@ -571,7 +581,8 @@ const SettingsTab = ({
   const hasRecordingOverride =
     Boolean(recordingConnId) || Boolean(recordingBucket) || Boolean(recordingRegion);
   const isRecordingOverriding = hasRecordingOverride || showRecordingPicker;
-  const isS3CompatibleRecording =
+  const hidesRegion =
+    isAzureRecording ||
     appConnections.find((c) => c.id === (recordingConnId ?? template?.recordingConnectionId))
       ?.app === AppConnection.S3Compatible;
 
@@ -616,16 +627,27 @@ const SettingsTab = ({
     const bucket = values.recordingBucket.trim();
     const region = values.recordingRegion.trim();
     const keyPrefix = values.recordingKeyPrefix.trim();
-    const hasS3Override = Boolean(bucket) || Boolean(region);
-    const settingsOverrides = hasS3Override
-      ? {
-          recordingS3Config: {
-            bucket,
-            ...(region && !isS3CompatibleRecording ? { region } : {}),
-            ...(keyPrefix ? { keyPrefix } : {})
-          }
+    const hasLocationOverride = Boolean(bucket) || Boolean(region);
+    const templateContainer = (
+      template?.settings as { recordingAzureBlobConfig?: { container?: string } } | undefined
+    )?.recordingAzureBlobConfig?.container;
+    let settingsOverrides = null;
+    if (isAzureRecording && (bucket || keyPrefix)) {
+      settingsOverrides = {
+        recordingAzureBlobConfig: {
+          container: bucket || templateContainer || "",
+          ...(keyPrefix ? { keyPrefix } : {})
         }
-      : null;
+      };
+    } else if (hasLocationOverride) {
+      settingsOverrides = {
+        recordingS3Config: {
+          bucket,
+          ...(region && !hidesRegion ? { region } : {}),
+          ...(keyPrefix ? { keyPrefix } : {})
+        }
+      };
+    }
 
     updateAccount.mutate(
       {
@@ -647,12 +669,12 @@ const SettingsTab = ({
             } catch {
               createNotification(
                 {
-                  title: "Bucket CORS not configured",
+                  title: "Storage CORS not configured",
                   type: "warning",
-                  text: "Session playback requires the bucket to allow GET requests from this origin.",
+                  text: "Session playback requires the bucket or storage account to allow GET requests from this origin.",
                   callToAction: (
                     <a
-                      href="https://infisical.com/docs/documentation/platform/pam/recording-storage"
+                      href={PamDocsUrls.sessions.externalStorage}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs underline"
@@ -678,62 +700,55 @@ const SettingsTab = ({
           <CardDescription>System configuration overrides.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {!showGatewaySection && !showRecordingOverride && (
-            <p className="text-sm text-muted">No settings available for this account type.</p>
-          )}
-          {showGatewaySection && (
-            <div
-              className={`rounded-md border p-4 ${isGatewayOverriding ? "border-product-pam/50" : "border-border"}`}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-container">
-                    <Network className="size-4 text-muted" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-foreground">
-                      Gateway
-                      {isGatewayOverriding && (
-                        <span className="ml-2 text-xs font-normal text-product-pam">
-                          (override)
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-sm text-muted">
-                      {isGatewayOverriding
-                        ? `Overriding the template default (${inheritedGatewayLabel}) for this account.`
-                        : `Inherited from ${account.templateName}: ${inheritedGatewayLabel}`}
-                    </p>
-                  </div>
+          <div
+            className={`rounded-md border p-4 ${isGatewayOverriding ? "border-product-pam/50" : "border-border"}`}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-container">
+                  <Network className="size-4 text-muted" />
                 </div>
-                {isGatewayOverriding ? (
-                  <Button type="button" size="sm" variant="ghost" onClick={removeGatewayOverride}>
-                    Remove Override
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setShowGatewayPicker(true)}
-                  >
-                    <SquarePen className="mr-1.5 size-3.5" />
-                    Override
-                  </Button>
-                )}
+                <div>
+                  <p className="font-medium text-foreground">
+                    Gateway
+                    {isGatewayOverriding && (
+                      <span className="ml-2 text-xs font-normal text-product-pam">(override)</span>
+                    )}
+                  </p>
+                  <p className="text-sm text-muted">
+                    {isGatewayOverriding
+                      ? `Overriding the template default (${inheritedGatewayLabel}) for this account.`
+                      : `Inherited from ${account.templateName}: ${inheritedGatewayLabel}`}
+                  </p>
+                </div>
               </div>
-
-              {isGatewayOverriding && (
-                <div className="mt-4">
-                  <GatewayPicker
-                    value={{ gatewayId, gatewayPoolId }}
-                    onChange={setGateway}
-                    isRequired
-                  />
-                </div>
+              {isGatewayOverriding ? (
+                <Button type="button" size="sm" variant="ghost" onClick={removeGatewayOverride}>
+                  Remove Override
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowGatewayPicker(true)}
+                >
+                  <SquarePen className="mr-1.5 size-3.5" />
+                  Override
+                </Button>
               )}
             </div>
-          )}
+
+            {isGatewayOverriding && (
+              <div className="mt-4">
+                <GatewayPicker
+                  value={{ gatewayId, gatewayPoolId }}
+                  onChange={setGateway}
+                  isRequired
+                />
+              </div>
+            )}
+          </div>
 
           {showRecordingOverride && (
             <div
@@ -781,11 +796,14 @@ const SettingsTab = ({
                 <div className="mt-4 flex flex-col gap-3">
                   <Alert variant="warning">
                     <AlertTriangleIcon />
-                    <AlertTitle>Changing bucket affects existing recordings</AlertTitle>
+                    <AlertTitle>
+                      Changing {isAzureRecording ? "container" : "bucket"} affects existing
+                      recordings
+                    </AlertTitle>
                     <AlertDescription>
-                      Changing the bucket makes existing recordings inaccessible unless you manually
-                      migrate each object. Keep the same bucket and key prefix when rotating
-                      credentials.
+                      Existing recordings stay in the old{" "}
+                      {isAzureRecording ? "container" : "bucket"}. Copy them over under the same
+                      names to keep playing them back.
                     </AlertDescription>
                   </Alert>
                   <div>
@@ -794,14 +812,24 @@ const SettingsTab = ({
                       value={recordingConnId}
                       onChange={(v) => setValue("recordingConnectionId", v, { shouldDirty: true })}
                       includeNone
+                      apps={
+                        PAM_RECORDING_BACKEND_CONNECTION_APPS[
+                          isAzureRecording ? "azure-blob" : "aws-s3"
+                        ]
+                      }
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div className={isS3CompatibleRecording ? "col-span-2" : undefined}>
-                      <p className="mb-1 text-sm text-muted">S3 Bucket</p>
-                      <Input placeholder="my-recordings-bucket" {...register("recordingBucket")} />
+                    <div className={hidesRegion ? "col-span-2" : undefined}>
+                      <p className="mb-1 text-sm text-muted">
+                        {isAzureRecording ? "Container" : "S3 Bucket"}
+                      </p>
+                      <Input
+                        placeholder={isAzureRecording ? "pam-recordings" : "my-recordings-bucket"}
+                        {...register("recordingBucket")}
+                      />
                     </div>
-                    {!isS3CompatibleRecording && (
+                    {!hidesRegion && (
                       <div>
                         <p className="mb-1 text-sm text-muted">Region</p>
                         <Input placeholder="us-east-1" {...register("recordingRegion")} />
@@ -810,7 +838,8 @@ const SettingsTab = ({
                   </div>
                   <div>
                     <p className="mb-1 text-sm text-muted">
-                      Key Prefix <span className="text-xs text-muted">(optional)</span>
+                      {isAzureRecording ? "Blob name prefix" : "Key Prefix"}{" "}
+                      <span className="text-xs text-muted">(optional)</span>
                     </p>
                     <Input placeholder="recordings/" {...register("recordingKeyPrefix")} />
                   </div>

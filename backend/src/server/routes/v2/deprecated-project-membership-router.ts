@@ -1,13 +1,17 @@
 import { z } from "zod";
 
-import { AccessScope, ProjectMembershipRole, ProjectMembershipsSchema } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipsSchema } from "@app/db/schemas";
+import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PROJECT_USERS } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 
-export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZodProvider) => {
+export const registerDeprecatedProjectMembershipRouter = async (
+  server: FastifyZodProvider,
+  { invitationService }: { invitationService: Pick<TInvitationService, "inviteToOrg"> }
+) => {
   server.route({
     method: "POST",
     url: "/:projectId/memberships",
@@ -52,29 +56,22 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
     handler: async (req) => {
       const usernamesAndEmails = [...req.body.emails, ...req.body.usernames];
 
-      await server.services.membershipUser.createMembership({
-        permission: req.permission,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.permission.orgId
-        },
-        data: {
-          roles: [],
-          usernames: usernamesAndEmails,
-          skipUsersWithOrgAccess: true
-        }
+      await invitationService.inviteToOrg({
+        actor: req.actor,
+        usernames: usernamesAndEmails,
+        skipUsersWithOrgAccess: true
       });
 
-      const { memberships } = await server.services.membershipUser.createMembership({
-        permission: req.permission,
+      const { memberships, roles } = await server.services.membershipUser.createMembership({
+        actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: req.params.projectId
         },
         data: {
           usernames: usernamesAndEmails,
-          roles: (req.body.roleSlugs || [ProjectMembershipRole.Member]).map((role) => ({ isTemporary: false, role }))
+          roles: (req.body.roleSlugs ?? []).map((role) => ({ isTemporary: false, role }))
         }
       });
 
@@ -88,7 +85,8 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
               userId: actorUserId || "",
               membershipId: id,
               email: ""
-            }))
+            })),
+            roles: roles.map(({ role }) => role)
           }
         }
       });
@@ -145,10 +143,7 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const memberships = await server.services.projectMembership.deleteProjectMemberships({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId,
         emails: req.body.emails,
         usernames: req.body.usernames

@@ -1,5 +1,14 @@
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import { z } from "zod";
+
+import { AuthMode } from "@app/lib/auth/actor-types";
+import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { BaseCheckPolicyMatchResponseSchema } from "@app/services/approval-policy/approval-policy-schemas";
+import {
+  CertDeletionRequestGrantSchema,
+  CertDeletionRequestSchema,
+  CreateCertDeletionPolicySchema,
+  UpdateCertDeletionPolicySchema
+} from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-schemas";
 import {
   CertRequestPolicyInputsSchema,
   CertRequestPolicySchema,
@@ -8,6 +17,12 @@ import {
   CreateCertRequestPolicySchema,
   UpdateCertRequestPolicySchema
 } from "@app/services/approval-policy/cert-request/cert-request-policy-schemas";
+import {
+  CertRevocationRequestGrantSchema,
+  CertRevocationRequestSchema,
+  CreateCertRevocationPolicySchema,
+  UpdateCertRevocationPolicySchema
+} from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-schemas";
 import {
   CodeSigningPolicyInputsSchema,
   CodeSigningPolicySchema,
@@ -27,9 +42,12 @@ import {
   PamAccessRequestSchema,
   UpdatePamAccessPolicySchema
 } from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
-import { AuthMode } from "@app/services/auth/auth-type";
+import {
+  CertificateActionPolicyInputsSchema,
+  CertificateActionPolicySchema
+} from "@app/services/approval-policy/pki-approvers/certificate-action-policy-schemas";
 
-import { registerApprovalPolicyEndpoints } from "./approval-policy-endpoints";
+import { registerApprovalPolicyEndpoints, registerAutoApprovalEndpoints } from "./approval-policy-endpoints";
 
 export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
   Record<ApprovalPolicyType, (server: FastifyZodProvider) => Promise<void>>
@@ -69,6 +87,39 @@ export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
       allowRequestCreation: false
     });
   },
+  [ApprovalPolicyType.CertRevocation]: async (server: FastifyZodProvider) => {
+    registerApprovalPolicyEndpoints({
+      server,
+      policyType: ApprovalPolicyType.CertRevocation,
+      createPolicySchema: CreateCertRevocationPolicySchema,
+      updatePolicySchema: UpdateCertRevocationPolicySchema,
+      policyResponseSchema: CertificateActionPolicySchema,
+      requestResponseSchema: CertRevocationRequestSchema,
+      grantResponseSchema: CertRevocationRequestGrantSchema,
+      inputsSchema: CertificateActionPolicyInputsSchema,
+      checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
+      // Revocation requests are opened only by the revoke endpoints, atomically with the certificate they
+      // hold, so a caller can't pick which policy gates a revocation or open one for a certificate it can't
+      // revoke.
+      allowRequestCreation: false
+    });
+  },
+  [ApprovalPolicyType.CertDeletion]: async (server: FastifyZodProvider) => {
+    registerApprovalPolicyEndpoints({
+      server,
+      policyType: ApprovalPolicyType.CertDeletion,
+      createPolicySchema: CreateCertDeletionPolicySchema,
+      updatePolicySchema: UpdateCertDeletionPolicySchema,
+      policyResponseSchema: CertificateActionPolicySchema,
+      requestResponseSchema: CertDeletionRequestSchema,
+      grantResponseSchema: CertDeletionRequestGrantSchema,
+      inputsSchema: CertificateActionPolicyInputsSchema,
+      checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
+      // Deletion requests are opened only by the delete endpoints, atomically with the certificate they hold, so a
+      // caller can't pick which policy gates a deletion or open one for a certificate it can't delete.
+      allowRequestCreation: false
+    });
+  },
   [ApprovalPolicyType.CertCodeSigning]: async (server: FastifyZodProvider) => {
     registerApprovalPolicyEndpoints({
       server,
@@ -81,6 +132,20 @@ export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
       grantResponseSchema: CodeSigningRequestGrantSchema,
       inputsSchema: CodeSigningPolicyInputsSchema,
       checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema
+    });
+  },
+  // Secret change policies keep their own CRUD under /v2/secret-approvals; only the rule builder's lookups live here
+  [ApprovalPolicyType.SecretChange]: async (server: FastifyZodProvider) => {
+    registerAutoApprovalEndpoints({
+      server,
+      policyType: ApprovalPolicyType.SecretChange,
+      scopeSchema: z.literal(ApprovalPolicyScope.Project),
+      handlers: {
+        getCatalog: ({ scopeId }, actor) =>
+          server.services.secretChangePolicy.getAutoApprovalCatalog({ actor, projectId: scopeId }),
+        listOptions: ({ scopeId, scope: _scope, ...query }, actor) =>
+          server.services.secretChangePolicy.listAutoApprovalOptions({ ...query, actor, projectId: scopeId })
+      }
     });
   }
 };

@@ -98,6 +98,7 @@ export enum IntegrationUrls {
   WINDMILL_API_URL = "https://app.windmill.dev/api",
   DIGITAL_OCEAN_API_URL = "https://api.digitalocean.com",
   CLOUD_66_API_URL = "https://app.cloud66.com/api",
+  BUILDKITE_API_URL = "https://api.buildkite.com",
   NORTHFLANK_API_URL = "https://api.northflank.com",
   HASURA_CLOUD_API_URL = "https://data.pro.hasura.io/v1/graphql",
   AZURE_DEVOPS_API_URL = "https://dev.azure.com",
@@ -109,6 +110,7 @@ export enum IntegrationUrls {
   DIGICERT_SERVICES_API_URL_EU = "https://certcentral.digicert.eu/services/v2",
 
   GODADDY_API_URL = "https://api.godaddy.com",
+  ZEROSSL_API_URL = "https://api.zerossl.com",
 
   GCP_SECRET_MANAGER_SERVICE_NAME = "secretmanager.googleapis.com",
   GCP_SECRET_MANAGER_URL = `https://${GCP_SECRET_MANAGER_SERVICE_NAME}`,

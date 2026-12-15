@@ -1,11 +1,14 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
 import {
+  ApprovalPolicyScope,
+  CertRequestPolicyConditions,
   TApprovalPolicy,
   TAutoApprovalCatalog,
   TAutoApprovalOption,
+  TCertificateActionPolicyType,
   TGetApprovalPolicyByIdDTO,
   TGetAutoApprovalCatalogDTO,
   TListApprovalPoliciesDTO,
@@ -50,7 +53,8 @@ export const approvalPolicyQuery = {
               siblings:
                 params.siblings && Object.keys(params.siblings).length
                   ? JSON.stringify(params.siblings)
-                  : undefined
+                  : undefined,
+              selected: params.selected?.length ? JSON.stringify(params.selected) : undefined
             }
           }
         );
@@ -83,3 +87,27 @@ export const approvalPolicyQuery = {
       }
     })
 };
+
+// Mirrors the backend's policy match: only active policies count, by profile slug.
+export const useCertificateActionPolicyProfileNames = (
+  policyType: TCertificateActionPolicyType,
+  applicationId?: string | null
+) =>
+  useQuery({
+    ...approvalPolicyQuery.list({
+      policyType,
+      scope: ApprovalPolicyScope.PkiApplication,
+      scopeId: applicationId ?? ""
+    }),
+    enabled: Boolean(applicationId),
+    select: (policies) =>
+      new Set(
+        policies
+          .filter((policy) => policy.isActive)
+          .flatMap((policy) =>
+            (policy.conditions.conditions as CertRequestPolicyConditions).flatMap(
+              (condition) => condition.profileNames
+            )
+          )
+      )
+  });

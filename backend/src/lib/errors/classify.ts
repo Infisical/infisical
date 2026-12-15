@@ -1,13 +1,23 @@
 import { ForbiddenError } from "@casl/ability";
 import jwt from "jsonwebtoken";
 
-import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  AuthenticationRefusedError,
+  DependencyTimeoutError,
+  EntityNotFoundError,
+  ExternalSystemError,
+  PermissionDeniedError,
+  QuotaExceededError,
+  RuleViolationError,
+  StateConflictError
+} from "@app/domains/lib/errors";
 import { isAwsError } from "@app/lib/aws/error";
 import { hasPostgresErrorCode, PostgresErrorCode } from "@app/lib/errors/postgres";
 
 import {
   BadRequestError,
   ClientClosedRequestError,
+  ConflictError,
   CryptographyError,
   DailyQuotaExceededError,
   DatabaseError,
@@ -20,6 +30,7 @@ import {
   PolicyViolationError,
   RateLimitError,
   ScimRequestError,
+  ServerBusyError,
   UnauthorizedError
 } from "./index";
 
@@ -66,16 +77,34 @@ const getErrorCode = (err: unknown): string | undefined =>
  */
 export const classifyError = (err: unknown): ErrorType => {
   if (err instanceof jwt.JsonWebTokenError) return "auth";
-  if (err instanceof UnauthorizedError) return "auth";
-  if (err instanceof ForbiddenError || err instanceof ForbiddenRequestError || err instanceof PermissionBoundaryError)
+  if (err instanceof UnauthorizedError || err instanceof AuthenticationRefusedError) return "auth";
+  if (
+    err instanceof ForbiddenError ||
+    err instanceof PermissionDeniedError ||
+    err instanceof ForbiddenRequestError ||
+    err instanceof PermissionBoundaryError
+  )
     return "permission";
-  if (err instanceof RateLimitError || err instanceof DailyQuotaExceededError) return "rate_limit";
+  if (
+    err instanceof RateLimitError ||
+    err instanceof DailyQuotaExceededError ||
+    err instanceof QuotaExceededError ||
+    err instanceof ServerBusyError
+  )
+    return "rate_limit";
   if (err instanceof NotFoundError || err instanceof EntityNotFoundError) return "not_found";
-  if (err instanceof BadRequestError || err instanceof RuleViolationError) return "validation";
+  // StateConflictError only gets here outside HTTP: the HTTP error handler maps it to ConflictError first.
+  if (
+    err instanceof BadRequestError ||
+    err instanceof ConflictError ||
+    err instanceof RuleViolationError ||
+    err instanceof StateConflictError
+  )
+    return "validation";
   // A varchar(n) overflow is a rejected input, so it should not inflate the db-error rate.
   if (err instanceof DatabaseError)
     return hasPostgresErrorCode(err, PostgresErrorCode.StringDataRightTruncation) ? "validation" : "db";
-  if (err instanceof GatewayTimeoutError) return "timeout";
+  if (err instanceof GatewayTimeoutError || err instanceof DependencyTimeoutError) return "timeout";
   if (err instanceof CryptographyError) return "cryptography";
   if (err instanceof PolicyViolationError) return "policy";
   if (err instanceof ScimRequestError) return "scim";

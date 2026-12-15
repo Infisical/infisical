@@ -58,7 +58,7 @@ vi.mock("@app/lib/config/env", () => ({
   getConfig: () => configState
 }));
 
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: verifyHostInputValidityMock
 }));
 
@@ -167,6 +167,14 @@ describe("safe-request SSRF helpers", () => {
         hostname: "internal.example",
         entries: [{ address: PRIVATE_IP_V4, family: 4 }]
       });
+    });
+
+    it("rejects private IPs with requirePublicAddress even when ALLOW_INTERNAL_IP_CONNECTIONS is true", async () => {
+      configState.ALLOW_INTERNAL_IP_CONNECTIONS = true;
+      setLookup([{ address: PRIVATE_IP_V4, family: 4 }]);
+      await expect(validateAndPinUrl("https://internal.example", { requirePublicAddress: true })).rejects.toThrow(
+        /Local IPs not allowed/i
+      );
     });
 
     it("invokes verifyHostInputValidity to block Infisical-internal hosts (DB/Redis)", async () => {

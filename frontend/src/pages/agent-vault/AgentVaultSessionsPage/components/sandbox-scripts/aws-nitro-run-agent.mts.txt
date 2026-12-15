@@ -1,0 +1,94 @@
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { PassThrough } from "node:stream";
+import { finished } from "node:stream/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import { InfisicalSDK } from "@infisical/sdk";
+import * as k8s from "@kubernetes/client-node";
+
+const namespace = "agents";
+
+const infisical = new InfisicalSDK({ siteUrl: "https://app.infisical.com" });
+await infisical.auth().universalAuth.login({
+  clientId: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID!,
+  clientSecret: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET!
+});
+const kc = new k8s.KubeConfig();
+kc.loadFromDefault();
+const core = kc.makeApiClient(k8s.CoreV1Api);
+
+// Unique per run, so runs started at the same time don't share names.
+const runId = `${Math.floor(Date.now() / 1000)}-${randomBytes(3).toString("hex")}`;
+const name = `agent-${runId}`;
+console.log(`Run ID: ${runId}`);
+
+// One session per run. The ttl outlasts the pod's 30-minute deadline.
+const session = await infisical.agentVault().sessions.create({
+  projectId: "<project-id>",
+  accessBundle: "<access-bundle-name>",
+  ttl: "35m",
+  label: `eks run ${runId}`
+});
+
+// Every caller waits for the same cleanup, so a cancel during cleanup can't cut it short.
+let cleanupDone: Promise<void> | undefined;
+function cleanup() {
+  cleanupDone ??= (async () => {
+    // Revoke first, so the session ends even if deleting the pod fails.
+    await infisical.agentVault().sessions.revoke(session.id).catch(() =>
+      console.error(`Couldn't revoke session ${session.id}. Revoke it in your Agent Vault project.`)
+    );
+    await core.deleteNamespacedPod({ name, namespace }).catch(() => {});
+    await core.deleteNamespacedSecret({ name, namespace }).catch(() => {});
+  })();
+  return cleanupDone;
+}
+// Clean up if the script is canceled, such as when CI cancels a job.
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+  process.on(signal, () => cleanup().finally(() => process.exit(code)));
+}
+
+let exitCode = 1;
+try {
+  await core.createNamespacedSecret({
+    namespace,
+    body: {
+      metadata: { name },
+      stringData: { INFISICAL_AGENT_VAULT_SESSION_TOKEN: session.token }
+    }
+  });
+  const pod = k8s.loadYaml<k8s.V1Pod>(readFileSync("agent-pod.yaml", "utf8").replaceAll("<run-id>", runId));
+  await core.createNamespacedPod({ namespace, body: pod });
+
+  // Wait up to 7 minutes, so Auto Mode has time to launch a node.
+  let state: k8s.V1ContainerState | undefined;
+  for (let i = 0; i < 210; i++) {
+    state = (await core.readNamespacedPod({ name, namespace })).status?.containerStatuses?.[0]?.state;
+    if (state?.running || state?.terminated) break;
+    await sleep(2000);
+  }
+  if (!state?.running && !state?.terminated) {
+    throw new Error(`The agent's pod didn't start: ${JSON.stringify(state?.waiting ?? "not scheduled")}`);
+  }
+
+  // Follow the agent's output until it exits.
+  const output = new PassThrough();
+  output.pipe(process.stdout, { end: false });
+  await new k8s.Log(kc).log(namespace, name, "agent", output, { follow: true });
+  await finished(output);
+
+  // Exit with the agent's exit code.
+  for (;;) {
+    const terminated = (await core.readNamespacedPod({ name, namespace })).status?.containerStatuses?.[0]?.state?.terminated;
+    if (terminated) {
+      exitCode = terminated.exitCode;
+      break;
+    }
+    await sleep(1000);
+  }
+} catch (err) {
+  console.error(err instanceof Error ? err.message : err);
+} finally {
+  await cleanup();
+}
+process.exit(exitCode);

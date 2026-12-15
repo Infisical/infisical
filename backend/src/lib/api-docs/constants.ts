@@ -1,4 +1,5 @@
 import { AGENT_VAULT_MAX_REFERENCES_PER_FIELD } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
+import { AUDIT_LOG_MATCH_COUNT_CAP } from "@app/ee/services/audit-log/audit-log-count-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   getSecretRotationConnectionApps,
@@ -14,6 +15,14 @@ import { AppConnection } from "@app/services/app-connection/app-connection-enums
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CERTIFICATE_AUTHORITIES_TYPE_MAP } from "@app/services/certificate-authority/certificate-authority-maps";
+import {
+  KEY_USAGE_OPTIONS,
+  POLICY_KEY_ALGORITHM_DOCUMENTED_VALUES,
+  POLICY_SIGNATURE_ALGORITHM_DOCUMENTED_VALUES,
+  SAN_TYPE_OPTIONS,
+  SUBJECT_ATTRIBUTE_TYPE_OPTIONS
+} from "@app/services/certificate-common/certificate-constants";
+import { RequestReference } from "@app/services/certificate-policy/certificate-policy-fns";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { SECRET_SYNC_CONNECTION_MAP, SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import { MAX_PREVENT_DUPLICATE_SECRET_VALUE_VERSIONS } from "@app/services/secret-validation-rule/secret-validation-rule-constants";
@@ -93,6 +102,8 @@ export enum ApiDocsTags {
   OidcSso = "OIDC SSO",
   SamlSso = "SAML SSO",
   LdapSso = "LDAP SSO",
+  EmailDomains = "Email Domains",
+  SsoSettings = "SSO Settings",
   Scim = "SCIM",
   Events = "Event Subscriptions",
   GatewaysV3 = "Gateways",
@@ -108,6 +119,7 @@ export enum ApiDocsTags {
   AgentVaultServices = "Agent Vault Services",
   AgentVaultVariables = "Agent Vault Variables",
   AgentVaultSkills = "Agent Vault Skills",
+  AgentVaultHooks = "Agent Vault Hooks",
   AgentVaultSessions = "Agent Vault Sessions",
   AgentVaultProxies = "Agent Vault Proxies",
   AgentVaultMembers = "Agent Vault Members",
@@ -282,9 +294,10 @@ export const UNIVERSAL_AUTH = {
       "A list of IPs or CIDR ranges that the Client Secret can be used from together with the Client ID to get back an access token. You can use 0.0.0.0/0, to allow usage from any network address.",
     accessTokenTrustedIps:
       "A list of IPs or CIDR ranges that access tokens can be used from. You can use 0.0.0.0/0, to allow usage from any network address.",
-    accessTokenTTL: "The lifetime for an access token in seconds. This value will be referenced at renewal time.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. This value will be referenced at renewal time. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
     accessTokenMaxTTL:
-      "The maximum lifetime for an access token in seconds. This value will be referenced at renewal time.",
+      "The maximum lifetime for an access token in seconds. This value will be referenced at renewal time. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit:
       "The maximum number of times that an access token can be used; a value of 0 implies infinite number of uses.",
     accessTokenPeriod:
@@ -305,8 +318,10 @@ export const UNIVERSAL_AUTH = {
     identityId: "The ID of the machine identity to update the auth method for.",
     clientSecretTrustedIps: "The new list of IPs or CIDR ranges that the Client Secret can be used from.",
     accessTokenTrustedIps: "The new list of IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenPeriod: "The new period for an access token in seconds.",
     lockoutEnabled: "Whether the lockout feature is enabled.",
@@ -362,8 +377,10 @@ export const LDAP_AUTH = {
     bindDN: "The DN of the user to bind to the LDAP server.",
     bindPass: "The password of the user to bind to the LDAP server.",
     ldapCaCertificate: "The PEM-encoded CA certificate for the LDAP server.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
     lockoutEnabled: "Whether the lockout feature is enabled.",
@@ -381,8 +398,10 @@ export const LDAP_AUTH = {
     bindDN: "The new DN of the user to bind to the LDAP server.",
     bindPass: "The new password of the user to bind to the LDAP server.",
     ldapCaCertificate: "The new PEM-encoded CA certificate for the LDAP server.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
     templateId: "The ID of the identity auth template to update the configuration to.",
@@ -420,16 +439,20 @@ export const ALICLOUD_AUTH = {
   ATTACH: {
     identityId: "The ID of the machine identity to attach the configuration onto.",
     allowedArns: "The comma-separated list of trusted ARNs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
   },
   UPDATE: {
     identityId: "The ID of the machine identity to update the auth method for.",
     allowedArns: "The comma-separated list of trusted ARNs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
   },
@@ -457,8 +480,10 @@ export const TLS_CERT_AUTH = {
       "When false (default), the CA certificate must be the direct issuer of the client's leaf certificate. When true, the CA certificate is treated as a trust anchor and the client-presented chain (leaf plus intermediates) is validated up to it, supporting issuers that rotate beneath a stable root such as SPIRE X.509-SVIDs.",
     bindAccessTokenToCertificate:
       "When true, access tokens issued by this auth method only work on requests that present the same client certificate used to log in.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
   },
@@ -473,8 +498,10 @@ export const TLS_CERT_AUTH = {
       "When false (default), the CA certificate must be the direct issuer of the client's leaf certificate. When true, the CA certificate is treated as a trust anchor and the client-presented chain (leaf plus intermediates) is validated up to it, supporting issuers that rotate beneath a stable root such as SPIRE X.509-SVIDs.",
     bindAccessTokenToCertificate:
       "When true, access tokens issued by this auth method only work on requests that present the same client certificate used to log in. Turning this on revokes the identity's existing TLS Certificate Auth access tokens.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
   },
@@ -503,8 +530,10 @@ export const AWS_AUTH = {
       "The comma-separated list of trusted IAM principal ARNs that are allowed to authenticate with Infisical.",
     allowedAccountIds:
       "The comma-separated list of trusted AWS account IDs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     stsEndpoint: "The endpoint URL for the AWS STS API.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
@@ -515,8 +544,10 @@ export const AWS_AUTH = {
       "The new comma-separated list of trusted IAM principal ARNs that are allowed to authenticate with Infisical.",
     allowedAccountIds:
       "The new comma-separated list of trusted AWS account IDs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     stsEndpoint: "The new endpoint URL for the AWS STS API.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
@@ -541,8 +572,10 @@ export const OCI_AUTH = {
     tenancyOcid: "The OCID of your tenancy.",
     allowedUsernames:
       "The comma-separated list of trusted OCI account usernames that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
   },
@@ -551,8 +584,10 @@ export const OCI_AUTH = {
     tenancyOcid: "The OCID of your tenancy.",
     allowedUsernames:
       "The comma-separated list of trusted OCI account usernames that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
   },
@@ -576,8 +611,10 @@ export const AZURE_AUTH = {
     allowedServicePrincipalIds:
       "The comma-separated list of Azure AD service principal IDs that are allowed to authenticate with Infisical.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -587,8 +624,10 @@ export const AZURE_AUTH = {
     allowedServicePrincipalIds:
       "The new comma-separated list of Azure AD service principal IDs that are allowed to authenticate with Infisical.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -613,8 +652,10 @@ export const GCP_AUTH = {
     allowedZones:
       "The comma-separated list of trusted zones that the GCE instances must belong to authenticate with Infisical.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -626,8 +667,10 @@ export const GCP_AUTH = {
     allowedZones:
       "The new comma-separated list of trusted zones that the GCE instances must belong to authenticate with Infisical.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -663,8 +706,10 @@ export const KUBERNETES_AUTH = {
       "The optional audience claim that the service account JWT token must have to authenticate with Infisical.",
     gatewayId: "The ID of the gateway to use when performing kubernetes API requests.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -687,8 +732,10 @@ export const KUBERNETES_AUTH = {
       "The new optional audience claim that the service account JWT token must have to authenticate with Infisical.",
     gatewayId: "The ID of the gateway to use when performing kubernetes API requests.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an acccess token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an acccess token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -708,15 +755,19 @@ export const TOKEN_AUTH = {
   ATTACH: {
     identityId: "The ID of the machine identity to attach the configuration onto.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
     identityId: "The ID of the machine identity to update the auth method for.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -728,7 +779,8 @@ export const TOKEN_AUTH = {
   GET_TOKENS: {
     identityId: "The ID of the machine identity to list token metadata for.",
     offset: "The offset to start from. If you enter 10, it will start from the 10th token.",
-    limit: "The number of tokens to return."
+    limit: "The number of tokens to return.",
+    totalCount: "The number of tokens the machine identity has, across all pages."
   },
   GET_TOKEN: {
     identityId: "The ID of the machine identity to get the token for.",
@@ -765,8 +817,10 @@ export const OIDC_AUTH = {
     claimMetadataMapping: "The attributes that should be present in the permission metadata from the JWT.",
     boundSubject: "The expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -781,8 +835,10 @@ export const OIDC_AUTH = {
     claimMetadataMapping: "The new attributes that should be present in the permission metadata from the JWT.",
     boundSubject: "The new expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -811,8 +867,10 @@ export const JWT_AUTH = {
     boundClaims: "The attributes that should be present in the JWT for it to be valid.",
     boundSubject: "The expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -828,8 +886,10 @@ export const JWT_AUTH = {
     boundClaims: "The new attributes that should be present in the JWT for it to be valid.",
     boundSubject: "The new expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -863,8 +923,10 @@ export const SPIFFE_AUTH = {
       refreshHintSeconds: "The interval in seconds between bundle refresh attempts. Defaults to 3600."
     },
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -880,8 +942,10 @@ export const SPIFFE_AUTH = {
       refreshHintSeconds: "The new interval in seconds between bundle refresh attempts."
     },
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -896,6 +960,12 @@ export const SPIFFE_AUTH = {
 } as const;
 
 export const USERS = {
+  LIST_SESSIONS: {
+    offset: "The number of sessions to skip, for paging through the list.",
+    limit: "The number of sessions to return.",
+    sessions: "Your browser and CLI sessions on this page, most recently used first.",
+    totalCount: "The total number of sessions you have, across all pages."
+  },
   GET_DELETION_ELIGIBILITY: {
     canDelete:
       "Whether your account can be deleted now. False while you are the only server admin or the only admin of an organization that has other members.",
@@ -916,7 +986,33 @@ export const USERS = {
   }
 };
 
+export const MCP_CONNECTIONS = {
+  LIST: {
+    offset: "The number of connections to skip, for paging through the list.",
+    limit: "The number of connections to return.",
+    search: "Only return connections whose member name, email or username, client name or client ID contains this text."
+  },
+  REVOKE: {
+    connectionId: "The ID of the connection to revoke, from the list of MCP connections."
+  },
+  CONNECTION: {
+    id: "The ID of the connection.",
+    clientId: "The client ID of the MCP client, such as the URL of its metadata document.",
+    clientName: "The name the MCP client gave itself when the member authorized it.",
+    scopes: "The scopes the member granted, which set its access level.",
+    createdAt: "When the member authorized the client.",
+    lastUsedAt: "When the client last called a tool or refreshed its token, accurate to about 5 minutes.",
+    isOrgMember:
+      "Whether the member who authorized the client still belongs to the organization. A removed member's client stops working, but works again if they're added back, until the connection is revoked.",
+    user: "The member who authorized the client."
+  }
+};
+
 export const ORGANIZATIONS = {
+  UPDATE: {
+    mcpEnabled:
+      "Whether members can connect MCP clients to the organization. Turning it off refuses new connections and every tool call, and keeps existing connections for when it's turned back on. Only a parent organization has this setting."
+  },
   LIST_USER_MEMBERSHIPS: {
     organizationId: "The ID of the organization to get memberships from."
   },
@@ -1045,6 +1141,8 @@ export const INSIGHTS = {
     folderEnvironment: "The slug of the environment the folder is in.",
     folderSecretPath: "The path of the folder.",
     folderRole: "The access level granted on the folder: list, read, edit, manage or full-access.",
+    folderIsPermissionRecursive:
+      "Whether the folder access also applies to every folder below the granted folder. Only folder access on the root folder '/' can be recursive.",
     totalCount: "The number of actors the caller can page through.",
     unusedAccessFrom:
       "When unused access starts being judged for the project: 30 days after reads started being tracked for it. Nothing is listed before then, since reads from before tracking began are unknown. Results are recomputed once a day."
@@ -1228,7 +1326,9 @@ export const PROJECTS = {
     enforceEncryptedSecretManagerSecretMetadata:
       "Enable or disable enforcement of encrypted secret metadata for the project.",
     auditLogsRetentionDays:
-      "The number of days to retain audit logs for. Can only be set on self-hosted and dedicated instances, and cannot exceed the retention period included in your plan."
+      "The number of days to retain audit logs for. Can only be set on self-hosted and dedicated instances, and cannot exceed the retention period included in your plan.",
+    defaultMembershipRoleSlug:
+      "The slug of the role new users get when they are added to the project without a role. Only Secrets Management projects support this."
   },
   GET_KEY: {
     projectId: "The ID of the project to get the key from."
@@ -1290,6 +1390,8 @@ export const PROJECTS = {
     extendedKeyUsage:
       "Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').",
     keyAlgorithm: "Filter by key algorithm (e.g. 'RSA_2048', 'EC_prime256v1').",
+    excludeKeyAlgorithm:
+      "Leave out certificates with these key algorithms (e.g. ['ML-DSA-65']). Certificates with no recorded key algorithm are kept.",
     signatureAlgorithm: "Filter by signature algorithm (e.g. 'RSA-SHA256', 'ECDSA-SHA256').",
     keySizes: "Filter by key sizes in bits (e.g. [2048, 4096]).",
     caIds: "Filter by certificate authority IDs.",
@@ -1313,7 +1415,7 @@ export const PROJECT_USERS = {
     emails: "A list of organization member emails to invite to the project.",
     usernames: "A list of usernames to invite to the project.",
     roleSlugs:
-      "A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the Member role."
+      "A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the project's default role, which is Member unless changed."
   },
   LIST_AVAILABLE_USERS: {
     projectId:
@@ -1429,7 +1531,10 @@ export const PROJECT_IDENTITY_MEMBERSHIP = {
   },
   GET_IDENTITY_MEMBERSHIP_BY_ID: {
     projectId: "The ID of the project to get the identity membership for.",
-    identityId: "The ID of the machine identity to get the membership for."
+    identityId: "The ID of the machine identity to get the membership for.",
+    hasDeleteProtection: "Whether the machine identity is protected from deletion.",
+    activeLockoutAuthMethods:
+      "The auth methods currently locked out for the machine identity after too many failed logins."
   },
   LIST_AVAILABLE_IDENTITIES: {
     projectId: "The ID of the project to list available identities for.",
@@ -1545,7 +1650,7 @@ export const RAW_SECRETS = {
     environment: "The slug of the environment to list secrets from.",
     secretPath: "The secret path to list secrets from.",
     viewSecretValue: "Whether or not to retrieve the secret value.",
-    includeImports: "Weather to include imported secrets or not.",
+    includeImports: "Whether or not to include imported secrets.",
     tagSlugs: "The comma separated tag slugs to filter secrets.",
     metadataFilter:
       "Unencrypted secret metadata key-value pairs used to filter secrets. Only metadata with unencrypted values is supported. When querying for multiple metadata pairs, the query is treated as an AND operation. Secret metadata format is key=value1,value=value2|key=value3,value=value4.",
@@ -1576,11 +1681,11 @@ export const RAW_SECRETS = {
     version: "The version of the secret to get.",
     type: "The type of the secret to get.",
     viewSecretValue: "Whether or not to retrieve the secret value.",
-    includeImports: "Weather to include imported secrets or not."
+    includeImports: "Whether or not to include imported secrets."
   },
   UPDATE: {
     secretName: "The name of the secret to update.",
-    secretComment: "Update comment to the secret.",
+    secretComment: "The new comment for the secret.",
     environment: "The slug of the environment where the secret is located.",
     mode: "Defines how the system should handle missing secrets during an update.",
     secretPath: "The default path for secrets to update or upsert, if not provided in the secret details.",
@@ -1670,10 +1775,23 @@ export const SECRET_IMPORTS = {
     secretImportId: "The ID of the secret import to delete.",
     environment: "The slug of the environment where the secret import is located.",
     path: "The path of the secret import to delete."
+  },
+  RESPONSE: {
+    importEnv: {
+      id: "The ID of the environment the secret import reads secrets from.",
+      name: "The name of the environment the secret import reads secrets from.",
+      slug: "The slug of the environment the secret import reads secrets from.",
+      projectId:
+        "The ID of the project the secret import reads secrets from. It differs from the ID of the project the import is in when the import reads from another project."
+    }
   }
 } as const;
 
 export const DASHBOARD = {
+  IMPORTED_SECRETS: {
+    importId:
+      "The ID of the secret import these secrets come through. Several imports of the same source that read it directly share one entry, with the first import's ID."
+  },
   SECRET_METADATA_SEARCH: {
     searchLimit: "The candidate limit applied independently to plaintext matches and encrypted metadata candidates.",
     tags: "The tags attached to the secret, including each tag's ID and slug."
@@ -1714,7 +1832,9 @@ export const DASHBOARD = {
     includeHoneyTokens: "Whether to include honey tokens in the response.",
     includeProxiedServices: "Whether to include proxied services in the response.",
     includeImports: "Whether to include project secret imports in the response.",
-    includeSecretRotations: "Whether to include project secret rotations in the response."
+    includeSecretRotations: "Whether to include project secret rotations in the response.",
+    includeImportDetails:
+      "Whether to add each secret import's source status, replication status and imported secret count to the response."
   },
   SECRET_DETAILS_LIST: {
     projectId: "The ID of the project to list secrets/folders from.",
@@ -1740,6 +1860,8 @@ export const DASHBOARD = {
   }
 } as const;
 
+const AUDIT_LOG_MATCH_COUNT_CAP_LABEL = AUDIT_LOG_MATCH_COUNT_CAP.toLocaleString("en-US");
+
 export const AUDIT_LOGS = {
   EXPORT: {
     projectId:
@@ -1763,7 +1885,28 @@ export const AUDIT_LOGS = {
     actor:
       "The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.",
     actorType:
-      "The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient)."
+      "The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient).",
+    certificate:
+      "Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals."
+  },
+  COUNT: {
+    count: `How many audit logs match the filters. This is at most ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL}.`,
+    truncated: `Whether more than ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} audit logs match. When true, count is ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} and the exact total is higher.`
+  },
+  GENERATE_FILTER: {
+    prompt: "The question about the audit logs, in plain English.",
+    projectId:
+      "The ID of the Secrets Management project whose audit logs to search. If not provided, the filter searches the organization's audit logs.",
+    timezone: "The IANA time zone the question's dates and times are in, such as Europe/Berlin.",
+    currentFilters:
+      "The filters the search already has, so a question can refine them. Each is a property such as event, actor or secret_path, and its value.",
+    filter:
+      "The filter, with the same fields as the parameters of the endpoint that lists audit logs. A field that is null isn't set.",
+    actorName: "The email or name of the actor the filter's actor ID belongs to.",
+    relativeTimeRange:
+      "The period the question asked about, relative to now, such as 30d. Null when the period has fixed dates or the question named none.",
+    refinesCurrentSearch:
+      "Whether the question refines the current filters. If true, keep the current filters the response can't express, such as event class and project."
   }
 } as const;
 
@@ -2021,7 +2164,9 @@ export const FOLDER_ACCESS = {
       "Whether the folder access is temporary. Omit the type object for permanent access. The full-access role must be permanent.",
     temporaryMode: "Type of temporary access given. Types: relative.",
     temporaryRange: "How long the access lasts from its start time. Eg: 30m, 4h, 1d.",
-    temporaryAccessStartTime: "ISO time the temporary access starts."
+    temporaryAccessStartTime: "ISO time the temporary access starts.",
+    isPermissionRecursive:
+      "Whether the folder access also applies to every folder below this one. Where folder access that applies to subfolders overlaps, the one on the deepest folder decides, and folder access granted on a folder without this setting decides that folder. Setting it requires permission to manage access on this folder and all of its subfolders. Defaults to false."
   },
   UPDATE: {
     projectId: "The ID of the project the folder is in.",
@@ -2035,12 +2180,15 @@ export const FOLDER_ACCESS = {
       "Whether the folder access is temporary. Pass isTemporary false to make it permanent; omit the type object to leave the current temporal state unchanged. The full-access role must be permanent, so making an access temporary also requires lowering its role.",
     temporaryMode: "Type of temporary access given. Types: relative.",
     temporaryRange: "How long the access lasts from its start time. Eg: 30m, 4h, 1d.",
-    temporaryAccessStartTime: "ISO time the temporary access starts."
+    temporaryAccessStartTime: "ISO time the temporary access starts.",
+    isPermissionRecursive:
+      "Whether the folder access also applies to every folder below this one. Omit it to leave the current setting unchanged. Changing an access that applies to subfolders, or making it apply to them, requires permission to manage access on this folder and all of its subfolders."
   },
   DELETE: {
     projectId: "The ID of the project the folder is in.",
     environmentSlug: "The slug of the environment the folder is in.",
-    secretPath: "The path of the folder the access is on.",
+    secretPath:
+      "The path of the folder the access is on. Revoking access that applies to subfolders requires permission to manage access on this folder and all of its subfolders.",
     userId: "The ID of the user whose folder access to revoke.",
     identityId: "The ID of the machine identity whose folder access to revoke."
   },
@@ -2053,9 +2201,9 @@ export const FOLDER_ACCESS = {
     limit: "The number of users to return, counting both lists together.",
     search: "The text string that user names and email addresses will be filtered by.",
     users:
-      "The users whose project roles or folder access give them access on the folder. membership.roles lists only the roles that grant that access, so it is empty when the access comes from the folder access alone.",
+      "The users whose project roles or folder access give them access on the folder. membership.roles lists only the roles that grant that access, so it is empty when the access comes from folder access alone. folderRBACAccess is the folder access granted on this folder, and inheritedFolderRBACAccess is the active folder access that applies to subfolders on the nearest folder above this one; it is null when no folder above has one, and always on the root folder.",
     usersWithoutAccess:
-      "The users of the project with no access on the folder. membership.roles lists all of their active project roles and folderRBACAccess is always null.",
+      "The users of the project with no access on the folder. membership.roles lists all of their active project roles, and folderRBACAccess and inheritedFolderRBACAccess are always null.",
     totalCount: "The number of users of the project that match the search, with and without access together."
   },
   LIST_IDENTITIES: {
@@ -2067,9 +2215,9 @@ export const FOLDER_ACCESS = {
     limit: "The number of machine identities to return, counting both lists together.",
     search: "The text string that machine identity names will be filtered by.",
     identities:
-      "The machine identities whose project roles or folder access give them access on the folder. membership.roles lists only the roles that grant that access, so it is empty when the access comes from the folder access alone.",
+      "The machine identities whose project roles or folder access give them access on the folder. membership.roles lists only the roles that grant that access, so it is empty when the access comes from folder access alone. folderRBACAccess is the folder access granted on this folder, and inheritedFolderRBACAccess is the active folder access that applies to subfolders on the nearest folder above this one; it is null when no folder above has one, and always on the root folder.",
     identitiesWithoutAccess:
-      "The machine identities of the project with no access on the folder. membership.roles lists all of their active project roles and folderRBACAccess is always null.",
+      "The machine identities of the project with no access on the folder. membership.roles lists all of their active project roles, and folderRBACAccess and inheritedFolderRBACAccess are always null.",
     totalCount:
       "The number of machine identities of the project that match the search, with and without access together."
   },
@@ -2297,6 +2445,15 @@ export const AUDIT_LOG_STREAMS = {
   },
   GET_BY_ID: {
     id: "The ID of the audit log stream to get details."
+  },
+  FILTERS: {
+    products:
+      "The products whose audit logs the stream receives. Leave empty to receive audit logs from every product.",
+    pamSessionActivity: {
+      desc: "Also send the commands, queries and requests run in PAM sessions (Windows sessions are not included). Leave unset to send audit logs only.",
+      includeOutput:
+        "Also send command output, query results and request and response bodies, which can contain sensitive data."
+    }
   }
 };
 
@@ -2491,11 +2648,62 @@ export const CERTIFICATE_AUTHORITIES = {
 };
 
 export const CERTIFICATES = {
+  CREATE: {
+    description:
+      "Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.",
+    profileId:
+      "The ID of the certificate profile to issue through. The profile decides the certificate authority, the certificate policy and the defaults applied to missing attributes.",
+    applicationId:
+      "The ID of the application to issue through, when the profile is attached to applications. Required for a profile that is only attached to applications.",
+    csr: "A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An internal certificate authority signs the certificate with the profile's default signature algorithm when one is set. Without a default, it uses the csr's own signature algorithm when its key can produce it, and otherwise the default for its key, such as RSA-SHA256 for an RSA key. The certificate policy must allow the algorithm used; when it refuses it, set a default signature algorithm on the profile that the policy allows. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.",
+    attributes: "The certificate fields to request. Anything omitted falls back to the profile's defaults.",
+    removeRootsFromChain:
+      "Whether to leave the root certificate out of the returned certificate chain. Defaults to false.",
+    metadata: "Key-value pairs to attach to the issued certificate.",
+    metadataKey: "The metadata key, 1 to 255 characters.",
+    metadataValue: "The metadata value, up to 1020 characters. Defaults to an empty string."
+  },
+  ATTRIBUTES: {
+    commonName: "The subject common name (CN), up to 255 characters, such as app.example.com.",
+    organization: "The subject organization (O), up to 255 characters.",
+    organizationalUnit: "The subject organizational unit (OU), up to 255 characters.",
+    country: "The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.",
+    state: "The subject state or province (ST), up to 255 characters.",
+    locality: "The subject locality (L), up to 255 characters.",
+    domainComponents:
+      "The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.",
+    keyUsages: "Key usages for the certificate, one of the listed values each. Up to 20.",
+    extendedKeyUsages: "Extended key usages for the certificate, one of the listed values each. Up to 20.",
+    altNames: `Subject alternative names, up to 100. Each has a type (${SAN_TYPE_OPTIONS.join(", ")}) and a value of that type, such as { type: 'dns_name', value: 'app.example.com' }.`,
+    altNameType: "The SAN type.",
+    altNameValue:
+      "The SAN value, up to 255 characters, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.",
+    signatureAlgorithm: "The signature algorithm, one of the listed values, such as RSA-SHA256 or ECDSA-SHA384.",
+    keyAlgorithm: "The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.",
+    ttl: "How long the certificate is valid, as a number followed by h (hours), d (days) or y (years), such as 24h, 90d or 1y. Must end within 100 years and fit the policy's maximum validity.",
+    notBefore:
+      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl. Without notAfter, the certificate profile needs a default TTL, and the certificate ends that long after issuance. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
+    notAfter:
+      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl. Without ttl, the certificate is valid from notBefore, or from issuance, until this date. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
+    basicConstraints:
+      "Basic constraints. Set isCA to true to issue a CA certificate, which the policy must allow, and pathLength (0 to 255) to limit how many CAs may follow it.",
+    isCA: "Whether the certificate is a CA certificate.",
+    pathLength: "The maximum number of CA certificates that may follow this one in a chain, from 0 to 255.",
+    customExtensions:
+      "Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.",
+    customExtensionOid: "The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.",
+    customExtensionValue: "The extension's value, as text.",
+    customExtensionCritical: "Whether to mark the extension critical."
+  },
   GET: {
     id: "The ID of the certificate to get.",
     serialNumber: "The serial number of the certificate to get.",
     includeDeleted: "Return the certificate even if it was deleted. Without it, a deleted certificate returns 404.",
     hasPrivateKey: "Whether Infisical holds the private key for this certificate.",
+    enrollmentType:
+      "How the certificate was enrolled (for example 'api', 'acme', 'est', 'scep' or 'microsoft-autoenrollment'), falling back to its profile's enrollment method when no request is recorded. Null for imported or discovered certificates without a CA.",
+    isRenewedByClient:
+      "Whether the client that requested this certificate renews it (it was requested through ACME, EST, SCEP or Microsoft Autoenrollment), so it can't be renewed from Infisical. False for certificates enrolled through the API and for imported certificates.",
     canRenewFromCsr:
       "Whether Infisical can renew this certificate on its existing key pair from a CSR it holds, without its private key: a CSR the request that produced it carried or one supplied at import, a certificate enrolled through the API, and a profile whose certificate authority issues from a CSR. When true, renewing with renewalKeySource 'reuse' renews from that CSR, and auto-renewal can be turned on.",
     externalMetadata:
@@ -2504,9 +2712,55 @@ export const CERTIFICATES = {
       "The ID of the newest certificate that has replaced this one through renewal, or null if no newer replacement is available. Revoked and deleted certificates are never named, so this is null when this certificate has never been renewed and also when every renewal of it has since been revoked or deleted. Use this to follow renewals without walking the chain one certificate at a time.",
     deletedAt:
       "When this certificate was deleted, or null if it has not been. A deleted certificate keeps its record, metadata and renewal history, but its certificate and private key are no longer available.",
-    deletedByActorType: "The type of actor that deleted this certificate: 'user' or 'identity'.",
+    deletedByActorType:
+      "Who deleted this certificate: 'user' or 'identity', or 'platform' when Infisical's expired certificate cleanup deleted it.",
     deletedByActorId: "The ID of the user or machine identity that deleted this certificate.",
-    deletedByActorName: "The name of the user or machine identity that deleted this certificate, if it still exists."
+    deletedByActorName:
+      "The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.",
+    deletedVia:
+      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.",
+    revokedByActorType:
+      "Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.",
+    revokedByActorId: "The ID of the user or machine identity that revoked this certificate.",
+    revokedByActorName:
+      "The name of the user or machine identity that revoked this certificate, as it was when they revoked it.",
+    revokedVia:
+      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.",
+    renewedAt:
+      "When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.",
+    renewedByActorType:
+      "Who renewed this certificate: 'user' or 'identity', or 'platform' for auto-renewal. Null when this certificate hasn't been renewed, was renewed by an enrollment protocol client (see renewedVia), or was renewed before this was recorded.",
+    renewedByActorId: "The ID of the user or machine identity that renewed this certificate.",
+    renewedByActorName:
+      "The name of the user or machine identity that renewed this certificate, as it was when they renewed it.",
+    renewedVia:
+      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
+  },
+  GET_REQUEST: {
+    applicationId:
+      "The ID of the application the certificate was requested in. Null when the request was made outside an application, or the application has since been deleted.",
+    applicationName:
+      "The name of the application the certificate was requested in. Null when the request was made outside an application, or the application has since been deleted.",
+    profileName:
+      "The name of the certificate profile the request was made with. Null when the request used no profile, or the profile has since been deleted."
+  },
+  SEARCH: {
+    applicationIds:
+      "Limit the search to certificates in these applications (up to 100). Get an application's ID from Get application by name, or find it with List applications. If the caller can read certificates in every listed application, those application roles authorize the search and no product-level conditions apply. Otherwise the search needs product-level permission to read certificates, and that permission's conditions limit the results. Leave it out to search without an application filter, which always needs product-level permission to read certificates.",
+    search: "Search by common name, SAN, serial number, or certificate ID.",
+    createdAtFrom: "Filter certificates created on or after this date.",
+    createdAtTo: "Filter certificates created on or before this date.",
+    status:
+      "List of statuses to filter by, for example ['active', 'expired']. Allowed values: active, renewed, expired, revoked, deleted. Returns exactly the certificates whose status in the response is one of these values. If you leave it out, deleted certificates are left out of the results.",
+    keyAlgorithm: "List of key algorithms to filter by, for example ['RSA_2048', 'EC_prime256v1'].",
+    excludeKeyAlgorithm:
+      "List of key algorithms to leave out, for example ['ML-DSA-65']. Certificates with no recorded key algorithm are kept.",
+    source:
+      "List of certificate sources to filter by, for example ['issued']. Allowed values: issued, discovered, imported.",
+    sortBy:
+      "Field to sort by: 'notAfter', 'notBefore', 'createdAt', 'commonName', 'keyAlgorithm' or 'status'. Sorting by status orders the statuses returned in the response alphabetically: active, deleted, expired, renewed, revoked in ascending order.",
+    statusRes:
+      "The certificate's current state, worked out once when the search starts, so every certificate in the response is evaluated at the same moment. 'deleted' if the certificate was deleted, otherwise 'revoked' if it was revoked, 'expired' if its validity period has ended, 'renewed' if a newer certificate has replaced it, and 'active' otherwise. Getting a certificate by ID returns its stored status instead, which stays 'active' after the certificate expires or is renewed."
   },
   RENEW: {
     id: "The ID of the certificate to renew.",
@@ -2515,6 +2769,8 @@ export const CERTIFICATES = {
     csr: "A PEM-encoded certificate signing request to renew from. Its subject, key and extensions take precedence, so only TTL and basic constraints may be set alongside it.",
     attributes:
       "Certificate fields to change on renewal. Anything omitted is copied from the certificate being renewed. Profile defaults are not applied.",
+    customExtensions:
+      "Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, a value and an optional critical flag (defaults to false unless fixed by a preset or policy).",
     removeRootsFromChain: "Whether to remove the root certificate from the returned certificate chain.",
     externalConfiguration: "Options for certificates issued by an external certificate authority.",
     reissue:
@@ -2532,17 +2788,29 @@ export const CERTIFICATES = {
       "Fields the issuing authority set differently from the request, each with the requested and issued values. A renewal asks for the requested value again unless it is changed."
   },
   REVOKE: {
+    description:
+      "Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.",
     id: "The ID or SHA-1/SHA-256 thumbprint of the certificate to revoke. Thumbprint colons and casing are ignored.",
     serialNumber:
       "The serial number of the certificate to revoke. The revoked certificate will be added to the certificate revocation list (CRL) of the CA.",
-    revocationReason: "The reason for revoking the certificate.",
+    revocationReason:
+      "The reason for revoking the certificate, one of the listed CRL reason codes, such as KEY_COMPROMISE or SUPERSEDED.",
     revokedAt: "The date and time when the certificate was revoked.",
-    serialNumberRes: "The serial number of the revoked certificate.",
+    serialNumberRes: "The serial number of the certificate.",
+    status:
+      "revoked (HTTP 200) when the certificate was revoked. pending_approval (HTTP 202) when a revocation approval policy covers the certificate's profile. An approval request was created, and the certificate isn't revoked until the request is approved.",
+    approvalRequestId: "The ID of the approval request created for the revocation.",
     crlWarning: "Set when the certificate was revoked but the CRL could not be regenerated. Contains the reason."
   },
   DELETE: {
     id: "The ID of the certificate to delete.",
-    serialNumber: "The serial number of the certificate to delete."
+    serialNumber: "The serial number of the certificate to delete.",
+    serialNumberRes: "The serial number of the certificate.",
+    message:
+      "A readable explanation that the certificate's Application requires approval to delete it, so it isn't deleted yet.",
+    status:
+      "pending_approval when a deletion approval policy covers the certificate's profile. An approval request was created, and the certificate isn't deleted until the request is approved. A certificate that was deleted right away returns HTTP 200 with the deleted certificate instead.",
+    approvalRequestId: "The ID of the approval request created for the deletion."
   },
   GET_CERT: {
     id: "The ID of the certificate to get the certificate body and certificate chain for.",
@@ -2587,10 +2855,56 @@ const domainComponentRule = (rule: string) =>
 
 const DOMAIN_COMPONENT_DENIED_RULE = `Domain component sequences that are rejected, each comma-joined most specific first. A sequence is rejected wherever it appears in the chain, so "example,com" rejects DC=example,DC=com and DC=host,DC=example,DC=com alike.`;
 
+const sanRuleValues = (rule: string, reference: string) =>
+  `SAN values ${rule}, with * as a wildcard. ${RequestReference.CommonName} as the whole value ${reference}. DNS names and email addresses ignore case, and in a URI with "://" only the scheme and authority ignore case. ${RequestReference.CommonName} matches an IP address by value. Any other value containing "{{" is refused.`;
+
 export const CERTIFICATE_POLICIES = {
+  CREATE_DESCRIPTION:
+    "Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.",
+  UPDATE_DESCRIPTION:
+    "Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.",
+  id: "The ID of the certificate policy.",
+  name: "The name of the certificate policy. A slug of 1 to 255 lowercase letters, numbers and hyphens. If another policy in the organization already has the name, a random suffix is added rather than refusing the request, so use the name and ID in the response.",
+  updateName:
+    "The new name of the certificate policy, 1 to 255 characters. It is converted to a slug, cut to 255 characters if converting made it longer, and if another policy in the organization already has it, a random suffix is added rather than refusing the request, so use the name in the response.",
+  description: "A description of the certificate policy, up to 255 characters.",
+  subject: `Rules for subject attributes, one per attribute type. Each rule has a type (${SUBJECT_ATTRIBUTE_TYPE_OPTIONS.join(", ")}) and at least one of allowed, required or denied. A request attribute with no rule is refused. Omit to allow any subject; send an empty array to allow no subject attributes.`,
+  subjectType: "The subject attribute the rule applies to.",
+  subjectAllowed: "Values this attribute may take, with * as a wildcard, such as *.example.com.",
+  subjectRequired:
+    "Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.",
+  subjectDenied: "Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.",
+  sans: "Rules for subject alternative names, one per SAN type. A SAN of a type with no rule is refused. Omit to allow any SAN; send an empty array to allow none.",
+  sanType: "The SAN type the rule applies to.",
+  keyUsages: `Key usage rules: allowed, required and denied lists of key usages (${KEY_USAGE_OPTIONS.join(", ")}). A usage can't be both denied and allowed or required. Omit to allow any key usage.`,
+  extendedKeyUsages:
+    "Extended key usage rules: allowed, required and denied lists of extended key usages, one of the listed values each. A usage can't be both denied and allowed or required. Omit to allow any extended key usage.",
+  usageAllowed: "Usages a request may include. A request usage not listed here or in required is refused.",
+  usageRequired: "Usages every request must include.",
+  usageDenied: "Usages a request must not include.",
+  algorithms: "The signature and key algorithms certificates may use. Omit to allow any algorithm.",
+  signatureAlgorithms: `Allowed signature algorithms, at least one: ${POLICY_SIGNATURE_ALGORITHM_DOCUMENTED_VALUES.join(", ")}.`,
+  keyAlgorithms: `Allowed key algorithms, at least one: ${POLICY_KEY_ALGORITHM_DOCUMENTED_VALUES.join(", ")}.`,
+  validity: "Validity limits for certificates issued under the policy.",
+  validityMax:
+    "The longest validity a certificate may request, as a number followed by h (hours), d (days), m (months, 30 days each) or y (years), such as 24h, 90d or 1y. Omit for no limit.",
+  basicConstraints:
+    "Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.",
+  isCA: "Whether CA certificates are allowed, required or denied. Defaults to denied.",
+  maxPathLength: "The longest path length a CA certificate may request: -1 for unlimited, or 0 or more.",
+  allowWildcardCertificates:
+    "Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.",
+  SAN_RULE: {
+    allowed: `${sanRuleValues("this type may take", "allows a SAN equal to the request's common name")} The requester sets the common name, so this allows any value the policy's common name rule allows, unless a denied value matches it.`,
+    required: `${sanRuleValues("the request must include", "requires a SAN of this type equal to the request's common name")} If it lists ${RequestReference.CommonName}, a request without a common name is refused.`,
+    denied: sanRuleValues("that are rejected", "rejects a SAN of this type equal to the request's common name")
+  },
   CUSTOM_EXTENSION_RULES:
     "Rules for custom X.509 extensions, one per OID. Omit the field to leave custom extensions unconstrained; send an empty array to forbid them entirely.",
   CUSTOM_EXTENSION_RULE: {
+    oid: "The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.",
+    label: "A display name for the extension, 1 to 64 characters.",
+    critical: "Whether the extension must be issued as critical. Omit to let the request or the profile decide.",
     allowed:
       "Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.",
     required:
@@ -2603,6 +2917,38 @@ export const CERTIFICATE_POLICIES = {
     required: domainComponentRule("required"),
     denied: DOMAIN_COMPONENT_DENIED_RULE
   }
+};
+
+export const CERTIFICATE_PROFILES = {
+  CREATE_DESCRIPTION:
+    "Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.",
+  UPDATE_DESCRIPTION:
+    "Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.",
+  id: "The ID of the certificate profile.",
+  caId: "The ID of the certificate authority that signs certificates issued through the profile. Required when issuerType is ca, and not allowed when it is self-signed.",
+  certificatePolicyId: "The ID of the certificate policy that every certificate issued through the profile must meet.",
+  slug: "The name of the profile, unique in the organization: 1 to 255 lowercase letters, numbers and hyphens.",
+  description: "A description of the profile, up to 255 characters.",
+  issuerType:
+    "Who signs certificates issued through the profile: ca for the certificate authority in caId, or self-signed for certificates signed by their own key. Defaults to ca.",
+  updateIssuerType:
+    "Who signs certificates issued through the profile. Omit it to keep the current value. It must match the profile: ca when the profile has a certificate authority, self-signed when it has none.",
+  externalConfigs:
+    "Settings for an external certificate authority. For Microsoft AD CS and Azure AD CS, set template to the name of the Microsoft certificate template to issue from. Omit for other certificate authorities.",
+  defaults:
+    "Values applied to a certificate request that leaves them out. They must satisfy the profile's certificate policy.",
+  defaultTtlDays: "The default validity in days, as a positive whole number.",
+  defaultBasicConstraints:
+    "Default basic constraints. Set isCA to true to issue CA certificates by default, and pathLength (0 or more) to limit how many CAs may follow.",
+  defaultCustomExtensions:
+    "Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.",
+  customExtensionLabel: "A display name for the extension, 1 to 64 characters.",
+  defaultKeyUsages: "Default key usages, one of the listed values each.",
+  defaultExtendedKeyUsages: "Default extended key usages, one of the listed values each.",
+  defaultPathLength: "The maximum number of CA certificates that may follow this one in a chain, 0 or more.",
+  defaultAltNameValue:
+    "The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.",
+  DEFAULT_SUBJECT_ALT_NAMES: `Default subject alternative names. Fixed values are added only when the request has no CSR and lists no SANs. An entry whose value is ${RequestReference.CommonName} adds the request's common name as a SAN of the entry's type when the request, or its CSR, lists no SANs. Nothing is added for it when there is no common name, when the common name is not valid for that SAN type, or when the certificate authority signs the CSR as sent (Microsoft AD CS, Venafi TPP). Through ACME, only the common name in the client's CSR is used, and only as a DNS name or IP address. Any other value containing "{{" is refused.`
 };
 
 export const CERTIFICATE_TEMPLATES = {
@@ -2648,7 +2994,8 @@ export const CA_CRLS = {
 export const ALERTING = {
   CREATE: {
     name: "The name of the alert.",
-    description: "The description of the alert.",
+    description:
+      "The description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent.",
     resourceType: "The type of resource the alert watches, for example `cert-manager.application`.",
     resourceId:
       "The ID of the resource the alert watches. Set to null to watch every resource of this type, where the resource type supports it.",
@@ -2657,14 +3004,17 @@ export const ALERTING = {
       "The settings of the alert's event, for example `alertBefore` on an expiry event. The accepted fields depend on `eventType`.",
     enabled: "Whether the alert is enabled. Defaults to true.",
     projectId: "The ID of the project to create the alert in. Optional when the resource belongs to a project.",
-    channels: "The channels the alert notifies. Each is email, Slack, webhook, or PagerDuty."
+    channels:
+      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`."
   },
   TEST_CHANNEL: {
     resourceType: "The type of resource the alert watches.",
     resourceId: "The ID of the resource the alert watches.",
     projectId: "The ID of the project the alert belongs to.",
     alertId: "The ID of the saved alert the channel belongs to.",
-    channelId: "The ID of the saved channel to test."
+    channelId: "The ID of the saved channel to test.",
+    description:
+      "The description to show in the test notification. Only Certificate Manager alerts show it; for other resource types the test leaves it out. If omitted, the test uses the saved alert's description when `alertId` is set, and sends none otherwise. Set to an empty or blank string to send the test without a description."
   },
   LIST: {
     resourceType: "The type of resource to list alerts for.",
@@ -2681,7 +3031,8 @@ export const ALERTING = {
   UPDATE: {
     alertId: "The ID of the alert to update.",
     name: "The new name of the alert.",
-    description: "The new description of the alert. Set to null to remove it.",
+    description:
+      "The new description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent. Set to null to remove it.",
     condition: "The new settings of the alert's event. The accepted fields depend on the alert's `eventType`.",
     enabled: "Whether the alert is enabled.",
     channels: "The alert's channels. Replaces the current channels, so channels left out are deleted."
@@ -2787,6 +3138,49 @@ export const PKI_SUBSCRIBERS = {
   }
 };
 
+export const MICROSOFT_AUTOENROLLMENT = {
+  SET: {
+    connectionId:
+      "The ID of the Active Directory LDAP connection used to look up computers. Required when turning Microsoft Autoenrollment on; when updating, leave it out to keep the current connection.",
+    allowedGroupSids:
+      "The security identifiers (SIDs) of the Active Directory security groups whose computers may enroll. Find them with GET /api/v1/app-connections/ldap/{connectionId}/groups. Null or an empty list allows any computer in the domain. Leave it out when updating to keep the current groups.",
+    renewBeforeDays:
+      "How many days before expiry Windows renews the certificate. Windows renews only when this is more than 8 hours and less than 20% of the certificate's validity, so the value Windows is given is moved into that window (see effectiveRenewBeforeSeconds). Defaults to 42 when turning Microsoft Autoenrollment on; leave it out when updating to keep the current value.",
+    keytab:
+      "The keytab file created with ktpass, base64 encoded. When turning Microsoft Autoenrollment on, send this or reuseKeytab. Send a new one to replace the stored keytab.",
+    reuseKeytab:
+      "Copy the keytab another profile in this application already has, named by that profile's ID in profileId. Cannot be sent together with keytab.",
+    allowAnyChannelBinding:
+      "Accept any TLS channel binding a computer sends instead of requiring the one for this instance's own TLS certificate. This also accepts a Kerberos ticket relayed through another HTTPS site, so turn it on only when computers reach Infisical through a proxy that inspects HTTPS, or when this instance cannot read its own certificate, such as in FIPS mode. Defaults to false when turning Microsoft Autoenrollment on; leave it out when updating to keep the current value."
+  },
+  STATE: {
+    otherProfiles:
+      "Other profiles in this application that have Microsoft Autoenrollment on, with their keytab's service principal name, key version and LDAP connection, so their keytab can be reused.",
+    unsupportedReason:
+      "Why this profile cannot use Microsoft Autoenrollment, such as an external certificate authority, a key type Windows cannot request, or a certificate policy that refuses the key type or the Windows extensions. Null when it can, and always null once the method is on for the profile.",
+    configured: "Whether Microsoft Autoenrollment is on for this profile in the application.",
+    id: "The ID of the Microsoft Autoenrollment configuration.",
+    policyUrl:
+      "The enrollment policy server URL to add to the Group Policy object, under Certificate Services Client - Certificate Enrollment Policy.",
+    policyId: "The ID Windows uses for this enrollment policy server. Each policy server URL has its own.",
+    templateName: "The certificate template name Windows shows for this profile.",
+    templateOid:
+      "The OID of the certificate template, written into the template information extension of each certificate.",
+    allowedGroups:
+      "The Active Directory groups whose computers may enroll, each with its security identifier (SID) and name. Empty allows any computer in the domain.",
+    renewBeforeDays: "How many days before expiry Windows renews the certificate, as entered.",
+    effectiveRenewBeforeSeconds:
+      "How many seconds before expiry Windows actually renews: renewBeforeDays moved to more than 8 hours and less than 20% of the certificate's validity. For a validity of 40 hours or less no value fits, and Windows requests a new certificate instead of renewing. Null when the profile's TTL exceeds its certificate policy's maximum validity.",
+    servicePrincipalName: "The Kerberos service principal name the stored keytab is for.",
+    keyVersion: "The key version number of the stored keytab.",
+    connectionId: "The ID of the Active Directory LDAP connection used to look up computers.",
+    allowAnyChannelBinding:
+      "Whether requests are accepted with any TLS channel binding instead of only the one for this instance's own TLS certificate.",
+    channelBinding:
+      "Whether this instance can check requests' TLS channel bindings, whatever allowAnyChannelBinding is set to. status is enforced when it has read its own TLS certificate, unverifiable when it cannot check bindings, such as in FIPS mode or when it could not read its own certificate in the last day (requests are then refused unless allowAnyChannelBinding is on), and not-checked when it has not tried to read its certificate yet, which happens at the first enrollment request. reason explains unverifiable and not-checked, and is null when status is enforced."
+  }
+};
+
 export const PKI_COLLECTIONS = {
   CREATE: {
     projectId: "The ID of the project to create the PKI collection in.",
@@ -2820,6 +3214,28 @@ export const PKI_COLLECTIONS = {
     collectionItemId: "The ID of the PKI collection item to delete.",
     type: "The type of the deleted PKI collection item.",
     itemId: "The resource ID of the deleted PKI collection item."
+  }
+};
+
+export const PKI_APPLICATIONS = {
+  LIST: {
+    search: "Filter applications whose name or description contains this text.",
+    orderBy: "The column to order applications by.",
+    orderDirection: "The direction to order applications in.",
+    isMember: "Set to true to only list applications you are a member of, directly or through a group.",
+    isMemberField: "Whether you are a member of the application, directly or through a group."
+  },
+  ENROLLMENT_STATE: {
+    scepUnsupportedReason:
+      "A message saying why this profile can't use SCEP, for example because its certificate authority has a composite key or a composite certificate in its chain. Null when nothing about the certificate authority rules out SCEP. Whether SCEP is set up for the profile is in `scepConfigured`."
+  }
+};
+
+export const PKI_SIGNERS = {
+  LIST: {
+    search: "Filter signers whose name or certificate common name contains this text.",
+    orderBy: "The column to order signers by. Signers with no value for the column are listed last.",
+    orderDirection: "The direction to order signers in."
   }
 };
 
@@ -3038,19 +3454,38 @@ export const ProjectTemplates = {
   }
 };
 
+const describeCaOfType = (type: CaType) =>
+  type === CaType.INTERNAL
+    ? "an internal certificate authority"
+    : `a certificate authority of type ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]}`;
+
 export const CertificateAuthorities = {
+  ID: "The ID of the certificate authority.",
+  CREATE_DESCRIPTION: (type: CaType) =>
+    `Create ${describeCaOfType(type)}. Certificate profiles use it to sign the certificates issued through them.`,
+  UPDATE_DESCRIPTION: (type: CaType) => `Update ${describeCaOfType(type)}. Send only the fields to change.`,
+  CONFIGURATION: (type: CaType) => `Settings for ${describeCaOfType(type)}.`,
+  UPDATE_INTERNAL_CONFIGURATION:
+    "Settings to change on the internal certificate authority. Only the CRL and OCSP settings can be changed.",
+  UPDATE_CONFIGURATION: (type: CaType) =>
+    `Settings to change on ${describeCaOfType(type)}. Send the full configuration object.`,
   CREATE: (type: CaType) => ({
-    name: `The name of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority to create. Must be slug-friendly.`,
-    projectId: `The ID of the project to create the Certificate Authority in.`,
-    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`,
-    status: `The status of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`
+    name: `The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.`,
+    projectId: `The ID of the project to create the certificate authority in.`,
+    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the certificate authority.`,
+    status:
+      type === CaType.INTERNAL
+        ? "Ignored for internal CAs, and the create response echoes the value sent; read the CA to see its stored status. A root CA created with configuration.notAfter starts active. A root CA created without it starts as pending-certificate until its CA certificate is generated, and an intermediate CA until its signed CA certificate is installed. Disable it with an update."
+        : `The status of the certificate authority: active to issue certificates, or disabled.`,
+    hasDeleteProtection: "Prevents deletion of the certificate authority when enabled. Defaults to false."
   }),
   UPDATE: (type: CaType) => ({
-    caId: `The ID of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority to update.`,
-    projectId: `The ID of the project to update the Certificate Authority in.`,
-    name: `The updated name of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority. Must be slug-friendly.`,
-    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`,
-    status: `The updated status of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`
+    caId: `The ID of the certificate authority to update. It must be ${describeCaOfType(type)}.`,
+    projectId: `The ID of the project to update the certificate authority in.`,
+    name: `The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.`,
+    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the certificate authority.`,
+    status: `The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.`,
+    hasDeleteProtection: "Enable or disable delete protection for the certificate authority."
   }),
   UPDATE_INTERNAL_RESPONSE: {
     crlWarning: "Set when the CRL validity was changed but the CRL could not be regenerated. Contains the reason."
@@ -3060,11 +3495,28 @@ export const CertificateAuthorities = {
       dnsAppConnectionId: `The ID of the App Connection to use for creating and managing DNS TXT records required for ACME domain validation. This connection must have permissions to create and delete TXT records in your DNS provider (e.g., Route53) for the ACME challenge process.`,
       directoryUrl: `The directory URL for the ACME Certificate Authority.`,
       accountEmail: `The email address for the ACME Certificate Authority.`,
+      dnsProviderConfig:
+        "The DNS provider and zone where Infisical publishes the TXT records that answer the ACME DNS challenges.",
       provider: `The DNS provider for the ACME Certificate Authority.`,
-      hostedZoneId: `The hosted zone ID for the ACME Certificate Authority. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}.`,
+      hostedZoneId: `The hosted zone ID for the ACME Certificate Authority. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name (e.g. example.com), or pass an empty string to detect the zone from the DNS server.`,
       eabKid: `The External Account Binding (EAB) Key ID for the ACME Certificate Authority. Required if the ACME provider uses EAB.`,
       eabHmacKey: `The External Account Binding (EAB) HMAC key for the ACME Certificate Authority. Required if the ACME provider uses EAB.`,
       dnsResolver: `An optional custom DNS resolver IP address to use for verifying DNS propagation during ACME challenges. Must be a valid IP address (e.g. 8.8.8.8). When not set, the system default DNS resolver is used.`
+    },
+    DNS_ZONES: {
+      provider: `The DNS provider that hosts the zone.`,
+      appConnectionId: `The ID of the App Connection used to write domain validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS).`,
+      hostedZoneId: `The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).`,
+      zoneName: `The domain name of the zone, read from the DNS provider when the zone is linked.`
+    },
+    ZEROSSL: {
+      appConnectionId: `The ID of the ZeroSSL app connection to order certificates through.`,
+      dnsZones: `Optional DNS zones (up to 20) used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL. On update, leaving it out keeps the linked zones, and an empty list unlinks them all.`,
+      dnsZoneAppConnectionId: `The ID of the App Connection used to create and remove the temporary DNS CNAME validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and to create and delete CNAME records in it.`
+    },
+    DIGICERT: {
+      dnsZoneAppConnectionId: `The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.`,
+      dnsZones: `The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.`
     },
     AWS_PCA: {
       appConnectionId: `The ID of the AWS App Connection to use for authenticating with AWS Private Certificate Authority (PCA). This connection must have permissions to issue, get, and revoke certificates from the specified PCA.`,
@@ -3078,20 +3530,26 @@ export const CertificateAuthorities = {
       region: `The AWS region to use for the ACM API calls.`
     },
     INTERNAL: {
-      type: "The type of CA to create.",
+      type: "The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.",
       friendlyName: "A friendly name for the CA.",
       organization: "The organization (O) for the CA.",
       ou: "The organization unit (OU) for the CA.",
-      country: "The country name (C) for the CA.",
-      province: "The state of province name for the CA.",
+      country: "The country (C) for the CA, as a two-letter ISO 3166 code such as US.",
+      province: "The state or province name (ST) for the CA.",
       locality: "The locality name for the CA.",
       commonName: "The common name (CN) for the CA.",
       notBefore: "The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.",
-      notAfter: "The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.",
+      notAfter:
+        "The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.",
       maxPathLength:
         "The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.",
       keyAlgorithm:
-        "The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.",
+        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.",
+      dn: "The CA's distinguished name, built from its subject fields. Not user-supplied.",
+      parentCaId:
+        "The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.",
+      serialNumber: "The serial number of the CA's active certificate. Not user-supplied.",
+      activeCaCertId: "The ID of the CA's active certificate. Not user-supplied.",
       keySource:
         "Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.",
       hsmConnectorId:
@@ -3106,6 +3564,8 @@ export const CertificateAuthorities = {
         "The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.",
       externalKeyId:
         "The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.",
+      postQuantumExternalKeyId:
+        "For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.",
       crlDistributionPointUrls:
         "Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.",
       disableManagedCrlDistributionPointUrl:
@@ -3163,6 +3623,15 @@ export const AppConnections = {
   ROTATE_CREDENTIALS: (app: AppConnection) => ({
     connectionId: `The ID of the ${APP_CONNECTION_NAME_MAP[app]} Connection to rotate credentials for.`
   }),
+  GITLAB: {
+    LIST_GROUP_SERVICE_ACCOUNTS: {
+      connectionId: "The ID of the GitLab Connection to list service accounts with.",
+      groupId: "The numeric ID of the GitLab group whose service accounts to list.",
+      id: "The GitLab user ID of the service account.",
+      username: "The GitLab username of the service account.",
+      name: "The display name of the service account."
+    }
+  },
   KEEPER: {
     LIST_SHARED_FOLDERS: {
       connectionId: "The ID of the Keeper Connection to list shared folders from.",
@@ -3223,6 +3692,9 @@ export const AppConnections = {
     GODADDY: {
       apiKey: "The GoDaddy API Key used to authenticate with the GoDaddy API.",
       apiSecret: "The GoDaddy API Secret used to authenticate with the GoDaddy API."
+    },
+    ZEROSSL: {
+      apiKey: "The ZeroSSL API Access Key used to authenticate with the ZeroSSL API."
     },
     TRAVISCI: {
       apiToken: "The API token used to authenticate with Travis CI."
@@ -3384,6 +3856,15 @@ export const AppConnections = {
       username: "The username of the Jenkins user that owns the API token.",
       apiToken: "The Jenkins API token used to authenticate."
     },
+    COOLIFY: {
+      instanceUrl:
+        "The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').",
+      apiToken: "The Coolify API token used to authenticate."
+    },
+    BUILDKITE: {
+      apiToken:
+        "The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes."
+    },
     QOVERY: {
       accessToken: "The project access token used to authenticate with Qovery."
     },
@@ -3404,14 +3885,26 @@ export const AppConnections = {
       blockedUsers:
         "A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu')."
     },
-    HPE_ILO: {
-      hostname: "The hostname or IP address of the HPE iLO management interface (e.g., 'ilo.example.com').",
-      port: "The HTTPS port of the HPE iLO Redfish API (default: 443).",
-      username: "The iLO local account username used to authenticate with the Redfish API.",
-      password: "The password for the iLO local account.",
+    REDFISH: {
+      hostname: "The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').",
+      port: "The HTTPS port of the Redfish service (default: 443).",
+      username: "The username of the local account used to authenticate with the Redfish service.",
+      password: "The password of the local account.",
       sslRejectUnauthorized:
-        "Whether or not to reject untrusted SSL certificates (true/false). Set to false for iLO interfaces using self-signed certificates.",
-      sslCertificate: "The CA certificate (PEM format) used to verify the iLO interface's TLS certificate."
+        "Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.",
+      sslCertificate: "The CA certificate (PEM format) used to verify the Redfish service's TLS certificate."
+    },
+    INCIDENT_IO: {
+      apiKey: "The incident.io API key used to read on-call schedules. It needs the View on-call resources permission."
+    },
+    SENTINEL_ONE: {
+      instanceUrl: "The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').",
+      apiToken:
+        "The API token of a SentinelOne service user that can view endpoints, such as one with a custom role that has only the Endpoints > View permission at Account scope. The built-in Viewer role also works."
+    },
+    LINEAR: {
+      apiKey:
+        "The Linear personal API key used to read issues. Read access is enough, and limiting the key to specific teams limits which issues Infisical can read."
     },
     JIRA: {
       instanceUrl:
@@ -3498,6 +3991,13 @@ export const AppConnections = {
       apiKeyId: "The API Key ID used to authenticate with Spacelift.",
       apiKeySecret: "The API Key Secret used to authenticate with Spacelift."
     },
+    AZURE_BLOB_STORAGE: {
+      accountName: "The name of the Azure storage account, such as 'mystorageaccount'.",
+      tenantId: "The ID of the Microsoft Entra tenant the app registration belongs to.",
+      clientId: "The client ID of the Microsoft Entra app registration.",
+      clientSecret: "The client secret of the Microsoft Entra app registration.",
+      accountKey: "An access key of the storage account."
+    },
     S3_COMPATIBLE: {
       endpoint:
         "The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.",
@@ -3570,6 +4070,12 @@ export const SecretSyncs = {
   REMOVE_SECRETS: (destination: SecretSync) => ({
     syncId: `The ID of the ${SECRET_SYNC_NAME_MAP[destination]} Sync to trigger removing secrets for.`
   }),
+  RECURSIVE_CONFLICTS: {
+    folders:
+      "Every folder under the secret path that holds a secret the sync would include. Secret names aren't returned.",
+    folderPath: "The folder's path.",
+    secretCount: "The number of secrets in the folder the sync would include, counting imported secrets."
+  },
   SYNC_OPTIONS: (destination: SecretSync) => {
     const destinationName = SECRET_SYNC_NAME_MAP[destination];
     return {
@@ -3583,12 +4089,14 @@ export const SecretSyncs = {
     AWS_PARAMETER_STORE: {
       keyId: "The AWS KMS key ID or alias to use when encrypting parameters synced by Infisical.",
       tags: "Optional resource tags to add to parameters synced by Infisical.",
-      syncSecretMetadataAsTags: `Whether Infisical secret metadata should be added as resource tags to parameters synced by Infisical.`
+      syncSecretMetadataAsTags: `Whether Infisical secret metadata should be added as resource tags to parameters synced by Infisical.`,
+      preserveFolderStructure: `Whether a sync that includes subfolders should keep each secret's folder, relative to the source path, in the parameter's path (for example, "/backend/api/API_KEY" synced from "/backend" to "/prod/" becomes "/prod/api/API_KEY") instead of writing every secret directly under the parameter store path. Requires includeAllSubFolders.`
     },
     AWS_SECRETS_MANAGER: {
       keyId: "The AWS KMS key ID or alias to use when encrypting parameters synced by Infisical.",
       tags: "Optional tags to add to secrets synced by Infisical.",
-      syncSecretMetadataAsTags: `Whether Infisical secret metadata should be added as tags to secrets synced by Infisical.`
+      syncSecretMetadataAsTags: `Whether Infisical secret metadata should be added as tags to secrets synced by Infisical.`,
+      preserveFolderStructure: `Whether a sync that includes subfolders should prefix each secret's name with its folder, relative to the source path (for example, "/backend/api/API_KEY" synced from "/backend" becomes "/api/API_KEY", and "/backend/API_KEY" stays "API_KEY"), instead of using the secret's name alone. Requires includeAllSubFolders and the "One-to-One" mapping behavior.`
     },
     RENDER: {
       autoRedeployServices:
@@ -3646,7 +4154,7 @@ export const SecretSyncs = {
     },
     AZURE_APP_CONFIGURATION: {
       configurationUrl:
-        "The URL of the Azure App Configuration to sync secrets to. Example: https://example.azconfig.io/",
+        "The URL of the Azure App Configuration to sync secrets to. Example: https://example.azconfig.io",
       label: "An optional label to assign to secrets created in Azure App Configuration.",
       tenantId: "The Tenant ID to use to connect with Azure Client Secrets.",
       clientId: "The Client ID to use to connect with Azure Client Secrets.",
@@ -3800,13 +4308,18 @@ export const SecretSyncs = {
     CLOUDFLARE_WORKERS: {
       scriptId: "The ID of the Cloudflare Workers script to sync secrets to.",
       variableType:
-        "The type of variable to sync secrets as: secret_text (default), plain_text or json. If a secret already exists on the Worker as a different type, the sync fails and nothing is changed, except that with syncNonSecretBindings on, a secret_text sync updates existing plaintext and JSON variables as they are. Syncs created before this option existed have no type and skip those secrets instead. Infisical only deletes variables of this type."
+        "The type of variable to sync secrets as: secret_text (default), plain_text or json. If a secret already exists on the Worker as a different type, the sync fails and nothing is changed, except that with syncNonSecretBindings on, a secret_text sync updates existing plaintext and JSON variables as they are. Syncs created before this option existed have no type and skip those secrets instead. Infisical only deletes variables of this type.",
+      previewName:
+        "The name of a Preview on the Worker to sync secrets to. Omit it to sync to production. The Preview must already have a deployment, and each sync creates a new deployment of it."
     },
     CLOUDFLARE_SECRETS_STORE: {
       storeId: "The ID of the Cloudflare Secrets Store to sync secrets to.",
       storeName: "An optional display name for the Cloudflare Secrets Store.",
       scopes:
         "The Cloudflare services allowed to use the synced secrets. Applied every time a secret is written, so it replaces scopes set in Cloudflare."
+    },
+    CONVEX: {
+      deploymentName: "The name of the Convex deployment to sync secrets to, such as happy-otter-123."
     },
     ZABBIX: {
       scope: "The Zabbix scope that secrets should be synced to.",
@@ -3899,6 +4412,23 @@ export const SecretSyncs = {
       scope:
         "The Jenkins credential store to sync secrets to. Either 'global' for the system store or 'folder' for a folder's store.",
       folderPath: "The full name of the Jenkins folder to sync secrets to (e.g., 'team/app')."
+    },
+    COOLIFY: {
+      resourceType: "The type of Coolify resource to sync secrets to. Either 'application', 'service' or 'database'.",
+      resourceId: "The UUID of the Coolify resource to sync secrets to.",
+      resourceName: "The name of the Coolify resource to sync secrets to.",
+      scope:
+        "The application variables to sync secrets to: 'production', or 'preview' for the variables Coolify gives preview deployments. Services and databases only have 'production'. Defaults to 'production'."
+    },
+    BUILDKITE: {
+      organizationSlug: "The slug of the Buildkite organization that owns the cluster to sync secrets to.",
+      clusterId: "The ID of the Buildkite cluster to sync secrets to.",
+      clusterName: "The name of the Buildkite cluster to sync secrets to.",
+      pipelines:
+        "The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.",
+      pipelineId:
+        "The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.",
+      pipelineName: "The name of the Buildkite pipeline. Infisical only shows it in the sync's details."
     }
   }
 };
@@ -4115,6 +4645,22 @@ export const SecretRotations = {
       permissions:
         "The permissions granted to the generated Stripe API key. Stripe has no wildcard permission, so this is the full list of what the key may do."
     },
+    GITLAB_SERVICE_ACCOUNT_TOKEN: {
+      groupId: "The ID of the GitLab group that owns the service account.",
+      serviceAccountId: "The user ID of the GitLab service account to create tokens for.",
+      name: "The name for the generated GitLab token. Infisical appends a timestamp so each rotated token is distinct.",
+      description: "An optional description for the generated GitLab token.",
+      scopes: "The scopes to grant the generated GitLab token, for example 'api', 'read_api', or 'read_repository'."
+    },
+    GITLAB_GROUP_ACCESS_TOKEN: {
+      groupId: "The ID of the GitLab group to create group access tokens for.",
+      name: "The name for the generated group access token. Infisical appends a timestamp so each rotated token is distinct.",
+      description: "An optional description for the generated group access token.",
+      scopes:
+        "The scopes to grant the generated group access token, for example 'api', 'read_api', or 'read_repository'. The 'read_user' scope is not available to group access tokens.",
+      accessLevel:
+        "The role of the generated group access token in the group: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). The Owner role isn't allowed. Defaults to 40."
+    },
     GCP_SERVICE_ACCOUNT_KEY: {
       serviceAccountEmail:
         "The email of the GCP service account whose keys will be rotated, e.g. my-app@my-project.iam.gserviceaccount.com. The connection's service account needs the Service Account Key Admin role (roles/iam.serviceAccountKeyAdmin) on it."
@@ -4228,6 +4774,29 @@ export const SecretRotations = {
     CLICKHOUSE_CREDENTIALS: {
       username: "The name of the secret that the active username will be mapped to.",
       password: "The name of the secret that the generated password will be mapped to."
+    },
+    GITLAB_SERVICE_ACCOUNT_TOKEN: {
+      tokenId: "The name of the secret that the rotated GitLab token ID will be mapped to.",
+      token: "The name of the secret that the rotated GitLab token value will be mapped to."
+    },
+    GITLAB_GROUP_ACCESS_TOKEN: {
+      tokenId: "The name of the secret that the rotated group access token ID will be mapped to.",
+      token: "The name of the secret that the rotated group access token value will be mapped to."
+    }
+  },
+  GENERATED_CREDENTIALS: {
+    GITLAB_TOKEN: {
+      tokenId: "The GitLab ID of the generated token.",
+      token: "The value of the generated token.",
+      settings:
+        "The settings the token was created with. Infisical rotates the token in place while these match the rotation's parameters, and replaces it with a new token when they don't. Absent for tokens created before Infisical recorded them.",
+      name: "The token name, without the timestamp Infisical appends.",
+      description: "The token description, if one was set.",
+      scopes: "The scopes granted to the token, sorted alphabetically.",
+      accessLevel:
+        "The token's role in the group, for group access tokens: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). Absent for service account tokens.",
+      instanceUrl:
+        "The GitLab instance the token was issued on. Infisical only sends the token to this instance, and refuses to revoke or rotate it while the connection points to another one. Absent for tokens created before Infisical recorded it."
     }
   }
 };
@@ -4259,7 +4828,10 @@ export const SecretScanningDataSources = {
       isHistoricalScanEnabled: `Whether a full scan of existing history runs for ${autoScanDescription.noun} when this Data Source is created, and for ${autoScanDescription.noun} added to its configuration later. Defaults to true.`,
       isScanNewCommitsEnabled: `Whether a scan runs when a ${autoScanDescription.verb} occurs to ${autoScanDescription.noun} associated with this Data Source. Defaults to true.`,
       isDiscoveryEnabled: `Whether ${autoScanDescription.noun} added to the provider after setup are scanned automatically. Defaults to true, except for GitLab project scope, which does not support it.`,
-      config: `The configuration parameters to use for this Data Source.`
+      config: `The configuration parameters to use for this Data Source.`,
+      alerts: `The alerts to create with this Data Source, at most one per event. Leave it out to get the default alerts, which email project admins when secrets are detected and when a scan fails. Pass an empty list to create none.`,
+      alertEventType: `The event the alert fires on.`,
+      alertChannels: `Where the alert is sent. Takes the same channels as the alert API.`
     };
   },
   UPDATE: (type: SecretScanningDataSource) => {
@@ -4302,9 +4874,14 @@ export const SecretScanningDataSources = {
   }),
   REMOVE_RESOURCE: (type: SecretScanningDataSource) => ({
     dataSourceId: `The ID of the ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]} Data Source to remove the resource from.`,
-    resourceId: "The ID of the resource to remove. Its scans and findings are deleted with it."
+    resourceId:
+      "The ID of the resource to remove. Its scans, and the places its findings were found, are deleted with it. A finding found only there is deleted too."
   }),
   CONFIG: {
+    SHARED: {
+      isScanMergeCommitsEnabled:
+        "Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true."
+    },
     GITLAB: {
       scope:
         "Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).",
@@ -4323,12 +4900,27 @@ export const SecretScanningFindings = {
   LIST: {
     projectId: `The ID of the project to list Secret Scanning Findings from. Defaults to the organization's active Secret Scanning project.`,
     status: "Only return findings with this status.",
-    dataSourceId: "Only return findings detected in this Data Source.",
-    resourceId: "Only return findings detected in this resource, such as a repository or project.",
-    orderBy: "The field to sort findings by.",
+    dataSourceId: "Only return findings found in this Data Source, in any of its resources.",
+    resourceId:
+      "Only return findings found in this resource, such as a repository or project. A finding is also found in any other resource with the same secret.",
+    scanId: "Only return findings this scan found in a new location.",
+    orderBy:
+      "The field to sort findings by. Sorting by `author` and by `resourceName` is deprecated: a finding can span several resources, so they sort by one of its locations.",
     orderDirection: "The direction to sort findings in.",
     offset: "The number of findings to skip, for pagination.",
     limit: "The maximum number of findings to return, from 1 to 100."
+  },
+  DEPRECATED_FIRST_LOCATION:
+    "Deprecated: describes only the first place the secret was found. Use the finding's locations instead.",
+  DEPRECATED_NAMED_RESOURCE:
+    "Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.",
+  RESOURCES:
+    "Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.",
+  LIST_LOCATIONS: {
+    findingId: "The ID of the Secret Scanning Finding to list the locations of.",
+    resourceId: "Only return the places the secret was found in this resource.",
+    offset: "The number of locations to skip, for pagination.",
+    limit: "The maximum number of locations to return, from 1 to 100."
   },
   UPDATE: {
     findingId: "The ID of the Secret Scanning Finding to update.",
@@ -4366,11 +4958,7 @@ export const SecretScanningProjects = {
 };
 
 export const OidcSSo = {
-  GET_CONFIG: {
-    organizationId: "The ID of the organization to get the OIDC config for."
-  },
   UPDATE_CONFIG: {
-    organizationId: "The ID of the organization to update the OIDC config for.",
     allowedEmailDomains:
       "A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com). Example: 'example.com, *.acme.com'",
     discoveryURL: "The URL of the OIDC discovery endpoint.",
@@ -4392,7 +4980,6 @@ export const OidcSSo = {
     mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA."
   },
   CREATE_CONFIG: {
-    organizationId: "The ID of the organization to create the OIDC config for.",
     allowedEmailDomains:
       "A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com).",
     discoveryURL: "The URL of the OIDC discovery endpoint.",
@@ -4415,12 +5002,39 @@ export const OidcSSo = {
   }
 };
 
+export const ORG_SSO_SETTINGS = {
+  orgId: "The ID of the organization the settings belong to.",
+  authEnforced:
+    "Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.",
+  googleSsoAuthEnforced:
+    "Whether members must sign in with Google. Cannot be on at the same time as authEnforced, or while a SAML, OIDC or LDAP configuration is active.",
+  bypassOrgAuthEnabled:
+    "Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.",
+  ssoMfaTrust:
+    "Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced."
+};
+
+export const EMAIL_DOMAINS = {
+  CREATE: {
+    domain:
+      "The email domain to claim for the organization (e.g. company.com). The response includes the DNS TXT record to publish before verifying it."
+  },
+  VERIFY: {
+    emailDomainId:
+      "The ID of the email domain to verify. Infisical looks up the DNS record described in verificationRecord (type, name and value)."
+  },
+  DELETE: {
+    emailDomainId: "The ID of the email domain to delete."
+  }
+};
+
 export const SamlSso = {
-  GET_CONFIG: {
-    organizationId: "The ID of the organization to get the SAML config for."
+  CONFIG: {
+    acsUrl:
+      "The Assertion Consumer Service (ACS) URL to enter in the identity provider. The provider sends SAML responses to this URL.",
+    spEntityId: "The service provider entity ID (audience) to enter in the identity provider."
   },
   UPDATE_CONFIG: {
-    organizationId: "The ID of the organization to update the SAML config for.",
     authProvider: "Authentication provider to use for SAML authentication.",
     isActive: "Whether to enable or disable this SAML configuration.",
     entryPoint:
@@ -4428,14 +5042,15 @@ export const SamlSso = {
     issuer: "The SAML provider issuer URL or entity ID.",
     cert: "The certificate to use for SAML authentication.",
     enableGroupSync:
-      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.",
+      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.",
     mfaSignalAttribute:
       "The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.",
     mfaAuthnContexts:
-      "Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA."
+      "Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA.",
+    mfaAttributeValues:
+      "Additional values of the MFA attribute, besides 'mfa' and 'http://schemas.microsoft.com/claims/multipleauthn', that prove the identity provider completed MFA, such as 'swk' for an Okta login whose second factor was a passkey."
   },
   CREATE_CONFIG: {
-    organizationId: "The ID of the organization to create the SAML config for.",
     authProvider: "Authentication provider to use for SAML authentication.",
     isActive: "Whether to enable or disable this SAML configuration.",
     entryPoint:
@@ -4443,11 +5058,13 @@ export const SamlSso = {
     issuer: "The SAML provider issuer URL or entity ID.",
     cert: "The certificate to use for SAML authentication.",
     enableGroupSync:
-      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.",
+      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.",
     mfaSignalAttribute:
       "The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.",
     mfaAuthnContexts:
-      "Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA."
+      "Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA.",
+    mfaAttributeValues:
+      "Additional values of the MFA attribute, besides 'mfa' and 'http://schemas.microsoft.com/claims/multipleauthn', that prove the identity provider completed MFA, such as 'swk' for an Okta login whose second factor was a passkey."
   },
   ACS: {
     samlConfigId: "The ID of the SAML configuration the response is for.",
@@ -4458,11 +5075,7 @@ export const SamlSso = {
 };
 
 export const LdapSso = {
-  GET_CONFIG: {
-    organizationId: "The ID of the organization to get the LDAP config for."
-  },
   CREATE_CONFIG: {
-    organizationId: "The ID of the organization to create the LDAP config for.",
     isActive: "Whether to enable or disable this LDAP configuration.",
     url: "The LDAP server to connect to such as `ldap://ldap.your-org.com`, `ldaps://ldap.myorg.com:636` (for connection over SSL/TLS), etc.",
     bindDN:
@@ -4483,7 +5096,6 @@ export const LdapSso = {
       "PEM-encoded private key matching the client certificate, used during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientCertificate."
   },
   UPDATE_CONFIG: {
-    organizationId: "The ID of the organization to update the LDAP config for.",
     isActive: "Whether to enable or disable this LDAP configuration.",
     url: "The LDAP server to connect to such as `ldap://ldap.your-org.com`, `ldaps://ldap.myorg.com:636` (for connection over SSL/TLS), etc.",
     bindDN:
@@ -4502,6 +5114,14 @@ export const LdapSso = {
       "PEM-encoded client certificate presented during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientKeyCertificate.",
     clientKeyCertificate:
       "PEM-encoded private key matching the client certificate, used during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientCertificate."
+  },
+  GROUP_MAP: {
+    configId: "The ID of the LDAP config the group mapping belongs to.",
+    groupMapId: "The ID of the LDAP group mapping.",
+    ldapGroupCN: "The common name (CN) of the LDAP group to map, such as `engineering`.",
+    groupSlug: "The slug of the Infisical group that members of the LDAP group are added to.",
+    ldapConfigId: "The ID of the LDAP config the group mapping belongs to.",
+    group: "The Infisical group the LDAP group is mapped to."
   }
 };
 
@@ -4554,6 +5174,12 @@ export const SECRET_SHARING = {
 } as const;
 
 export const GATEWAYS = {
+  RESPONSE: {
+    cliVersion:
+      "Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.",
+    cliVersionReportedAt:
+      "When the gateway last sent a connect or heartbeat request as the Infisical CLI. Set while cliVersion is null when the gateway runs a CLI older than v0.43.131, which doesn't report a version. Null when no such request has been recorded. Like cliVersion, it depends on what the gateway reports and is not verified."
+  },
   METRICS_REPORT: {
     activeChannels:
       "Number of channels the gateway is currently serving. Used to route new work to the least busy member of a gateway pool.",
@@ -4703,6 +5329,22 @@ export const SecretValidationRules = {
   }
 } as const;
 
+export const INSTANCE_DEPLOYMENT_AWS_METADATA = {
+  description:
+    "Get details about the AWS account the Infisical instance runs as, such as the account ID to trust in an IAM role's trust policy. If Infisical can't reach AWS STS to find out, the request fails instead of returning a null account ID.",
+  accountId:
+    "The AWS account ID Infisical acts as when it assumes an IAM role in your AWS account, for example for an AWS App Connection. Name this account as the trusted principal in the role's trust policy. Null when the instance has no AWS identity."
+} as const;
+
+export const CRON_JOB_TRIGGER = {
+  description:
+    "Run a scheduled job once, now, and wait for its handler to return. Only instance admins can call it, and only when the instance sets ALLOW_CRON_JOB_TRIGGER=true. The instance that serves the request must run general workers, because jobs are registered only there. A 200 means the handler returned; work it queued may still be running.",
+  jobName: "The name of the scheduled job to run.",
+  response: {
+    jobName: "The name of the job that ran."
+  }
+};
+
 export const ENCRYPTION_KEY_ROTATION = {
   ROOT_KEY: {
     description:
@@ -4711,18 +5353,21 @@ export const ENCRYPTION_KEY_ROTATION = {
     active: {
       label:
         "Non-reversible label of the key this instance is running with. Record it next to the archived key so a backup can be matched later.",
+      name: "Optional human-readable name assigned to the active key.",
       activatedAt: "When this key took effect, which is the first time an instance started with it."
     },
     staged: {
       description:
         "A generated key that has not been applied yet. Null until you generate one. Nothing changes until an instance starts with it.",
       label: "Label of the staged key, so you can confirm the value you are about to deploy is the one you copied.",
+      name: "Optional human-readable name assigned to the staged key.",
       createdAt: "When this key was generated."
     },
     expiring: {
       description:
         "The key this instance used before the current one. Null if none is still accepted. It still starts an instance so a fleet can finish rolling over, and is removed automatically once the retention window passes.",
       label: "Label of the previous key. Pass it when you remove that key.",
+      name: "Optional human-readable name assigned to the previous key.",
       supersededAt: "When the current key took effect.",
       expiresAt:
         "When this key becomes eligible for automatic removal. An instance starting on it restarts this clock, since that is evidence one still needs it. The weekly cleanup removes the key on its first run after this time, so the key may outlive it by a few days.",
@@ -4736,6 +5381,7 @@ export const ENCRYPTION_KEY_ROTATION = {
     offset: "How many rotations to skip before the first returned.",
     limit: "How many rotations to return.",
     label: "A non-reversible label derived from the key. Match it to the label you stored with an archived key.",
+    name: "Optional human-readable name assigned to this key.",
     activatedAt: "When this key took effect.",
     supersededAt: "When the next key took effect. Null on the key currently in use.",
     retiredAt: "When this key stopped being accepted and was removed. Null while it still starts an instance.",
@@ -4746,11 +5392,18 @@ export const ENCRYPTION_KEY_ROTATION = {
       "Generate a new value for ENCRYPTION_KEY. The key is returned once and never stored, and nothing changes until an instance starts with it.",
     replaceStaged:
       "Replace an already-generated key that has not been applied yet. The replaced key stops working immediately.",
+    name: "Optional human-readable name to help identify this key in rotation history.",
     label:
       "A non-reversible label derived from the new key. Record it alongside the key so a backup can be matched to it later.",
-    key: "The new value for ENCRYPTION_KEY. Shown only in this response and never recoverable. Store it before closing.",
+    key: "The new value for ENCRYPTION_KEY, a base64-encoded 256-bit key. Shown only in this response and never recoverable. Store it before closing.",
     removesExpiringKey:
       "Present when the previous rotation's key has not been removed yet. Applying this key removes it immediately, so any instance still running it will fail to restart."
+  },
+  UPDATE: {
+    description:
+      "Set or clear the human-readable name for a root encryption key. Works for staged, active, expiring, and removed keys.",
+    label: "Label of the encryption key to rename.",
+    name: "Human-readable name for the key, or null to clear it."
   },
   DELETE_STAGED: {
     description:
@@ -4768,12 +5421,13 @@ export const ENCRYPTION_KEY_ROTATION = {
   }
 };
 
-const AGENT_VAULT_VARIABLE_REFERENCES = `Can use up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references to Agent Vault's variables, written as \`{{KEY}}\`. A reference that repeats counts each time.`;
+const AGENT_VAULT_VARIABLE_REFERENCES = `A project that already has text variables can refer to them here as \`{{KEY}}\` (up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references, counting each repeat) until variables are retired.`;
 
 export const AGENT_VAULT = {
   projectId: "The ID of the Agent Vault project.",
   ACCESS_BUNDLE: {
     accessBundleId: "The ID of the access bundle.",
+    projectId: "The ID of the Agent Vault project the access bundle belongs to.",
     name: "The name of the access bundle.",
     description: "A description of what this access bundle is for.",
     serviceCount: "How many services the access bundle holds.",
@@ -4805,10 +5459,11 @@ export const AGENT_VAULT = {
     addServiceIds:
       "The IDs of the services to add, all in the same Agent Vault project. If any is missing or conflicts with a service in the bundle, none are added.",
     addedServices: "The services the request added to the access bundle.",
-    addSkippedServices:
-      "The services the request named that were already in the access bundle. They're left as they are.",
+    addSkippedServices: "The services in the request that were already in the access bundle. They're left as they are.",
     name: "The name of the service, unique in the Agent Vault project.",
     accessBundles: "The access bundles the service is in, by name. A member sees only the ones they have been granted.",
+    isGranted:
+      "Whether you hold a grant on the service itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
     createAccessBundleIds:
@@ -4820,7 +5475,11 @@ export const AGENT_VAULT = {
     requiresSetup:
       "true lists only the services that still need your personal values; false leaves them out. Leave it out to list both.",
     granted:
-      "true lists only services in access bundles granted to you, leaving out ones an admin reaches only through their role.",
+      "true lists only services granted to you, on the service itself or through an access bundle, directly or through a group, leaving out ones an admin reaches only through their role.",
+    onBehalfOfUserId:
+      "List the services a session on behalf of this user could use: those granted to both the user and your machine identity, on the service itself or through the same access bundle. accessBundles then lists those shared bundles, isGranted says whether both hold a grant on the service itself, and requiresSetup and personalValues refer to the user's personal values, which say only whether each value is set. Only a machine identity whose delegation covers the user can do this, and granted can't be combined with it. Set this or onBehalfOfUserEmail, not both.",
+    onBehalfOfUserEmail:
+      "Like onBehalfOfUserId, naming the user by email address instead. Set this or onBehalfOfUserId, not both.",
     orderBy: "What to sort services by: name, type, or createdAt.",
     orderDirection: "The sort direction, asc or desc.",
     description:
@@ -4855,18 +5514,6 @@ export const AGENT_VAULT = {
       "PEM certificate(s) of the authority that signed the database's certificate, used only while `verify` is on. Send null to remove a stored one.",
     tlsCaRead:
       "PEM certificate(s) of the authority that signed the database's certificate, used only while `verify` is on. Null when none is stored.",
-    hook: "A server of yours that the proxy asks before it sends each request to this service, or opens each connection for a database or SSH service. The proxy sends the request on only if your server allows it. `url` is where the proxy sends each check, and `signingSecret` is the key it signs them with.",
-    updateHook:
-      "The hook to set or change. Send `url` alone to change only the URL and keep the saved signing secret, or `url` and `signingSecret` to replace both. Send null to remove the hook and its signing secret.",
-    hookUrl:
-      "Where the proxy sends each check: an `https://` or `http://` URL of at most 2048 characters, without a username, password, query string or fragment. Over `http://`, checks and answers are sent unencrypted.",
-    hookSigningSecret:
-      "The key the proxy signs each check with, so your server can tell the check came from the proxy. 32 to 512 printable ASCII characters with no spaces, used exactly as given. Never returned once saved.",
-    updateHookSigningSecret:
-      "The key the proxy signs each check with. 32 to 512 printable ASCII characters with no spaces, used exactly as given. Leave it out to keep the saved one; required when the service has no hook yet. Never returned once saved.",
-    hookRead:
-      "The service's hook, or null when it has none. Its signing secret is never returned. Left out for members.",
-    hookUrlRead: "Where the proxy sends each check.",
     databaseCredential: "The account the proxy logs in to the database as, a username and password.",
     sshCredential: "The account the proxy logs in to the SSH server as, a username with a password or an SSH key.",
     nativeUsername: `The user the proxy logs in as. ${AGENT_VAULT_VARIABLE_REFERENCES} Never returned once saved.`,
@@ -4888,18 +5535,18 @@ export const AGENT_VAULT = {
       "The MCP server's URL, such as `https://mcp.example.com/mcp`. Must use `https`, with no username, password, query string or fragment.",
     transport: "How the agent talks to the MCP server: `streamable-http`, or `sse` for the legacy HTTP+SSE transport.",
     mcpCredential:
-      "The credential the proxy attaches to requests to the MCP server, a bearer token. To use OAuth instead, connect the service in the Infisical UI.",
+      "The credential the proxy attaches to requests to the MCP server: a bearer token, or OAuth through an OAuth variable (`variable`). To use the service's own OAuth sign-in instead, connect the service in the Infisical UI.",
     authorizationId:
       "The ID of a completed OAuth authorization for this service's server URL, started by the same user. Each authorization can be used once.",
     updateAuthorizationId:
       "The ID of a completed OAuth authorization, to reauthorize the service or switch it to OAuth. To keep the stored tokens, leave `credential` out.",
     oauthStatus:
-      "Whether the OAuth connection works: `connected`, `needs-reauthorization` (the tokens can no longer be refreshed), or `needs-additional-scopes` (the MCP server asked for scopes the connection lacks).",
+      "Whether the OAuth connection works: `connected`, `needs-reauthorization` (the tokens can no longer be refreshed), or `needs-additional-scopes` (the server asked for scopes the connection lacks).",
     oauthSummaryStatus:
-      "Whether the OAuth connection works: `connected`, `needs-reauthorization` (the tokens can no longer be refreshed), or `needs-additional-scopes` (the MCP server asked for scopes the connection lacks). Absent when each member signs in for themselves.",
+      "Whether the OAuth connection works: `connected`, `needs-reauthorization` (the tokens can no longer be refreshed), or `needs-additional-scopes` (the server asked for scopes the connection lacks). Absent when each member signs in for themselves.",
     oauthIssuer: "The OAuth authorization server that issued the tokens.",
     oauthGrantedScopes: "The scopes the authorization server granted.",
-    oauthRequiredScopes: "Scopes the MCP server asked for that the connection lacks. Reauthorize to request them.",
+    oauthRequiredScopes: "Scopes the server asked for that the connection lacks. Reauthorize to request them.",
     oauthExpiresAt:
       "When the current access token expires, or null if the server didn't say. Not returned to Agent Vault members.",
     oauthAuthorizedAt: "When the connection was last authorized. Not returned to Agent Vault members.",
@@ -4985,7 +5632,13 @@ export const AGENT_VAULT = {
       "With the sign-in left to members: send `dynamic` to stop using your own OAuth app and have each member's sign-in register its own client. Removes every member's connection.",
     oauthRegistrationMode:
       "With the sign-in left to members: `manual` when every member signs in with your own OAuth app, `dynamic` when each sign-in registers its own client.",
-    oauthSummaryClientId: "With the sign-in left to members and your own OAuth app: its client ID."
+    oauthSummaryClientId: "With the sign-in left to members and your own OAuth app: its client ID.",
+    oauthVariable:
+      "The key of a global OAuth variable whose sign-in the service sends, such as `GDRIVE_U123`. Takes `read-value` on variables. Works for HTTP and MCP services, and can't be combined with `authorizationId` or `memberProvidedFields`. Every service using the variable shares its tokens, so a refresh or a revoked sign-in affects them all.",
+    oauthSource:
+      "Where the tokens come from: `service` (the service's own sign-in), `member` (each member's) or `variable` (an OAuth variable's).",
+    oauthVariableRead:
+      "The OAuth variable whose sign-in the service sends. Present only when `source` is `variable` and you can read variables."
   },
   PERSONAL_VALUE: {
     credentialType:
@@ -5000,11 +5653,15 @@ export const AGENT_VAULT = {
     isSet: "Whether you have set this value.",
     updatedAt: "When this value last changed, or null if you haven't set it.",
     variableReferences: "Your personal variables that this value uses.",
+    serviceVariableReferences:
+      "Your personal variables that this value uses. Left out when a machine identity lists services on a user's behalf.",
     values:
       "The values to set, at most one per field the service leaves to its members. A field you leave out keeps its saved value, so after a field becomes member provided you only need to send that one.",
-    value: `The value. Can use up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references to your personal variables, written as \`{{KEY}}\`. Never returned once saved.`,
+    value: `The value. A project that already has text variables can refer to your personal variables here as \`{{KEY}}\` (up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references, counting each repeat) until variables are retired. Never returned once saved.`,
     oauth:
       "For the credential-value field of a service that leaves its OAuth sign-in to members: your connection's status, or null if you haven't connected. Null for every other field.",
+    serviceOauth:
+      "For the credential-value field of a service that leaves its OAuth sign-in to members: your connection's status, or null if you haven't connected. Null for every other field, and left out when a machine identity lists services on a user's behalf.",
     oauthStatus:
       "`connected`, `needs-reauthorization` (your login is no longer accepted, so connect again; until then your sessions can't use the service), or `needs-additional-scopes` (the MCP server asked for scopes your connection lacks; connect again to grant them).",
     oauthRequiredScopes: "Scopes the MCP server asked for that your connection lacks. Connect again to grant them.",
@@ -5060,7 +5717,80 @@ export const AGENT_VAULT = {
       "global creates a variable services can use, which needs the admin role. personal creates one of your own, which only your personal values can use.",
     key: "The name values use to refer to the variable, as `{{KEY}}`. Starts with a letter and uses only upper case letters, numbers and underscores.",
     value: "The value the proxy puts in place of each `{{KEY}}`.",
-    updateValue: "The value the proxy puts in place of each `{{KEY}}`. Omit to keep the stored value.",
+    updateValue:
+      "The value the proxy puts in place of each `{{KEY}}`. Omit to keep the stored value. On an OAuth variable only `null` is accepted, which disconnects it: its tokens and client secret are deleted until the next sign-in or import.",
+    type: "`text` for a value services put in place of `{{KEY}}`, or `oauth` for a sign-in whose access token a service sends as its credential. Fixed when the variable is created.",
+    createType:
+      "`text` (the default) for a value services put in place of `{{KEY}}`, which only a project that already has text variables can create. `oauth` for a sign-in with an OAuth provider, which needs `oauth`. OAuth variables are always global and count toward the project's limit of 500 global variables.",
+    typeFilter: "Return only the variables of this type.",
+    createValue:
+      "The value the proxy puts in place of each `{{KEY}}`. Required for a `text` variable; leave it out for an `oauth` one.",
+    oauthSettings:
+      "The OAuth provider. Send `serverUrl` for Infisical to discover its endpoints at each sign-in, or `authorizationEndpoint`, `tokenEndpoint`, `clientId` and `scopes` to set it up by hand.",
+    oauthSettingsUpdate:
+      "The OAuth settings to change. Send `null` to clear a setting. Changing any setting but `scopes`, `clientName` or `redirectUri` disconnects the variable, since its tokens belong to the old provider or client.",
+    oauth: "The variable's OAuth provider and connection. Null for a text variable. Tokens are never returned.",
+    oauthStatus:
+      "`not-connected` until a sign-in or token import, or after an edit disconnected it. Then `connected`, `needs-reauthorization` once the provider stopped accepting the sign-in, or `needs-additional-scopes` when a service needs scopes the sign-in didn't grant.",
+    oauthServerUrl:
+      "An https URL Infisical discovers the provider's endpoints from at each sign-in, such as an MCP server's URL or the provider's issuer URL.",
+    oauthIssuer:
+      "The provider's issuer, checked against the `iss` of each sign-in. Only with endpoints set up by hand; defaults to the origin of `authorizationEndpoint`.",
+    oauthAuthorizationEndpoint: "The provider's authorization endpoint, an https URL. Send it with `tokenEndpoint`.",
+    oauthTokenEndpoint: "The provider's token endpoint, an https URL. Send it with `authorizationEndpoint`.",
+    oauthClientId:
+      "The client ID of your own OAuth app. Required with endpoints set up by hand. Leave it out to register a new client at each sign-in, for a provider that supports dynamic client registration.",
+    oauthRegistration:
+      "`manual` when the variable uses your own OAuth app, `dynamic` when each sign-in registers a client.",
+    oauthTokenEndpointAuthMethod:
+      "How your OAuth app authenticates at the token endpoint: `client_secret_basic`, `client_secret_post` or `none`. Leave it out to pick one at sign-in.",
+    oauthScopes: "The scopes each sign-in asks for. At least one is required with endpoints set up by hand.",
+    oauthResource:
+      "The resource indicator (RFC 8707) to send with each request, an https URL. Only with endpoints set up by hand.",
+    oauthClientName:
+      "The name a registered client shows on the provider's consent screen. Defaults to the project's name. Not used with your own OAuth app.",
+    oauthRedirectUri:
+      "Your own callback for sign-in links made through the API, an https URL. Register it with your OAuth app. Leave it out to use Infisical's callback page.",
+    oauthConnection: "What the last sign-in or token import got. Null while the variable is not connected.",
+    oauthConnectionIssuer: "The issuer the tokens came from.",
+    oauthGrantedScopes: "The scopes the provider granted.",
+    oauthRequiredScopes: "Scopes a service reported it needs that the sign-in didn't grant.",
+    oauthExpiresAt: "When the access token expires, if the provider said. Infisical refreshes it before then.",
+    oauthAuthorizedAt: "When the variable was last signed in or given tokens.",
+    oauthLastError: "Why the last refresh failed, when it did.",
+    oauthAccessToken: "The access token to store. It is stored as sent, and first checked when a service uses it.",
+    oauthRefreshToken:
+      "The refresh token Infisical uses to get new access tokens. Without one, the variable stops working when the access token expires.",
+    oauthTokenExpiresAt: "When the access token expires, as an ISO 8601 date and time.",
+    oauthClientSecret:
+      "The client secret of your own OAuth app, if it has one. Stored with the tokens and never returned.",
+    tokens:
+      "Tokens you already hold, for an OAuth variable set up by hand. They are stored as sent, replacing any the variable held, and first checked when a service uses them.",
+    signIn:
+      "Start a sign-in as the variable is created. The response then carries `signIn`, with the link to send the user to. Leave it out to start one later.",
+    signInClientSecret:
+      "The client secret of your own OAuth app, for a variable with a `clientId`. Leave it out on a reconnect to keep the stored one, or for an app with no secret.",
+    signInStart:
+      "The sign-in started with the variable, or null when none was asked for. Its `authorization` is null when the variable needs more settings first.",
+    signInError:
+      "Present only when `signIn` was sent and the variable was created but its sign-in couldn't be started. `signIn` is then null: start a new sign-in for the variable.",
+    signInAuthorization:
+      "The sign-in, or null when the variable needs `clientId` (`registrationRequired`) or endpoints set by hand (`manualSetupRequired`) first.",
+    signInAuthorizationId: "The ID of the sign-in.",
+    signInAuthorizeUrl:
+      "Send the user to this URL to sign in with the provider. The provider then redirects to `redirectUri` with `state` and `code`, for your callback to send to the complete endpoint.",
+    signInExpiresAt: "When the sign-in link stops working, 10 minutes after it was made.",
+    signInRegistrationRequired:
+      "True when the provider can't register a client by itself, or refused to. Set `clientId` on the variable to your own OAuth app, then start the sign-in again.",
+    signInManualSetupRequired:
+      "True when discovery found no endpoints Infisical can trust: it only guessed them, or the provider's metadata names another issuer. Nothing was sent to them. Check `prefill`, set the endpoints on the variable by hand, then start the sign-in again.",
+    signInPrefill: "What discovery found, as a starting point for the endpoints to set by hand. Null otherwise.",
+    signInPrefillIssuer: "The issuer the provider's metadata names, if any.",
+    signInPrefillScopes: "Scopes the provider lists.",
+    signInRedirectUri:
+      "Where the provider sends the user back after signing in: the variable's `redirectUri`, or Infisical's callback page. Register it with your OAuth app.",
+    completeState:
+      "The `state` value from the provider's redirect. It names the sign-in, which must have been started for this variable by you.",
     revealedValue: "The variable's value.",
     orderBy: "What to sort variables by: key, or serviceCount for how many services use each one.",
     orderDirection: "Which way to sort: asc or desc.",
@@ -5089,6 +5819,8 @@ export const AGENT_VAULT = {
     latestVersion: "The number of the skill's newest version.",
     accessBundles:
       "The access bundles the skill is in, ordered by name. A member sees only the bundles they have been granted.",
+    isGranted:
+      "Whether you hold a grant on the skill itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
     accessBundleId: "The ID of an access bundle the skill is in.",
     accessBundleName: "The name of the access bundle.",
     createdAt: "When the skill was added.",
@@ -5115,14 +5847,20 @@ export const AGENT_VAULT = {
     addSkillIds:
       "The IDs of the skills to add to the access bundle. If any is missing, or the bundle would hold more than 25 skills, none are added.",
     addedSkills: "The skills the request added to the access bundle.",
-    addSkippedSkills: "The skills the request named that were already in the access bundle. They're left as they are.",
+    addSkippedSkills: "The skills in the request that were already in the access bundle. They're left as they are.",
     search: "Match skills whose name or description contains this text.",
     nameFilter: "Return only the skill with exactly this name.",
+    granted:
+      "true lists only skills granted to you, on the skill itself or through an access bundle, directly or through a group, leaving out ones an admin reaches only through their role. Can't be combined with onBehalfOfUserId or onBehalfOfUserEmail.",
     limit: "The maximum number of skills to return. Defaults to 20.",
     offset: "How many skills to skip.",
     totalCount: "How many skills match the filters, across every page.",
     sessionSkills:
-      "The latest version of each skill on the session's access bundles that the session's owner can still reach, plus the built-in infisical-agent-vault skill unless includeBuiltin is false, ordered by name.",
+      "The latest version of each skill on the session's access bundle and of each project skill the session was created with, while the session's owner can still reach them, every skill sent with the session, and the built-in infisical-agent-vault skill unless includeBuiltin is false, ordered by name. When a skill sent with the session has the same name as a skill from the project, the project's skill is returned and the sent one is left out.",
+    onBehalfOfUserId:
+      "List the skills a session on behalf of this user could use: those granted to both the user and your machine identity, on the skill itself or through the same access bundle. accessBundles then lists those shared bundles, and isGranted says whether both hold a grant on the skill itself. Only a machine identity whose delegation covers the user can do this. Set this or onBehalfOfUserEmail, not both.",
+    onBehalfOfUserEmail:
+      "Like onBehalfOfUserId, naming the user by email address instead. Set this or onBehalfOfUserId, not both.",
     includeBuiltin:
       "Whether to include infisical-agent-vault, the built-in skill that tells an agent how to work behind the Agent Vault proxy. Defaults to true.",
     isBuiltin:
@@ -5130,8 +5868,43 @@ export const AGENT_VAULT = {
     builtinName: "The name of the built-in skill, `infisical-agent-vault`. A skill in the library can't use this name.",
     builtinDescription: "What the built-in skill is for, taken from the `description` in its SKILL.md."
   },
+  HOOK: {
+    hookId: "The ID of the hook.",
+    projectId: "The ID of the Agent Vault project the hook is in.",
+    name: "The name of the hook, unique in the project. Lowercase letters, numbers and hyphens.",
+    description: "What the hook is for.",
+    updateDescription: "What the hook is for. Send null to remove it.",
+    descriptionRead: "What the hook is for, or null when it has no description.",
+    url: "Where the proxy sends each check: an `https://` or `http://` URL of at most 2048 characters, without a username, password, query string or fragment. Over `http://`, checks and answers are sent unencrypted.",
+    secret:
+      "The key the proxy signs each check with, so your server can tell the check came from the proxy. 32 to 512 printable ASCII characters with no spaces, used exactly as given. Never returned once saved.",
+    updateSecret:
+      "A new key for the proxy to sign each check with. 32 to 512 printable ASCII characters with no spaces, used exactly as given. Leave it out to keep the saved one. Never returned once saved.",
+    usedBy: "The project's services that use the hook, by name. Set a service's hook on the service.",
+    serviceHook:
+      "A saved hook of the project for the proxy to ask before it sends this service's requests, by name. Narrow it with `methods` and `paths` (HTTP) or `tools` (MCP), or leave those out to ask about every request, or every connection for a database or SSH service. Needs permission to read hooks.",
+    updateServiceHook:
+      "The saved hook for the proxy to ask before it sends this service's requests, by name, with its narrowing. Replaces the service's hook and narrowing. Send null to remove the hook, or leave it out to keep the current one. Needs permission to read hooks to set one.",
+    inlineServiceHook:
+      "A saved hook of the project for the proxy to ask before it sends this service's requests, by name. Narrow it with `methods` and `paths` (HTTP) or `tools` (MCP), or leave those out to ask about every request, or every connection for a database or SSH service. Needs permission to read hooks.",
+    serviceHookName: "The name of a saved hook in the project.",
+    serviceHookMethods:
+      "HTTP services only: ask the hook only about these methods. With `paths`, a request must match both. Leave it out to ask about every method.",
+    serviceHookPaths:
+      "HTTP services only: ask the hook only about paths that start with one of these prefixes, compared by whole segment like a service's allowed path prefixes. Leave it out to ask about every path.",
+    serviceHookTools:
+      "MCP services only: ask the hook only about calls to these tools. Can't be sent with `methods` or `paths`. Leave it out to ask about every tool.",
+    serviceHookRead:
+      "The saved hook the proxy asks before it sends this service's requests, and which requests it is asked about. No `methods`, `paths` or `tools` means every request. Null when the service has none. Left out for callers who can't read hooks.",
+    createdAt: "When the hook was created.",
+    updatedAt: "When the hook was last changed.",
+    search: "Match hooks whose name or URL contains this text.",
+    limit: "The maximum number of hooks to return. Defaults to 20.",
+    offset: "How many hooks to skip.",
+    totalCount: "How many hooks match the filters, across every page."
+  },
   MEMBER: {
-    grantedAt: "When the access bundle was granted.",
+    grantedAt: "When the grant was made.",
     userId: "The ID of the user whose Agent Vault membership this is.",
     identityId: "The ID of the machine identity whose Agent Vault membership this is.",
     groupId: "The ID of the group whose Agent Vault membership this is.",
@@ -5178,6 +5951,38 @@ export const AGENT_VAULT = {
     search: "Match members by name, username or email address.",
     limit: "The maximum number of members to return.",
     offset: "How many members to skip."
+  },
+  SERVICE_MEMBER: {
+    userIds: "The IDs of the users to grant the service to.",
+    machineIdentityIds: "The IDs of the machine identities to grant the service to.",
+    groupIds: "The IDs of the groups to grant the service to.",
+    revokeUserIds: "The IDs of the users to revoke the service from.",
+    revokeMachineIdentityIds: "The IDs of the machine identities to revoke the service from.",
+    revokeGroupIds: "The IDs of the groups to revoke the service from.",
+    skipped: "The requested grantees who already held a direct grant on the service and were left as they were.",
+    revokeSkipped: "The requested grantees who held no direct grant on the service, so nothing was revoked.",
+    otherAccess: "How the member can use the service apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every service.",
+    otherAccessBundles:
+      "The access bundles that hold the service and are granted to the member or to a group the member is in.",
+    otherAccessGroups: "The groups the member is in that have a direct grant on the service."
+  },
+  SKILL_MEMBER: {
+    userIds: "The IDs of the users to grant the skill to.",
+    machineIdentityIds: "The IDs of the machine identities to grant the skill to.",
+    groupIds: "The IDs of the groups to grant the skill to.",
+    revokeUserIds: "The IDs of the users to revoke the skill from.",
+    revokeMachineIdentityIds: "The IDs of the machine identities to revoke the skill from.",
+    revokeGroupIds: "The IDs of the groups to revoke the skill from.",
+    skipped: "The requested grantees who already held a direct grant on the skill and were left as they were.",
+    revokeSkipped: "The requested grantees who held no direct grant on the skill, so nothing was revoked.",
+    otherAccess: "How the member can use the skill apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every skill.",
+    otherAccessBundles:
+      "The access bundles that hold the skill and are granted to the member or to a group the member is in.",
+    otherAccessGroups: "The groups the member is in that have a direct grant on the skill."
   },
   AVAILABLE_MEMBER: {
     actorTypeFilter: "List only users, only groups or only machine identities.",
@@ -5235,6 +6040,31 @@ export const AGENT_VAULT = {
       "The SHA-256 digest of the encrypted chunk, including its IV, as base64 without padding. The bucket refuses an upload with a different digest.",
     recordCount: "The number of requests recorded in the chunk.",
     decisionCounts: "How many of the chunk's requests had each outcome. Sent only by CLI versions that count them.",
+    llmUsage:
+      "The tokens of the chunk's requests to LLM providers (Anthropic and OpenAI), read by the proxy from each provider's response. Sent only by CLI versions that count them. Usage that fails validation is dropped; the chunk is still accepted.",
+    llmCalls:
+      "The chunk's LLM calls, summed per provider, model, speed, service tier, inference region and prompt band. A request counts once, under the model that answered it; a model that only ran an earlier step (a fallback or compaction step) carries tokens and no requests.",
+    llmCallCount:
+      "The calls summed into this entry, one for each step a provider ran. Sent only by CLI versions that count them; defaults to the entry's requests.",
+    llmUnknown: "The chunk's LLM requests whose tokens the proxy couldn't read, counted per provider and reason.",
+    llmProvider: "The LLM provider: `anthropic` or `openai`.",
+    llmModel: "The model, as the provider named it in its response.",
+    llmSpeed: "The speed the provider reported, such as `standard` or `fast`.",
+    llmServiceTier: "The service tier the provider reported, such as `standard`, `default` or `flex`.",
+    llmInferenceGeo: "The inference region the provider reported, such as `global` or `us`.",
+    llmPromptBand:
+      "The size of each request's prompt (input, cached and cache-write tokens together): `up_to_100k`, `up_to_200k`, `up_to_272k` or `over_272k`. Some models charge more per token above a prompt size.",
+    llmRequests: "How many requests this entry counts.",
+    llmInputTokens: "Input tokens that were not read from or written to a cache.",
+    llmOutputTokens: "Output tokens, including thinking or reasoning tokens.",
+    llmCacheReadInputTokens: "Input tokens read from the provider's prompt cache.",
+    llmCacheWrite5mInputTokens: "Input tokens written to the provider's prompt cache for 5 minutes.",
+    llmCacheWrite1hInputTokens: "Input tokens written to the provider's prompt cache for 1 hour.",
+    llmCacheWrite30mInputTokens: "Input tokens written to OpenAI's prompt cache for 30 minutes.",
+    llmCacheWrite12hInputTokens: "Input tokens written to OpenAI's prompt cache for 12 hours.",
+    llmWebSearchRequests: "Web searches the provider ran for these requests.",
+    llmUnknownReason:
+      "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",
     brokeredCount: "The number of requests in the chunk the proxy added a credential, header or substituted value to.",
     passthroughCount: "The number of requests in the chunk the proxy forwarded without changing them.",
     blockedCount: "The number of requests in the chunk the proxy refused.",
@@ -5286,15 +6116,70 @@ export const AGENT_VAULT = {
     sessionId: "The ID of the session.",
     revokedAt: "When the session was revoked.",
     accessBundle:
-      "The name of the access bundle this session carries. Leave it out to start a session with services of its own only.",
-    accessBundleRead: "The access bundle this session carries. Null for a session with services of its own only.",
+      "The name of the access bundle this session carries. Leave it out to start a session that has only services and skills, from the project or sent with it.",
+    accessBundleRead: "The access bundle this session carries. Null for a session without an access bundle.",
+    services:
+      "The services this session reaches besides its access bundle's. Each entry is either the name of a service in the project, up to 50, or a service sent inline, up to 30. Names must be unique across the list. If a name repeats, the request fails with a 422 error that says which one.",
+    serviceName:
+      "The name of a service in this project. An Agent Vault admin can use any of them, and a member only a service in an access bundle granted to them. A session on behalf of a user can use only a service in an access bundle granted to both the user and the machine identity. On every request, the session reaches the service only while its owner still does.",
+    servicesRead:
+      "The services from the project and the services sent with this session, in the order they were sent. Inline services are listed without their secrets. Its access bundle's services aren't listed here. Empty when the session carries only an access bundle.",
+    serviceIdRead: "The ID of the project service.",
+    serviceNameRead: "The name of the project service.",
+    serviceTypeRead: "The type of the project service.",
+    serviceHostPatternRead:
+      "The host the project service matches, for an HTTP or MCP service. Null for a database or SSH service, which has no host pattern.",
+    serviceIsInline: "Whether the service was sent with this session (true) or is a service from the project (false).",
+    skills:
+      "The skills an agent gets in this session besides its access bundle's. Each entry is either the name of a skill in the project, up to 20, or a skill sent inline, up to 5. Names must be unique across the list. If a name repeats, the request fails with a 422 error that says which one.",
+    skillName:
+      "The name of a skill in this project. An Agent Vault admin can use any of them, and a member only a skill in an access bundle granted to them. A session on behalf of a user can use only a skill in an access bundle granted to both the user and the machine identity. Each time an agent asks for the session's skills, it gets the skill's latest version, and only while the session's owner can still use it.",
+    inlineSkills:
+      "A skill sent with this session, alongside its access bundle's skills and the skills from the project. Up to 5. Each takes the same files as a skill added to the project, with its name and description read from SKILL.md, and the files of every skill sent with the session share the 2 MB request limit. It belongs to this session only and can't be edited. If its name matches a skill in the access bundle, the request fails with a 400 error. If a skill from the project takes its name later, for example by joining the access bundle, the agent gets that skill instead. Its files are deleted when the session is revoked, or within an hour after it expires.",
+    skillsRead:
+      "The skills from the project and the skills sent with this session, in the order they were sent. Its access bundle's skills aren't listed here. Empty when the session has no skills besides its access bundle's.",
+    skillId: "The ID of the skill in the project, or of the skill sent with this session.",
+    skillNameRead: "The name of the skill.",
+    skillDescription: "What the skill is for, from the `description` in its SKILL.md.",
+    skillIsInline: "Whether the skill was sent with this session (true) or is a skill from the project (false).",
+    inlineSkillSha256: "The SHA-256 digest of the skill's files, as hex. An agent gets the files with the same digest.",
+    inlineSkillSizeBytes: "The total size of the skill's files in bytes.",
+    inlineSkillFileCount: "How many files the skill has.",
     stats:
       "How many requests went through this session, as counted by the proxy when it uploads session logs. Null when no logs were uploaded for the session, for example while session logs are off.",
     statsRequests: "Every request the proxy recorded for this session, whatever its decision.",
     statsBrokered:
       "The requests the proxy sent with a credential attached. Null when a proxy didn't report it for any of the session's logs.",
+    llmUsage:
+      "The session's requests to LLM providers (Anthropic and OpenAI) and their estimated cost, as counted by the proxy when it uploads session logs. Null when no LLM requests were recorded, for example while session logs are off or with a CLI version that doesn't count them.",
+    llmEstimatedCostUsd:
+      "The estimated cost in US dollars, at the providers' list API prices when the proxy uploaded each log. It doesn't include negotiated discounts or credits, and for a subscription such as Claude Pro or Max it is what the same usage would cost on the API. Requests with unknown usage or no list price are left out.",
+    llmModelEstimatedCostUsd:
+      "The estimated cost of this model's requests in US dollars, at list API prices. Requests with no list price are left out.",
+    llmRequests: "The number of LLM requests.",
+    llmInputTokens: "Input tokens that were not read from or written to a cache.",
+    llmOutputTokens: "Output tokens, including thinking or reasoning tokens.",
+    llmCacheReadInputTokens: "Input tokens read from the provider's prompt cache.",
+    llmCacheWriteInputTokens: "Input tokens written to the provider's prompt cache.",
+    llmWebSearchRequests: "Web searches the provider ran.",
+    llmUnpricedRequests:
+      "Requests whose model, speed, service tier or region has no list price in Infisical, so they are left out of the estimated cost. Their tokens are still counted.",
+    llmCalls:
+      "Calls this model ran, one for each step of a request. More than requests when the model ran an earlier step, such as a declined attempt before a fallback.",
+    llmUnpricedCalls:
+      "Calls this model ran whose model, speed, service tier or region has no list price in Infisical, so their tokens are left out of the estimated cost.",
+    llmUnknownRequests:
+      "Requests whose tokens the proxy couldn't read, so they are left out of the token counts and the estimated cost.",
+    llmModels: "Usage per provider and model, most expensive first.",
+    llmProvider:
+      "The LLM provider, such as `anthropic` or `openai`. `other` holds the usage past the session's limits (100 usage entries, 16 reasons).",
+    llmModel:
+      "The model, as the provider named it. Null when the provider's response didn't name one, and for the `other` entry, which holds the usage past the session's limit.",
+    llmUnknown: "Requests whose tokens the proxy couldn't read, per provider and reason.",
+    llmUnknownReason:
+      "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",
     inlineServices:
-      "Services this session carries itself, alongside its access bundle's or without one. Agent Vault admins only, up to 20. Each takes the same fields as a service in an access bundle, with three differences: the name is optional, every value is sent exactly as given because variables aren't available, and no field can be left to members. They belong to this session only and can't be edited. Their credentials, custom header values and substitution values are deleted when the session is revoked, or within an hour after it expires.",
+      "A service sent with this session, alongside its access bundle's services and the services from the project. Agent Vault admins only, up to 30. Each takes the same fields as a service in an access bundle, with three differences: the name is optional, every value is sent exactly as given because variables aren't available, and no field can be left to members. They belong to this session only and can't be edited. Their credentials, custom header values and substitution values are deleted when the session is revoked, or within an hour after it expires.",
     inlineServiceName:
       "A name for the service, shown in session logs and in the proxy's error messages. Lowercase letters, numbers and hyphens. Leave it out and the service goes by its first host. Either way, it can't match the name of another service in the session or in its access bundle.",
     inlineServiceValue:
@@ -5307,7 +6192,20 @@ export const AGENT_VAULT = {
       "The user the proxy logs in as, sent exactly as given. Services sent with a session can't use variables, so it can't wrap text in double braces. Never returned.",
     inlineNativePassword:
       "The password the proxy logs in with, sent exactly as given. Services sent with a session can't use variables, so it can't wrap text in double braces. Never returned.",
-    inlineMcpCredential: "The credential the proxy attaches to requests to the MCP server, a bearer token.",
+    inlineMcpCredential:
+      "The credential the proxy attaches to requests to the MCP server: a bearer token, or OAuth from an OAuth variable or tokens you send.",
+    inlineOauthVariable:
+      "The key of a global OAuth variable whose sign-in the service sends. Takes `read-value` on variables. Leave out the token and provider fields when you send it. If the variable is deleted while the session is live, the proxy refuses requests to the service.",
+    inlineOauthAccessToken:
+      "An OAuth access token you already hold, sent with the provider's `authorizationEndpoint`, `tokenEndpoint`, `clientId` and `scopes` instead of `variable`. Infisical refreshes it in place while the session lasts and deletes it with the session's other secrets. Never returned.",
+    inlineOauthRefreshToken:
+      "The refresh token for `accessToken`, if you have one. Without it, the token can't be refreshed. Never returned.",
+    inlineOauthExpiresAt:
+      "When `accessToken` expires, as an ISO 8601 date. Without it, the token is refreshed only after the server rejects it.",
+    inlineOauthSource:
+      "Where the tokens come from: `variable` (an OAuth variable's sign-in) or `inline` (sent with the session).",
+    inlineOauthVariableRead:
+      "The OAuth variable whose sign-in the service sends. Absent once the variable is deleted, and for callers without `read` on variables.",
     inlineCustomHeaders:
       "Additional headers the proxy attaches to every request to this service, on top of the credential. Up to 20.",
     inlineSubstitutions: "Placeholders the proxy swaps for a real secret before forwarding. Up to 20.",
@@ -5324,14 +6222,16 @@ export const AGENT_VAULT = {
     inlineServiceId: "The ID of the service sent with this session.",
     inlineServiceNameRead:
       "The name the service was sent with, or its first host if it was sent without one. Shown in session logs and in the proxy's error messages.",
-    inlineHook:
-      "A server of yours that the proxy asks before it sends each request to this service, or opens each connection for a database or SSH service. Its signing secret is deleted when the session ends.",
-    inlineHookRead: "The service's hook, or null when it was sent without one. Its signing secret is never returned.",
     ttl: "How long the session lasts: a duration such as 30m, 8h or 7d (at least 1m), or never. Defaults to 7d, or to 1h for a session started on behalf of a user.",
     label:
       "A short description of what the session is for, such as `nightly deploy` or `support ticket triage`. Up to 128 characters, without line breaks, tabs, or invisible characters. Shown wherever the session is listed.",
     updateLabel:
-      "The new label for the session, up to 128 characters, without line breaks, tabs, or invisible characters. Send null or an empty string to remove the label. You can't change the label once the session's owner, or the user it was started on behalf of, is deleted.",
+      "The new label for the session, up to 128 characters, without line breaks, tabs, or invisible characters. Send null or an empty string to remove the label. Leave it out to keep the current label. You can't change the label once the session's owner, or the user it was started on behalf of, is deleted.",
+    metadata:
+      "Key/value pairs that describe the session, such as a run ID, a ticket or the end user an agent works for, so whoever reads the session later can tell what it was for. Up to 20 entries. Each key is 1 to 255 characters and each value 1 to 1020, without line breaks, tabs, or invisible characters. A key can't contain `=`. Keys and values are trimmed, and each key can be used once.",
+    metadataRead: "The session's metadata, as key/value pairs. Empty when it has none.",
+    updateMetadata:
+      "The session's new metadata. It replaces every existing entry, so send the full set you want to keep, or an empty object to remove them all. Leave it out to keep the current metadata. Up to 20 entries, with the same rules as at creation, so a value can't be empty and a key can't contain `=`. You can't change the metadata once the session's owner, or the user it was started on behalf of, is deleted.",
     onBehalfOf:
       "Start the session on behalf of a user instead of yourself. Only a machine identity whose delegation covers the user can do this. The session can use only an access bundle that both the user and the machine identity can use, and it uses the user's personal values. The session still belongs to the machine identity, so only the machine identity and Agent Vault admins can see it and its session logs, not the user. Name the user by userId or by userEmail, not both.",
     onBehalfOfUserId: "The ID of the user to start the session on behalf of.",
@@ -5343,6 +6243,8 @@ export const AGENT_VAULT = {
       "Filter by session status: `active`, `revoked` or `expired`. Separate several with commas to match any of them.",
     search:
       "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, or access bundle name.",
+    metadataFilter:
+      "Filter by metadata, as `key=value`, such as `metadata=runId=8812`. Repeat the parameter to filter by several entries; a session must match all of them. Keys and values match exactly, after trimming, and a value can't be empty. Up to 20 entries.",
     limit: "The maximum number of sessions to return.",
     offset: "How many sessions to skip.",
     actorType: "Whether the session belongs to a user or a machine identity.",
@@ -5425,8 +6327,24 @@ export const AGENT_VAULT = {
       "The access bundles this user can use and the machine identity can't, so the machine identity can't start sessions over them on the user's behalf. For an Agent Vault admin, this is every access bundle the machine identity can't use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
     groupMissingAccessBundles:
       "The access bundles granted to this group, or every bundle if the group has the Admin role, that the machine identity can't use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    missingServices:
+      "The services that users the delegation covers are granted directly and the machine identity can't use on their behalf, leaving out services in missingAccessBundles. A session on behalf of a user can use a service only if both are granted it the same way, on the service itself or through the same access bundle. With all-members, this is every such service an Agent Vault admin could use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    userMissingServices:
+      "The services granted directly to this user that the machine identity can't use on the user's behalf, leaving out services in this user's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    groupMissingServices:
+      "The services granted directly to this group, or every service if the group has the Admin role, that the machine identity can't use on its members' behalf, leaving out services in this group's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    missingSkills:
+      "The skills that users the delegation covers are granted directly and the machine identity can't use on their behalf, leaving out skills in missingAccessBundles. With all-members, this is every such skill an Agent Vault admin could use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    userMissingSkills:
+      "The skills granted directly to this user that the machine identity can't use on the user's behalf, leaving out skills in this user's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    groupMissingSkills:
+      "The skills granted directly to this group, or every skill if the group has the Admin role, that the machine identity can't use on its members' behalf, leaving out skills in this group's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
+    serviceId: "The ID of the service.",
+    serviceName: "The name of the service.",
+    skillId: "The ID of the skill.",
+    skillName: "The name of the skill.",
     createdAt: "When the delegation was set up.",
     updatedAt: "When the delegation was last saved.",
     limit: "The maximum number of delegations to return.",
@@ -5447,6 +6365,23 @@ export const AGENT_VAULT = {
     limit: "The maximum number of users and groups to return.",
     offset: "How many users and groups to skip.",
     totalCount: "How many users and groups match, across every page."
+  },
+  ACCESS: {
+    state:
+      "Why the organization can or can't use Agent Vault: `self-hosted` and `plan` are never limited, `open` means the plan doesn't say yet and nothing is limited, `free` means it uses the free monthly requests, and `limit-reached` means it used them all this month.",
+    allowed: "Whether agents can use Agent Vault right now. False only once the free requests for this month are used.",
+    freeUsage:
+      "The organization's free requests this month, or `null` when it isn't on the free tier or the count couldn't be read.",
+    used: "How many free requests the organization used this month.",
+    limit: "How many free requests the organization gets each month.",
+    resetsAt: "When the free requests start again, at the start of next month (UTC).",
+    warn: "Whether the organization used most of its free requests this month, so the UI can warn before they run out."
+  },
+  USAGE: {
+    reportId:
+      "A random ID the proxy picks for this report. Send the same ID when you resend a report, so it is counted once.",
+    endedAt: "When the period this report covers ended. Send the same time when you resend a report.",
+    brokered: "How many requests the proxy brokered in this period, from 0 to 1,000,000."
   }
 };
 
@@ -5502,11 +6437,17 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
   ruleName: "A name that tells approvers why the rule approved a request.",
   conditions: "Every condition in a rule must pass for the rule to approve.",
   conditionConnectionId:
-    "The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'.",
+    "The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.",
   conditionSubject:
-    "What the condition checks: one of the inputs' subjects, or 'requester' for the requester's own account.",
-  constraint: "Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status').",
-  values: "The values the check accepts. Several values mean any of them; checks that take no value use an empty list.",
+    "What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).",
+  conditionPrompt:
+    "For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.",
+  conditionContextConnectionIds:
+    "For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).",
+  constraint:
+    "Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.",
+  values:
+    "The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.",
   requestInputs:
     "Values for the policy's request form fields, such as a Jira ticket key or link. Malformed values are rejected.",
   requestInputValue: "The value the requester entered, such as 'PAY-123' or a link to the ticket.",
@@ -5518,8 +6459,70 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
   optionsSubject: "The subject the condition checks.",
   optionsConstraint: "The check to list values for.",
   optionsSearch: "Filters the values by this text.",
+  optionsSelected:
+    "A JSON array of the values already picked in this condition, which the options always include so each keeps its label.",
   optionsSiblings:
     "A JSON object of the values already picked in the rule's other conditions, keyed by constraint, which narrows the values listed (e.g. statuses for the picked projects)."
+};
+
+const CERT_REQUEST_POLICY_OPERATION_VALUES =
+  "Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead.";
+
+export const APPROVAL_POLICY_CERT_REQUEST = {
+  operation: `${CERT_REQUEST_POLICY_OPERATION_VALUES} Omitted, the policy is an 'issuance' policy.`,
+  updateOperation: `${CERT_REQUEST_POLICY_OPERATION_VALUES} It's set when the policy is created and can't be changed. Omitted, the policy keeps its current value. Sending the current value changes nothing, and sending the other value is refused.`,
+  matchOperation:
+    "The kind of request to match. 'issuance' matches only 'issuance' policies. 'renewal' matches the 'renewal' policy that covers the profile, or the 'issuance' policy when no 'renewal' policy does. Omitted, the request is matched as 'issuance'."
+};
+
+export const SECRET_CHANGE_POLICIES = {
+  autoApproval:
+    "Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.",
+  hasAutoApproval: "Whether the policy has auto-approval rules that can approve change requests without a review.",
+  enforceOnSecretImports:
+    "When true, imports from the same project into the folders this policy governs must respect approval policies, so changes to their values need approval. Existing imports that read their source directly are not changed and have to be recreated. Imports from other projects are not affected.",
+  LIST_IMPORTS: {
+    description:
+      "List the imports from the same project in the folders a secret change policy governs. With 'Require approval for imported secrets' on, each import that does not respect approval policies (isReplication=false) has to be recreated as one that does.",
+    sapId: "The ID of the secret change policy whose folders to list imports from.",
+    isReplicationFilter:
+      "When set, list only imports that respect approval policies (true) or only imports that read their source directly (false). Omit it to list both.",
+    imports: "The imports in folders this policy governs, leaving out folders a more specific policy governs.",
+    id: "The ID of the secret import.",
+    environment: "The environment the import is in, which is where the imported secrets are read.",
+    environmentSlug: "The slug of the environment.",
+    environmentName: "The name of the environment.",
+    secretPath: "The path of the folder the import is in.",
+    sourceEnvironment: "The environment the import reads its secrets from.",
+    sourceSecretPath: "The path of the folder the import reads its secrets from.",
+    isReplication: "True when the import respects approval policies, false when it reads its source directly."
+  }
+};
+
+export const SECRET_CHANGE_REQUESTS = {
+  SUBMIT_AUTO_APPROVAL: {
+    description:
+      "Check a secret change request against its policy's auto-approval rules. Only the user who opened the request can call this; requests opened by a machine identity are never auto-approved. Each request is checked once: a call refused before the check, such as one with a malformed field value, doesn't use it, and a request no rule approved can't be submitted again. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
+    id: "The ID of the secret change request to check.",
+    autoApprovalInputs:
+      "The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field, which the policy must have.",
+    approval: "The secret change request after the check.",
+    autoApprovedAt: "When a rule approved the request, or null when no rule approved it."
+  },
+  autoApproval:
+    "The result of the most recent auto-approval check on this request: when a rule approved it (approvedAt), and which rules and conditions passed or failed, and why. The rules, conditions and inputs are returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it; anyone else gets only approvedAt, and only when a rule approved the request. Absent when the request was never checked, or the caller can't see the results and no rule approved it.",
+  autoApprovedAt:
+    "When a rule approved the request, or null when no rule approved it. An auto-approved request needs no reviews to be merged.",
+  canSubmitAutoApproval:
+    "Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.",
+  hasFailedAutoApproval:
+    "Whether the request was checked against its auto-approval rules and no rule approved it, so it needs a review from its approvers.",
+  autoApprovalInputs:
+    "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only when canSubmitAutoApproval is true.",
+  isAutoApprovalInputRequired:
+    "Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.",
+  autoApprovalInputsRequiredTogether:
+    "Whether every rule that reads a request form field reads all of autoApprovalInputs, so a rule can approve the request only when each field has a value. False when the caller can't submit the request."
 };
 
 export const HONEY_TOKENS = {
@@ -5539,4 +6542,11 @@ export const AWS_HONEY_TOKENS = {
     unavailableReason:
       "Why this AWS account cannot be used now, or null when it can. For `instance`: `instance-not-configured` means the instance has no managed signing key, `incomplete-aws-credentials` means only one of the managed AWS access key ID and secret access key is set, and `invalid-role-arn` means the managed role ARN is not an IAM role ARN. For `organization`: `account-not-connected` means your organization has not connected an AWS account, and `stack-verification-pending` means the CloudFormation stack is not verified yet."
   }
+};
+
+export const ORG_AI_CONFIG = {
+  connectionId:
+    "The ID of the organization-level Anthropic App Connection the organization's AI features use. Null turns AI features off.",
+  model: "The ID of the Anthropic model to use, such as 'claude-sonnet-4-5'. Required when connectionId is set.",
+  connectionName: "The name of the App Connection."
 };

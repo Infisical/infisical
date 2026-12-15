@@ -9,6 +9,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/fakes/webhook"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -170,5 +171,71 @@ func TestAlert_Create(t *testing.T) {
 		require.Equal(t, map[string]any{"alertBefore": "7d"}, got.JSON200.Alert.Condition)
 		require.Len(t, got.JSON200.Alert.Channels, 1)
 		require.Equal(t, sink.URL, got.JSON200.Alert.Channels[0].Config["url"])
+	})
+
+	t.Run("should keep a certificate expiry alert's application scope, lead time and channel", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		app := pki.NewApplication(t, pki.CertManager(t, tn))
+		sink := fixture.NewWebhookSink(t, tn, webhook.Service)
+		condition := map[string]any{"alertBefore": "14d", "applicationIds": []any{app.ID.String()}}
+
+		// Action
+		alertID := fixture.NewCertificateExpiryAlert(t, tn.Admin, app.ID, "14d", sink.URL)
+
+		// Assert
+		got, err := tn.Admin.API.GetAlertByIdWithResponse(t.Context(), alertID)
+		require.NoError(t, err)
+		require.NotNilf(t, got.JSON200, "reading the alert returned %d: %s", got.StatusCode(), apierr.Body(got.Body))
+		require.Equal(t, "scheduled", got.JSON200.Alert.TriggerType)
+		require.Equal(t, condition, got.JSON200.Alert.Condition)
+		require.Len(t, got.JSON200.Alert.Channels, 1)
+		require.Equal(t, sink.URL, got.JSON200.Alert.Channels[0].Config["url"])
+	})
+}
+
+func TestAlert_Description(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	// Only Cert Manager alerts send their description. Other alerts could already save one as a note.
+	t.Run("should leave a machine identity alert's saved description out of the webhook", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		bot := tn.NewMachineIdentity(t)
+		sink := fixture.NewWebhookSink(t, tn, webhook.Service)
+		newAlert(t, tn.Admin, alertBody{
+			Name: "auth changes", Description: "Rotate the CI credential.", ResourceType: identityAuthentication,
+			ResourceID: bot.ID.String(), EventType: authMethodChanged, Channels: []channel{webhookChannel(sink.URL)},
+		})
+
+		// Action
+		addClientSecret(t, tn, bot, "ci-deploy")
+
+		// Assert
+		d := expectDelivery(t, sink)
+		require.Nil(t, d.Data.Alert.Description)
+	})
+
+	t.Run("should leave the description out of a machine identity channel test", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		bot := tn.NewMachineIdentity(t)
+		sink := fixture.NewWebhookSink(t, tn, webhook.Service)
+
+		// Action
+		res := testWebhookChannel(t, tn.Admin, bot.ID, sink.URL, "Unsaved text from the alert form")
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "testing the channel returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.True(t, res.JSON200.Success)
+		d := expectDelivery(t, sink)
+		require.Nil(t, d.Data.Alert.Description)
 	})
 }

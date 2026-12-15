@@ -6,6 +6,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/fakes/license"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 )
 
@@ -90,7 +91,7 @@ func TestProjectTemplate_License(t *testing.T) {
 		require.Equal(t, "before", *getTemplate(t, tn, tpl.ID).Description)
 	})
 
-	t.Run("should refuse listing, reading and deleting templates after a downgrade and keep them", func(t *testing.T) {
+	t.Run("should still list, read and delete existing templates after a downgrade", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -99,20 +100,17 @@ func TestProjectTemplate_License(t *testing.T) {
 		tn.SetPlan(t, withoutTemplates)
 
 		// Action
+		listed := templateNames(t, tn)
+		got := getTemplate(t, tn, tpl.ID)
 		deleted, err := tn.Admin.API.DeleteProjectTemplateWithResponse(t.Context(), tpl.ID)
 
 		// Assert
+		spec.Why(t, "the plan gates creating and changing templates, not seeing or removing the ones an org already has")
+		require.Equal(t, []string{tpl.Name}, listed)
+		require.Equal(t, tpl.Name, got.Name)
 		require.NoError(t, err)
-		require.Equal(t, http.StatusBadRequest, deleted.StatusCode())
-		require.Equal(t, "Failed to delete project template due to plan restriction. Upgrade plan to access project templates.", deleted.JSON400.Message)
-		listed, err := tn.Admin.API.ListProjectTemplatesWithResponse(t.Context(), nil)
-		require.NoError(t, err)
-		require.Equal(t, http.StatusBadRequest, listed.StatusCode())
-		got, err := tn.Admin.API.GetProjectTemplateByIdWithResponse(t.Context(), tpl.ID)
-		require.NoError(t, err)
-		require.Equal(t, http.StatusBadRequest, got.StatusCode())
-		tn.SetPlan(t, license.Enterprise())
-		require.Equal(t, []string{tpl.Name}, templateNames(t, tn))
+		require.Equal(t, http.StatusOK, deleted.StatusCode())
+		require.Empty(t, templateNames(t, tn))
 	})
 
 	t.Run("should refuse creating a project from an existing template after a downgrade and create no project", func(t *testing.T) {

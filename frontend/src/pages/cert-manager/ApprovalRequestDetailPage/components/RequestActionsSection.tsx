@@ -17,34 +17,35 @@ import {
   FieldLabel,
   TextArea
 } from "@app/components/v3";
-import { useProjectPermission, useUser } from "@app/context";
+import { useUser } from "@app/context";
 import { usePopUp } from "@app/hooks";
-import { ApprovalPolicyType, ApproverType } from "@app/hooks/api/approvalPolicies";
+import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies";
 import {
-  ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   TApprovalRequest,
   useApproveApprovalRequest,
   useRejectApprovalRequest
 } from "@app/hooks/api/approvalRequests";
 
+import { getDecisionText } from "./decisionText";
+
 type Props = {
   request: TApprovalRequest;
+  canReview: boolean;
 };
 
-export const RequestActionsSection = ({ request }: Props) => {
+export const RequestActionsSection = ({ request, canReview }: Props) => {
   const { user } = useUser();
-  const { memberships } = useProjectPermission();
   const [comment, setComment] = useState("");
   const { handlePopUpOpen, handlePopUpToggle, popUp } = usePopUp(["approveModal", "rejectModal"]);
 
   const userId = user?.id || "";
-  const userGroups = memberships.map((el) => el.actorGroupId).filter(Boolean);
 
   const { mutateAsync: approveRequest, isPending: isApproving } = useApproveApprovalRequest();
   const { mutateAsync: rejectRequest, isPending: isRejecting } = useRejectApprovalRequest();
 
-  if (request.status !== ApprovalRequestStatus.Pending) {
+  // canReview comes from the same check the approve and reject calls run, on the step in progress.
+  if (!canReview) {
     return null;
   }
 
@@ -56,17 +57,11 @@ export const RequestActionsSection = ({ request }: Props) => {
     return null;
   }
 
-  const isApprover = currentStep.approvers.some((approver) =>
-    approver.type === ApproverType.User ? approver.id === userId : userGroups.includes(approver.id)
-  );
-
-  if (!isApprover) {
-    return null;
-  }
-
   if (request.type === ApprovalPolicyType.CertCodeSigning && request.requesterId === userId) {
     return null;
   }
+
+  const decisionText = getDecisionText(request);
 
   const hasAlreadyActed = currentStep.approvals.some(
     (approval) => approval.approverUserId === userId
@@ -160,9 +155,7 @@ export const RequestActionsSection = ({ request }: Props) => {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Approve request</DialogTitle>
-            <DialogDescription>
-              The requester gets the access described on this request as soon as you approve.
-            </DialogDescription>
+            <DialogDescription>{decisionText.approve}</DialogDescription>
           </DialogHeader>
           <Field>
             <FieldLabel>Comment (optional)</FieldLabel>
@@ -203,9 +196,7 @@ export const RequestActionsSection = ({ request }: Props) => {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Reject request</DialogTitle>
-            <DialogDescription>
-              The request is closed and the requester gets no access. They can open a new one.
-            </DialogDescription>
+            <DialogDescription>{decisionText.reject}</DialogDescription>
           </DialogHeader>
           <Field>
             <FieldLabel>Reason for rejection (optional)</FieldLabel>

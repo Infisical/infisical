@@ -1,0 +1,63 @@
+---
+title: "Revoke access"
+description: "Revoke an Agent Vault access bundle with the Node.js SDK."
+---
+
+`client.agentVault().accessBundles.revoke()` revokes an access bundle from users, machine identities, or groups. Pass at least one ID, and at most 100 in total. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+- If someone with the **Member** role no longer has any grant on the access bundle, the proxy stops attaching the bundle's credentials to their sessions and to the sessions that machine identities created on their behalf, as [Access changes](/documentation/platform/agent-vault/sessions#access-changes) describes (a session's inline services keep working, so to stop every credential, [revoke the session](/sdks/languages/node/agent-vault/revoke-session))
+- Admins can use every access bundle without a grant, so their sessions keep getting credentials after you revoke their grants (to stop one of their agents, [revoke its session](/sdks/languages/node/agent-vault/revoke-session))
+
+## Parameters
+
+<ResponseField name="accessBundleId" type="string" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="options" type="object" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="userIds" type="string[]">
+      The IDs of the users to revoke the access bundle from.
+    </ResponseField>
+    <ResponseField name="machineIdentityIds" type="string[]">
+      The IDs of the machine identities to revoke the access bundle from.
+    </ResponseField>
+    <ResponseField name="groupIds" type="string[]">
+      The IDs of the groups to revoke the access bundle from.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="RevokeAgentVaultAccessBundleResponse">
+  The revoked grants in `members`, and the users, machine identities, and groups that didn't have the access bundle in `skipped`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const { members, skipped } = await client.agentVault().accessBundles.revoke("<access-bundle-id>", {
+  userIds: ["<user-id>"], // Optional
+  machineIdentityIds: ["<machine-identity-id>"], // Optional
+  groupIds: ["<group-id>"] // Optional
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+    }
+  ],
+  "skipped": []
+}
+```
+
+</ResponseExample>

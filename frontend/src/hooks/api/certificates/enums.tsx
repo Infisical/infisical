@@ -15,7 +15,13 @@ export enum CertKeyAlgorithm {
   ECDSA_P521 = "EC_secp521r1",
   ML_DSA_44 = "ML-DSA-44",
   ML_DSA_65 = "ML-DSA-65",
-  ML_DSA_87 = "ML-DSA-87"
+  ML_DSA_87 = "ML-DSA-87",
+  MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256",
+  MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512",
+  MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512",
+  MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512",
+  MLDSA65_RSA3072_PSS_SHA512 = "MLDSA65-RSA3072-PSS-SHA512",
+  MLDSA87_ECDSA_P384_SHA512 = "MLDSA87-ECDSA-P384-SHA512"
 }
 
 export enum CrlReason {
@@ -29,6 +35,11 @@ export enum CrlReason {
   // REMOVE_FROM_CRL = "REMOVE_FROM_CRL",
   PRIVILEGE_WITHDRAWN = "PRIVILEGE_WITHDRAWN",
   A_A_COMPROMISE = "A_A_COMPROMISE"
+}
+
+export enum CertificateRevocationSource {
+  MicrosoftIntune = "microsoft-intune",
+  SameCertificate = "same-certificate"
 }
 
 export enum CertKeyUsage {
@@ -64,6 +75,25 @@ export enum CertSource {
   Issued = "issued",
   Discovered = "discovered",
   Imported = "imported"
+}
+
+// How a revocation, deletion or renewal reached Infisical.
+export enum CertificateChangeVia {
+  Ui = "ui",
+  Api = "api",
+  Terraform = "terraform",
+  Cli = "cli",
+  KubernetesOperator = "kubernetes-operator",
+  Sdk = "sdk",
+  ApprovalRequest = "approval-request",
+  AutoRenewal = "auto-renewal",
+  ExpiredCertificateCleanup = "expired-certificate-cleanup",
+  MicrosoftIntune = "microsoft-intune",
+  CertificateAuthority = "certificate-authority",
+  CodeSigningCleanup = "code-signing-cleanup",
+  Est = "est",
+  Scep = "scep",
+  MicrosoftAutoenrollment = "microsoft-autoenrollment"
 }
 
 export enum CertificateRequestStatus {

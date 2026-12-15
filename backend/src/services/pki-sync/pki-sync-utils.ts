@@ -1,12 +1,15 @@
 import { Knex } from "knex";
 
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
+import { linkRenewedCertificate } from "../certificate/certificate-fns";
 import { TPkiApplicationDALFactory } from "../pki-application/pki-application-dal";
+import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
+import { inheritMetadataFromReplacedCertificate } from "../resource-metadata/resource-metadata-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { PkiSync } from "./pki-sync-enums";
 import { hasAnyPkiSyncFilter } from "./pki-sync-filter-fns";
@@ -17,7 +20,7 @@ import {
   describePkiSyncApplication,
   TPkiSyncReconcileTarget
 } from "./pki-sync-filter-reconcile-fns";
-import { assertPkiSyncCanHoldCertificateCount } from "./pki-sync-fns";
+import { assertPkiSyncCanHoldCertificateCount, countLivePkiSyncCertificates } from "./pki-sync-fns";
 import {
   TPkiSyncFilters,
   TQueuePkiSyncRemoveCertificatesByIdDTO,
@@ -61,21 +64,25 @@ export const triggerAutoSyncForCertificate = async (
     certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findPkiSyncIdsByCertificateId">;
     pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
     pkiSyncQueue: TPkiSyncRunQueue;
-  }
+  },
+  tx?: Knex
 ) => {
   try {
-    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId);
+    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId, tx);
 
     if (pkiSyncIds.length === 0) {
       return;
     }
 
-    const allPkiSyncs = await dependencies.pkiSyncDAL.find({
-      isAutoSyncEnabled: true,
-      $in: {
-        id: pkiSyncIds
-      }
-    });
+    const allPkiSyncs = await dependencies.pkiSyncDAL.find(
+      {
+        isAutoSyncEnabled: true,
+        $in: {
+          id: pkiSyncIds
+        }
+      },
+      tx
+    );
 
     const syncPromises = allPkiSyncs.map((pkiSync) =>
       dependencies.pkiSyncQueue.queuePkiSyncSyncCertificatesById({ syncId: pkiSync.id })
@@ -98,6 +105,30 @@ export const queueCertificateFilterReconcile = async (
       error,
       `Failed to queue a filter reconcile [certificateId=${certificateId}] [applicationId=${applicationId}]`
     );
+  }
+};
+
+// Runs after the transaction that linked a renewal: delivers the new certificate to the syncs it took over and
+// drops the certificate it replaced from the syncs whose filters it no longer matches.
+export const syncRenewedCertificate = async (
+  {
+    renewedCertificateId,
+    replacedCertificateId,
+    applicationId
+  }: { renewedCertificateId: string; replacedCertificateId: string; applicationId?: string | null },
+  dependencies: Parameters<typeof triggerAutoSyncForCertificate>[1] & {
+    certificateSyncDAL: Pick<TCertificateSyncDALFactory, "primaryNode">;
+    pkiSyncQueue: Pick<TPkiSyncQueueForReconcile, "queuePkiSyncLinkMatchingCertificates">;
+  }
+) => {
+  // The new certificate's sync links were written a moment ago, so a replica may not have them yet.
+  await triggerAutoSyncForCertificate(
+    renewedCertificateId,
+    dependencies,
+    dependencies.certificateSyncDAL.primaryNode()
+  );
+  if (applicationId) {
+    await queueCertificateFilterReconcile(replacedCertificateId, applicationId, dependencies.pkiSyncQueue);
   }
 };
 
@@ -154,19 +185,27 @@ export const triggerSyncsForDeletedCertificate = async (
   }
 };
 
+export type TRenewedCertificateSyncDAL = Pick<
+  TCertificateSyncDALFactory,
+  | "findPkiSyncIdsByCertificateId"
+  | "addCertificates"
+  | "findByPkiSyncAndCertificate"
+  | "updateSyncMetadata"
+  | "clearSyncMetadataFlag"
+>;
+
 export const addRenewedCertificateToSyncs = async (
   oldCertificateId: string,
   newCertificateId: string,
   dependencies: {
-    certificateSyncDAL: Pick<
-      TCertificateSyncDALFactory,
-      "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
-    >;
+    certificateSyncDAL: TRenewedCertificateSyncDAL;
   },
-  tx?: Knex
+  tx?: Knex,
+  allowedPkiSyncIds?: Set<string>
 ) => {
   try {
-    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(oldCertificateId, tx);
+    const rawPkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(oldCertificateId, tx);
+    const pkiSyncIds = allowedPkiSyncIds ? rawPkiSyncIds.filter((id) => allowedPkiSyncIds.has(id)) : rawPkiSyncIds;
 
     if (pkiSyncIds.length === 0) {
       return;
@@ -193,7 +232,7 @@ export const addRenewedCertificateToSyncs = async (
       const oldSyncMetadata = oldCertificateRecord?.syncMetadata as { isDefault?: boolean } | null;
       if (oldSyncMetadata?.isDefault) {
         await dependencies.certificateSyncDAL.updateSyncMetadata(pkiSyncId, newCertificateId, { isDefault: true }, tx);
-        await dependencies.certificateSyncDAL.updateSyncMetadata(pkiSyncId, oldCertificateId, null, tx);
+        await dependencies.certificateSyncDAL.clearSyncMetadataFlag(pkiSyncId, "isDefault", tx, [oldCertificateId]);
       }
     });
     await Promise.all(addPromises);
@@ -203,6 +242,109 @@ export const addRenewedCertificateToSyncs = async (
     logger.error(error, `Failed to add renewed certificate ${newCertificateId} to syncs:`);
     throw error;
   }
+};
+
+export const findApplicationSyncIdsLinkedToCertificate = async (
+  { certificateId, applicationId }: { certificateId: string; applicationId: string },
+  dependencies: {
+    certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findPkiSyncIdsByCertificateId">;
+    pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  },
+  tx?: Knex
+): Promise<string[]> => {
+  const linkedSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId, tx);
+  if (linkedSyncIds.length === 0) return [];
+  const applicationSyncs = await dependencies.pkiSyncDAL.find({ applicationId, $in: { id: linkedSyncIds } }, tx);
+  return applicationSyncs.map((pkiSync) => pkiSync.id);
+};
+
+export const addRenewedCertificateToInheritedSyncs = async (
+  {
+    replacedCertificateId,
+    renewedCertificateId,
+    projectId,
+    applicationId,
+    lockedApplicationSyncIds
+  }: {
+    replacedCertificateId: string;
+    renewedCertificateId: string;
+    projectId: string;
+    applicationId: string | null;
+    lockedApplicationSyncIds: Set<string>;
+  },
+  dependencies: {
+    certificateSyncDAL: TRenewedCertificateSyncDAL;
+    pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+    certificateDAL: Pick<TCertificateDALFactory, "findCertificatesMatchingSyncFilters">;
+  },
+  tx: Knex
+) => {
+  const linkedSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(replacedCertificateId, tx);
+  if (linkedSyncIds.length === 0) return;
+
+  const linkedSyncs = await dependencies.pkiSyncDAL.find({ $in: { id: linkedSyncIds } }, tx);
+  const inheritedSyncIds = new Set<string>();
+  for (const pkiSync of linkedSyncs) {
+    if (!pkiSync.applicationId) {
+      inheritedSyncIds.add(pkiSync.id);
+    } else if (pkiSync.applicationId === applicationId && lockedApplicationSyncIds.has(pkiSync.id)) {
+      const filters = pkiSync.filters as TPkiSyncFilters | null;
+      if (hasAnyPkiSyncFilter(filters)) {
+        // eslint-disable-next-line no-await-in-loop
+        const matched = await dependencies.certificateDAL.findCertificatesMatchingSyncFilters(
+          filters,
+          { projectId, applicationId: pkiSync.applicationId, certificateId: renewedCertificateId },
+          { tx }
+        );
+        if (matched.length > 0) {
+          inheritedSyncIds.add(pkiSync.id);
+        }
+      }
+    }
+  }
+
+  if (inheritedSyncIds.size > 0) {
+    await addRenewedCertificateToSyncs(
+      replacedCertificateId,
+      renewedCertificateId,
+      { certificateSyncDAL: dependencies.certificateSyncDAL },
+      tx,
+      inheritedSyncIds
+    );
+  }
+};
+
+type TLinkRenewedCertificateDeps = {
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">;
+  certificateSyncDAL: TRenewedCertificateSyncDAL;
+  resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
+};
+
+// A renewed certificate drops out of every Certificate Sync and metadata filter, so the certificate that replaces
+// it takes over its place in each sync and its metadata in the same transaction as the link.
+export const linkRenewedCertificateWithSyncsAndMetadata = async (
+  { certificateDAL, certificateSyncDAL, resourceMetadataDAL }: TLinkRenewedCertificateDeps,
+  originalCertificateId: string,
+  renewedCertificateId: string,
+  tx: Knex
+): Promise<string | null> => {
+  const replacedCertificateId = await linkRenewedCertificate(
+    certificateDAL,
+    originalCertificateId,
+    renewedCertificateId,
+    tx
+  );
+  if (!replacedCertificateId) return null;
+
+  await addRenewedCertificateToSyncs(replacedCertificateId, renewedCertificateId, { certificateSyncDAL }, tx);
+
+  await inheritMetadataFromReplacedCertificate(resourceMetadataDAL, {
+    replacedCertificateId,
+    renewedCertificateId,
+    tx
+  });
+
+  return replacedCertificateId;
 };
 
 type TReconcileCertificateAgainstSyncsDeps = {
@@ -275,11 +417,8 @@ const $reconcileCertificateAgainstSync = async (
 
   if (isLinked) return;
 
-  const liveCertificates = await dependencies.certificateDAL.findActiveCertificatesByIds(
-    existingCertificateIds,
-    dependencies.certificateDAL.primaryNode()
-  );
-  const prospectiveCount = liveCertificates.length + 1;
+  const prospectiveCount =
+    (await countLivePkiSyncCertificates(existingCertificateIds, dependencies.certificateDAL)) + 1;
   try {
     assertPkiSyncCanHoldCertificateCount(
       pkiSync.destination as PkiSync,

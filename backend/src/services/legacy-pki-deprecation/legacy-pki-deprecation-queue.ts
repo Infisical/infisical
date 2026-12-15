@@ -1,12 +1,11 @@
 import { OrgMembershipRole, OrgMembershipStatus, ProjectMembershipRole } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { toRecipients } from "@app/services/integration/integration-deprecation-fns";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
@@ -18,7 +17,7 @@ type TLegacyPkiDeprecationQueueFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectMembersByProjectIds">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
@@ -44,7 +43,7 @@ export const legacyPkiDeprecationQueueFactory = ({
   orgDAL,
   projectMembershipDAL,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   keyStore,
   queueService,
   cronJob
@@ -120,7 +119,7 @@ export const legacyPkiDeprecationQueueFactory = ({
 
     const createNotifications = async () => {
       try {
-        await notificationService.createUserNotifications(
+        await inAppNotificationService.createUserNotifications(
           recipients.map((recipient) => ({
             userId: recipient.userId,
             orgId,

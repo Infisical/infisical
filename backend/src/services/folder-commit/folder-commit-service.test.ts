@@ -5,9 +5,10 @@ import { Knex } from "knex";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TSecretFolderVersions, TSecretVersionsV2 } from "@app/db/schemas";
+import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
-import { ActorType } from "../auth/auth-type";
 import { FolderModifiedEventV1 } from "../secret-folder/secret-folder-events";
 import { SecretModifiedEventV1 } from "../secret-v2-bridge/secret-events";
 import {
@@ -18,6 +19,9 @@ import {
   ResourceType,
   TFolderCommitServiceFactory
 } from "./folder-commit-service";
+
+const mockSealKnexTransaction = vi.hoisted(() => vi.fn((tx: unknown) => ({ sealed: tx })));
+vi.mock("@app/domains/lib/transactions", () => ({ sealKnexTransaction: mockSealKnexTransaction }));
 
 // Mock config
 vi.mock("@app/lib/config/env", () => ({
@@ -57,7 +61,8 @@ describe("folderCommitServiceFactory", () => {
   };
 
   const mockKmsService = {
-    createCipherPairWithDataKey: vi.fn().mockResolvedValue({})
+    createCipherPairWithDataKey: vi.fn().mockResolvedValue({}),
+    within: vi.fn()
   };
 
   const mockFolderCommitChangesDAL = {
@@ -114,7 +119,8 @@ describe("folderCommitServiceFactory", () => {
     find: vi.fn().mockResolvedValue([]),
     findById: vi.fn().mockResolvedValue({}),
     findByEnvId: vi.fn().mockResolvedValue([]),
-    findFoldersByRootAndIds: vi.fn().mockResolvedValue([])
+    findFoldersByRootAndIds: vi.fn().mockResolvedValue([]),
+    countByEnvId: vi.fn().mockResolvedValue(0)
   };
 
   const mockFolderVersionDAL = {
@@ -129,6 +135,7 @@ describe("folderCommitServiceFactory", () => {
   };
 
   const mockSecretVersionV2BridgeDAL = {
+    findByIdAndPreviousVersion: vi.fn(),
     findLatestSharedVersionsByFolderId: vi.fn().mockResolvedValue([]),
     findById: vi.fn().mockResolvedValue({}),
     deleteById: vi.fn().mockResolvedValue({}),
@@ -145,6 +152,7 @@ describe("folderCommitServiceFactory", () => {
     updateById: vi.fn().mockResolvedValue({}),
     update: vi.fn().mockResolvedValue({}),
     insertMany: vi.fn().mockResolvedValue([]),
+    sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }),
     invalidateSecretCacheByProjectId: vi.fn().mockResolvedValue({})
   };
 
@@ -158,8 +166,8 @@ describe("folderCommitServiceFactory", () => {
     createFolderTreeCheckpoint: vi.fn().mockResolvedValue({})
   };
 
-  const mockPermissionService = {
-    getProjectPermission: vi.fn().mockResolvedValue({})
+  const mockSecretsPermissionService = {
+    getSecretsPermission: vi.fn().mockResolvedValue({})
   };
 
   const mockSecretTagDAL = {
@@ -180,6 +188,9 @@ describe("folderCommitServiceFactory", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockProjectDAL.findById.mockResolvedValue({ id: "project-id", orgId: "org-id" });
+    mockKmsService.within.mockImplementation(() => mockKmsService);
+    mockSealKnexTransaction.mockImplementation((tx: unknown) => ({ sealed: tx }));
 
     folderCommitService = folderCommitServiceFactory({
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
@@ -208,12 +219,12 @@ describe("folderCommitServiceFactory", () => {
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
       secretV2BridgeDAL: mockSecretV2BridgeDAL,
       folderCommitQueueService: mockFolderCommitQueueService,
-      // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
-      permissionService: mockPermissionService,
-      kmsService: mockKmsService,
+      secretsPermissionService: mockSecretsPermissionService as never,
+      kmsDataKeyService: mockKmsService as never,
       secretTagDAL: mockSecretTagDAL,
       resourceMetadataDAL: mockResourceMetadataDAL,
-      eventEmitter: mockEventEmitter
+      eventEmitter: mockEventEmitter,
+      licenseService: { getPlan: vi.fn() }
     });
   });
 
@@ -280,6 +291,35 @@ describe("folderCommitServiceFactory", () => {
       );
       expect(mockFolderCommitQueueService.scheduleTreeCheckpoint).toHaveBeenCalledWith(folderData.envId);
       expect(result).toEqual(commitData);
+    });
+
+    it("should fetch its own decryptor on the caller's transaction instead of calling KMS Core directly", async () => {
+      // Setup
+      const tx = { isTransaction: true } as unknown as Knex;
+      const version = { key: "A", encryptedValue: Buffer.from("v"), skipMultilineEncoding: false, tags: [] };
+      const decryptor = vi.fn(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob);
+      mockKmsService.createCipherPairWithDataKey.mockResolvedValueOnce({ decryptor });
+      mockFolderDAL.findById.mockResolvedValue({ id: "folder-id", envId: "env-id" });
+      mockProjectDAL.findProjectByEnvId.mockResolvedValue({ id: "project-id" });
+      mockSecretVersionV2BridgeDAL.findByIdAndPreviousVersion.mockResolvedValue([version, { ...version }]);
+
+      // Action
+      const result = await folderCommitService.createCommit(
+        {
+          actor: { type: ActorType.PLATFORM },
+          folderId: "folder-id",
+          changes: [{ type: CommitType.ADD, isUpdate: true, secretVersionId: "secret-version-1" }]
+        },
+        tx
+      );
+
+      // Assert
+      expect(result).toBeUndefined();
+      expect(mockSealKnexTransaction).toHaveBeenCalledWith(tx);
+      expect(mockKmsService.within).toHaveBeenCalledWith({ sealed: tx });
+      expect(mockKmsService.createCipherPairWithDataKey).toHaveBeenCalledTimes(1);
+      expect(decryptor).toHaveBeenCalled();
+      expect(mockFolderCommitDAL.create).not.toHaveBeenCalled();
     });
 
     it("should successfully create a commit with identity actor", async () => {
@@ -486,6 +526,21 @@ describe("folderCommitServiceFactory", () => {
       await expect(folderCommitService.addCommitChange(data)).rejects.toThrow(BadRequestError);
     });
 
+    it("should rethrow KMS Core domain errors unchanged", async () => {
+      // Arrange
+      const error = new EntityNotFoundError({ message: "KMS key not found" });
+      mockFolderCommitDAL.findById.mockRejectedValue(error);
+
+      // Act & Assert
+      await expect(
+        folderCommitService.addCommitChange({
+          folderCommitId: "commit-id",
+          changeType: CommitType.ADD,
+          secretVersionId: "secret-version-1"
+        })
+      ).rejects.toBe(error);
+    });
+
     it("should throw NotFoundError when commit does not exist", async () => {
       // Arrange
       mockFolderCommitDAL.findById.mockResolvedValue(null);
@@ -591,6 +646,47 @@ describe("folderCommitServiceFactory", () => {
       await expect(
         folderCommitService.deepRollbackFolder(targetCommitId, envId, actorId, actorType, projectId)
       ).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe("deepRollbackFolder decryptor fetch", () => {
+    it("fetches the decryptor once before the concurrent per-folder comparisons", async () => {
+      // Setup
+      const decryptor = vi.fn((arg: { cipherTextBlob: Buffer }) => arg.cipherTextBlob);
+      const events: string[] = [];
+      mockKmsService.createCipherPairWithDataKey.mockImplementation(async () => {
+        events.push("kms");
+        return { decryptor };
+      });
+      mockFolderCommitDAL.transaction.mockImplementation(async (callback) => callback({} as Knex));
+      mockFolderCommitDAL.findById.mockImplementation(async (id: string) => ({
+        id,
+        commitId: BigInt(id === "target" ? 1 : 10),
+        envId: "env-id"
+      }));
+      mockFolderTreeCheckpointDAL.findNearestCheckpoint.mockResolvedValue({ id: "cp", commitId: BigInt(0) });
+      mockFolderTreeCheckpointResourcesDAL.findByTreeCheckpointId.mockResolvedValue([
+        { folderId: "f1", commitId: BigInt(5), folderCommitId: "c1" },
+        { folderId: "f2", commitId: BigInt(6), folderCommitId: "c2" },
+        { folderId: "f3", commitId: BigInt(7), folderCommitId: "c3" }
+      ]);
+      mockFolderCommitDAL.findAllCommitsBetween.mockResolvedValue([]);
+      mockFolderCheckpointDAL.findNearestCheckpoint.mockResolvedValue({ id: "folder-cp", commitId: BigInt(0) });
+      mockFolderCommitDAL.findCommitsToRecreate.mockResolvedValue([]);
+      mockFolderCheckpointResourcesDAL.findByCheckpointId.mockResolvedValue([]);
+      (mockFolderCommitDAL as Record<string, unknown>).findPreviousCommitTo = vi.fn(async (folderId: string) => {
+        events.push(`prev-${folderId}`);
+        return { id: `prev-${folderId}` };
+      });
+      mockProjectDAL.findProjectByEnvId.mockResolvedValue({ id: "project-id" });
+      mockFolderDAL.findFoldersByRootAndIds.mockResolvedValue([]);
+
+      // Action
+      await folderCommitService.deepRollbackFolder("target", "env-id", "user-id", ActorType.USER, "project-id");
+
+      // Assert
+      expect(mockKmsService.createCipherPairWithDataKey).toHaveBeenCalledTimes(1);
+      expect(events.indexOf("kms")).toBeLessThan(events.indexOf("prev-f1"));
     });
   });
 
@@ -754,6 +850,79 @@ describe("folderCommitServiceFactory", () => {
       expect(result.totalChanges).toEqual(2);
     });
 
+    describe("folders per environment cap", () => {
+      const folderId = "folder-id";
+      const projectId = "project-id";
+      const capOf = (cap: number) => ({
+        max: () => cap,
+        assertWithin: ({
+          used,
+          adding = 1,
+          describe: message
+        }: {
+          used: number;
+          adding?: number;
+          describe: (max: number) => string;
+        }) => {
+          if (used + adding > cap) throw new BadRequestError({ name: "ResourceLimitExceeded", message: message(cap) });
+        }
+      });
+      // Restores one folder and deletes another, so the delete is credited to the restore.
+      const restoreAndDelete = [
+        { id: "restored", versionId: "v-restored", changeType: ChangeType.CREATE, type: ResourceType.FOLDER },
+        { id: "gone", versionId: "v-gone", changeType: ChangeType.DELETE, type: ResourceType.FOLDER }
+      ] as ResourceChange[];
+
+      beforeEach(() => {
+        mockFolderDAL.findById.mockResolvedValue({ id: folderId, envId: "env-1", projectId });
+        mockFolderDAL.findSecretPathByFolderIds.mockImplementation((_projectId: string, ids: string[]) =>
+          Promise.resolve(ids.map(() => ({ path: "/app", environmentSlug: "dev" })))
+        );
+        mockFolderDAL.findByParentId.mockResolvedValue([]);
+        mockFolderVersionDAL.findByIdsWithLatestVersion.mockResolvedValue({
+          restored: { folderId: "restored", version: 1, name: "restored", envId: "env-1" },
+          gone: { folderId: "gone", version: 1, name: "gone", envId: "env-1" }
+        });
+        mockFolderVersionDAL.create.mockResolvedValue({ id: "new-folder-version" });
+        mockSecretVersionV2BridgeDAL.findByIdsWithLatestVersion.mockResolvedValue({});
+        mockSecretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId.mockResolvedValue([]);
+        mockFolderCheckpointDAL.findLatestByFolderId.mockResolvedValue(null);
+        mockFolderCommitDAL.create.mockResolvedValue({ id: "new-commit-id" });
+        mockFolderCommitDAL.transaction.mockImplementation(<T>(callback: TransactionCallback<T>) =>
+          callback({} as Knex)
+        );
+      });
+
+      const rollBack = () =>
+        folderCommitService.applyFolderStateDifferences({
+          differences: restoreAndDelete,
+          actorInfo: { actorType: ActorType.USER, actorId: "user-id", message: "Rollback" },
+          folderId,
+          projectId,
+          reconstructNewFolders: false,
+          resourceLimits: capOf(2)
+        });
+
+      it("refuses a restore that a delete of an already missing folder was credited for", async () => {
+        // Before the rollback, at the restore's capacity check, and before commit: the delete removed nothing.
+        mockFolderDAL.countByEnvId.mockResolvedValueOnce(2).mockResolvedValueOnce(2).mockResolvedValueOnce(3);
+        mockFolderDAL.deleteById.mockResolvedValue(undefined);
+
+        await expect(rollBack()).rejects.toThrow(
+          "Rolling back would take environment 'dev' past the maximum of 2 folders"
+        );
+        expect(mockFolderDAL.create).toHaveBeenCalledTimes(1);
+      });
+
+      it("lets the same rollback through when the delete frees a folder", async () => {
+        mockFolderDAL.countByEnvId.mockResolvedValueOnce(2).mockResolvedValueOnce(2).mockResolvedValueOnce(2);
+        mockFolderDAL.deleteById.mockResolvedValue({ id: "gone" });
+
+        await expect(rollBack()).resolves.toMatchObject({ folderChangesCount: 2 });
+        expect(mockFolderDAL.countByEnvId).toHaveBeenCalledTimes(3);
+      });
+    });
+
     // A rollback rewrites secrets and folders without going through their services, so the events are
     // emitted here. The folder paths are read before the writes because an update can rename a folder.
     it("emits secret and folder events for what the rollback changed, in the transaction", async () => {
@@ -773,7 +942,7 @@ describe("folderCommitServiceFactory", () => {
       mockFolderDAL.updateById.mockResolvedValue({});
       mockFolderDAL.deleteById.mockResolvedValue({});
       mockFolderDAL.findByParentId.mockResolvedValue([]);
-      mockProjectDAL.findById.mockResolvedValue(null);
+      mockProjectDAL.findById.mockResolvedValue({ id: projectId, orgId: "org-id" });
       mockSecretVersionV2BridgeDAL.findByIdsWithLatestVersion.mockResolvedValue({
         "secret-1": { secretId: "secret-1", type: "shared" }
       });

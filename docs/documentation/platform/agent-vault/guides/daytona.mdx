@@ -45,6 +45,10 @@ Every proxy starts from the same proxy token, so you set up the proxy once, no m
   Only sandboxes linked to the proxy's sandbox can reach the proxy, so nothing outside the run can send requests through it.
 </Accordion>
 
+<Tip>
+  To deploy a complete agent on Daytona, see the [team assistant](/documentation/platform/agent-vault/guides/team-assistant), a Slack assistant that works with the access of whoever asks it.
+</Tip>
+
 ## Prerequisites
 
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
@@ -290,7 +294,7 @@ def run_agent(daytona: Daytona, prompt: str) -> str:
         # The proxy serves only after it has loaded its settings from Infisical.
         wait = agent_sandbox.process.exec(
             "for i in $(seq 60); do "
-            f"curl -fs http://{proxy_address}/_agent-vault/ca > /dev/null && exit 0; "
+            f"curl --noproxy '*' -fs http://{proxy_address}/_agent-vault/ca > /dev/null && exit 0; "
             "sleep 0.5; done; exit 1"
         )
         if wait.exit_code != 0:
@@ -405,7 +409,7 @@ export async function runAgent(daytona: Daytona, prompt: string): Promise<string
     // The proxy serves only after it has loaded its settings from Infisical.
     const wait = await agentSandbox.process.executeCommand(
       "for i in $(seq 60); do " +
-        `curl -fs http://${proxyAddress}/_agent-vault/ca > /dev/null && exit 0; ` +
+        `curl --noproxy '*' -fs http://${proxyAddress}/_agent-vault/ca > /dev/null && exit 0; ` +
         "sleep 0.5; done; exit 1",
     );
     if (wait.exitCode !== 0) {
@@ -619,7 +623,7 @@ func runAgent(ctx context.Context, client *daytona.Client, prompt string) (outpu
 
 	// The proxy serves only after it has loaded its settings from Infisical.
 	wait, err := agentSandbox.Process.ExecuteCommand(ctx, "for i in $(seq 60); do "+
-		"curl -fs http://"+proxyAddress+"/_agent-vault/ca > /dev/null && exit 0; "+
+		"curl --noproxy '*' -fs http://"+proxyAddress+"/_agent-vault/ca > /dev/null && exit 0; "+
 		"sleep 0.5; done; exit 1")
 	if err != nil {
 		return "", err
@@ -754,7 +758,7 @@ def run_agent(daytona, prompt)
     # The proxy serves only after it has loaded its settings from Infisical.
     wait = agent_sandbox.process.exec(
       command: "for i in $(seq 60); do " \
-               "curl -fs http://#{proxy_address}/_agent-vault/ca > /dev/null && exit 0; " \
+               "curl --noproxy '*' -fs http://#{proxy_address}/_agent-vault/ca > /dev/null && exit 0; " \
                "sleep 0.5; done; exit 1"
     )
     unless wait.exit_code.zero?
@@ -925,7 +929,7 @@ public class RunAgent {
             // The proxy serves only after it has loaded its settings from Infisical.
             CommandResult wait = run(agentSandbox,
                 "for i in $(seq 60); do "
-                    + "curl -fs http://" + proxyAddress + "/_agent-vault/ca > /dev/null && exit 0; "
+                    + "curl --noproxy '*' -fs http://" + proxyAddress + "/_agent-vault/ca > /dev/null && exit 0; "
                     + "sleep 0.5; done; exit 1",
                 Duration.ofSeconds(45));
             if (!wait.succeeded()) {
@@ -968,7 +972,7 @@ public class RunAgent {
 
 </CodeGroup>
 
-For more about creating sessions from code, see [Create sessions with the API](/documentation/platform/agent-vault/sessions-api). For the flags the agent starts with, see the [`agent-vault run` CLI reference](/cli/reference#agent-vault-run).
+For more about creating sessions from code, see [Create a session](/documentation/platform/agent-vault/create-a-session). For the flags the agent starts with, see the [`agent-vault run` CLI reference](/cli/reference#agent-vault-run).
 
 <Note>
 To run a different agent, install it in [the snapshot](#step-3-create-the-snapshot), replace the `claude` command with the agent's non-interactive command, such as `codex exec`, and replace the Claude Code settings in the agent's environment variables.
@@ -1088,6 +1092,11 @@ Each proxy's sandbox holds a copy of the proxy token. If you think someone took 
     - If you use EU Cloud or self-host Infisical, `INFISICAL_URL` in your code is the URL of your instance
     - The snapshot has a recent Infisical CLI (change `SNAPSHOT` to a new name to build one with the latest CLI)
   </Accordion>
+  <Accordion title="Creating a sandbox fails because the snapshot is inactive">
+    If no sandbox has used the snapshot recently, Daytona marks the snapshot inactive. Creating a sandbox from it then fails with an error such as `Snapshot agent-vault-agent is inactive`. The code in [Step 3](#step-3-create-the-snapshot) builds the snapshot only if it doesn't exist, so it doesn't rebuild an inactive one.
+
+    Change `SNAPSHOT` to a new name. The next time your code runs, it builds a new snapshot with the latest Infisical CLI and Claude Code.
+  </Accordion>
   <Accordion title="Creating the session fails">
     Check the following:
 
@@ -1105,7 +1114,7 @@ Each proxy's sandbox holds a copy of the proxy token. If you think someone took 
 ## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Create sessions with the API" icon="key-round" href="/documentation/platform/agent-vault/sessions-api">
+  <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">

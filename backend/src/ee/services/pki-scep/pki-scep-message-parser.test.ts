@@ -5,7 +5,6 @@ import * as asn1js from "asn1js";
 import {
   AlgorithmIdentifier,
   Attribute,
-  Certificate,
   ContentInfo,
   EncapsulatedContentInfo,
   IssuerAndSerialNumber,
@@ -18,12 +17,11 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 import { parseScepMessage } from "./pki-scep-message-parser";
 import { KEY_TRANSPORT_OIDS, SCEP_OIDS, ScepMessageType } from "./pki-scep-types";
+import { createScepTestIdentity, TScepTestIdentity } from "./pki-scep.test-utils";
 
 const AES_128_CBC_OID = "2.16.840.1.101.3.4.1.2";
 const SHA1_OID = "1.3.14.3.2.26";
 const SHA256_OID = "2.16.840.1.101.3.4.2.1";
-
-type TIdentity = { certificate: Certificate; privateKey: crypto.KeyObject; publicKey: crypto.KeyObject };
 
 type TKeyEncryption = {
   algorithm: AlgorithmIdentifier;
@@ -87,30 +85,7 @@ const OAEP_SHA256_WITH_LABEL: TKeyEncryption = {
     )
 };
 
-const createIdentity = async (commonName: string): Promise<TIdentity> => {
-  const keys = await globalThis.crypto.subtle.generateKey(
-    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
-    true,
-    ["sign", "verify"]
-  );
-  const cert = await x509.X509CertificateGenerator.createSelfSigned({
-    serialNumber: crypto.randomBytes(8).toString("hex"),
-    name: `CN=${commonName}`,
-    notBefore: new Date(),
-    notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    signingAlgorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    keys
-  });
-  const privateKeyDer = Buffer.from(await globalThis.crypto.subtle.exportKey("pkcs8", keys.privateKey));
-
-  return {
-    certificate: new Certificate({ schema: asn1js.fromBER(cert.rawData).result }),
-    privateKey: crypto.createPrivateKey({ key: privateKeyDer, format: "der", type: "pkcs8" }),
-    publicKey: crypto.createPublicKey({ key: Buffer.from(cert.publicKey.rawData), format: "der", type: "spki" })
-  };
-};
-
-const buildEnvelopedData = (plainText: Buffer, recipient: TIdentity, keyEncryption: TKeyEncryption): Buffer => {
+const buildEnvelopedData = (plainText: Buffer, recipient: TScepTestIdentity, keyEncryption: TKeyEncryption): Buffer => {
   const cek = crypto.randomBytes(16);
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv("aes-128-cbc", cek, iv);
@@ -150,8 +125,21 @@ const buildEnvelopedData = (plainText: Buffer, recipient: TIdentity, keyEncrypti
   );
 };
 
-const buildPkcsReq = (plainText: Buffer, client: TIdentity, ra: TIdentity, keyEncryption: TKeyEncryption) => {
+type TPkcsReqOptions = {
+  messageDigest?: Buffer | null;
+  sendsSignedAttributesWithIndefiniteLength?: boolean;
+};
+
+const buildPkcsReq = (
+  plainText: Buffer,
+  client: TScepTestIdentity,
+  ra: TScepTestIdentity,
+  keyEncryption: TKeyEncryption,
+  { messageDigest, sendsSignedAttributesWithIndefiniteLength = false }: TPkcsReqOptions = {}
+) => {
   const envelopedDataDer = buildEnvelopedData(plainText, ra, keyEncryption);
+  const claimedDigest =
+    messageDigest === undefined ? crypto.createHash("sha256").update(envelopedDataDer).digest() : messageDigest;
 
   const signedAttrs = new SignedAndUnsignedAttributes({
     type: 0,
@@ -160,10 +148,14 @@ const buildPkcsReq = (plainText: Buffer, client: TIdentity, ra: TIdentity, keyEn
         type: "1.2.840.113549.1.9.3",
         values: [new asn1js.ObjectIdentifier({ value: "1.2.840.113549.1.7.1" })]
       }),
-      new Attribute({
-        type: "1.2.840.113549.1.9.4",
-        values: [new asn1js.OctetString({ valueHex: crypto.createHash("sha256").update(envelopedDataDer).digest() })]
-      }),
+      ...(claimedDigest
+        ? [
+            new Attribute({
+              type: "1.2.840.113549.1.9.4",
+              values: [new asn1js.OctetString({ valueHex: claimedDigest })]
+            })
+          ]
+        : []),
       new Attribute({
         type: SCEP_OIDS.messageType,
         values: [new asn1js.PrintableString({ value: ScepMessageType.PKCSReq })]
@@ -205,23 +197,32 @@ const buildPkcsReq = (plainText: Buffer, client: TIdentity, ra: TIdentity, keyEn
     ]
   });
 
+  const signedDataSchema = signedData.toSchema() as asn1js.Sequence;
+  if (sendsSignedAttributesWithIndefiniteLength) {
+    const [signerInfoSchema] = (signedDataSchema.valueBlock.value.at(-1) as asn1js.Set).valueBlock.value;
+    const signedAttributesSchema = (signerInfoSchema as asn1js.Sequence).valueBlock.value.find(
+      (block) => block.idBlock.tagClass === 3 && block.idBlock.tagNumber === 0
+    ) as asn1js.Constructed;
+    signedAttributesSchema.lenBlock.isIndefiniteForm = true;
+  }
+
   return Buffer.from(
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    new ContentInfo({ contentType: "1.2.840.113549.1.7.2", content: signedData.toSchema() }).toSchema().toBER(false)
+    new ContentInfo({ contentType: "1.2.840.113549.1.7.2", content: signedDataSchema }).toSchema().toBER(false)
   );
 };
 
-const exportPkcs8 = (identity: TIdentity) => identity.privateKey.export({ format: "der", type: "pkcs8" });
+const exportPkcs8 = (identity: TScepTestIdentity) => identity.privateKey.export({ format: "der", type: "pkcs8" });
 
 describe("parseScepMessage key transport", () => {
-  let ra: TIdentity;
-  let client: TIdentity;
+  let ra: TScepTestIdentity;
+  let client: TScepTestIdentity;
   const csr = Buffer.from("certificate request bytes");
 
   beforeAll(async () => {
     x509.cryptoProvider.set(globalThis.crypto);
-    ra = await createIdentity("Infisical SCEP RA");
-    client = await createIdentity("SCEP Protocol Certificate");
+    ra = await createScepTestIdentity("Infisical SCEP RA");
+    client = await createScepTestIdentity("SCEP Protocol Certificate");
   });
 
   test.each([
@@ -288,7 +289,7 @@ describe("parseScepMessage key transport", () => {
   });
 
   test("never returns the request when it was encrypted for a different key", async () => {
-    const otherRa = await createIdentity("Other RA");
+    const otherRa = await createScepTestIdentity("Other RA");
     const message = buildPkcsReq(csr, client, otherRa, OAEP_DEFAULT_PARAMS);
 
     let decryptedCsr: Buffer | undefined;
@@ -301,5 +302,40 @@ describe("parseScepMessage key transport", () => {
     }
 
     expect(decryptedCsr?.equals(csr) ?? false).toBe(false);
+  });
+});
+
+describe("parseScepMessage signed attributes", () => {
+  let ra: TScepTestIdentity;
+  let client: TScepTestIdentity;
+  const csr = Buffer.from("certificate request bytes");
+
+  beforeAll(async () => {
+    x509.cryptoProvider.set(globalThis.crypto);
+    ra = await createScepTestIdentity("Infisical SCEP RA");
+    client = await createScepTestIdentity("SCEP Protocol Certificate");
+  });
+
+  test("checks the signature over the signed attributes as re-encoded in DER, not as the sender encoded them", () => {
+    const message = buildPkcsReq(csr, client, ra, PKCS1_V15, { sendsSignedAttributesWithIndefiniteLength: true });
+
+    expect(message.includes(Buffer.from([0xa0, 0x80]))).toBe(true);
+    expect(parseScepMessage(message, exportPkcs8(ra)).csr?.equals(csr)).toBe(true);
+  });
+
+  test("rejects a message whose messageDigest does not match its content", () => {
+    const message = buildPkcsReq(csr, client, ra, PKCS1_V15, { messageDigest: Buffer.alloc(32, 0xab) });
+
+    expect(() => parseScepMessage(message, exportPkcs8(ra))).toThrow(
+      "SCEP message integrity check failed: messageDigest mismatch"
+    );
+  });
+
+  test("rejects a message without a messageDigest attribute", () => {
+    const message = buildPkcsReq(csr, client, ra, PKCS1_V15, { messageDigest: null });
+
+    expect(() => parseScepMessage(message, exportPkcs8(ra))).toThrow(
+      "Missing required messageDigest attribute in signed attributes"
+    );
   });
 });

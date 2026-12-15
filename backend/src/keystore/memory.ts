@@ -8,7 +8,6 @@ import { TKeyStoreFactory } from "./keystore";
 
 export const inMemoryKeyStore = (): TKeyStoreFactory => {
   const store: Record<string, string | number | Buffer> = {};
-  const listStore: Record<string, string[]> = {};
   const hashStore: Record<string, Record<string, string>> = {};
   const sortedSetStore: Record<string, Record<string, number>> = {};
   // Exact membership rather than a HyperLogLog
@@ -119,6 +118,20 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
         .sort(([, a], [, b]) => a - b)
         .map(([member]) => member);
     },
+    claimSortedSetSlot: async (key, member, limit, expiryInSeconds) => {
+      const now = Date.now();
+      const slots = sortedSetStore[key] ?? {};
+      Object.entries(slots).forEach(([slot, expiresAt]) => {
+        if (expiresAt <= now) delete slots[slot];
+      });
+      if (slots[member] === undefined && Object.keys(slots).length >= limit) return false;
+      slots[member] = now + expiryInSeconds * 1000;
+      sortedSetStore[key] = slots;
+      return true;
+    },
+    releaseSortedSetSlot: async (key, member) => {
+      delete sortedSetStore[key]?.[member];
+    },
     pgIncrementBy: async () => {
       return 1;
     },
@@ -143,6 +156,11 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
       store[key] = String(current + value);
       return current + value;
     },
+    incrementByWithFixedExpiry: async (key, value) => {
+      const current = typeof store[key] === "string" ? parseInt(store[key] as string, 10) : 0;
+      store[key] = String(current + value);
+      return current + value;
+    },
     claimLeastLoaded: async (keys, baseOccupancies) => {
       if (keys.length === 0) return 0;
       if (keys.length !== baseOccupancies.length) {
@@ -162,6 +180,11 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
       const current = typeof store[chosen] === "string" ? parseInt(store[chosen] as string, 10) : 0;
       store[chosen] = String(current + 1);
       return bestIdx;
+    },
+    deleteItemIfValue: async (key, value) => {
+      if (store[key] !== value) return false;
+      delete store[key];
+      return true;
     },
     decrementIfExists: async (key) => {
       if (typeof store[key] !== "string") {
@@ -237,26 +260,6 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
         return null;
       });
       return values;
-    },
-    listPush: async (key, value) => {
-      if (!listStore[key]) listStore[key] = [];
-      listStore[key].push(value);
-      return listStore[key].length;
-    },
-    listRange: async (key, start, stop) => {
-      if (!listStore[key]) return [];
-      const list = listStore[key];
-      const end = stop === -1 ? list.length : stop + 1;
-      return list.slice(start, end);
-    },
-    listRemove: async (key, _count, value) => {
-      if (!listStore[key]) return 0;
-      const originalLength = listStore[key].length;
-      listStore[key] = listStore[key].filter((v) => v !== value);
-      return originalLength - listStore[key].length;
-    },
-    listLength: async (key) => {
-      return listStore[key]?.length ?? 0;
     },
     streamAdd: async () => null,
     streamLength: async () => 0,

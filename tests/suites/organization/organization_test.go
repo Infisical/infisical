@@ -203,8 +203,8 @@ func TestOrganization_Update(t *testing.T) {
 		sso.NewOIDC(t, tn)
 
 		// Action
-		res, err := tn.Admin.API.UpdateOrganizationWithResponse(t.Context(), tn.OrgID.String(),
-			api.UpdateOrganizationJSONRequestBody{AuthEnforced: new(true)})
+		res, err := tn.Admin.API.UpdateOrganizationSsoSettingsWithResponse(t.Context(),
+			api.UpdateOrganizationSsoSettingsJSONRequestBody{AuthEnforced: new(true)})
 
 		// Assert
 		require.NoError(t, err)
@@ -220,14 +220,14 @@ func TestOrganization_Update(t *testing.T) {
 		tn := h.NewTenant(t)
 
 		// Action
-		res, err := tn.Admin.API.UpdateOrganizationWithResponse(t.Context(), tn.OrgID.String(),
-			api.UpdateOrganizationJSONRequestBody{AuthEnforced: new(true), GoogleSsoAuthEnforced: new(true)})
+		res, err := tn.Admin.API.UpdateOrganizationSsoSettingsWithResponse(t.Context(),
+			api.UpdateOrganizationSsoSettingsJSONRequestBody{AuthEnforced: new(true), GoogleSsoAuthEnforced: new(true)})
 
 		// Assert
 		require.NoError(t, err)
 		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
 		require.Contains(t, string(res.Body),
-			"SAML/OIDC auth enforcement and Google SSO auth enforcement cannot be enabled at the same time")
+			"SSO enforcement and Google SSO enforcement cannot be enabled at the same time")
 		after := orgOf(t, tn)
 		require.False(t, after.AuthEnforced)
 		require.False(t, after.GoogleSsoAuthEnforced)

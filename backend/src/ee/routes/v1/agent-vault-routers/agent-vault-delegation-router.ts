@@ -4,10 +4,10 @@ import { AgentVaultDelegationScope, AgentVaultMemberType } from "@app/ee/service
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext, resolveRequestedProjectId } from "./agent-vault-router-fns";
@@ -48,29 +48,44 @@ const DelegationSchema = z.object({
   updatedAt: z.date().describe(AGENT_VAULT.DELEGATION.updatedAt)
 });
 
-const missingAccessBundlesSchema = (description: string) =>
+const missingItemsSchema = (docs: { id: string; name: string }, description: string) =>
   z
-    .object({
-      id: z.string().uuid().describe(AGENT_VAULT.DELEGATION.accessBundleId),
-      name: z.string().describe(AGENT_VAULT.DELEGATION.accessBundleName)
-    })
+    .object({ id: z.string().uuid().describe(docs.id), name: z.string().describe(docs.name) })
     .array()
     .describe(description);
 
-// Only one delegation at a time says which bundles its machine identity can't act on: working that out reads the
-// access of every user it covers, too much for a list.
+const missingAccessBundlesSchema = (description: string) =>
+  missingItemsSchema(
+    { id: AGENT_VAULT.DELEGATION.accessBundleId, name: AGENT_VAULT.DELEGATION.accessBundleName },
+    description
+  );
+
+const missingServicesSchema = (description: string) =>
+  missingItemsSchema({ id: AGENT_VAULT.DELEGATION.serviceId, name: AGENT_VAULT.DELEGATION.serviceName }, description);
+
+const missingSkillsSchema = (description: string) =>
+  missingItemsSchema({ id: AGENT_VAULT.DELEGATION.skillId, name: AGENT_VAULT.DELEGATION.skillName }, description);
+
+// Only one delegation at a time says what its machine identity can't act on: working that out reads the access of
+// every user it covers, too much for a list.
 const DelegationDetailSchema = DelegationSchema.extend({
   users: DelegationUserSchema.extend({
-    missingAccessBundles: missingAccessBundlesSchema(AGENT_VAULT.DELEGATION.userMissingAccessBundles)
+    missingAccessBundles: missingAccessBundlesSchema(AGENT_VAULT.DELEGATION.userMissingAccessBundles),
+    missingServices: missingServicesSchema(AGENT_VAULT.DELEGATION.userMissingServices),
+    missingSkills: missingSkillsSchema(AGENT_VAULT.DELEGATION.userMissingSkills)
   })
     .array()
     .describe(AGENT_VAULT.DELEGATION.users),
   groups: DelegationGroupSchema.extend({
-    missingAccessBundles: missingAccessBundlesSchema(AGENT_VAULT.DELEGATION.groupMissingAccessBundles)
+    missingAccessBundles: missingAccessBundlesSchema(AGENT_VAULT.DELEGATION.groupMissingAccessBundles),
+    missingServices: missingServicesSchema(AGENT_VAULT.DELEGATION.groupMissingServices),
+    missingSkills: missingSkillsSchema(AGENT_VAULT.DELEGATION.groupMissingSkills)
   })
     .array()
     .describe(AGENT_VAULT.DELEGATION.groups),
-  missingAccessBundles: missingAccessBundlesSchema(AGENT_VAULT.DELEGATION.missingAccessBundles)
+  missingAccessBundles: missingAccessBundlesSchema(AGENT_VAULT.DELEGATION.missingAccessBundles),
+  missingServices: missingServicesSchema(AGENT_VAULT.DELEGATION.missingServices),
+  missingSkills: missingSkillsSchema(AGENT_VAULT.DELEGATION.missingSkills)
 });
 
 const subjectIdsSchema = (description: string, example: string) =>
@@ -115,8 +130,8 @@ const telemetryDelegationFields = (delegation: z.infer<typeof DelegationSchema>)
   groupCount: delegation.groups.length
 });
 
-// None of these accept AuthMode.OAUTH. The admin check reads the role, which a delegated token's scopes don't narrow,
-// and a delegation lets an identity act as other users, which no third-party application should be able to grant.
+// None of these accept AuthMode.OAUTH: a delegation lets an identity act as other users, which no third-party application
+// should be able to grant.
 export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
@@ -258,7 +273,7 @@ export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvi
       // Before the missing bundles are worked out, so a failure there still leaves the committed save audited.
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: { type: EventType.AGENT_VAULT_DELEGATION_SET, metadata: auditDelegationFields(saved) }
       });
@@ -267,7 +282,7 @@ export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvi
         properties: telemetryDelegationFields(saved)
       });
 
-      const delegation = await server.services.agentVaultDelegation.withMissingAccessBundles({
+      const delegation = await server.services.agentVaultDelegation.withMissingAccess({
         projectId,
         ctx: actorContext(req),
         delegation: saved
@@ -345,7 +360,7 @@ export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvi
       if (isChanged) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId,
           event: { type: EventType.AGENT_VAULT_DELEGATION_SET, metadata: auditDelegationFields(saved) }
         });
@@ -355,7 +370,7 @@ export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvi
         });
       }
 
-      const delegation = await server.services.agentVaultDelegation.withMissingAccessBundles({
+      const delegation = await server.services.agentVaultDelegation.withMissingAccess({
         projectId,
         ctx: actorContext(req),
         delegation: saved
@@ -405,7 +420,7 @@ export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvi
       if (isChanged) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId,
           event: saved
             ? { type: EventType.AGENT_VAULT_DELEGATION_SET, metadata: auditDelegationFields(saved) }
@@ -421,7 +436,7 @@ export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvi
       }
 
       if (!saved) return { delegation: null };
-      const delegation = await server.services.agentVaultDelegation.withMissingAccessBundles({
+      const delegation = await server.services.agentVaultDelegation.withMissingAccess({
         projectId,
         ctx: actorContext(req),
         delegation: saved
@@ -455,7 +470,7 @@ export const registerAgentVaultDelegationRouter = async (server: FastifyZodProvi
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_DELEGATION_DELETE,

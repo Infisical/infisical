@@ -3,8 +3,12 @@ import { randomUUID } from "node:crypto";
 import { Knex } from "knex";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { TableName } from "@app/db/schemas";
+import { OrgMembershipRole, TableName } from "@app/db/schemas";
+import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { userGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { approvalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyType,
@@ -12,7 +16,7 @@ import {
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
 import { approvalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { TApprovalActor, TApprovalResource } from "@app/services/approval-policy/approval-policy-types";
+import { TApprovalActorContext, TApprovalResource } from "@app/services/approval-policy/approval-policy-types";
 import {
   approvalRequestApprovalsDALFactory,
   approvalRequestDALFactory,
@@ -21,24 +25,44 @@ import {
   TApprovalRequestDALFactory
 } from "@app/services/approval-policy/approval-request-dal";
 import { createApprovalRequestWithSteps } from "@app/services/approval-policy/approval-request-fns";
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
-import { NotificationType } from "@app/services/notification/notification-types";
+import { orgDALFactory } from "@app/services/org/org-dal";
+import { userDALFactory } from "@app/services/user/user-dal";
 
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
-import { waitUntilBlockedBy } from "./testUtils/poll";
-import { createUser, deleteUsers } from "./testUtils/users";
+import { pollUntil, waitUntilBlockedBy } from "./testUtils/poll";
+import { addUserMembership, createUser, deleteUsers } from "./testUtils/users";
 
 const approvalRequestDAL = approvalRequestDALFactory(testDb);
 const approvalRequestStepsDAL = approvalRequestStepsDALFactory(testDb);
 const approvalRequestStepEligibleApproversDAL = approvalRequestStepEligibleApproversDALFactory(testDb);
 const approvalRequestApprovalsDAL = approvalRequestApprovalsDALFactory(testDb);
 const userGroupMembershipDAL = userGroupMembershipDALFactory(testDb);
+const approvalPolicyDAL = approvalPolicyDALFactory(testDb);
+const orgDAL = orgDALFactory(testDb);
+const userDAL = userDALFactory(testDb);
 
-const asApprover = (userId: string, orgId: string): TApprovalActor => ({
+const asApprover = (userId: string, orgId: string): TApprovalActorContext => ({
+  audit: new FakeActorAuditConfig(),
   id: userId,
   type: ActorType.USER,
   authMethod: AuthMethod.EMAIL,
-  orgId
+  orgId,
+  principal: {
+    type: ActorType.USER,
+    id: userId,
+    username: userId,
+    email: null,
+    authMethod: AuthMethod.EMAIL,
+    isSuperAdmin: false
+  },
+  org: {
+    id: orgId,
+    name: orgId,
+    rootOrgId: orgId,
+    parentOrgId: orgId,
+    shouldUseNewPrivilegeSystem: true,
+    ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false }
+  }
 });
 
 // The service is driven directly, with real approval DALs and a stand-in certificate-request resource that
@@ -66,8 +90,11 @@ const buildService = () => {
       approvalRequestStepsDAL,
       approvalRequestApprovalsDAL,
       userGroupMembershipDAL,
-      permissionService: { getOrgPermission: async () => ({}) },
-      notificationService: {
+      approvalPolicyDAL,
+      orgDAL,
+      userDAL,
+      orgPermissionService: { getOrgPermission: async () => ({}) },
+      inAppNotificationService: {
         createUserNotifications: async (rows: { userId: string; title: string }[]) => {
           delivered.push(...rows.map(({ userId, title }) => ({ userId, title })));
         }
@@ -83,6 +110,7 @@ const setUp = async (requiredApprovals: number) => {
   const requester = await createUser("requester");
   const approverA = await createUser("approver-a");
   const approverB = await createUser("approver-b");
+  await addUserMembership({ userId: requester.userId, orgId: fixture.orgId, role: OrgMembershipRole.Member });
 
   const [policy] = await testDb(TableName.ApprovalPolicies)
     .insert({
@@ -138,6 +166,21 @@ const setUp = async (requiredApprovals: number) => {
 const approvedNoticesTo = (delivered: { userId: string; title: string }[], userId: string) =>
   delivered.filter((notice) => notice.userId === userId && notice.title === "Approved").length;
 
+// approveRequest doesn't wait for the requester's notice, so wait for it, then give a second notice time to land
+// before counting.
+const settledApprovedNoticesTo = async (delivered: { userId: string; title: string }[], userId: string) => {
+  await pollUntil({
+    describe: "the requester's approved notice",
+    read: () => approvedNoticesTo(delivered, userId),
+    done: (count) => count > 0,
+    timeoutMs: 5_000
+  });
+  await new Promise((resolve) => {
+    setTimeout(resolve, 500);
+  });
+  return approvedNoticesTo(delivered, userId);
+};
+
 describe("approving a certificate request", () => {
   let ctx: Awaited<ReturnType<typeof setUp>>;
 
@@ -163,7 +206,7 @@ describe("approving a certificate request", () => {
 
       expect(request.status).toBe(ApprovalRequestStatus.Approved);
       expect(routineRuns.map((run) => ctx.approverName(run.actorId))).toEqual(["approver A"]);
-      expect(approvedNoticesTo(delivered, ctx.requesterId)).toBe(1);
+      expect(await settledApprovedNoticesTo(delivered, ctx.requesterId)).toBe(1);
     });
   });
 
@@ -209,7 +252,7 @@ describe("approving a certificate request", () => {
       const stored = await approvalRequestDAL.findById(ctx.requestId);
       expect(stored.status).toBe(ApprovalRequestStatus.Approved);
       expect(routineRuns.map((run) => ctx.approverName(run.actorId))).toEqual(["approver B"]);
-      expect(approvedNoticesTo(delivered, ctx.requesterId)).toBe(1);
+      expect(await settledApprovedNoticesTo(delivered, ctx.requesterId)).toBe(1);
     }, 15_000);
   });
 });

@@ -17,6 +17,10 @@ export type TSecretImport = {
   environment?: string;
   sourceProjectName?: string;
   isAccessRevoked?: boolean;
+  isSourceMissing?: boolean;
+  isReplicationRunning?: boolean;
+  hasNestedImports?: boolean;
+  importedSecretCount?: number;
 };
 
 export type TGetImportedFoldersByEnvDTO = {
@@ -30,6 +34,7 @@ export type TImportedSecrets = {
   environmentInfo: ProjectEnv;
   secretPath: string;
   folderId: string;
+  importId?: string;
   secrets: Omit<SecretV3Raw, "secretValue">[];
 };
 

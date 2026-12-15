@@ -27,6 +27,8 @@ export class FakeLicenseServer implements TLicensePolicyService, TLicenseServer 
 
   refreshFailure: Error | null = null;
 
+  renewedTokens = 0;
+
   plans = new Map<string, TPlanFeatures>();
 
   fetches: string[] = [];
@@ -55,8 +57,9 @@ export class FakeLicenseServer implements TLicensePolicyService, TLicenseServer 
 
   resolveInstanceEntitlements = async () => InstanceEntitlements.restore(this.instance);
 
-  refreshInstanceEntitlements = async () => {
+  refreshInstanceEntitlements = async (opts: { renewToken?: boolean } = {}) => {
     if (!this.online) return null;
+    if (opts.renewToken) this.renewedTokens += 1;
     if (this.refreshFailure) throw this.refreshFailure;
     return InstanceEntitlements.restore(this.instance);
   };
@@ -76,7 +79,7 @@ export class FakeLicenseServer implements TLicensePolicyService, TLicenseServer 
     return Plan.restore(this.plans.get(rootOrgId) ?? enterprisePlan());
   };
 
-  fallbackPlan = () => Plan.restore({ ...InstanceEntitlements.restore(this.instance).plan().toJSON(), slug: null });
+  freePlan = () => Plan.restore({ ...InstanceEntitlements.restore(this.instance).plan().toJSON(), slug: null });
 
   isEnabled = () => this.meteringEnabled;
 

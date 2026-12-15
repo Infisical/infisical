@@ -1,19 +1,21 @@
-import { ForbiddenError, subject } from "@casl/ability";
 import { Knex } from "knex";
 import { z } from "zod";
 
-import { ActionProjectType, ResourceType, TCertificateRequests } from "@app/db/schemas";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TCertificateRequests, ProjectType } from "@app/db/schemas";
+import {
+  ApplicationCertificatePermissionActions,
+  ApplicationPermissionSub,
+  TApplicationPermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import {
-  ResourcePermissionCertificateActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -21,6 +23,7 @@ import { QueueName, TQueueServiceFactory } from "@app/queue";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import {
+  CaOperationFailureStage,
   CertificateIssuanceOperation,
   domainComponentsSchema,
   resolvedCustomExtensionSchema
@@ -34,13 +37,18 @@ import { TCertificateDALFactory } from "@app/services/certificate/certificate-da
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 
-import { ActorAuthMethod, ActorType } from "../auth/auth-type";
 import { TDigiCertCertificateAuthorityFns } from "../certificate-authority/digicert/digicert-certificate-authority-fns";
+import { TZeroSslCertificateAuthorityFns } from "../certificate-authority/zerossl/zerossl-certificate-authority-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
-import { recordCertificateRequestFailure } from "./certificate-request-fns";
+import {
+  attachIssuedCertificate,
+  recordApprovedRenewalIssued,
+  recordCertificateRequestFailure,
+  TRecordCertificateRequestFailureDeps
+} from "./certificate-request-fns";
 import {
   CertificateRequestStatus,
   TAttachCertificateToRequestDTO,
@@ -53,18 +61,23 @@ import {
 
 type TCertificateRequestServiceFactoryDep = {
   certificateRequestDAL: TCertificateRequestDALFactory;
-  certificateDAL: Pick<TCertificateDALFactory, "findById">;
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   certificateService: Pick<TCertificateServiceFactory, "getCertBody" | "getCertPrivateKey">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getResourcePermission">;
+  projectPermissionService: TProjectPermissionService;
+  applicationPermissionService: TApplicationPermissionService;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   queueService: Pick<TQueueServiceFactory, "stopJobById" | "cancelActiveJob">;
   userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
   digicertFns: Pick<TDigiCertCertificateAuthorityFns, "cancelPendingRequest">;
+  zerosslFns: Pick<TZeroSslCertificateAuthorityFns, "cancelPendingRequest">;
+  approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
+  approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
+  approvalPolicyService: TRecordCertificateRequestFailureDeps["approvalPolicyService"];
 };
 
 export type TCertificateRequestServiceFactory = ReturnType<typeof certificateRequestServiceFactory>;
@@ -73,6 +86,21 @@ const subjectAlternativeNameSchema = z.object({
   type: z.string().max(50),
   value: z.string().max(500)
 });
+
+const CA_ORDER_STATE_METADATA_KEYS = ["venafiTpp", "awsPca", "azureAdCs", "digicert", "digicertDcv", "godaddy"];
+
+const holdsCaOrderState = (metadata: string) => {
+  try {
+    const parsed = JSON.parse(metadata) as unknown;
+    return (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      CA_ORDER_STATE_METADATA_KEYS.some((key) => Object.prototype.hasOwnProperty.call(parsed, key))
+    );
+  } catch {
+    return false;
+  }
+};
 
 const certificateRequestDataSchema = z
   .object({
@@ -88,7 +116,13 @@ const certificateRequestDataSchema = z
     notAfter: z.date().optional(),
     keyAlgorithm: z.string().max(100).optional(),
     signatureAlgorithm: z.string().max(100).optional(),
-    metadata: z.string().max(2000).optional(),
+    metadata: z
+      .string()
+      .max(2000)
+      .refine((metadata) => !holdsCaOrderState(metadata), {
+        message: "metadata can't hold certificate authority order state"
+      })
+      .optional(),
     certificateId: z.string().optional(),
     basicConstraints: z
       .object({
@@ -158,7 +192,8 @@ export const certificateRequestServiceFactory = ({
   certificateDAL,
   pkiApplicationDAL,
   certificateService,
-  permissionService,
+  projectPermissionService,
+  applicationPermissionService,
   resourceMetadataDAL,
   queueService,
   userDAL,
@@ -166,8 +201,19 @@ export const certificateRequestServiceFactory = ({
   certificateProfileDAL,
   certificateAuthorityDAL,
   auditLogService,
-  digicertFns
+  digicertFns,
+  zerosslFns,
+  approvalRequestDAL,
+  approvalPolicyDAL,
+  approvalPolicyService
 }: TCertificateRequestServiceFactoryDep) => {
+  const upstreamCancelHandlers: Partial<
+    Record<CaType, (args: { caId: string; metadata: string | null | undefined }) => Promise<void>>
+  > = {
+    [CaType.DIGICERT]: digicertFns.cancelPendingRequest,
+    [CaType.ZEROSSL]: zerosslFns.cancelPendingRequest
+  };
+
   const $resolveApplicationName = async (applicationId?: string | null) => {
     if (!applicationId) return null;
     const application = await pkiApplicationDAL.findById(applicationId);
@@ -177,35 +223,25 @@ export const certificateRequestServiceFactory = ({
   const createCertificateRequest = async ({
     acmeOrderId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
+    enrollment,
     projectId,
     tx,
     status,
     internal = false,
+    requestedBy,
     ...requestData
   }: TCreateCertificateRequestDTO & { tx?: Knex }) => {
-    if (
-      !internal &&
-      actor !== ActorType.ACME_ACCOUNT &&
-      actor !== ActorType.PLATFORM &&
-      actor !== ActorType.EST_ACCOUNT &&
-      actor !== ActorType.SCEP_ACCOUNT
-    ) {
-      const { permission } = await permissionService.getProjectPermission({
+    if (!internal && actor) {
+      const permission = await projectPermissionService.getProjectPermission({
         actor,
-        actorId,
         projectId,
-        actorAuthMethod,
-        actorOrgId,
-        actionProjectType: ActionProjectType.CertificateManager
+        type: ProjectType.CertificateManager
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionCertificateProfileActions.IssueCert,
-        ProjectPermissionSub.CertificateProfiles
-      );
+      permission.assert({
+        action: ProjectPermissionCertificateProfileActions.IssueCert,
+        subject: ProjectPermissionSub.CertificateProfiles
+      });
     }
 
     // Validate input data before creating the request
@@ -232,6 +268,12 @@ export const certificateRequestServiceFactory = ({
         customExtensions: customExtensionsInput?.length ? JSON.stringify(customExtensionsInput) : null,
         domainComponents:
           domainComponentsInput && domainComponentsInput.length > 0 ? domainComponentsInput.join(",") : null,
+        ...(requestedBy && {
+          requestedByActorType: requestedBy.actorType,
+          requestedByActorId: requestedBy.actorId,
+          requestedByActorName: requestedBy.actorName,
+          requestedVia: requestedBy.via
+        }),
         createdAt: new Date()
       } as Parameters<typeof certificateRequestDAL.create>[0] & { createdAt: Date },
       tx
@@ -240,14 +282,7 @@ export const certificateRequestServiceFactory = ({
     return certificateRequest;
   };
 
-  const getCertificateRequest = async ({
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
-    projectId,
-    certificateRequestId
-  }: TGetCertificateRequestDTO) => {
+  const getCertificateRequest = async ({ actor, projectId, certificateRequestId }: TGetCertificateRequestDTO) => {
     const certificateRequest = await certificateRequestDAL.findById(certificateRequestId);
     if (!certificateRequest) {
       throw new NotFoundError({ message: "Certificate request not found" });
@@ -257,105 +292,102 @@ export const certificateRequestServiceFactory = ({
       throw new NotFoundError({ message: "Certificate request not found" });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
     const metadataRows = await resourceMetadataDAL.find({ certificateRequestId: certificateRequest.id });
     const requestMetadata = metadataRows.map(({ key, value }) => ({ key, value: value || "" }));
 
-    const certSubject = subject(ProjectPermissionSub.Certificates, {
+    const certSubject = {
       commonName: certificateRequest.commonName ?? undefined,
       altNames: Array.isArray(certificateRequest.altNames)
         ? (certificateRequest.altNames as { type: string; value: string }[]).map((san) => san.value)
         : undefined,
       metadata: requestMetadata
-    });
+    };
 
-    if (!permission.can(ProjectPermissionCertificateActions.Read, certSubject)) {
+    if (
+      !permission.can({
+        action: ProjectPermissionCertificateActions.Read,
+        subject: ProjectPermissionSub.Certificates,
+        fields: certSubject
+      })
+    ) {
       let allowedByResource = false;
       if (certificateRequest.applicationId) {
-        const { permission: resourcePermission } = await permissionService.getResourcePermission({
+        const resourcePermission = await applicationPermissionService.getApplicationPermission({
           actor,
-          actorId,
           projectId,
-          resourceType: ResourceType.CertificateApplication,
-          resourceId: certificateRequest.applicationId,
-          actorAuthMethod,
-          actorOrgId
+          applicationId: certificateRequest.applicationId
         });
-        allowedByResource = resourcePermission.can(
-          ResourcePermissionCertificateActions.Read,
-          ResourcePermissionSub.Certificates
-        );
+        allowedByResource = resourcePermission.can({
+          action: ApplicationCertificatePermissionActions.Read,
+          subject: ApplicationPermissionSub.Certificates
+        });
       }
       if (!allowedByResource) {
-        ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionCertificateActions.Read, certSubject);
+        permission.assert({
+          action: ProjectPermissionCertificateActions.Read,
+          subject: ProjectPermissionSub.Certificates,
+          fields: certSubject
+        });
       }
     }
 
     return certificateRequest;
   };
 
-  const getCertificateFromRequest = async ({
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
-    certificateRequestId
-  }: TGetCertificateFromRequestDTO) => {
+  const getCertificateFromRequest = async ({ actor, certificateRequestId }: TGetCertificateFromRequestDTO) => {
     const certificateRequest = await certificateRequestDAL.findByIdWithCertificate(certificateRequestId);
     if (!certificateRequest) {
       throw new NotFoundError({ message: "Certificate request not found" });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: certificateRequest.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
     const metadataRows = await resourceMetadataDAL.find({ certificateRequestId: certificateRequest.id });
     const requestMetadata = metadataRows.map(({ key, value }) => ({ key, value: value || "" }));
 
-    const certFromRequestSubject = subject(ProjectPermissionSub.Certificates, {
+    const certFromRequestSubject = {
       commonName: certificateRequest.commonName ?? undefined,
       altNames: Array.isArray(certificateRequest.altNames)
         ? (certificateRequest.altNames as { type: string; value: string }[]).map((san) => san.value)
         : undefined,
       metadata: requestMetadata
-    });
+    };
 
-    if (!permission.can(ProjectPermissionCertificateActions.Read, certFromRequestSubject)) {
+    if (
+      !permission.can({
+        action: ProjectPermissionCertificateActions.Read,
+        subject: ProjectPermissionSub.Certificates,
+        fields: certFromRequestSubject
+      })
+    ) {
       let allowedByResource = false;
       if (certificateRequest.applicationId) {
-        const { permission: resourcePermission } = await permissionService.getResourcePermission({
+        const resourcePermission = await applicationPermissionService.getApplicationPermission({
           actor,
-          actorId,
           projectId: certificateRequest.projectId,
-          resourceType: ResourceType.CertificateApplication,
-          resourceId: certificateRequest.applicationId,
-          actorAuthMethod,
-          actorOrgId
+          applicationId: certificateRequest.applicationId
         });
-        allowedByResource = resourcePermission.can(
-          ResourcePermissionCertificateActions.Read,
-          ResourcePermissionSub.Certificates
-        );
+        allowedByResource = resourcePermission.can({
+          action: ApplicationCertificatePermissionActions.Read,
+          subject: ApplicationPermissionSub.Certificates
+        });
       }
       if (!allowedByResource) {
-        ForbiddenError.from(permission).throwUnlessCan(
-          ProjectPermissionCertificateActions.Read,
-          certFromRequestSubject
-        );
+        permission.assert({
+          action: ProjectPermissionCertificateActions.Read,
+          subject: ProjectPermissionSub.Certificates,
+          fields: certFromRequestSubject
+        });
       }
     }
 
@@ -368,6 +400,11 @@ export const certificateRequestServiceFactory = ({
       isCA: boolean;
       pathLength?: number;
     } | null;
+    const ownership = {
+      applicationId: certificateRequest.applicationId ?? null,
+      applicationName: await $resolveApplicationName(certificateRequest.applicationId),
+      profileName: certificateRequest.profileName
+    };
 
     // If no certificate is attached, return basic info
     if (!certificateRequest.certificate || certificateRequest.certificate.deletedAt) {
@@ -375,6 +412,7 @@ export const certificateRequestServiceFactory = ({
         certificateRequest: {
           status: certificateRequest.status as CertificateRequestStatus,
           certificate: null,
+          certificateChain: null,
           certificateId: certificateRequest.certificate?.id ?? null,
           privateKey: null,
           serialNumber: certificateRequest.certificate?.serialNumber ?? null,
@@ -391,6 +429,7 @@ export const certificateRequestServiceFactory = ({
           basicConstraints: parsedBasicConstraints,
           customExtensions: parsedCustomExtensions,
           metadata: requestMetadata,
+          ...ownership,
           createdAt: certificateRequest.createdAt,
           updatedAt: certificateRequest.updatedAt
         },
@@ -401,38 +440,32 @@ export const certificateRequestServiceFactory = ({
     // Get certificate body (PEM data)
     const certBody = await certificateService.getCertBody({
       id: certificateRequest.certificate.id,
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
+      actor
     });
 
     let canReadPrivateKey: boolean;
     if (certificateRequest.applicationId) {
-      const { permission: resourcePermission } = await permissionService.getResourcePermission({
+      const resourcePermission = await applicationPermissionService.getApplicationPermission({
         actor,
-        actorId,
         projectId: certificateRequest.projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: certificateRequest.applicationId,
-        actorAuthMethod,
-        actorOrgId
+        applicationId: certificateRequest.applicationId
       });
-      canReadPrivateKey = resourcePermission.can(
-        ResourcePermissionCertificateActions.ReadPrivateKey,
-        ResourcePermissionSub.Certificates
-      );
+      canReadPrivateKey = resourcePermission.can({
+        action: ApplicationCertificatePermissionActions.ReadPrivateKey,
+        subject: ApplicationPermissionSub.Certificates
+      });
     } else {
-      canReadPrivateKey = permission.can(
-        ProjectPermissionCertificateActions.ReadPrivateKey,
-        subject(ProjectPermissionSub.Certificates, {
+      canReadPrivateKey = permission.can({
+        action: ProjectPermissionCertificateActions.ReadPrivateKey,
+        subject: ProjectPermissionSub.Certificates,
+        fields: {
           commonName: certificateRequest.commonName ?? undefined,
           altNames: Array.isArray(certificateRequest.altNames)
             ? (certificateRequest.altNames as { type: string; value: string }[]).map((san) => san.value)
             : undefined,
           metadata: requestMetadata
-        })
-      );
+        }
+      });
     }
 
     let privateKey: string | null = null;
@@ -440,10 +473,7 @@ export const certificateRequestServiceFactory = ({
       try {
         const certPrivateKey = await certificateService.getCertPrivateKey({
           id: certificateRequest.certificate.id,
-          actor,
-          actorId,
-          actorAuthMethod,
-          actorOrgId
+          actor
         });
         privateKey = certPrivateKey.certPrivateKey;
       } catch (error) {
@@ -455,6 +485,7 @@ export const certificateRequestServiceFactory = ({
       certificateRequest: {
         status: certificateRequest.status as CertificateRequestStatus,
         certificate: certBody.certificate,
+        certificateChain: certBody.certificateChain ?? null,
         certificateId: certificateRequest.certificate.id,
         privateKey,
         serialNumber: certificateRequest.certificate.serialNumber,
@@ -470,21 +501,34 @@ export const certificateRequestServiceFactory = ({
         basicConstraints: parsedBasicConstraints,
         customExtensions: parsedCustomExtensions,
         metadata: requestMetadata,
+        ...ownership,
         createdAt: certificateRequest.createdAt,
         updatedAt: certificateRequest.updatedAt
       },
-      projectId: certificateRequest.projectId,
-      applicationId: certificateRequest.applicationId ?? null,
-      applicationName: await $resolveApplicationName(certificateRequest.applicationId)
+      projectId: certificateRequest.projectId
     };
   };
 
   const recordIssuanceFailure = (
     certificateRequest: TCertificateRequests,
-    options: { operation?: CertificateIssuanceOperation; originalCertificateId?: string; error?: unknown } = {}
+    options: {
+      operation?: CertificateIssuanceOperation;
+      originalCertificateId?: string;
+      error?: unknown;
+      failureStage?: CaOperationFailureStage;
+      notifyApprovers?: boolean;
+    } = {}
   ) =>
     recordCertificateRequestFailure(
-      { auditLogService, certificateAuthorityDAL, certificateProfileDAL, pkiApplicationDAL },
+      {
+        auditLogService,
+        certificateAuthorityDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        approvalPolicyService
+      },
       { certificateRequest, ...options }
     );
 
@@ -494,7 +538,8 @@ export const certificateRequestServiceFactory = ({
     errorMessage,
     operation,
     originalCertificateId,
-    error
+    error,
+    failureStage
   }: TUpdateCertificateRequestStatusDTO) => {
     const certificateRequest = await certificateRequestDAL.findById(certificateRequestId);
     if (!certificateRequest) {
@@ -504,7 +549,14 @@ export const certificateRequestServiceFactory = ({
     const updated = await certificateRequestDAL.transitionFromPending(certificateRequestId, status, errorMessage);
     // A null result means the request already left pending, so its failure was recorded then.
     if (updated && status === CertificateRequestStatus.FAILED) {
-      await recordIssuanceFailure(updated, { operation, originalCertificateId, error });
+      // A background job failed it, so nobody who approved it would hear about it otherwise.
+      await recordIssuanceFailure(updated, {
+        operation,
+        originalCertificateId,
+        error,
+        failureStage,
+        notifyApprovers: true
+      });
     }
     return updated;
   };
@@ -523,14 +575,22 @@ export const certificateRequestServiceFactory = ({
       throw new NotFoundError({ message: "Certificate not found" });
     }
 
-    return certificateRequestDAL.attachCertificate(certificateRequestId, certificateId);
+    return attachIssuedCertificate(
+      {
+        auditLogService,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        certificateDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL,
+        certificateRequestDAL
+      },
+      { certificateRequestId, certificateId }
+    );
   };
 
   const listCertificateRequests = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     offset = 0,
     limit = 20,
@@ -547,36 +607,34 @@ export const certificateRequestServiceFactory = ({
     let processedRules: ReturnType<typeof getProcessedPermissionRules> | undefined;
     let allowedByResource = false;
 
-    if (applicationId && (actor === ActorType.USER || actor === ActorType.IDENTITY)) {
-      const { permission: resourcePermission } = await permissionService.getResourcePermission({
+    if (applicationId && (actor.principal.type === ActorType.USER || actor.principal.type === ActorType.IDENTITY)) {
+      const resourcePermission = await applicationPermissionService.getApplicationPermission({
         actor,
-        actorId,
         projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: applicationId,
-        actorAuthMethod,
-        actorOrgId
+        applicationId
       });
-      if (resourcePermission.can(ResourcePermissionCertificateActions.Read, ResourcePermissionSub.Certificates)) {
+      if (
+        resourcePermission.can({
+          action: ApplicationCertificatePermissionActions.Read,
+          subject: ApplicationPermissionSub.Certificates
+        })
+      ) {
         allowedByResource = true;
       }
     }
 
     if (!allowedByResource) {
-      const { permission: projectPermission } = await permissionService.getProjectPermission({
+      const projectPermission = await projectPermissionService.getProjectPermission({
         actor,
-        actorId,
         projectId,
-        actorAuthMethod,
-        actorOrgId,
-        actionProjectType: ActionProjectType.CertificateManager
+        type: ProjectType.CertificateManager
       });
-      ForbiddenError.from(projectPermission).throwUnlessCan(
-        ProjectPermissionCertificateActions.Read,
-        ProjectPermissionSub.Certificates
-      );
+      projectPermission.assert({
+        action: ProjectPermissionCertificateActions.Read,
+        subject: ProjectPermissionSub.Certificates
+      });
       processedRules = getProcessedPermissionRules(
-        projectPermission,
+        projectPermission.toAbility(),
         ProjectPermissionCertificateActions.Read,
         ProjectPermissionSub.Certificates
       );
@@ -616,15 +674,9 @@ export const certificateRequestServiceFactory = ({
 
   const cancelCertificateRequest = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     certificateRequestId
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     certificateRequestId: string;
   }) => {
     const certificateRequest = await certificateRequestDAL.findById(certificateRequestId);
@@ -632,13 +684,10 @@ export const certificateRequestServiceFactory = ({
       throw new NotFoundError({ message: "Certificate request not found" });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: certificateRequest.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
     const requestMetadata = (await resourceMetadataDAL.find({ certificateRequestId: certificateRequest.id })).map(
@@ -647,31 +696,28 @@ export const certificateRequestServiceFactory = ({
 
     let allowedByResource = false;
     if (certificateRequest.applicationId) {
-      const { permission: resourcePermission } = await permissionService.getResourcePermission({
+      const resourcePermission = await applicationPermissionService.getApplicationPermission({
         actor,
-        actorId,
         projectId: certificateRequest.projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: certificateRequest.applicationId,
-        actorAuthMethod,
-        actorOrgId
+        applicationId: certificateRequest.applicationId
       });
-      allowedByResource = resourcePermission.can(
-        ResourcePermissionCertificateActions.Edit,
-        ResourcePermissionSub.Certificates
-      );
+      allowedByResource = resourcePermission.can({
+        action: ApplicationCertificatePermissionActions.Edit,
+        subject: ApplicationPermissionSub.Certificates
+      });
     }
     if (!allowedByResource) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionCertificateActions.Edit,
-        subject(ProjectPermissionSub.Certificates, {
+      permission.assert({
+        action: ProjectPermissionCertificateActions.Edit,
+        subject: ProjectPermissionSub.Certificates,
+        fields: {
           commonName: certificateRequest.commonName ?? undefined,
           altNames: Array.isArray(certificateRequest.altNames)
             ? (certificateRequest.altNames as { type: string; value: string }[]).map((san) => san.value)
             : undefined,
           metadata: requestMetadata
-        })
-      );
+        }
+      });
     }
 
     const previousStatus = certificateRequest.status as CertificateRequestStatus;
@@ -693,32 +739,62 @@ export const certificateRequestServiceFactory = ({
     }
 
     let actorLabel = "user";
-    if (actor === ActorType.USER) {
-      const user = await userDAL.findById(actorId);
+    if (actor.principal.type === ActorType.USER) {
+      const user = await userDAL.findById(actor.principal.id);
       const name = user
         ? `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.username || user.email || ""
         : "";
       actorLabel = name ? `user ${name}` : "user";
-    } else if (actor === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actorId);
+    } else if (actor.principal.type === ActorType.IDENTITY) {
+      const identity = await identityDAL.findById(actor.principal.id);
       actorLabel = identity?.name ? `identity ${identity.name}` : "identity";
     }
 
-    if (previousStatus === CertificateRequestStatus.PENDING_VALIDATION && certificateRequest.caId) {
-      const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(certificateRequest.caId);
-      if (ca?.externalCa?.type === CaType.DIGICERT) {
-        await digicertFns.cancelPendingRequest({
-          caId: certificateRequest.caId,
-          metadata: certificateRequest.metadata
-        });
-      }
+    const ca = certificateRequest.caId
+      ? await certificateAuthorityDAL.findByIdWithAssociatedCa(certificateRequest.caId)
+      : null;
+
+    const cancelUpstream = ca?.externalCa?.type ? upstreamCancelHandlers[ca.externalCa.type as CaType] : undefined;
+
+    if (previousStatus === CertificateRequestStatus.PENDING_VALIDATION && certificateRequest.caId && cancelUpstream) {
+      await cancelUpstream({
+        caId: certificateRequest.caId,
+        metadata: certificateRequest.metadata
+      });
     }
 
-    const updated = await certificateRequestDAL.transitionFromPending(
-      certificateRequestId,
-      CertificateRequestStatus.FAILED,
-      `Cancelled by ${actorLabel}`
-    );
+    let updated: TCertificateRequests | null;
+    if (previousStatus === CertificateRequestStatus.PENDING && cancelUpstream) {
+      updated = await certificateRequestDAL.transitionFromPending(
+        certificateRequestId,
+        CertificateRequestStatus.FAILED,
+        `Cancelled by ${actorLabel}`,
+        undefined,
+        { fromStatuses: [CertificateRequestStatus.PENDING] }
+      );
+      if (!updated) {
+        const refreshed = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
+        if (refreshed?.status === CertificateRequestStatus.PENDING_VALIDATION && refreshed.caId) {
+          await cancelUpstream({
+            caId: refreshed.caId,
+            metadata: refreshed.metadata
+          });
+          updated = await certificateRequestDAL.transitionFromPending(
+            certificateRequestId,
+            CertificateRequestStatus.FAILED,
+            `Cancelled by ${actorLabel}`,
+            undefined,
+            { fromStatuses: [CertificateRequestStatus.PENDING_VALIDATION] }
+          );
+        }
+      }
+    } else {
+      updated = await certificateRequestDAL.transitionFromPending(
+        certificateRequestId,
+        CertificateRequestStatus.FAILED,
+        `Cancelled by ${actorLabel}`
+      );
+    }
 
     if (!updated) {
       const refreshed = await certificateRequestDAL.findById(certificateRequestId);
@@ -771,6 +847,25 @@ export const certificateRequestServiceFactory = ({
     };
   };
 
+  const recordApprovedRenewalIssuedForRequest = ({
+    certificateRequest,
+    certificateId
+  }: {
+    certificateRequest: TCertificateRequests;
+    certificateId: string;
+  }) =>
+    recordApprovedRenewalIssued(
+      {
+        auditLogService,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        certificateDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL
+      },
+      { certificateRequest, certificateId }
+    );
+
   return {
     createCertificateRequest,
     getCertificateRequest,
@@ -778,6 +873,7 @@ export const certificateRequestServiceFactory = ({
     updateCertificateRequestStatus,
     recordIssuanceFailure,
     attachCertificateToRequest,
+    recordApprovedRenewalIssued: recordApprovedRenewalIssuedForRequest,
     cancelCertificateRequest,
     listCertificateRequests
   };

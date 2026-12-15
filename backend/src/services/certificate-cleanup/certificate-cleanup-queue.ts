@@ -4,12 +4,13 @@ import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs } from "@app/queue";
-import { ActorType } from "@app/services/auth/auth-type";
 
+import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
@@ -28,7 +29,7 @@ type TCertificateCleanupQueueFactoryDep = {
   db: TDbClient;
   cronJob: TCronJobFactory;
   certificateCleanupConfigDAL: TCertificateCleanupConfigDALFactory;
-  certificateDAL: Pick<TCertificateDALFactory, "update">;
+  certificateDAL: Pick<TCertificateDALFactory, "find" | "lockSerialNumbers" | "update">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "delete">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "delete">;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "update">;
@@ -159,9 +160,18 @@ export const certificateCleanupQueueFactory = ({
       if (idsToDelete.length > 0) {
         try {
           const { deletedCertificates: deleted, pkiSyncIdsHoldingCertificates } =
-            await certificateCleanupConfigDAL.transaction((tx) =>
-              softDeleteCertificates(
-                { certificateIds: idsToDelete, actorType: ActorType.PLATFORM },
+            await certificateCleanupConfigDAL.transaction(async (tx) => {
+              const batchCertificates = await certificateDAL.find({ $in: { id: idsToDelete } }, { tx });
+              await certificateDAL.lockSerialNumbers(
+                batchCertificates.map((cert) => cert.serialNumber),
+                tx
+              );
+              return softDeleteCertificates(
+                {
+                  certificateIds: idsToDelete,
+                  actorType: ActorType.PLATFORM,
+                  via: CertificateChangeVia.ExpiredCertificateCleanup
+                },
                 {
                   certificateDAL,
                   certificateBodyDAL,
@@ -171,8 +181,8 @@ export const certificateCleanupQueueFactory = ({
                   certificateSyncDAL
                 },
                 tx
-              )
-            );
+              );
+            });
           deletedCount += deleted.length;
           await queueAutoSyncsForRemoval(pkiSyncIdsHoldingCertificates);
 

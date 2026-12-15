@@ -1,7 +1,6 @@
-import { request } from "@app/lib/config/request";
 import { UnauthorizedError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { OktaConnectionMethod } from "./okta-connection-enums";
@@ -26,7 +25,7 @@ export const validateOktaConnectionCredentials = async (config: TOktaConnectionC
   const instanceUrl = await getOktaInstanceUrl(config);
 
   try {
-    await request.get(`${instanceUrl}/api/v1/users/me`, {
+    await safeRequest.get(`${instanceUrl}/api/v1/users/me`, {
       headers: {
         Accept: "application/json",
         Authorization: `SSWS ${apiToken}`
@@ -46,7 +45,7 @@ export const listOktaApps = async (appConnection: TOktaConnection) => {
   const { apiToken } = appConnection.credentials;
   const instanceUrl = await getOktaInstanceUrl(appConnection);
 
-  const { data } = await request.get<TOktaApp[]>(`${instanceUrl}/api/v1/apps`, {
+  const { data } = await safeRequest.get<TOktaApp[]>(`${instanceUrl}/api/v1/apps`, {
     headers: {
       Accept: "application/json",
       Authorization: `SSWS ${apiToken}`

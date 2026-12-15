@@ -1,13 +1,18 @@
 import RE2 from "re2";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService,
+  ADCS_DISPOSITION_ISSUED,
+  AdcsEnrollResult,
+  describeAdcsDisposition
+} from "@app/domains/platform/gateway/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { ADCS_DISPOSITION_ISSUED, AdcsEnrollResult, describeAdcsDisposition } from "@app/lib/gateway-v2/adcs-rpc";
 import { logger } from "@app/lib/logger";
 import { executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 
 import { getAdcsConnectionCredentials } from "../adcs/adcs-connection-credentials";
 
@@ -17,8 +22,12 @@ const RE_CSR_NEWLINES = new RE2("\\s", "g");
 const RE_CRLF_NORMALIZE = new RE2("\\r\\n?", "g");
 
 type TAdcsNativeGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
 };
 
 /**
@@ -35,37 +44,32 @@ export const submitCsrToNativeAdcs = async (
   },
   deps: TAdcsNativeGatewayDeps & {
     appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-    kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+    kmsDataKeyService: TKmsDataKeyService;
   }
 ): Promise<{ certificate: string; certificateChain: string }> => {
   const { appConnectionId, csr, template } = params;
-  const { appConnectionDAL, kmsService, gatewayV2Service, gatewayPoolService } = deps;
+  const { appConnectionDAL, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService, gatewayReadService } =
+    deps;
 
-  const { credentials, gatewayId, gatewayPoolId } = await getAdcsConnectionCredentials(
-    appConnectionId,
-    appConnectionDAL,
-    kmsService
-  );
+  const adcsConnection = await getAdcsConnectionCredentials(appConnectionId, appConnectionDAL, kmsDataKeyService);
 
-  const resolvedCaName = await resolveAdcsCaName(
-    params.caName,
-    async () => ({ gatewayId, gatewayPoolId, credentials }),
-    { gatewayV2Service, gatewayPoolService }
-  );
+  const resolvedCaName = await resolveAdcsCaName(params.caName, async () => adcsConnection, {
+    gatewayConnectionService,
+    gatewayRoutingService,
+    gatewayReadService
+  });
 
   // MS-WCCE expects the CSR as base64-encoded DER PKCS#10.
   const csrDerBase64 = csr.replace(RE_CSR_BEGIN, "").replace(RE_CSR_END, "").replace(RE_CSR_NEWLINES, "");
 
   const enrollResult = await executeAdcsGatewayOperation<AdcsEnrollResult>(
     {
-      gatewayId,
-      gatewayPoolId,
-      credentials,
+      ...adcsConnection,
       endpoint: "/v1/enroll",
       caName: resolvedCaName,
       params: { template: template.trim(), csr: csrDerBase64 }
     },
-    { gatewayV2Service, gatewayPoolService }
+    { gatewayConnectionService, gatewayRoutingService, gatewayReadService }
   );
 
   if (enrollResult.disposition !== ADCS_DISPOSITION_ISSUED || !enrollResult.certificatePem) {

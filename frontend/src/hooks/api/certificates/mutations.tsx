@@ -1,16 +1,21 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 
 import { apiRequest } from "@app/config/request";
 
+import { approvalRequestQuery } from "../approvalRequests/queries";
 import { certificateProfileKeys } from "../certificateProfiles/queries";
 import { pkiSubscriberKeys } from "../pkiSubscriber/queries";
 import { pkiSyncKeys } from "../pkiSyncs/queries";
 import { projectKeys } from "../projects";
 import { certKeys } from "./queries";
 import {
+  CertificateDeletionStatus,
+  CertificateRevocationStatus,
   TCancelCertificateRequestResponse,
   TCertificate,
   TDeleteCertDTO,
+  TDeleteCertResponse,
   TDownloadPkcs12DTO,
   TImportCertificateDTO,
   TImportCertificateResponse,
@@ -27,34 +32,44 @@ import {
   TUpdateRenewalConfigDTO
 } from "./types";
 
+export const invalidateCertificate = (queryClient: QueryClient, certificateId: string) => {
+  queryClient.invalidateQueries({
+    queryKey: certKeys.getCertificateById(certificateId)
+  });
+  queryClient.invalidateQueries({
+    queryKey: certificateProfileKeys.lists()
+  });
+  queryClient.invalidateQueries({
+    queryKey: pkiSubscriberKeys.allPkiSubscriberCertificates()
+  });
+  queryClient.invalidateQueries({
+    queryKey: projectKeys.allProjectCertificates()
+  });
+  queryClient.invalidateQueries({
+    queryKey: ["cert-dashboard-stats"]
+  });
+};
+
+export const invalidateDeletedCertificate = (queryClient: QueryClient, certificateId: string) => {
+  invalidateCertificate(queryClient, certificateId);
+  queryClient.invalidateQueries({ queryKey: pkiSyncKeys.all });
+};
+
 export const useDeleteCert = () => {
   const queryClient = useQueryClient();
-  return useMutation<TCertificate, object, TDeleteCertDTO>({
+  return useMutation<TDeleteCertResponse, object, TDeleteCertDTO>({
     mutationFn: async ({ id }) => {
-      const {
-        data: { certificate }
-      } = await apiRequest.delete<{ certificate: TCertificate }>(
+      const { data } = await apiRequest.delete<TDeleteCertResponse>(
         `/api/v1/cert-manager/certificates/${id}`
       );
-      return certificate;
+      return data;
     },
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({
-        queryKey: certKeys.getCertificateById(id)
-      });
-      queryClient.invalidateQueries({
-        queryKey: certificateProfileKeys.lists()
-      });
-      queryClient.invalidateQueries({
-        queryKey: pkiSubscriberKeys.allPkiSubscriberCertificates()
-      });
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.allProjectCertificates()
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["cert-dashboard-stats"]
-      });
-      queryClient.invalidateQueries({ queryKey: pkiSyncKeys.all });
+    onSuccess: ({ status }, { id }) => {
+      if (status === CertificateDeletionStatus.PendingApproval) {
+        queryClient.invalidateQueries({ queryKey: approvalRequestQuery.allKey() });
+      } else {
+        invalidateDeletedCertificate(queryClient, id);
+      }
     }
   });
 };
@@ -71,22 +86,12 @@ export const useRevokeCert = () => {
       );
       return data;
     },
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({
-        queryKey: certKeys.getCertificateById(id)
-      });
-      queryClient.invalidateQueries({
-        queryKey: certificateProfileKeys.lists()
-      });
-      queryClient.invalidateQueries({
-        queryKey: pkiSubscriberKeys.allPkiSubscriberCertificates()
-      });
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.allProjectCertificates()
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["cert-dashboard-stats"]
-      });
+    onSuccess: ({ status }, { id }) => {
+      if (status === CertificateRevocationStatus.PendingApproval) {
+        queryClient.invalidateQueries({ queryKey: approvalRequestQuery.allKey() });
+      } else {
+        invalidateCertificate(queryClient, id);
+      }
     }
   });
 };
@@ -254,8 +259,8 @@ export const useDownloadCertPkcs12 = () => {
         link.click();
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
-      } catch (error: any) {
-        if (error.response?.data instanceof ArrayBuffer) {
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.data instanceof ArrayBuffer) {
           const decoder = new TextDecoder();
           const errorText = decoder.decode(error.response.data);
           const errorData = JSON.parse(errorText);

@@ -1,5 +1,7 @@
 import { Job } from "bullmq";
 
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import {
   TChefSync,
@@ -14,6 +16,7 @@ import {
   TOCIVaultSyncWithCredentials
 } from "@app/ee/services/secret-sync/oci-vault";
 import { QueueJobs } from "@app/queue";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { ResourceMetadataDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 import {
   TAwsSecretsManagerSync,
@@ -50,7 +53,6 @@ import {
 
 import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TAppConnection } from "../app-connection/app-connection-types";
-import { TKmsServiceFactory } from "../kms/kms-service";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import {
   TOnePassSync,
@@ -95,6 +97,12 @@ import {
   TBitbucketSyncWithCredentials
 } from "./bitbucket/bitbucket-sync-types";
 import {
+  TBuildkiteSync,
+  TBuildkiteSyncInput,
+  TBuildkiteSyncListItem,
+  TBuildkiteSyncWithCredentials
+} from "./buildkite/buildkite-sync-types";
+import {
   TChecklySync,
   TChecklySyncInput,
   TChecklySyncListItem,
@@ -125,6 +133,13 @@ import {
   TCloudflareWorkersSyncListItem,
   TCloudflareWorkersSyncWithCredentials
 } from "./cloudflare-workers";
+import { TConvexSync, TConvexSyncInput, TConvexSyncListItem, TConvexSyncWithCredentials } from "./convex";
+import {
+  TCoolifySync,
+  TCoolifySyncInput,
+  TCoolifySyncListItem,
+  TCoolifySyncWithCredentials
+} from "./coolify/coolify-sync-types";
 import {
   TDaytonaSync,
   TDaytonaSyncInput,
@@ -292,6 +307,7 @@ export type TSecretSync =
   | TCloudflarePagesSync
   | TCloudflareWorkersSync
   | TCloudflareSecretsStoreSync
+  | TConvexSync
   | TZabbixSync
   | TRailwaySync
   | TChecklySync
@@ -315,7 +331,9 @@ export type TSecretSync =
   | TSpaceliftSync
   | TDaytonaSync
   | TKeeperSync
-  | TJenkinsSync;
+  | TJenkinsSync
+  | TCoolifySync
+  | TBuildkiteSync;
 
 export type TSecretSyncWithCredentials =
   | TAwsParameterStoreSyncWithCredentials
@@ -345,6 +363,7 @@ export type TSecretSyncWithCredentials =
   | TCloudflarePagesSyncWithCredentials
   | TCloudflareWorkersSyncWithCredentials
   | TCloudflareSecretsStoreSyncWithCredentials
+  | TConvexSyncWithCredentials
   | TZabbixSyncWithCredentials
   | TRailwaySyncWithCredentials
   | TChecklySyncWithCredentials
@@ -370,7 +389,9 @@ export type TSecretSyncWithCredentials =
   | TSpaceliftSyncWithCredentials
   | TDaytonaSyncWithCredentials
   | TKeeperSyncWithCredentials
-  | TJenkinsSyncWithCredentials;
+  | TJenkinsSyncWithCredentials
+  | TCoolifySyncWithCredentials
+  | TBuildkiteSyncWithCredentials;
 
 export type TSecretSyncInput =
   | TAwsParameterStoreSyncInput
@@ -400,6 +421,7 @@ export type TSecretSyncInput =
   | TCloudflarePagesSyncInput
   | TCloudflareWorkersSyncInput
   | TCloudflareSecretsStoreSyncInput
+  | TConvexSyncInput
   | TZabbixSyncInput
   | TRailwaySyncInput
   | TChecklySyncInput
@@ -425,7 +447,9 @@ export type TSecretSyncInput =
   | TSpaceliftSyncInput
   | TDaytonaSyncInput
   | TKeeperSyncInput
-  | TJenkinsSyncInput;
+  | TJenkinsSyncInput
+  | TCoolifySyncInput
+  | TBuildkiteSyncInput;
 
 export type TSecretSyncListItem =
   | TAwsParameterStoreSyncListItem
@@ -456,6 +480,7 @@ export type TSecretSyncListItem =
   | TCloudflarePagesSyncListItem
   | TCloudflareWorkersSyncListItem
   | TCloudflareSecretsStoreSyncListItem
+  | TConvexSyncListItem
   | TZabbixSyncListItem
   | TRailwaySyncListItem
   | TChecklySyncListItem
@@ -480,7 +505,9 @@ export type TSecretSyncListItem =
   | TSpaceliftSyncListItem
   | TDaytonaSyncListItem
   | TKeeperSyncListItem
-  | TJenkinsSyncListItem;
+  | TJenkinsSyncListItem
+  | TCoolifySyncListItem
+  | TBuildkiteSyncListItem;
 
 export type TSyncOptionsConfig = {
   canImportSecrets: boolean;
@@ -652,12 +679,14 @@ export type DestinationDuplicateCheckFn = (opts: {
   existingSync: DuplicateCheckSyncFields;
   newSync: DuplicateCheckSyncFields;
   decryptConnection: (connectionId: string) => Promise<TAppConnection>;
+  instanceConfigService: TInstanceConfigService;
 }) => Promise<boolean>;
 
 export type TPreSaveTransformDeps = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
 export type TPreSaveTransformSyncOptionsParams = {
@@ -682,3 +711,6 @@ export type TPreSaveTransformDestinationConfigFn = (
   params: TPreSaveTransformDestinationConfigParams,
   deps: TPreSaveTransformDeps
 ) => Promise<Record<string, unknown> | undefined>;
+
+// Extends the running sync job's lock to cover a wait of this many milliseconds and the work after it
+export type TExtendSyncLockForWait = (waitMs: number) => Promise<void>;

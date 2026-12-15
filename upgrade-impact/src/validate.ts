@@ -3,11 +3,20 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
+import {
+  FRAGMENT_FILE_NAME,
+  FRAGMENTS_SOURCE,
+  MIGRATIONS_DIR,
+  MIGRATIONS_ENTRY_TITLE,
+  parseFragment
+} from "./fragments.js";
+import { readDirIfPresent } from "./fs.js";
 import { compareVersions, getAddedFiles, hasGitRef } from "./git.js";
 import { ReleaseImpact, ReleaseImpactSchema, ReleaseIndex, ReleaseIndexSchema } from "./schema.js";
 
 type ValidateUpgradeImpactDataOptions = {
   dataDir: string;
+  changesDir?: string;
   skipGitChecks?: boolean;
 };
 
@@ -24,17 +33,8 @@ const readYaml = async (file: string, errors: string[]) => {
   }
 };
 
-const listReleaseFiles = async (releasesDir: string) => {
-  try {
-    return (await fs.readdir(releasesDir)).filter((file) => file.endsWith(".yaml")).sort();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return [];
-    }
-
-    throw error;
-  }
-};
+const listReleaseFiles = async (releasesDir: string) =>
+  (await readDirIfPresent(releasesDir)).filter((file) => file.endsWith(".yaml")).sort();
 
 const validateIndexOrder = (versions: { version: string }[], errors: string[]) => {
   for (let i = 1; i < versions.length; i += 1) {
@@ -57,7 +57,7 @@ const validateReleaseAgainstGit = (release: ReleaseImpact, file: string, errors:
   }
 
   const migrationFiles = getAddedFiles(release.previousTag, release.sourceTag).filter((changedFile) =>
-    changedFile.startsWith("backend/src/db/migrations/")
+    changedFile.startsWith(MIGRATIONS_DIR)
   );
 
   if (migrationFiles.length > 0 && !release.requiresDbMigration) {
@@ -73,14 +73,17 @@ const normalizeEntryKey = (value: string) => value.trim().toLowerCase().replace(
 const unclearActionPatterns = [
   /run migrations? before serving traffic/i,
   /verify migration jobs? complete/i,
-  /account for/i,
   /review .+ if you rely on/i,
-  /set\s+`?TRUSTED_PROXY_CIDRS`?/i,
   /update any automation/i
 ];
 
+const isUnclearAction = (action: string) => unclearActionPatterns.some((pattern) => pattern.test(action));
+
 const validateDuplicateContent = (release: ReleaseImpact, file: string, errors: string[]) => {
   const seenEntryTitles = new Map<string, string>();
+  // Fragments from separate pull requests can share a title, and by the time a release collects
+  // them they are in the tag and can no longer be renamed.
+  const allowsRepeatedTitles = release.generatedBy.model === FRAGMENTS_SOURCE;
   const sections = [
     ["breakingChanges", release.breakingChanges],
     ["dbSchemaChanges", release.dbSchemaChanges],
@@ -95,17 +98,14 @@ const validateDuplicateContent = (release: ReleaseImpact, file: string, errors: 
       const entryRef = `${section}[${entryIndex}] ${entry.title}`;
       const previousEntryRef = seenEntryTitles.get(titleKey);
 
-      if (previousEntryRef) {
+      if (previousEntryRef && !allowsRepeatedTitles) {
         errors.push(`${file} repeats impact entry title "${entry.title}" in ${previousEntryRef} and ${entryRef}`);
-      } else {
-        seenEntryTitles.set(titleKey, entryRef);
       }
 
-      for (const pattern of unclearActionPatterns) {
-        if (pattern.test(entry.action)) {
-          errors.push(`${file} uses unclear operator action in ${entryRef}: ${entry.action}`);
-          break;
-        }
+      seenEntryTitles.set(titleKey, entryRef);
+
+      if (isUnclearAction(entry.action)) {
+        errors.push(`${file} uses unclear operator action in ${entryRef}: ${entry.action}`);
       }
 
       const seenEvidence = new Set<string>();
@@ -178,8 +178,42 @@ const validateReleaseFile = async (
   return release;
 };
 
+const validateFragments = async (changesDir: string, errors: string[]) => {
+  for (const file of (await readDirIfPresent(changesDir)).sort()) {
+    if (file === "README.md") {
+      continue;
+    }
+
+    if (!FRAGMENT_FILE_NAME.test(file)) {
+      errors.push(`changes/${file} must be named <lowercase-kebab-case>.yaml`);
+      continue;
+    }
+
+    try {
+      const { title, action } = parseFragment(
+        await fs.readFile(path.join(changesDir, file), "utf8"),
+        `changes/${file}`
+      );
+
+      // A release copies these verbatim and fails on the same rules, when it's too late to edit.
+      if (isUnclearAction(action)) {
+        errors.push(`changes/${file} uses unclear operator action: ${action}`);
+      }
+
+      if (normalizeEntryKey(title) === normalizeEntryKey(MIGRATIONS_ENTRY_TITLE)) {
+        errors.push(
+          `changes/${file} uses the title "${title}", which is reserved for the entry a release adds for its migrations. Name the specific change instead.`
+        );
+      }
+    } catch (error) {
+      errors.push((error as Error).message);
+    }
+  }
+};
+
 export const validateUpgradeImpactData = async ({
   dataDir,
+  changesDir,
   skipGitChecks = false
 }: ValidateUpgradeImpactDataOptions): Promise<ValidateUpgradeImpactDataResult> => {
   const errors: string[] = [];
@@ -238,6 +272,10 @@ export const validateUpgradeImpactData = async ({
         `Skipping ${file}; it is not listed in index.yaml. A release may have been skipped or its impact data not yet indexed.\n`
       );
     }
+  }
+
+  if (changesDir) {
+    await validateFragments(changesDir, errors);
   }
 
   return { errors };

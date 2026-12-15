@@ -1,32 +1,32 @@
-import { ForbiddenError } from "@casl/ability";
 import pLimit from "p-limit";
 import { z } from "zod";
 
-import { ActionProjectType, OrganizationActionScope } from "@app/db/schemas";
+import { ProjectType } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { OrgPermissionGatewayActions, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import {
+  OrgPermissionGatewayActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionPkiDiscoveryActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { OrgServiceActor } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { validateTargetConfig } from "./pki-discovery-fns";
 import { hostConnectionWithoutGatewayMessage } from "./pki-discovery-host-fns";
 import { LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
+import { KUBERNETES_SCAN, widensKubernetesNamespaces } from "./pki-discovery-kubernetes-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   formatTargetConfigIssue,
@@ -41,6 +41,7 @@ import {
   TGetLatestScanDTO,
   TGetPkiDiscoveryDTO,
   TGetScanHistoryDTO,
+  TKubernetesTargetConfig,
   TLinuxServerTargetConfig,
   TListPkiDiscoveriesDTO,
   TNetworkTargetConfig,
@@ -57,18 +58,19 @@ const CONNECTION_VALIDATION_CONCURRENCY = 5;
 
 const HOST_DISCOVERY_TYPES = {
   [PkiDiscoveryType.LinuxServer]: LINUX_SERVER_SCAN,
-  [PkiDiscoveryType.WindowsServer]: WINDOWS_SERVER_SCAN
+  [PkiDiscoveryType.WindowsServer]: WINDOWS_SERVER_SCAN,
+  [PkiDiscoveryType.Kubernetes]: KUBERNETES_SCAN
 } as const;
 
 type THostDiscoveryType = keyof typeof HOST_DISCOVERY_TYPES;
+
+type THostTargetConfig = TLinuxServerTargetConfig | TWindowsServerTargetConfig | TKubernetesTargetConfig;
 
 const isHostDiscoveryType = (discoveryType: string): discoveryType is THostDiscoveryType =>
   Object.hasOwn(HOST_DISCOVERY_TYPES, discoveryType);
 
 const hostConnectionIds = (discoveryType: string, targetConfig: unknown) =>
-  isHostDiscoveryType(discoveryType)
-    ? (targetConfig as TLinuxServerTargetConfig | TWindowsServerTargetConfig).connectionIds
-    : [];
+  isHostDiscoveryType(discoveryType) ? (targetConfig as THostTargetConfig).connectionIds : [];
 
 type TPkiDiscoveryServiceFactoryDep = {
   pkiDiscoveryConfigDAL: Pick<
@@ -86,12 +88,14 @@ type TPkiDiscoveryServiceFactoryDep = {
     TPkiDiscoveryScanHistoryDALFactory,
     "findLatestByDiscoveryId" | "findByDiscoveryId" | "countByDiscoveryId"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getOrgPermission">;
+  projectPermissionService: TProjectPermissionService;
+  orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
-  gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveAttachableGatewayFromPool">;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+  >;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "find">;
   queuePkiDiscoveryScan: (discoveryId: string) => Promise<void>;
@@ -102,12 +106,11 @@ export type TPkiDiscoveryServiceFactory = ReturnType<typeof pkiDiscoveryServiceF
 export const pkiDiscoveryServiceFactory = ({
   pkiDiscoveryConfigDAL,
   pkiDiscoveryScanHistoryDAL,
-  permissionService,
+  projectPermissionService,
+  orgPermissionService,
   licenseService,
-  gatewayV2DAL,
-  gatewayPoolDAL,
-  gatewayPoolService,
-  orgDAL,
+  gatewayReadService,
+  gatewayAttachService,
   appConnectionService,
   appConnectionDAL,
   queuePkiDiscoveryScan
@@ -133,14 +136,11 @@ export const pkiDiscoveryServiceFactory = ({
     discoveryType: THostDiscoveryType,
     targetConfig: TPkiDiscoveryTargetConfig,
     projectId: string,
-    actor: OrgServiceActor,
+    actor: TActorContext,
     existingConnectionIds?: string[]
-  ): Promise<TLinuxServerTargetConfig | TWindowsServerTargetConfig> => {
+  ): Promise<THostTargetConfig> => {
     const hostType = HOST_DISCOVERY_TYPES[discoveryType];
-    const config = $parseTargetConfig<TLinuxServerTargetConfig | TWindowsServerTargetConfig>(
-      hostType.schema,
-      targetConfig
-    );
+    const config = $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig);
     const alreadyValidated = new Set(existingConnectionIds);
     const newConnectionIds = config.connectionIds.filter((connectionId) => !alreadyValidated.has(connectionId));
     const limit = pLimit(CONNECTION_VALIDATION_CONCURRENCY);
@@ -192,7 +192,7 @@ export const pkiDiscoveryServiceFactory = ({
     targetConfig: TPkiDiscoveryTargetConfig;
     hasGateway: boolean;
     projectId: string;
-    actor: OrgServiceActor;
+    actor: TActorContext;
     existingConnectionIds?: string[];
   }): Promise<TPkiDiscoveryTargetConfig> => {
     switch (discoveryType) {
@@ -200,6 +200,7 @@ export const pkiDiscoveryServiceFactory = ({
         return $validateNetworkTarget(targetConfig, hasGateway);
       case PkiDiscoveryType.LinuxServer:
       case PkiDiscoveryType.WindowsServer:
+      case PkiDiscoveryType.Kubernetes:
         return $validateHostTarget(discoveryType, targetConfig, projectId, actor, existingConnectionIds);
       default:
         throw new BadRequestError({ message: `Unsupported discovery type: ${discoveryType as string}` });
@@ -216,32 +217,25 @@ export const pkiDiscoveryServiceFactory = ({
     scanIntervalDays,
     gatewayId,
     gatewayPoolId,
-    orgActor,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TCreatePkiDiscoveryDTO) => {
     if (gatewayId && gatewayPoolId) {
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.Create,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.Create,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     // Creation only; existing discoveries keep scanning and stay editable.
-    const plan = await licenseService.getPlan(actorOrgId);
+    const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.PkiDiscovery)) {
       throw new BadRequestError({
         message:
@@ -265,35 +259,28 @@ export const pkiDiscoveryServiceFactory = ({
       targetConfig,
       hasGateway: Boolean(gatewayId || gatewayPoolId),
       projectId,
-      actor: orgActor
+      actor
     });
 
     if (gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: actorOrgId });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
       if (!gateway) {
         throw new BadRequestError({ message: "Gateway not found or does not belong to this organization" });
       }
 
-      const { permission: orgPermission } = await permissionService.getOrgPermission({
-        scope: OrganizationActionScope.Any,
-        actor,
-        actorId,
-        orgId: actorOrgId,
-        actorAuthMethod,
-        actorOrgId
+      const orgPermission = await orgPermissionService.getOrgPermission({ actor });
+
+      orgPermission.assert({
+        action: OrgPermissionGatewayActions.AttachGateways,
+        subject: OrgPermissionSubjects.Gateway
       });
 
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionGatewayActions.AttachGateways,
-        OrgPermissionSubjects.Gateway
-      );
-
-      await assertIndividualGatewayAllowed({ orgDAL, orgId: actorOrgId, gatewayId });
+      await gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actor.org.id, gatewayId });
     } else if (gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
-        orgId: actorOrgId,
-        actor: { type: actor, id: actorId, orgId: actorOrgId, authMethod: actorAuthMethod }
+        orgId: actor.org.id,
+        actor
       });
     }
 
@@ -333,11 +320,7 @@ export const pkiDiscoveryServiceFactory = ({
     gatewayId,
     gatewayPoolId,
     isActive,
-    orgActor,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TUpdatePkiDiscoveryDTO) => {
     if (gatewayId && gatewayPoolId) {
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
@@ -348,19 +331,16 @@ export const pkiDiscoveryServiceFactory = ({
       throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: discovery.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.Edit,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.Edit,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     const discoveryType = (discovery.discoveryType as PkiDiscoveryType) || PkiDiscoveryType.Network;
     const gatewayIdValue = gatewayPoolId ? null : gatewayId;
@@ -373,9 +353,20 @@ export const pkiDiscoveryServiceFactory = ({
 
     $assertJobGatewayAllowed(discoveryType, Boolean(gatewayId || gatewayPoolId));
 
-    const existingConnectionIds = isHostDiscoveryType(discoveryType)
-      ? hostConnectionIds(discoveryType, discovery.targetConfig)
-      : undefined;
+    // A connection the job already uses skips the Connect check, unless the edit lets the scan read more of the
+    // cluster through it: then everyone the job's connections reach is checked again.
+    const existingConnectionIds =
+      isHostDiscoveryType(discoveryType) &&
+      !(
+        discoveryType === PkiDiscoveryType.Kubernetes &&
+        targetConfig &&
+        widensKubernetesNamespaces(
+          (discovery.targetConfig as TKubernetesTargetConfig).namespaces ?? [],
+          (targetConfig as TKubernetesTargetConfig).namespaces ?? []
+        )
+      )
+        ? hostConnectionIds(discoveryType, discovery.targetConfig)
+        : undefined;
 
     const validatedTargetConfig = targetConfig
       ? await $validateTarget({
@@ -383,7 +374,7 @@ export const pkiDiscoveryServiceFactory = ({
           targetConfig,
           hasGateway: effectiveHasGateway,
           projectId: discovery.projectId,
-          actor: orgActor,
+          actor,
           existingConnectionIds
         })
       : undefined;
@@ -393,36 +384,28 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     if (gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: actorOrgId });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
       if (!gateway) {
         throw new BadRequestError({ message: "Gateway not found or does not belong to this organization" });
       }
 
-      const { permission: orgPermission } = await permissionService.getOrgPermission({
-        scope: OrganizationActionScope.Any,
-        actor,
-        actorId,
-        orgId: actorOrgId,
-        actorAuthMethod,
-        actorOrgId
+      const orgPermission = await orgPermissionService.getOrgPermission({ actor });
+
+      orgPermission.assert({
+        action: OrgPermissionGatewayActions.AttachGateways,
+        subject: OrgPermissionSubjects.Gateway
       });
 
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionGatewayActions.AttachGateways,
-        OrgPermissionSubjects.Gateway
-      );
-
-      await assertIndividualGatewayAllowed({
-        orgDAL,
-        orgId: actorOrgId,
+      await gatewayAttachService.assertIndividualGatewayAllowed({
+        orgId: actor.org.id,
         gatewayId,
         previousGatewayId: discovery.gatewayId
       });
     } else if (gatewayPoolId && gatewayPoolId !== discovery.gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
-        orgId: actorOrgId,
-        actor: { type: actor, id: actorId, orgId: actorOrgId, authMethod: actorAuthMethod }
+        orgId: actor.org.id,
+        actor
       });
     }
 
@@ -450,31 +433,22 @@ export const pkiDiscoveryServiceFactory = ({
     }
   };
 
-  const deleteDiscovery = async ({
-    discoveryId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TDeletePkiDiscoveryDTO) => {
+  const deleteDiscovery = async ({ discoveryId, actor }: TDeletePkiDiscoveryDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
       throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: discovery.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.Delete,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.Delete,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     await pkiDiscoveryConfigDAL.deleteById(discoveryId);
 
@@ -500,100 +474,76 @@ export const pkiDiscoveryServiceFactory = ({
     }));
   };
 
-  const getDiscovery = async ({ discoveryId, actor, actorId, actorAuthMethod, actorOrgId }: TGetPkiDiscoveryDTO) => {
+  const getDiscovery = async ({ discoveryId, actor }: TGetPkiDiscoveryDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId);
     if (!discovery) {
       throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: discovery.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.Read,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.Read,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     let gatewayName: string | null = null;
     let gatewayPoolName: string | null = null;
     if (discovery.gatewayId) {
-      const gateway = await gatewayV2DAL.findOne({ id: discovery.gatewayId });
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId: discovery.gatewayId });
       if (gateway) {
         gatewayName = gateway.name;
       }
     } else if (discovery.gatewayPoolId) {
-      const pool = await gatewayPoolDAL.findById(discovery.gatewayPoolId);
+      const pool = await gatewayReadService.findPoolById({ poolId: discovery.gatewayPoolId });
       if (pool) {
         gatewayPoolName = pool.name;
       }
     }
 
-    const [discoveryWithConnections] = await $attachConnections([discovery], actorOrgId);
+    const [discoveryWithConnections] = await $attachConnections([discovery], actor.org.id);
 
     return { ...discoveryWithConnections, gatewayName, gatewayPoolName };
   };
 
-  const listDiscoveries = async ({
-    projectId,
-    offset,
-    limit,
-    search,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TListPkiDiscoveriesDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
+  const listDiscoveries = async ({ projectId, offset, limit, search, actor }: TListPkiDiscoveriesDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.Read,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.Read,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     const discoveries = await pkiDiscoveryConfigDAL.findByProjectId(projectId, { offset, limit, search });
     const totalCount = await pkiDiscoveryConfigDAL.countByProjectId(projectId, { search });
 
-    return { discoveries: await $attachConnections(discoveries, actorOrgId), totalCount };
+    return { discoveries: await $attachConnections(discoveries, actor.org.id), totalCount };
   };
 
-  const triggerScan = async ({
-    discoveryId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TTriggerPkiDiscoveryScanDTO) => {
+  const triggerScan = async ({ discoveryId, actor }: TTriggerPkiDiscoveryScanDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
       throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: discovery.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.RunScan,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.RunScan,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     if (!discovery.isActive) {
       throw new BadRequestError({ message: "Cannot trigger scan on an inactive discovery configuration" });
@@ -624,58 +574,44 @@ export const pkiDiscoveryServiceFactory = ({
     return { message: "Scan queued successfully", name: discovery.name, projectId: discovery.projectId };
   };
 
-  const getLatestScan = async ({ discoveryId, actor, actorId, actorAuthMethod, actorOrgId }: TGetLatestScanDTO) => {
+  const getLatestScan = async ({ discoveryId, actor }: TGetLatestScanDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
       throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: discovery.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.Read,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.Read,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     const latestScan = await pkiDiscoveryScanHistoryDAL.findLatestByDiscoveryId(discoveryId);
 
     return latestScan || null;
   };
 
-  const getScanHistory = async ({
-    discoveryId,
-    offset,
-    limit,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TGetScanHistoryDTO) => {
+  const getScanHistory = async ({ discoveryId, offset, limit, actor }: TGetScanHistoryDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
       throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: discovery.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionPkiDiscoveryActions.Read,
-      ProjectPermissionSub.PkiDiscovery
-    );
+    permission.assert({
+      action: ProjectPermissionPkiDiscoveryActions.Read,
+      subject: ProjectPermissionSub.PkiDiscovery
+    });
 
     const scans = await pkiDiscoveryScanHistoryDAL.findByDiscoveryId(discoveryId, { offset, limit });
     const totalCount = await pkiDiscoveryScanHistoryDAL.countByDiscoveryId(discoveryId);

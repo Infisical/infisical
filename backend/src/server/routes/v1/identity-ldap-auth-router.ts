@@ -15,22 +15,25 @@ import { z } from "zod";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { IdentityLdapAuthsSchema } from "@app/db/schemas/identity-ldap-auths";
+import { isValidLdapFilter, type TLdapClient } from "@app/domains/domains";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { isValidLdapFilter, pinLdapTarget } from "@app/ee/services/ldap-config/ldap-fns";
 import { ApiDocsTags, LDAP_AUTH } from "@app/lib/api-docs";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
 import { AllowedFieldsSchema } from "@app/services/identity-ldap-auth/identity-ldap-auth-types";
 import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider) => {
+export const registerIdentityLdapAuthRouter = async (
+  server: FastifyZodProvider,
+  { ldapClient }: { ldapClient: TLdapClient }
+) => {
   const passport = new Authenticator({ key: "ldap-identity-auth", userProperty: "passportMachineIdentity" });
   await server.register(fastifySession, { secret: server.cookieSigningKey });
   await server.register(passport.initialize());
@@ -44,9 +47,12 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     }
 
     process.nextTick(async () => {
-      let target: Awaited<ReturnType<typeof pinLdapTarget>>;
+      let target: Awaited<ReturnType<typeof ldapClient.pinTarget>>;
       try {
-        target = await pinLdapTarget(ldapConfig.url, ldapConfig.caCert ? { ca: [ldapConfig.caCert] } : undefined);
+        target = await ldapClient.pinTarget(
+          ldapConfig.url,
+          ldapConfig.caCert ? { ca: [ldapConfig.caCert] } : undefined
+        );
       } catch (err) {
         done(err);
         return;
@@ -199,10 +205,11 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
           () => authenticateWithPassport(req, res)
         );
 
-        const { accessToken, identityLdapAuth, identity } = await server.services.identityLdapAuth.login({
-          identityId: authIdentityId,
-          organizationSlug: req.body.organizationSlug
-        });
+        const { accessToken, identityLdapAuth, identityAccessToken, identity } =
+          await server.services.identityLdapAuth.login({
+            identityId: authIdentityId,
+            organizationSlug: req.body.organizationSlug
+          });
 
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
@@ -242,7 +249,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityLdapAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityLdapAuth.accessTokenMaxTTL
         };
       } catch (error) {
@@ -329,7 +336,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
             accessTokenMaxTTL: z
               .number()
               .int()
-              .min(1)
+              .min(0)
               .max(315360000)
               .default(2592000)
               .describe(LDAP_AUTH.ATTACH.accessTokenMaxTTL),
@@ -355,7 +362,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
               .describe(LDAP_AUTH.ATTACH.lockoutCounterResetSeconds)
           })
           .refine(
-            (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+            (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
             "Access Token TTL cannot be greater than Access Token Max TTL."
           ),
 
@@ -393,7 +400,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
             accessTokenMaxTTL: z
               .number()
               .int()
-              .min(1)
+              .min(0)
               .max(315360000)
               .default(2592000)
               .describe(LDAP_AUTH.ATTACH.accessTokenMaxTTL),
@@ -419,7 +426,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
               .describe(LDAP_AUTH.ATTACH.lockoutCounterResetSeconds)
           })
           .refine(
-            (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+            (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
             "Access Token TTL cannot be greater than Access Token Max TTL."
           )
       ]),
@@ -435,10 +442,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     },
     handler: async (req) => {
       const identityLdapAuth = await server.services.identityLdapAuth.attachLdapAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
@@ -446,7 +450,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.ADD_IDENTITY_LDAP_AUTH,
           metadata: {
@@ -469,10 +473,10 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
         .sendPostHogEvents({
           event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             identityId: identityLdapAuth.identityId,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             authMethod: IdentityAuthMethod.LDAP_AUTH
           }
         })
@@ -572,10 +576,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     },
     handler: async (req) => {
       const identityLdapAuth = await server.services.identityLdapAuth.updateLdapAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
@@ -583,7 +584,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.UPDATE_IDENTITY_LDAP_AUTH,
           metadata: {
@@ -607,10 +608,10 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
         .sendPostHogEvents({
           event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             identityId: identityLdapAuth.identityId,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             authMethod: IdentityAuthMethod.LDAP_AUTH
           }
         })
@@ -659,15 +660,12 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const identityLdapAuth = await server.services.identityLdapAuth.getLdapAuth({
         identityId: req.params.identityId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.GET_IDENTITY_LDAP_AUTH,
           metadata: {
@@ -712,17 +710,14 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     },
     handler: async (req) => {
       const identityLdapAuth = await server.services.identityLdapAuth.revokeIdentityLdapAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.REVOKE_IDENTITY_LDAP_AUTH,
           metadata: {
@@ -735,10 +730,10 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
         .sendPostHogEvents({
           event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             identityId: identityLdapAuth.identityId,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             authMethod: IdentityAuthMethod.LDAP_AUTH
           }
         })
@@ -778,10 +773,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     },
     handler: async (req) => {
       const clearLockoutsData = await server.services.identityLdapAuth.clearLdapAuthLockouts({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         identityId: req.params.identityId
       });
 

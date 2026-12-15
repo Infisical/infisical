@@ -1,29 +1,40 @@
 import { Knex } from "knex";
 
 import { TApprovalRequestGrants } from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import {
-  ResourcePermissionApprovalPolicyActions,
-  ResourcePermissionPamResourceActions
-} from "@app/ee/services/permission/resource-permission";
+  ChatPostFailure,
+  SlackDirectMessageReadiness,
+  TChatDeliveryService,
+  TWorkflowIntegrationService,
+  WorkflowIntegrationProvider
+} from "@app/domains/platform/workflow-integrations/ce/module";
+import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { TApprovalActor } from "@app/services/approval-policy/approval-policy-types";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType
+} from "@app/services/approval-policy/approval-policy-enums";
+import {
+  TApprovalPolicyServiceFactory,
+  toApprovalActorContext
+} from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-import { TWorkflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
-import { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import { PamAccessType } from "../pam/pam-enums";
 import { resolveAccountByPath } from "../pam/pam-fns";
-import { checkAccountAccess, TActorContext, verifyProductMembership } from "../pam/pam-permission";
+import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import { TPamAccessApprovalResource } from "./pam-access-approval-resource";
 import { parseNotificationChannels, parseNotificationEvents } from "./pam-access-request-fns";
 import {
@@ -34,6 +45,7 @@ import {
   TGetAccessRequestCountDTO,
   TGetAccountApproversDTO,
   TGetApprovalConfigurationDTO,
+  TGetSlackApproverMatchesDTO,
   TListAccessRequestsDTO,
   TListPendingMyApprovalDTO,
   TPamAccessRequestData,
@@ -57,15 +69,16 @@ type TPamAccessRequestServiceFactoryDep = {
     | "findByProjectId"
   >;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "find" | "findOne">;
-  pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find" | "findOne">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getResourcePermission">;
+  pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find" | "findOne" | "updateById">;
+  projectPermissionService: TProjectPermissionService;
+  pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   pamFolderNotificationConfigDAL: Pick<
     TPamFolderNotificationConfigDALFactory,
-    "findByFolderIdWithIntegration" | "delete" | "insertMany" | "transaction"
+    "findByFolderId" | "delete" | "insertMany" | "transaction"
   >;
-  workflowIntegrationDAL: Pick<TWorkflowIntegrationDALFactory, "find">;
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "listInOrg" | "findInOrg">;
   approvalPolicyService: Pick<
     TApprovalPolicyServiceFactory,
     | "create"
@@ -90,7 +103,11 @@ type TPamAccessRequestServiceFactoryDep = {
     | "setScopeConfiguration"
   >;
   pamAccessApprovalResource: TPamAccessApprovalResource;
+  chatDeliveryService: Pick<TChatDeliveryService, "slackDirectMessageReadiness" | "findSlackUserByEmail">;
+  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
 };
+
+const MAX_SLACK_MATCH_LOOKUPS = 50;
 
 export type TPamAccessRequestServiceFactory = ReturnType<typeof pamAccessRequestServiceFactory>;
 
@@ -110,22 +127,18 @@ export const pamAccessRequestServiceFactory = ({
   approvalRequestDAL,
   pamAccountDAL,
   pamFolderDAL,
-  permissionService,
+  projectPermissionService,
+  pamPermissionService,
   userDAL,
   identityDAL,
   pamFolderNotificationConfigDAL,
-  workflowIntegrationDAL,
+  workflowIntegrationService,
   approvalPolicyService,
-  pamAccessApprovalResource
+  pamAccessApprovalResource,
+  chatDeliveryService,
+  userGroupMembershipDAL
 }: TPamAccessRequestServiceFactoryDep) => {
   const toSubjectActor = ({ actorId, actor }: TAccessRequestActor) => ({ id: actorId, type: actor });
-
-  const toApprovalActor = (ctx: TActorContext): TApprovalActor => ({
-    id: ctx.actorId,
-    type: ctx.actor,
-    authMethod: ctx.actorAuthMethod,
-    orgId: ctx.actorOrgId
-  });
 
   // Requests and grants attribute their actor to exactly one column: a user or a machine identity.
   // These build the matching filter so every lookup stays scoped to the calling actor's own rows.
@@ -141,16 +154,27 @@ export const pamAccessRequestServiceFactory = ({
     return { name: fullName || user.username || user.email || actorId, email: user.email ?? "" };
   };
 
-  const getNotificationConfigs = async (folderId: string) => {
-    const configs = await pamFolderNotificationConfigDAL.findByFolderIdWithIntegration(folderId);
-    return configs.map((config) => ({
-      id: config.id,
-      workflowIntegrationId: config.workflowIntegrationId,
-      integration: config.integration,
-      integrationSlug: config.slug,
-      channels: parseNotificationChannels(config.channels),
-      events: parseNotificationEvents(config.events)
-    }));
+  const getNotificationConfigs = async (folderId: string, orgId: string) => {
+    const configs = await pamFolderNotificationConfigDAL.findByFolderId(folderId);
+    const integrations = await workflowIntegrationService.listInOrg({
+      orgId,
+      ids: [...new Set(configs.map((config) => config.workflowIntegrationId))]
+    });
+    const integrationById = new Map(integrations.map((integration) => [integration.id, integration]));
+    return configs.flatMap((config) => {
+      const integration = integrationById.get(config.workflowIntegrationId);
+      if (!integration) return [];
+      return [
+        {
+          id: config.id,
+          workflowIntegrationId: config.workflowIntegrationId,
+          integration: integration.provider,
+          integrationSlug: integration.slug,
+          channels: parseNotificationChannels(config.channels),
+          events: parseNotificationEvents(config.events)
+        }
+      ];
+    });
   };
 
   // Guards cross-project IDOR and checks the actor may manage the configuration
@@ -158,8 +182,8 @@ export const pamAccessRequestServiceFactory = ({
     await pamAccessApprovalResource.assertCanManagePolicy?.({
       projectId,
       scopeId: folderId,
-      actor: toApprovalActor(ctx),
-      action: ResourcePermissionApprovalPolicyActions.Edit
+      actor: toApprovalActorContext(ctx),
+      action: ApplicationApprovalPolicyPermissionActions.Edit
     });
 
     const folder = await pamFolderDAL.findById(folderId);
@@ -171,8 +195,8 @@ export const pamAccessRequestServiceFactory = ({
 
   // Attach the access grant's expiry and status to each request. Requests themselves carry no expiry
   // or revocation state; the meaningful "expires"/"revoked" lives on the grant created on approval.
-  const getApprovalConfiguration = async ({ folderId, projectId, ...ctx }: TGetApprovalConfigurationDTO) => {
-    await verifyProductMembership(permissionService, projectId, ctx);
+  const getApprovalConfiguration = async ({ folderId, projectId, actor }: TGetApprovalConfigurationDTO) => {
+    await verifyProductMembership(projectPermissionService, projectId, actor);
 
     const folder = await pamFolderDAL.findById(folderId);
     if (!folder || folder.projectId !== projectId) {
@@ -183,14 +207,120 @@ export const pamAccessRequestServiceFactory = ({
       ApprovalPolicyType.PamAccess,
       ApprovalPolicyScope.PamFolder,
       folderId,
-      toApprovalActor(ctx)
+      toApprovalActorContext(actor)
     );
 
     return {
       steps: steps.map((step) => ({ approvers: step.approvers })),
-      notificationConfigs: await getNotificationConfigs(folderId),
+      notificationConfigs: await getNotificationConfigs(folderId, actor.org.id),
       breakGlassUsers: bypassers,
-      autoApproval
+      autoApproval,
+      emailApproversOnRequest: folder.emailApproversOnRequest,
+      slackApprovers: {
+        workflowIntegrationId: folder.slackApproversWorkflowIntegrationId ?? null,
+        integrationSlug: folder.slackApproversWorkflowIntegrationId
+          ? ((
+              await workflowIntegrationService.findInOrg({
+                orgId: actor.org.id,
+                id: folder.slackApproversWorkflowIntegrationId,
+                provider: WorkflowIntegrationProvider.Slack
+              })
+            )?.slug ?? null)
+          : null,
+        allowDecisions: folder.slackApproversAllowDecisions
+      }
+    };
+  };
+
+  const $findSlackIntegrationInOrg = async (workflowIntegrationId: string, orgId: string) => {
+    const slackIntegration = await workflowIntegrationService.findInOrg({
+      orgId,
+      id: workflowIntegrationId,
+      provider: WorkflowIntegrationProvider.Slack
+    });
+    if (!slackIntegration?.isInstalled()) {
+      throw new BadRequestError({ message: "Slack integration not found in your organization" });
+    }
+    return slackIntegration;
+  };
+
+  const getSlackApproverMatches = async ({
+    folderId,
+    projectId,
+    workflowIntegrationId,
+    approvers,
+    actor
+  }: TGetSlackApproverMatchesDTO) => {
+    await verifyProductMembership(projectPermissionService, projectId, actor);
+    await assertFolderPolicyManagement(folderId, projectId, actor);
+    // Only folder members can be approvers, which also keeps lookups inside this organization.
+    await pamAccessApprovalResource.verifyPolicyActors?.({ projectId, scopeId: folderId, approvers, bypassers: [] });
+
+    await $findSlackIntegrationInOrg(workflowIntegrationId, actor.org.id);
+    const noMatches = (readiness: SlackDirectMessageReadiness) => ({
+      readiness,
+      approvers: approvers.map((approver) => ({
+        ...approver,
+        matched: 0,
+        total: 0,
+        checked: false
+      }))
+    });
+    const readiness = await chatDeliveryService.slackDirectMessageReadiness({
+      orgId: actor.org.id,
+      integrationId: workflowIntegrationId
+    });
+    if (readiness !== SlackDirectMessageReadiness.Ready) {
+      return noMatches(readiness ?? SlackDirectMessageReadiness.NeedsReconnect);
+    }
+
+    const userIdsByApprover = await Promise.all(
+      approvers.map(async (approver) =>
+        approver.type === ApproverType.User
+          ? [approver.id]
+          : (await userGroupMembershipDAL.find({ groupId: approver.id })).map((membership) => membership.userId)
+      )
+    );
+    const allUserIds = [...new Set(userIdsByApprover.flat())];
+    const users = allUserIds.length ? await userDAL.find({ $in: { id: allUserIds } }) : [];
+    const emailByUserId = new Map(users.map((user) => [user.id, user.email]));
+
+    // users.lookupByEmail is rate limited per workspace, so a large group is only partly checked.
+    const slackUserIdByUserId = new Map<string, string | null>();
+    for (const userId of allUserIds.slice(0, MAX_SLACK_MATCH_LOOKUPS)) {
+      const email = emailByUserId.get(userId);
+      if (!email) {
+        slackUserIdByUserId.set(userId, null);
+        continue;
+      }
+      // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
+      const found = await chatDeliveryService.findSlackUserByEmail({
+        orgId: actor.org.id,
+        integrationId: workflowIntegrationId,
+        email
+      });
+      if (found.status === "integration-missing") return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+      if (found.status === "refused") {
+        if (found.refusal.failure === ChatPostFailure.AuthRejected) {
+          return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+        }
+        break;
+      }
+      slackUserIdByUserId.set(userId, found.status === "found" ? found.slackUserId : null);
+    }
+
+    return {
+      readiness: SlackDirectMessageReadiness.Ready,
+      approvers: approvers.map((approver, index) => {
+        const userIds = userIdsByApprover[index];
+        const checkedIds = userIds.filter((userId) => slackUserIdByUserId.has(userId));
+        return {
+          ...approver,
+          matched: checkedIds.filter((userId) => slackUserIdByUserId.get(userId)).length,
+          total: userIds.length,
+          checked: checkedIds.length === userIds.length
+        };
+      })
     };
   };
 
@@ -201,10 +331,12 @@ export const pamAccessRequestServiceFactory = ({
     notificationConfigs,
     breakGlassUsers,
     autoApproval,
-    ...ctx
+    emailApproversOnRequest,
+    slackApprovers,
+    actor
   }: TSetApprovalConfigurationDTO) => {
-    await verifyProductMembership(permissionService, projectId, ctx);
-    const folder = await assertFolderPolicyManagement(folderId, projectId, ctx);
+    await verifyProductMembership(projectPermissionService, projectId, actor);
+    const folder = await assertFolderPolicyManagement(folderId, projectId, actor);
 
     if (steps.length > 1) {
       throw new BadRequestError({ message: "Phase 1 only supports a single approval step" });
@@ -225,7 +357,7 @@ export const pamAccessRequestServiceFactory = ({
               ApprovalPolicyType.PamAccess,
               ApprovalPolicyScope.PamFolder,
               folderId,
-              toApprovalActor(ctx)
+              toApprovalActorContext(actor)
             )
           ).autoApproval.rules;
       if (!rules.length) {
@@ -234,6 +366,10 @@ export const pamAccessRequestServiceFactory = ({
         });
       }
     }
+
+    const slackApproversIntegration = slackApprovers?.workflowIntegrationId
+      ? await $findSlackIntegrationInOrg(slackApprovers.workflowIntegrationId, actor.org.id)
+      : null;
 
     await pamAccessApprovalResource.verifyPolicyActors?.({
       projectId,
@@ -246,15 +382,15 @@ export const pamAccessRequestServiceFactory = ({
     if (notificationConfigs !== undefined) {
       if (notificationConfigs.length > 0) {
         const integrationIds = [...new Set(notificationConfigs.map((c) => c.workflowIntegrationId))];
-        const integrations = await workflowIntegrationDAL.find({ $in: { id: integrationIds } });
+        const integrations = await workflowIntegrationService.listInOrg({ orgId: actor.org.id, ids: integrationIds });
         const integrationById = new Map(integrations.map((i) => [i.id, i]));
 
         for (const config of notificationConfigs) {
           const integration = integrationById.get(config.workflowIntegrationId);
-          if (!integration || integration.orgId !== ctx.actorOrgId) {
+          if (!integration) {
             throw new BadRequestError({ message: "Workflow integration not found in your organization" });
           }
-          if (integration.integration !== WorkflowIntegration.SLACK) {
+          if (!integration.isProvider(WorkflowIntegrationProvider.Slack)) {
             throw new BadRequestError({
               message: "Only Slack workflow integrations are supported for PAM notifications"
             });
@@ -264,7 +400,7 @@ export const pamAccessRequestServiceFactory = ({
 
       // Legacy Slack configs can only be removed, so every config sent back must match a stored one.
       const unmatchedKeyById = new Map<string, string>(
-        (await pamFolderNotificationConfigDAL.findByFolderIdWithIntegration(folderId)).map((row) => [
+        (await pamFolderNotificationConfigDAL.findByFolderId(folderId)).map((row) => [
           row.id,
           toNotificationConfigKey({
             workflowIntegrationId: row.workflowIntegrationId,
@@ -299,12 +435,26 @@ export const pamAccessRequestServiceFactory = ({
         conditions: [],
         constraints: { accessDuration: { min: "30s", max: "7d" } }
       },
-      toApprovalActor(ctx)
+      toApprovalActorContext(actor)
     );
 
     // Removed only once the policy saves, so a failed save keeps the Slack configs.
     if (removedNotificationConfigIds.length > 0) {
       await pamFolderNotificationConfigDAL.delete({ $in: { id: removedNotificationConfigIds } });
+    }
+
+    if (emailApproversOnRequest !== undefined || slackApprovers !== undefined) {
+      await pamFolderDAL.updateById(folderId, {
+        ...(emailApproversOnRequest !== undefined ? { emailApproversOnRequest } : {}),
+        ...(slackApprovers !== undefined
+          ? {
+              slackApproversWorkflowIntegrationId: slackApprovers.workflowIntegrationId,
+              slackApproversAllowDecisions: Boolean(
+                slackApprovers.workflowIntegrationId && slackApprovers.allowDecisions
+              )
+            }
+          : {})
+      });
     }
 
     return {
@@ -313,12 +463,15 @@ export const pamAccessRequestServiceFactory = ({
       stepCount: steps.length,
       notificationConfigCount: notificationConfigs?.length,
       breakGlassUserCount: managesBreakGlass ? dedupedBreakGlassUsers.length : undefined,
-      autoApprovalRuleCount: autoApproval?.rules.length
+      autoApprovalRuleCount: autoApproval?.rules.length,
+      emailApproversOnRequest,
+      slackApprovers,
+      slackApproversIntegrationSlug: slackApproversIntegration?.slug ?? null
     };
   };
 
-  const breakGlassRequest = async ({ requestId, projectId, bypassReason, ...ctx }: TBreakGlassAccessRequestDTO) => {
-    await verifyProductMembership(permissionService, projectId, ctx);
+  const breakGlassRequest = async ({ requestId, projectId, bypassReason, actor }: TBreakGlassAccessRequestDTO) => {
+    await verifyProductMembership(projectPermissionService, projectId, actor);
 
     const trimmedReason = bypassReason.trim();
     if (trimmedReason.length < 10) {
@@ -327,7 +480,7 @@ export const pamAccessRequestServiceFactory = ({
       });
     }
 
-    if (ctx.actor !== ActorType.USER) {
+    if (actor.principal.type !== ActorType.USER) {
       throw new ForbiddenRequestError({ message: "Only users can break glass on an access request" });
     }
 
@@ -336,7 +489,7 @@ export const pamAccessRequestServiceFactory = ({
       throw new NotFoundError({ message: "Request not found" });
     }
 
-    if (request.requesterId !== ctx.actorId) {
+    if (request.requesterId !== actor.principal.id) {
       throw new ForbiddenRequestError({ message: "You can only break glass on your own access request" });
     }
 
@@ -361,7 +514,7 @@ export const pamAccessRequestServiceFactory = ({
       accountId,
       folderId,
       accessType,
-      actor: toApprovalActor(ctx)
+      actor: toApprovalActorContext(actor)
     });
 
     const policy = request.policyId ? await approvalPolicyDAL.findById(request.policyId) : null;
@@ -369,7 +522,7 @@ export const pamAccessRequestServiceFactory = ({
     const { request: updatedRequest, bypassMetadata } = await approvalPolicyService.approveRequest(
       requestId,
       { bypassReason: trimmedReason },
-      toApprovalActor(ctx),
+      toApprovalActorContext(actor),
       ApprovalPolicyType.PamAccess
     );
 
@@ -405,7 +558,8 @@ export const pamAccessRequestServiceFactory = ({
     accessType = PamAccessType.Session,
     breakGlass = false,
     autoApprovalInputs,
-    ...ctx
+    deviceVerificationId,
+    actor
   }: TCreateAccessRequestDTO) => {
     const trimmedReason = reason?.trim() || undefined;
 
@@ -437,11 +591,11 @@ export const pamAccessRequestServiceFactory = ({
         accountId: account.id,
         folderId: account.folderId,
         accessType,
-        actor: toApprovalActor(ctx)
+        actor: toApprovalActorContext(actor)
       });
     }
 
-    const requester = await resolveRequesterDisplay(ctx);
+    const requester = await resolveRequesterDisplay({ actorId: actor.principal.id, actor: actor.principal.type });
 
     const { request } = await approvalPolicyService.createRequest(
       ApprovalPolicyType.PamAccess,
@@ -453,17 +607,18 @@ export const pamAccessRequestServiceFactory = ({
           folderId: account.folderId,
           reason: trimmedReason,
           duration,
-          accessType
+          accessType,
+          deviceVerificationId
         },
         justification: trimmedReason,
         skipApproverNotification: breakGlass,
         autoApprovalInputs,
         skipAutoApproval: breakGlass,
-        machineIdentityId: ctx.actor === ActorType.IDENTITY ? ctx.actorId : undefined,
+        machineIdentityId: actor.principal.type === ActorType.IDENTITY ? actor.principal.id : undefined,
         requesterName: requester.name,
         requesterEmail: requester.email
       },
-      toApprovalActor(ctx)
+      toApprovalActorContext(actor)
     );
 
     if (breakGlass) {
@@ -471,7 +626,7 @@ export const pamAccessRequestServiceFactory = ({
         requestId: request.id,
         projectId,
         bypassReason: trimmedReason as string,
-        ...ctx
+        actor
       });
       return {
         request: result.request,
@@ -499,8 +654,8 @@ export const pamAccessRequestServiceFactory = ({
     };
   };
 
-  const listRequests = async ({ projectId, folderId, status, offset, limit, ...ctx }: TListAccessRequestsDTO) => {
-    await verifyProductMembership(permissionService, projectId, ctx);
+  const listRequests = async ({ projectId, folderId, status, offset, limit, actor }: TListAccessRequestsDTO) => {
+    await verifyProductMembership(projectPermissionService, projectId, actor);
 
     if (!folderId) {
       throw new BadRequestError({ message: "folderId is required" });
@@ -511,33 +666,33 @@ export const pamAccessRequestServiceFactory = ({
       ApprovalPolicyScope.PamFolder,
       folderId,
       { status, offset, limit },
-      toApprovalActor(ctx)
+      toApprovalActorContext(actor)
     );
 
     return { requests: await pamAccessApprovalResource.decorateRequests(requests), totalCount };
   };
 
-  const listPendingMyApproval = async ({ projectId, folderId, ...ctx }: TListPendingMyApprovalDTO) => {
-    await verifyProductMembership(permissionService, projectId, ctx);
+  const listPendingMyApproval = async ({ projectId, folderId, actor: ctx }: TListPendingMyApprovalDTO) => {
+    await verifyProductMembership(projectPermissionService, projectId, ctx);
 
     const { requests } = await approvalPolicyService.listPendingForApprover(
       ApprovalPolicyType.PamAccess,
       ApprovalPolicyScope.PamFolder,
       { projectId, scopeId: folderId },
-      toApprovalActor(ctx)
+      toApprovalActorContext(ctx)
     );
 
     return { requests: await pamAccessApprovalResource.decorateRequests(requests) };
   };
 
-  const getCount = async ({ projectId, ...ctx }: TGetAccessRequestCountDTO) => {
-    await verifyProductMembership(permissionService, projectId, ctx);
+  const getCount = async ({ projectId, actor: ctx }: TGetAccessRequestCountDTO) => {
+    await verifyProductMembership(projectPermissionService, projectId, ctx);
 
     return approvalPolicyService.countPendingForApprover(
       ApprovalPolicyType.PamAccess,
       ApprovalPolicyScope.PamFolder,
       projectId,
-      toApprovalActor(ctx)
+      toApprovalActorContext(ctx)
     );
   };
 
@@ -627,9 +782,9 @@ export const pamAccessRequestServiceFactory = ({
     accountId,
     projectId,
     accessType = PamAccessType.Session,
-    ...ctx
+    actor: ctx
   }: TGetAccountApproversDTO) => {
-    await verifyProductMembership(permissionService, projectId, ctx);
+    await verifyProductMembership(projectPermissionService, projectId, ctx);
 
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account || account.projectId !== projectId) {
@@ -637,17 +792,19 @@ export const pamAccessRequestServiceFactory = ({
     }
 
     await checkAccountAccess(
-      permissionService,
+      pamPermissionService,
       account.id,
       account.folderId,
       projectId,
       accessType === PamAccessType.Credential
-        ? ResourcePermissionPamResourceActions.ViewCredentials
-        : ResourcePermissionPamResourceActions.LaunchSessions,
+        ? PamResourcePermissionActions.ViewCredentials
+        : PamResourcePermissionActions.LaunchSessions,
       ctx
     );
 
-    if (!account.folderId) return { steps: [], autoApprovalInputs: [], autoApprovalOnly: false };
+    if (!account.folderId) {
+      return { steps: [], autoApprovalInputs: [], autoApprovalOnly: false };
+    }
 
     return approvalPolicyService.getApproverRoster(
       ApprovalPolicyType.PamAccess,
@@ -657,12 +814,13 @@ export const pamAccessRequestServiceFactory = ({
         scopeId: account.folderId,
         inputs: { accountId: account.id, accessType } as TPamAccessPolicyInputs
       },
-      toSubjectActor(ctx)
+      { id: ctx.principal.id, type: ctx.principal.type }
     );
   };
 
   return {
     getApprovalConfiguration,
+    getSlackApproverMatches,
     getAccountApprovers,
     setApprovalConfiguration,
     createRequest,

@@ -277,6 +277,32 @@ const DYNAMIC_SECRET_PROVIDER_RUNTIME_METADATA = {
       ]),
       supportsRenewal: false
     }
+  },
+  [DynamicSecretProviders.Neon]: {
+    presentation: { providerFamily: "Neon", logoFileName: "Neon.png" },
+    leaseCapabilities: createDefaultLeaseCapabilities(
+      oneTimeFields([
+        { key: "DATABASE_URL", label: "Connection String" },
+        { key: "DB_HOST", label: "Host" },
+        { key: "DB_NAME", label: "Database" },
+        { key: "DB_USERNAME", label: "Database User" },
+        { key: "DB_PASSWORD", label: "Database Password" },
+        { key: "BRANCH_ID", label: "Branch ID", isOptional: true },
+        { key: "BRANCH_NAME", label: "Branch Name", isOptional: true }
+      ])
+    )
+  },
+  [DynamicSecretProviders.PlanetScale]: {
+    presentation: { providerFamily: "PlanetScale", logoFileName: "PlanetScale.png" },
+    leaseCapabilities: {
+      provisioner: "default",
+      output: oneTimeFields([
+        { key: "DB_HOST", label: "Host" },
+        { key: "DB_USERNAME", label: "Database User" },
+        { key: "DB_PASSWORD", label: "Database Password" }
+      ]),
+      supportsRenewal: false
+    }
   }
 } as const satisfies Record<DynamicSecretProviders, TDynamicSecretProviderRuntimeMetadata>;
 

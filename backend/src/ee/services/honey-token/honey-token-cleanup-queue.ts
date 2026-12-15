@@ -1,17 +1,24 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
 import { honeyTokenCleanupLogContext, THoneyTokenCleanupServiceFactory } from "./honey-token-cleanup-service";
 import { THoneyTokenDALFactory } from "./honey-token-dal";
 import { HoneyTokenStatus } from "./honey-token-enums";
+import { HONEY_TOKEN_RESOURCE_TYPE } from "./honey-token-events";
 
 const FOLDERLESS_CLEANUP_BATCH = 100;
 const MAX_CLEANUP_ATTEMPTS = 3;
 const CLEANUP_WORKER_CONCURRENCY = 3;
 
 type THoneyTokenCleanupQueueFactoryDep = {
-  honeyTokenDAL: Pick<THoneyTokenDALFactory, "findFolderlessForCleanup" | "findByIdForCleanup" | "deleteById">;
+  honeyTokenDAL: Pick<
+    THoneyTokenDALFactory,
+    "findFolderlessForCleanup" | "findByIdForCleanup" | "deleteById" | "transaction"
+  >;
   honeyTokenCleanupService: Pick<THoneyTokenCleanupServiceFactory, "revokeHoneyToken">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
 };
 
@@ -20,6 +27,7 @@ export type THoneyTokenCleanupQueueFactory = ReturnType<typeof honeyTokenCleanup
 export const honeyTokenCleanupQueueFactory = ({
   honeyTokenDAL,
   honeyTokenCleanupService,
+  alertLifecycleService,
   queueService
 }: THoneyTokenCleanupQueueFactoryDep) => {
   // Deleting a folder or environment leaves its honey tokens behind with a null folderId (the foreign key is
@@ -66,7 +74,13 @@ export const honeyTokenCleanupQueueFactory = ({
       );
     }
 
-    await honeyTokenDAL.deleteById(honeyToken.id);
+    // alerts.resourceId has no foreign key, so the token's alerts go in the same transaction as the row.
+    await honeyTokenDAL.transaction(async (tx) => {
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResources({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: [honeyToken.id] });
+      await honeyTokenDAL.deleteById(honeyToken.id, tx);
+    });
   };
 
   const init = () => {

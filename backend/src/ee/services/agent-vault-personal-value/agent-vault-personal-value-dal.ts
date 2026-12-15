@@ -3,7 +3,6 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import {
   AccessScope,
-  ProjectMembershipRole,
   RESOURCE_SCOPE,
   ResourceType,
   TableName,
@@ -19,7 +18,10 @@ import {
   compareAndSwapOauthTokens,
   TOauthTokenColumns
 } from "../agent-vault-oauth/agent-vault-oauth-token-dal-fns";
-import { AgentVaultVariableReferenceField } from "../agent-vault/agent-vault-enums";
+import {
+  AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE,
+  AgentVaultVariableReferenceField
+} from "../agent-vault/agent-vault-enums";
 import { TAgentVaultOwner, whereOwner } from "../agent-vault/agent-vault-owner-fns";
 
 export type TAgentVaultPersonalValueDALFactory = ReturnType<typeof agentVaultPersonalValueDALFactory>;
@@ -59,20 +61,28 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.AgentVaultPersonalValue);
 
   /**
-   * Every service in these bundles that leaves a field to each member, once per bundle it is in. `null` bundle ids means
-   * every bundle in the project, or with `serviceId`, that one service once, with no bundle. Reads the primary even
-   * without a tx, so a service changed a moment ago is listed as it is now.
+   * Every service in these bundles that leaves a field to each member, once per bundle it is in, then once with no
+   * bundle each of `grantedServiceIds` that none of those rows holds. `null` bundle ids means every bundle in the
+   * project, or with `serviceId`, that one service once, with no bundle. Reads the primary even without a tx, so a
+   * service changed a moment ago is listed as it is now.
    */
   const findServicesNeedingValues = async (
     {
       projectId,
       accessBundleIds,
+      grantedServiceIds = [],
       serviceId,
       includeUnlinked
-    }: { projectId: string; accessBundleIds: string[] | null; serviceId?: string; includeUnlinked?: boolean },
+    }: {
+      projectId: string;
+      accessBundleIds: string[] | null;
+      grantedServiceIds?: string[];
+      serviceId?: string;
+      includeUnlinked?: boolean;
+    },
     tx?: Knex
   ): Promise<TAgentVaultPersonalValueServiceRow[]> => {
-    if (accessBundleIds?.length === 0) return [];
+    if (accessBundleIds?.length === 0 && !grantedServiceIds.length) return [];
     try {
       // One service on its own, whatever bundles it is in: what its personal values routes return.
       if (serviceId && !accessBundleIds) {
@@ -122,8 +132,29 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
           { column: "accessBundleName", order: "asc" },
           { column: "serviceName", order: "asc" }
         ])) as TAgentVaultPersonalValueServiceRow[];
+      if (accessBundleIds) {
+        const linkedIds = new Set(linked.map((row) => row.serviceId));
+        const directIds = grantedServiceIds.filter((id) => !linkedIds.has(id) && (!serviceId || id === serviceId));
+        if (!directIds.length) return linked;
+        const direct = (await (tx || db)(TableName.AgentVaultService)
+          .where({ projectId })
+          .whereIn("id", directIds)
+          .whereNull("sessionId")
+          .whereNotNull("memberProvidedFields")
+          .select(
+            db.ref("id").as("serviceId"),
+            db.ref("name").as("serviceName"),
+            "hostPattern",
+            "credentialType",
+            "memberProvidedFields",
+            db.raw("NULL::uuid AS ??", ["accessBundleId"]),
+            db.raw("NULL::text AS ??", ["accessBundleName"])
+          )
+          .orderBy("name", "asc")) as unknown as TAgentVaultPersonalValueServiceRow[];
+        return [...linked, ...direct];
+      }
       // Only a caller who reaches every service (an admin) sees one that no bundle holds yet, so they can set it up early.
-      if (!includeUnlinked || accessBundleIds) return linked;
+      if (!includeUnlinked) return linked;
       const unlinked = (await (tx || db)(TableName.AgentVaultService)
         .where({ projectId })
         .whereNull("sessionId")
@@ -211,8 +242,9 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
   };
 
   /**
-   * Clears what actors saved for services they no longer reach: through no grant, direct or through any group they are
-   * in, on any bundle the service is in now. So being given the service again starts from nothing. The services are
+   * Clears what actors saved for services they no longer reach: through no grant, direct or through a group they are
+   * in that still holds a live role in the project, on the service itself or on any bundle the service is in now. So
+   * being given the service again starts from nothing. The services are
    * those of `accessBundleId`, or `serviceIds`, or every service in the project. The actors are the ones named, or with
    * `everyActor` anyone who saved a value for those services. An admin reaches every service without a grant, so one
    * who is still a project admin, directly or through a group, keeps everything. Call it after the revoke, removal,
@@ -239,6 +271,40 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     if (!everyActor && !userIds.length && !identityIds.length) return 0;
     if (serviceIds?.length === 0) return 0;
     try {
+      // A group's grants count only while the group holds a live role in the project, as reach counts them.
+      const groupsWithLiveRole = () =>
+        tx(TableName.Membership)
+          .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(`${TableName.Membership}.scopeProjectId`, projectId)
+          .where(`${TableName.Membership}.isActive`, true)
+          .whereNotNull(`${TableName.Membership}.actorGroupId`)
+          .where((live) => {
+            void live
+              .where(`${TableName.MembershipRole}.isTemporary`, false)
+              .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", tx.fn.now());
+          })
+          .select(`${TableName.Membership}.actorGroupId`);
+      // The value's owner holds the grant, directly or through a group they are in.
+      const heldByValueOwner = (holder: Knex.QueryBuilder) => {
+        void holder
+          .whereRaw(`??.?? = ??.??`, [TableName.Membership, "actorUserId", table, "userId"])
+          .orWhereRaw(`??.?? = ??.??`, [TableName.Membership, "actorIdentityId", table, "identityId"])
+          .orWhereIn(
+            `${TableName.Membership}.actorGroupId`,
+            tx(TableName.UserGroupMembership)
+              .whereRaw(`??.?? = ??.??`, [TableName.UserGroupMembership, "userId", table, "userId"])
+              .whereIn(`${TableName.UserGroupMembership}.groupId`, groupsWithLiveRole())
+              .select("groupId")
+          )
+          .orWhereIn(
+            `${TableName.Membership}.actorGroupId`,
+            tx(TableName.IdentityGroupMembership)
+              .whereRaw(`??.?? = ??.??`, [TableName.IdentityGroupMembership, "identityId", table, "identityId"])
+              .whereIn(`${TableName.IdentityGroupMembership}.groupId`, groupsWithLiveRole())
+              .select("groupId")
+          );
+      };
       const services = tx(TableName.AgentVaultService)
         .where(`${TableName.AgentVaultService}.projectId`, projectId)
         .whereRaw(`??.?? = ??.??`, [TableName.AgentVaultService, "id", table, "serviceId"])
@@ -264,23 +330,22 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
             .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
             .where(`${TableName.Membership}.scopeProjectId`, projectId)
             .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultAccessBundle)
-            .where((holder) => {
-              void holder
-                .whereRaw(`??.?? = ??.??`, [TableName.Membership, "actorUserId", table, "userId"])
-                .orWhereRaw(`??.?? = ??.??`, [TableName.Membership, "actorIdentityId", table, "identityId"])
-                .orWhereIn(
-                  `${TableName.Membership}.actorGroupId`,
-                  tx(TableName.UserGroupMembership)
-                    .whereRaw(`??.?? = ??.??`, [TableName.UserGroupMembership, "userId", table, "userId"])
-                    .select("groupId")
-                )
-                .orWhereIn(
-                  `${TableName.Membership}.actorGroupId`,
-                  tx(TableName.IdentityGroupMembership)
-                    .whereRaw(`??.?? = ??.??`, [TableName.IdentityGroupMembership, "identityId", table, "identityId"])
-                    .select("groupId")
-                );
-            })
+            .where(heldByValueOwner)
+            .select(tx.raw("1"));
+        })
+        .whereNotExists((grant) => {
+          void grant
+            .from(TableName.Membership)
+            .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
+            .where(`${TableName.Membership}.scopeProjectId`, projectId)
+            .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultService)
+            .whereRaw(`??.?? = ??.??::text`, [
+              TableName.Membership,
+              "scopeResourceId",
+              TableName.AgentVaultService,
+              "id"
+            ])
+            .where(heldByValueOwner)
             .select(tx.raw("1"));
         })
         .select(tx.raw("1"));
@@ -308,29 +373,13 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
             .where(`${TableName.Membership}.scope`, AccessScope.Project)
             .where(`${TableName.Membership}.scopeProjectId`, projectId)
             .where(`${TableName.Membership}.isActive`, true)
-            .where(`${TableName.MembershipRole}.role`, ProjectMembershipRole.Admin)
+            .whereIn(`${TableName.MembershipRole}.role`, AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE)
             .where((live) => {
               void live
                 .where(`${TableName.MembershipRole}.isTemporary`, false)
                 .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", tx.fn.now());
             })
-            .where((holder) => {
-              void holder
-                .whereRaw(`??.?? = ??.??`, [TableName.Membership, "actorUserId", table, "userId"])
-                .orWhereRaw(`??.?? = ??.??`, [TableName.Membership, "actorIdentityId", table, "identityId"])
-                .orWhereIn(
-                  `${TableName.Membership}.actorGroupId`,
-                  tx(TableName.UserGroupMembership)
-                    .whereRaw(`??.?? = ??.??`, [TableName.UserGroupMembership, "userId", table, "userId"])
-                    .select("groupId")
-                )
-                .orWhereIn(
-                  `${TableName.Membership}.actorGroupId`,
-                  tx(TableName.IdentityGroupMembership)
-                    .whereRaw(`??.?? = ??.??`, [TableName.IdentityGroupMembership, "identityId", table, "identityId"])
-                    .select("groupId")
-                );
-            })
+            .where(heldByValueOwner)
             .select(tx.raw("1"));
         })
         .delete();
@@ -340,19 +389,36 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
   };
 
   /**
-   * The owner's grants on these bundles, direct or through a group they are in, taken FOR SHARE. A revoke deletes these
-   * rows in its own transaction, so this waits for one in flight and then sees the rows gone.
+   * The owner's grants on these bundles and these services, direct or through a group they are in, taken FOR SHARE. A
+   * revoke deletes these rows in its own transaction, so this waits for one in flight and then sees the rows gone.
    */
   const lockGrantsForOwner = async (
-    { projectId, accessBundleIds, owner }: { projectId: string; accessBundleIds: string[]; owner: TAgentVaultOwner },
+    {
+      projectId,
+      accessBundleIds,
+      serviceIds = [],
+      owner
+    }: { projectId: string; accessBundleIds: string[]; serviceIds?: string[]; owner: TAgentVaultOwner },
     tx: Knex
   ): Promise<{ id: string }[]> => {
+    if (!accessBundleIds.length && !serviceIds.length) return [];
     try {
       return (await tx(TableName.Membership)
         .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
         .where(`${TableName.Membership}.scopeProjectId`, projectId)
-        .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultAccessBundle)
-        .whereIn(`${TableName.Membership}.scopeResourceId`, accessBundleIds)
+        .where((resource) => {
+          void resource
+            .where((bundle) => {
+              void bundle
+                .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultAccessBundle)
+                .whereIn(`${TableName.Membership}.scopeResourceId`, accessBundleIds);
+            })
+            .orWhere((service) => {
+              void service
+                .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultService)
+                .whereIn(`${TableName.Membership}.scopeResourceId`, serviceIds);
+            });
+        })
         .where((holder) => {
           void holder
             .where(
@@ -377,11 +443,11 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
   };
 
   /**
-   * The owner's live project admin roles, direct or through a group they are in, taken FOR SHARE with their membership
-   * rows. A demotion or a removal deletes these rows in its own transaction, so this waits for one in flight and then
-   * sees the rows gone.
+   * The owner's live roles that reach every bundle, direct or through a group they are in, taken FOR SHARE with their
+   * membership rows. A demotion or a removal deletes these rows in its own transaction, so this waits for one in flight
+   * and then sees the rows gone.
    */
-  const lockAdminRolesForOwner = async (
+  const lockRolesReachingEveryBundleForOwner = async (
     { projectId, owner }: { projectId: string; owner: TAgentVaultOwner },
     tx: Knex
   ): Promise<{ id: string }[]> => {
@@ -391,7 +457,7 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
         .where(`${TableName.Membership}.scope`, AccessScope.Project)
         .where(`${TableName.Membership}.scopeProjectId`, projectId)
         .where(`${TableName.Membership}.isActive`, true)
-        .where(`${TableName.MembershipRole}.role`, ProjectMembershipRole.Admin)
+        .whereIn(`${TableName.MembershipRole}.role`, AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE)
         .where((live) => {
           void live
             .where(`${TableName.MembershipRole}.isTemporary`, false)
@@ -420,13 +486,13 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The projects among `projectIds` where anyone saved a value, sorted like `findProjectIdsWithValues`.
+  // Sorted like `findProjectIdsWithValues`. The list binds as one parameter (Postgres caps a query at 65,535 binds).
   const findProjectIdsWithAnyValues = async (projectIds: string[], tx: Knex): Promise<string[]> => {
     if (!projectIds.length) return [];
     try {
       const rows = (await tx(table)
         .join(TableName.AgentVaultService, `${table}.serviceId`, `${TableName.AgentVaultService}.id`)
-        .whereIn(`${TableName.AgentVaultService}.projectId`, projectIds)
+        .whereRaw(`?? = ANY(?)`, [`${TableName.AgentVaultService}.projectId`, projectIds])
         .distinct(`${TableName.AgentVaultService}.projectId`)) as { projectId: string }[];
       return rows.map((row) => row.projectId).sort();
     } catch (error) {
@@ -444,7 +510,7 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     try {
       const rows = (await tx(table)
         .join(TableName.AgentVaultService, `${table}.serviceId`, `${TableName.AgentVaultService}.id`)
-        .whereIn(`${TableName.AgentVaultService}.projectId`, projectIds)
+        .whereRaw(`?? = ANY(?)`, [`${TableName.AgentVaultService}.projectId`, projectIds])
         .where((actor) => {
           if (userIds.length) void actor.whereIn(`${table}.userId`, userIds);
           if (identityIds.length) void actor.orWhereIn(`${table}.identityId`, identityIds);
@@ -453,6 +519,30 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
       return rows.map((row) => row.projectId).sort();
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault projects with personal values" });
+    }
+  };
+
+  // Finds the orgs' projects in the query (pending deletion included): a large org's ids would pass the bind limit.
+  const findProjectIdsWithValuesInOrgs = async (
+    { orgIds, userIds, identityIds }: { orgIds: string[]; userIds: string[]; identityIds: string[] },
+    tx: Knex
+  ): Promise<string[]> => {
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return [];
+    try {
+      const rows = (await tx(table)
+        .join(TableName.AgentVaultService, `${table}.serviceId`, `${TableName.AgentVaultService}.id`)
+        .whereIn(
+          `${TableName.AgentVaultService}.projectId`,
+          tx(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id")
+        )
+        .where((actor) => {
+          if (userIds.length) void actor.whereIn(`${table}.userId`, userIds);
+          if (identityIds.length) void actor.orWhereIn(`${table}.identityId`, identityIds);
+        })
+        .distinct(`${TableName.AgentVaultService}.projectId`)) as { projectId: string }[];
+      return rows.map((row) => row.projectId).sort();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault projects with personal values in orgs" });
     }
   };
 
@@ -572,10 +662,11 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     lockForOwnerAndService,
     findForResolve,
     findProjectIdsWithValues,
+    findProjectIdsWithValuesInOrgs,
     findProjectIdsWithAnyValues,
     deleteForActorsWithoutGrant,
     lockGrantsForOwner,
-    lockAdminRolesForOwner
+    lockRolesReachingEveryBundleForOwner
   };
 };
 

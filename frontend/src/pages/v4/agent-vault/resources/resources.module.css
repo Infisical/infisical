@@ -1,0 +1,119 @@
+/* Logos draw smaller than icons, so a fixed box keeps the names after them lined up. */
+.glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cipher-size-icon);
+  height: var(--cipher-size-icon);
+}
+
+.detailPage {
+  container-type: inline-size;
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Lines a table row's description up with a name that follows a ServiceIcon. */
+.afterServiceIcon {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline-start: calc(var(--cipher-size-icon) + 8px);
+}
+
+.linkWrap {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.fieldRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cipher-space-12);
+}
+.grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.prefixCell {
+  flex: none;
+  width: calc(var(--cipher-size-cell-min) * 1.75);
+}
+.nameCell,
+.valueCell {
+  composes: grow;
+}
+.miniLabel {
+  display: block;
+  margin-bottom: var(--cipher-space-field-label);
+  color: var(--cipher-muted);
+  font-family: var(--cipher-type-small-font-family);
+  font-size: var(--cipher-type-small-font-size);
+  line-height: var(--cipher-type-small-line-height);
+}
+.rowAction {
+  display: inline-flex;
+}
+.rowAction[data-first] {
+  margin-top: calc(var(--cipher-type-small-line-height) + var(--cipher-space-field-label));
+}
+.miniLabel[data-repeat] {
+  display: none;
+}
+.headerFields {
+  container-type: inline-size;
+}
+@container (width < 32rem) {
+  .headerFields .fieldRow {
+    display: grid;
+    grid-template-columns: calc(var(--cipher-size-cell-min) * 1.75) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name action"
+      "prefix value value";
+  }
+  .headerFields .nameCell {
+    grid-area: name;
+  }
+  .headerFields .prefixCell {
+    grid-area: prefix;
+    width: auto;
+  }
+  .headerFields .valueCell {
+    grid-area: value;
+  }
+  .headerFields .rowAction {
+    grid-area: action;
+    margin-top: calc(var(--cipher-type-small-line-height) + var(--cipher-space-field-label));
+  }
+  .headerFields .miniLabel[data-repeat] {
+    display: block;
+  }
+}
+
+.fitRow {
+  position: relative;
+  min-width: 0;
+}
+
+/* Lays out every item at full width, unseen, so useFittingCount can tell which ones fit. */
+.fitMeasure {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  gap: inherit;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.fitMeasure > * {
+  flex: none;
+}

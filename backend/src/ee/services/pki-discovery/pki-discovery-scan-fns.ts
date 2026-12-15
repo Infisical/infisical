@@ -4,20 +4,20 @@ import net from "net";
 import pLimit from "p-limit";
 
 import { TCertificatesInsert, TPkiCertificateInstallationsInsert } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { CertStatus } from "@app/services/certificate/certificate-types";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { getProjectKmsCertificateKeyId } from "@app/services/project/project-fns";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
 import { TPkiCertificateInstallationCertDALFactory } from "./pki-certificate-installation-cert-dal";
@@ -66,11 +66,12 @@ type TExecuteScanDeps = {
   pkiCertificateInstallationCertDAL: TPkiCertificateInstallationCertDALFactory;
   certificateDAL: TCertificateDALFactory;
   certificateBodyDAL: TCertificateBodyDALFactory;
-  projectDAL: Pick<TProjectDALFactory, "findOne" | "updateById" | "transaction">;
-  kmsService: Pick<TKmsServiceFactory, "encryptWithKmsKey" | "generateKmsKey">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL?: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  projectDAL: Pick<TProjectDALFactory, "findOne">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayReadService?: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   telemetryService?: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
 
@@ -119,8 +120,15 @@ export const findOrCreateNetworkInstallation = async (
 };
 
 export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): Promise<void> => {
-  const { pkiDiscoveryConfigDAL, projectDAL, kmsService, gatewayV2Service, gatewayPoolService, telemetryService } =
-    deps;
+  const {
+    pkiDiscoveryConfigDAL,
+    projectDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    gatewayConnectionService,
+    gatewayRoutingService,
+    telemetryService
+  } = deps;
 
   const startedAt = new Date();
   let scanHistoryId: string | undefined;
@@ -137,28 +145,24 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
       "PKI discovery scan starting"
     );
 
-    const certificateKmsKeyId = await getProjectKmsCertificateKeyId({
-      projectId: discoveryConfig.projectId,
-      projectDAL,
-      kmsService
-    });
+    const certificateKmsKeyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(discoveryConfig.projectId);
 
-    const kmsEncryptor = await kmsService.encryptWithKmsKey({
+    const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({
       kmsId: certificateKmsKeyId
     });
 
     scanHistoryId = await startScanRun(discoveryId, startedAt, deps);
 
-    const effectiveGatewayId = gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: discoveryConfig.gatewayId,
           gatewayPoolId: discoveryConfig.gatewayPoolId
         })
       : (discoveryConfig.gatewayId ?? null);
 
     let gatewayName: string | undefined;
-    if (effectiveGatewayId && deps.gatewayV2DAL) {
-      const gw = await deps.gatewayV2DAL.findById(effectiveGatewayId);
+    if (effectiveGatewayId && deps.gatewayReadService) {
+      const gw = await deps.gatewayReadService.findGatewayById({ gatewayId: effectiveGatewayId });
       gatewayName = gw?.name;
     }
 
@@ -193,7 +197,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
     const limit = pLimit(SCAN_CONCURRENCY);
     let results: TScanEndpointResult[];
 
-    if (effectiveGatewayId && gatewayV2Service) {
+    if (effectiveGatewayId && gatewayConnectionService) {
       logger.info(
         { discoveryId, gatewayId: effectiveGatewayId, gatewayPoolId: discoveryConfig.gatewayPoolId ?? undefined },
         "Scanning via gateway proxy"
@@ -208,7 +212,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
         let targetSuccess = false;
 
         try {
-          const targetGatewayDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+          const targetGatewayDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
             gatewayId: effectiveGatewayId,
             targetHost: target.host,
             targetPort: target.port
@@ -225,7 +229,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
               sniHostname: target.sniHostname
             });
           } else {
-            const scanResult = await withGatewayV2Proxy(
+            const scanResult = await gatewayConnectionService.withProxy(
               async (proxyPort) => {
                 const sniHostname = target.sniHostname || target.host;
                 return scanEndpoint("localhost", proxyPort, DEFAULT_SCAN_TIMEOUT, sniHostname);
@@ -603,6 +607,30 @@ const processEndpointResult = async (
   return { installationId, certificateIds, sniHostname: result.sniHostname };
 };
 
+const refreshDiscoveredAlgorithms = async (
+  existingCert: { id: string; keyAlgorithm?: string | null; signatureAlgorithm?: string | null },
+  certResult: TScanCertificateResult,
+  certificateDAL: TCertificateDALFactory
+) => {
+  const keyAlgorithm = truncateString(certResult.keyAlgorithm, DB_SHORT_VARCHAR_LIMIT);
+  const signatureAlgorithm = truncateString(certResult.signatureAlgorithm, DB_SHORT_VARCHAR_LIMIT);
+  const update: { keyAlgorithm?: string; signatureAlgorithm?: string } = {};
+  if (keyAlgorithm && keyAlgorithm !== existingCert.keyAlgorithm) update.keyAlgorithm = keyAlgorithm;
+  if (signatureAlgorithm && signatureAlgorithm !== existingCert.signatureAlgorithm) {
+    update.signatureAlgorithm = signatureAlgorithm;
+  }
+  if (!update.keyAlgorithm && !update.signatureAlgorithm) return;
+
+  try {
+    await certificateDAL.updateById(existingCert.id, update);
+  } catch (error) {
+    logger.error(
+      { error, certificateId: existingCert.id },
+      `Failed to refresh discovered certificate algorithms [certificateId=${existingCert.id}]`
+    );
+  }
+};
+
 type TProcessDiscoveredCertDeps = {
   certificateDAL: TCertificateDALFactory;
   certificateBodyDAL: TCertificateBodyDALFactory;
@@ -618,13 +646,16 @@ export const processDiscoveredCertificate = async (
   const { certificateDAL, certificateBodyDAL, kmsEncryptor } = deps;
 
   try {
-    const existingCerts = await certificateDAL.find({
-      projectId,
-      fingerprintSha256: certResult.fingerprint
-    });
+    const existingCert = await certificateDAL.findOneLiveFirst(
+      { projectId, fingerprintSha256: certResult.fingerprint },
+      certificateDAL.primaryNode()
+    );
 
-    if (existingCerts.length > 0) {
-      return existingCerts[0].id;
+    if (existingCert) {
+      if (existingCert.source === CertificateSource.Discovered && !existingCert.deletedAt) {
+        await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
+      }
+      return existingCert.id;
     }
 
     const friendlyName =
@@ -699,16 +730,15 @@ export const processDiscoveredCertificate = async (
 
     return newCert.id;
   } catch (error) {
-    const dbError = error as { code?: string };
     // PG unique constraint violation — another concurrent scan already inserted this certificate
-    if (dbError.code === "23505") {
-      const existingCerts = await certificateDAL.find({
-        projectId,
-        fingerprintSha256: certResult.fingerprint
-      });
-      if (existingCerts.length > 0) {
+    if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) {
+      const existingCert = await certificateDAL.findOneLiveFirst(
+        { projectId, fingerprintSha256: certResult.fingerprint },
+        certificateDAL.primaryNode()
+      );
+      if (existingCert) {
         logger.debug({ fingerprint: certResult.fingerprint }, "Certificate already exists (concurrent insert)");
-        return existingCerts[0].id;
+        return existingCert.id;
       }
     }
     logger.error({ error, fingerprint: certResult.fingerprint, projectId }, "Failed to process discovered certificate");

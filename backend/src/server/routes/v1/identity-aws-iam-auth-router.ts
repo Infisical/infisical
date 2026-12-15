@@ -3,19 +3,20 @@ import { z } from "zod";
 import { IdentityAuthMethod, IdentityAwsAuthsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, AWS_AUTH } from "@app/lib/api-docs";
-import { UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
-import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import {
+  awsSignedRequestFields,
   validateAccountIds,
   validateAccountIdsForUpdate,
   validatePrincipalArns,
   validatePrincipalArnsForUpdate
-} from "@app/services/identity-aws-auth/identity-aws-auth-validators";
+} from "@app/lib/credential-checks/aws";
+import { UnauthorizedError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { slugSchema } from "@app/server/lib/schemas";
+import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
+import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -25,7 +26,7 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
     method: "POST",
     url: "/aws-auth/login",
     config: {
-      rateLimit: writeLimit
+      rateLimit: identityLoginLimit
     },
     schema: {
       hide: false,
@@ -34,9 +35,9 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
       description: "Login with AWS Auth for machine identity",
       body: z.object({
         identityId: z.string().trim().describe(AWS_AUTH.LOGIN.identityId),
-        iamHttpRequestMethod: z.string().default("POST").describe(AWS_AUTH.LOGIN.iamHttpRequestMethod),
-        iamRequestBody: z.string().describe(AWS_AUTH.LOGIN.iamRequestBody),
-        iamRequestHeaders: z.string().describe(AWS_AUTH.LOGIN.iamRequestHeaders),
+        iamHttpRequestMethod: awsSignedRequestFields.iamHttpRequestMethod.describe(AWS_AUTH.LOGIN.iamHttpRequestMethod),
+        iamRequestBody: awsSignedRequestFields.iamRequestBody.describe(AWS_AUTH.LOGIN.iamRequestBody),
+        iamRequestHeaders: awsSignedRequestFields.iamRequestHeaders.describe(AWS_AUTH.LOGIN.iamRequestHeaders),
         organizationSlug: slugSchema().optional().describe(AWS_AUTH.LOGIN.organizationSlug)
       }),
       response: {
@@ -48,6 +49,7 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
         })
       }
     },
+    preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
         const { identityAwsAuth, accessToken, identityAccessToken, identity } =
@@ -91,7 +93,7 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityAwsAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityAwsAuth.accessTokenMaxTTL
         };
       } catch (error) {
@@ -174,14 +176,14 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
           accessTokenMaxTTL: z
             .number()
             .int()
-            .min(1)
+            .min(0)
             .max(315360000)
             .default(2592000)
             .describe(AWS_AUTH.ATTACH.accessTokenMaxTTL),
           accessTokenNumUsesLimit: z.number().int().min(0).default(0).describe(AWS_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
         .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+          (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
           "Access Token TTL cannot be greater than Access Token Max TTL."
         ),
       response: {
@@ -192,10 +194,7 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
     },
     handler: async (req) => {
       const identityAwsAuth = await server.services.identityAwsAuth.attachAwsAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
@@ -293,10 +292,7 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
     },
     handler: async (req) => {
       const identityAwsAuth = await server.services.identityAwsAuth.updateAwsAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
@@ -368,10 +364,7 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
     handler: async (req) => {
       const identityAwsAuth = await server.services.identityAwsAuth.getAwsAuth({
         identityId: req.params.identityId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -416,10 +409,7 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
     },
     handler: async (req) => {
       const identityAwsAuth = await server.services.identityAwsAuth.revokeIdentityAwsAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
       });

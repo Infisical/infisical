@@ -29,39 +29,44 @@ import {
   TextArea
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
+import { buildManagedRequest } from "@app/helpers/buildManagedRequest";
+import {
+  CertSubjectAlternativeNameType,
+  CertSubjectAttributeType
+} from "@app/helpers/certificateConstants";
+import {
+  detectSanTypeFromValue,
+  EXTERNAL_CA_TEMPLATE_HINT,
+  isExternalTemplateCa,
+  rowErrorsOf,
+  ZEROSSL_TTL_HINT
+} from "@app/helpers/certificateUtils";
 import { useGetCert } from "@app/hooks/api";
 import { CaType } from "@app/hooks/api/ca";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useGetCertificatePolicyById } from "@app/hooks/api/certificatePolicies";
 import { EnrollmentType, useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
-import { buildExtendedKeyUsageToggleSchema } from "@app/hooks/api/certificates/constants";
+import {
+  buildExtendedKeyUsageToggleSchema,
+  getSignatureIncompatibilityReason
+} from "@app/hooks/api/certificates/constants";
 import { CertificateRequestStatus, CertKeyUsage } from "@app/hooks/api/certificates/enums";
 import { useUnifiedCertificateIssuance } from "@app/hooks/api/certificates/mutations";
 import { useListPkiApplicationProfiles } from "@app/hooks/api/pkiApplications";
+import { wasErrorReported } from "@app/hooks/api/reactQuery";
+import { useCertificatePolicy } from "@app/hooks/useCertificatePolicy";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 import { useWizardSteps } from "@app/hooks/useWizardSteps";
 import { PkiDocsUrls } from "@app/pages/cert-manager/pki-docs-urls";
-import {
-  CertSubjectAlternativeNameType,
-  CertSubjectAttributeType
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
 
 import { AlgorithmSelectors } from "./AlgorithmSelectors";
 import { BasicConstraintsField } from "./BasicConstraintsField";
-import { buildManagedRequest } from "./buildManagedRequest";
-import {
-  detectSanTypeFromValue,
-  EXTERNAL_CA_TEMPLATE_HINT,
-  isExternalTemplateCa,
-  rowErrorsOf
-} from "./certificateUtils";
 import { CertificateWizardSheet, WizardStep } from "./CertificateWizardSheet";
 import { KeyUsageSection } from "./KeyUsageSection";
 import { RequestCustomExtensionsField } from "./RequestCustomExtensionsField";
 import { SubjectAltNamesField } from "./SubjectAltNamesField";
 import { SubjectAttributesField } from "./SubjectAttributesField";
-import { useCertificatePolicy } from "./useCertificatePolicy";
 import { usePolicyGuidance } from "./usePolicyGuidance";
 import { ValidityField } from "./ValidityField";
 
@@ -83,7 +88,8 @@ const subjectAltNamesField = z
   .array(
     z.object({
       type: z.nativeEnum(CertSubjectAlternativeNameType),
-      value: z.string().min(1, "Value is required")
+      value: z.string().min(1, "Value is required"),
+      isFromCommonName: z.boolean().optional()
     })
   )
   .default([]);
@@ -373,6 +379,7 @@ export const CertificateIssuanceModal = ({
 
   const actualSelectedProfileId = watch("profileId");
   const watchedIsCA = watch("basicConstraints.isCA") || false;
+  const watchedKeyAlgorithm = watch("keyAlgorithm");
   const actualSelectedProfile = useMemo(
     () => availableProfiles.find((p) => p.id === actualSelectedProfileId),
     [availableProfiles, actualSelectedProfileId]
@@ -386,6 +393,21 @@ export const CertificateIssuanceModal = ({
     setValue("customExtensions", []);
   }, [actualSelectedProfileId, setValue]);
 
+  const watchedSignatureAlgorithm = watch("signatureAlgorithm");
+  const profileCaKeyAlgorithm = actualSelectedProfile?.certificateAuthority?.keyAlgorithm;
+  useEffect(() => {
+    if (!watchedSignatureAlgorithm) return;
+    if (
+      getSignatureIncompatibilityReason(
+        watchedSignatureAlgorithm,
+        profileCaKeyAlgorithm,
+        watchedKeyAlgorithm
+      )
+    ) {
+      setValue("signatureAlgorithm", "");
+    }
+  }, [watchedSignatureAlgorithm, profileCaKeyAlgorithm, watchedKeyAlgorithm, setValue]);
+
   const externalCaType = actualSelectedProfile?.certificateAuthority?.externalType;
   const isAdcsProfile = isExternalTemplateCa(externalCaType);
   const caSupportsCustomExtensions = caSupportsCapability(
@@ -396,6 +418,8 @@ export const CertificateIssuanceModal = ({
 
   const isAwsPcaProfile = externalCaType === CaType.AWS_PCA;
   isAwsPcaProfileRef.current = isAwsPcaProfile;
+
+  const isZeroSslProfile = externalCaType === CaType.ZEROSSL;
 
   const digicertProductNameId =
     externalCaType === CaType.DIGICERT
@@ -413,7 +437,8 @@ export const CertificateIssuanceModal = ({
     filteredExtendedKeyUsages,
     availableSignatureAlgorithms,
     availableKeyAlgorithms,
-    resetConstraints
+    resetConstraints,
+    dismissCommonNameSan
   } = useCertificatePolicy(
     policyData,
     actualSelectedProfile,
@@ -613,6 +638,7 @@ export const CertificateIssuanceModal = ({
         const response = await issueCertificate(request);
         handleIssuanceResponse(response);
       } catch (error) {
+        if (wasErrorReported(error)) return;
         createNotification({
           text: `Failed to request certificate: ${(error as Error)?.message || "Unknown error"}`,
           type: "error"
@@ -838,6 +864,7 @@ export const CertificateIssuanceModal = ({
             <SubjectAltNamesField
               control={control}
               allowedSanTypes={constraints.allowedSanTypes}
+              allowsWildcards={policyData?.allowWildcardCertificates !== false}
               error={
                 (formState.errors as { subjectAltNames?: { message?: string } }).subjectAltNames
                   ?.message
@@ -848,6 +875,7 @@ export const CertificateIssuanceModal = ({
               policyRows={policy.sans.rows}
               policyNotices={policy.sans.notices}
               revealPolicyErrors={policy.isRevealed("subjectAltNames")}
+              onDismissCommonNameSan={dismissCommonNameSan}
             />
           )}
 
@@ -856,6 +884,7 @@ export const CertificateIssuanceModal = ({
               control={control}
               className="mb-4"
               label="Time to Live (TTL)"
+              description={isZeroSslProfile ? ZEROSSL_TTL_HINT : undefined}
               hint={policy.ttlHint}
               policyError={policy.ttlError}
               revealPolicyError={policy.isRevealed("ttl")}
@@ -869,6 +898,8 @@ export const CertificateIssuanceModal = ({
                 availableSignatureAlgorithms={availableSignatureAlgorithms}
                 availableKeyAlgorithms={availableKeyAlgorithms}
                 caKeyAlgorithm={actualSelectedProfile?.certificateAuthority?.keyAlgorithm}
+                isExternalCa={actualSelectedProfile?.certificateAuthority?.isExternal}
+                requiredKeyUsages={constraints.requiredKeyUsages}
                 hideSignatureAlgorithm={isAdcsProfile}
                 signatureError={
                   (formState.errors as { signatureAlgorithm?: { message?: string } })
@@ -888,6 +919,7 @@ export const CertificateIssuanceModal = ({
                     namePrefix="keyUsages"
                     options={filteredKeyUsages}
                     requiredUsages={constraints.requiredKeyUsages}
+                    keyAlgorithm={watchedKeyAlgorithm}
                   />
                   <KeyUsageSection
                     control={control}

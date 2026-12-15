@@ -25,22 +25,38 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import {
-  EXTENDED_KEY_USAGES_OPTIONS,
-  getCaSignatureIncompatibilityReason,
-  KEY_USAGES_OPTIONS
-} from "@app/hooks/api/certificates/constants";
+import { useServerConfig } from "@app/context";
 import {
   CertExtensionCriticality,
   CertSubjectAlternativeNameType,
   CertSubjectAttributeType,
   formatSANType,
   formatSubjectAttributeType
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
+} from "@app/helpers/certificateConstants";
+import {
+  EXTENDED_KEY_USAGES_OPTIONS,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
+  getCaKeyIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSignatureIncompatibilityReason,
+  isAlgorithmUnavailableInFips,
+  getSelfSignedIssuedKeyAlgorithm,
+  isKeyUsageAllowedForKey,
+  KEY_USAGES_OPTIONS
+} from "@app/hooks/api/certificates/constants";
+import { RequestReferenceCombobox } from "@app/pages/cert-manager/components/RequestReferenceCombobox";
 
 import type { FormData } from "../CreateProfileModal";
 import { CustomExtensionDefaults } from "./CustomExtensionDefaults";
 import { SectionHeading } from "./SectionHeading";
+
+const COMMON_NAME_SAN_TYPE_NOUNS: Record<CertSubjectAlternativeNameType, string> = {
+  [CertSubjectAlternativeNameType.DNS_NAME]: "DNS name",
+  [CertSubjectAlternativeNameType.IP_ADDRESS]: "IP address",
+  [CertSubjectAlternativeNameType.EMAIL]: "email address",
+  [CertSubjectAlternativeNameType.URI]: "URI",
+  [CertSubjectAlternativeNameType.UPN]: "UPN"
+};
 
 export type PolicyConstraints = {
   allowedKeyUsages: string[];
@@ -60,6 +76,7 @@ export type PolicyConstraints = {
   }> | null;
   policyAllowsCA: boolean;
   maxPathLength: number | undefined;
+  allowsWildcards: boolean;
 };
 
 const NO_DEFAULT = "__none__";
@@ -104,6 +121,7 @@ type AttributeListEditorProps<T extends string> = {
   showAddButton: boolean;
   addButtonLabel: string;
   onAdd: () => void;
+  allowsRequestReferences?: boolean;
 };
 
 const AttributeListEditor = <T extends string>({
@@ -119,7 +137,8 @@ const AttributeListEditor = <T extends string>({
   onItemsChange,
   showAddButton,
   addButtonLabel,
-  onAdd
+  onAdd,
+  allowsRequestReferences
 }: AttributeListEditorProps<T>) => (
   <div>
     <SectionHeading title={title} description={description} />
@@ -149,16 +168,30 @@ const AttributeListEditor = <T extends string>({
                 ))}
               </SelectContent>
             </Select>
-            <Input
-              placeholder={getPlaceholder(entry.type)}
-              value={entry.value}
-              className="flex-1"
-              onChange={(e) => {
-                const next = [...items];
-                next[index] = { ...entry, value: e.target.value };
-                onItemsChange(next);
-              }}
-            />
+            {allowsRequestReferences ? (
+              <RequestReferenceCombobox
+                aria-label="Default value"
+                placeholder={getPlaceholder(entry.type)}
+                referenceHint={`Uses the request's common name, if it's a valid ${COMMON_NAME_SAN_TYPE_NOUNS[entry.type as CertSubjectAlternativeNameType]}.`}
+                value={entry.value}
+                onChange={(value) => {
+                  const next = [...items];
+                  next[index] = { ...entry, value };
+                  onItemsChange(next);
+                }}
+              />
+            ) : (
+              <Input
+                placeholder={getPlaceholder(entry.type)}
+                value={entry.value}
+                className="flex-1"
+                onChange={(e) => {
+                  const next = [...items];
+                  next[index] = { ...entry, value: e.target.value };
+                  onItemsChange(next);
+                }}
+              />
+            )}
             <IconButton
               type="button"
               variant="ghost"
@@ -187,6 +220,8 @@ type KeyUsageGridProps = {
   requiredUsages: string[];
   values: Record<string, boolean | undefined>;
   onChange: (next: Record<string, boolean>) => void;
+  blockedUsages?: string[];
+  hint?: string;
 };
 
 const KeyUsageGrid = ({
@@ -196,22 +231,25 @@ const KeyUsageGrid = ({
   options,
   requiredUsages,
   values,
-  onChange
+  onChange,
+  blockedUsages = [],
+  hint
 }: KeyUsageGridProps) => (
   <div>
     <SectionHeading title={title} description={description} />
     <div className="mt-4 grid grid-cols-2 gap-3">
       {options.map((option) => {
         const isRequired = requiredUsages.includes(option.value);
+        const isBlocked = blockedUsages.includes(option.value);
         return (
           <div key={option.value} className="flex items-center gap-3">
             <Checkbox
               id={`${idPrefix}${option.value}`}
               variant="project"
-              isChecked={isRequired || Boolean(values[option.value])}
-              isDisabled={isRequired}
+              isChecked={isRequired || (!isBlocked && Boolean(values[option.value]))}
+              isDisabled={isRequired || isBlocked}
               onCheckedChange={(checked) => {
-                if (isRequired) return;
+                if (isRequired || isBlocked) return;
                 onChange({ ...values, [option.value]: Boolean(checked) } as Record<
                   string,
                   boolean
@@ -229,6 +267,13 @@ const KeyUsageGrid = ({
         );
       })}
     </div>
+    {blockedUsages.length > 0 && (
+      <FieldDescription className="mt-3">
+        Post-quantum and composite keys can only sign, so encryption and key agreement usages
+        aren&apos;t available.
+      </FieldDescription>
+    )}
+    {hint && <FieldDescription className="mt-3">{hint}</FieldDescription>}
   </div>
 );
 
@@ -241,6 +286,8 @@ type Props = {
   isExternalAdcsCa: boolean;
   caSupportsCustomExtensions: boolean;
   caKeyAlgorithm?: string | null;
+  isExternalCa: boolean;
+  isSelfSigned: boolean;
 };
 
 const EXTERNAL_ADCS_HINT =
@@ -254,8 +301,15 @@ export const ProfileDefaultsStep = ({
   isAwsAcmPublicCa,
   isExternalAdcsCa,
   caSupportsCustomExtensions,
-  caKeyAlgorithm
+  caKeyAlgorithm,
+  isExternalCa,
+  isSelfSigned
 }: Props) => {
+  const { config } = useServerConfig();
+  const getFipsReason = (algorithm: string) =>
+    isAlgorithmUnavailableInFips(algorithm, config.fipsEnabled)
+      ? FIPS_UNAVAILABLE_ALGORITHM_REASON
+      : undefined;
   const watchedPolicyId = watch("certificatePolicyId");
   const watchedDefaultsIsCA = watch("defaults.basicConstraints.isCA") || false;
   const watchedDefaultSubjectAttrs = watch("defaults.subjectAttributes") || [];
@@ -269,10 +323,22 @@ export const ProfileDefaultsStep = ({
   // rather than persist a value that is guaranteed to break issuance.
   useEffect(() => {
     if (!watchedDefaultSigAlg) return;
-    if (getCaSignatureIncompatibilityReason(watchedDefaultSigAlg, caKeyAlgorithm)) {
+    if (
+      getSignatureIncompatibilityReason(
+        watchedDefaultSigAlg,
+        caKeyAlgorithm,
+        isSelfSigned ? watchedDefaultKeyAlg : undefined
+      )
+    ) {
       setValue("defaults.signatureAlgorithm", null);
     }
-  }, [watchedDefaultSigAlg, caKeyAlgorithm, setValue]);
+  }, [watchedDefaultSigAlg, caKeyAlgorithm, watchedDefaultKeyAlg, isSelfSigned, setValue]);
+  useEffect(() => {
+    if (!watchedDefaultKeyAlg) return;
+    if (getCaKeyIncompatibilityReason(watchedDefaultKeyAlg, caKeyAlgorithm, isExternalCa)) {
+      setValue("defaults.keyAlgorithm", null);
+    }
+  }, [watchedDefaultKeyAlg, caKeyAlgorithm, isExternalCa, setValue]);
   const watchedDefaultExtKeyUsages = watch("defaults.extendedKeyUsages") || {};
 
   const filteredKeyUsages = useMemo(
@@ -280,6 +346,37 @@ export const ProfileDefaultsStep = ({
       KEY_USAGES_OPTIONS.filter(({ value }) => policyConstraints.allowedKeyUsages.includes(value)),
     [policyConstraints.allowedKeyUsages]
   );
+
+  const blockedKeyUsages = useMemo(
+    () =>
+      filteredKeyUsages
+        .map(({ value }) => value as string)
+        .filter(
+          (value) =>
+            !isKeyUsageAllowedForKey(
+              isSelfSigned
+                ? getSelfSignedIssuedKeyAlgorithm(watchedDefaultKeyAlg, watchedDefaultSigAlg)
+                : watchedDefaultKeyAlg,
+              value,
+              policyConstraints.requiredKeyUsages
+            )
+        ),
+    [
+      isSelfSigned,
+      watchedDefaultKeyAlg,
+      watchedDefaultSigAlg,
+      filteredKeyUsages,
+      policyConstraints.requiredKeyUsages
+    ]
+  );
+
+  const needsClassicalKeyHint =
+    !watchedDefaultKeyAlg &&
+    filteredKeyUsages.some(
+      ({ value }) =>
+        !isKeyUsageAllowedForKey(caKeyAlgorithm, value) &&
+        (watchedDefaultKeyUsages[value] || policyConstraints.requiredKeyUsages.includes(value))
+    );
 
   const filteredExtendedKeyUsages = useMemo(
     () =>
@@ -386,10 +483,13 @@ export const ProfileDefaultsStep = ({
           items={watchedDefaultSans}
           getSelectableTypes={() => policyConstraints.allowedSanTypes}
           formatType={formatSANType}
-          getPlaceholder={() => "example.com or *.example.com"}
+          getPlaceholder={() =>
+            policyConstraints.allowsWildcards ? "example.com or *.example.com" : "example.com"
+          }
           onItemsChange={(next) => setValue("defaults.subjectAltNames", next)}
           showAddButton
           addButtonLabel="Add SAN"
+          allowsRequestReferences
           onAdd={() =>
             setValue("defaults.subjectAltNames", [
               ...watchedDefaultSans,
@@ -427,10 +527,13 @@ export const ProfileDefaultsStep = ({
                     <SelectContent position="popper">
                       <SelectItem value={NO_DEFAULT}>No default</SelectItem>
                       {policyConstraints.allowedSignatureAlgorithms.map((option) => {
-                        const incompatibilityReason = getCaSignatureIncompatibilityReason(
-                          option.value,
-                          caKeyAlgorithm
-                        );
+                        const incompatibilityReason =
+                          getFipsReason(option.value) ??
+                          getSignatureIncompatibilityReason(
+                            option.value,
+                            caKeyAlgorithm,
+                            isSelfSigned ? watchedDefaultKeyAlg : undefined
+                          );
 
                         const item = (
                           <SelectItem
@@ -479,11 +582,41 @@ export const ProfileDefaultsStep = ({
                     </SelectTrigger>
                     <SelectContent position="popper">
                       <SelectItem value={NO_DEFAULT}>No default</SelectItem>
-                      {policyConstraints.allowedKeyAlgorithms.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
+                      {policyConstraints.allowedKeyAlgorithms.map((option) => {
+                        const incompatibilityReason =
+                          getFipsReason(option.value) ??
+                          getRequiredKeyUsageIncompatibilityReason(
+                            option.value,
+                            policyConstraints.requiredKeyUsages
+                          ) ??
+                          getCaKeyIncompatibilityReason(option.value, caKeyAlgorithm, isExternalCa);
+
+                        const item = (
+                          <SelectItem
+                            key={option.value}
+                            value={option.value}
+                            disabled={Boolean(incompatibilityReason)}
+                          >
+                            {option.label}
+                          </SelectItem>
+                        );
+
+                        if (!incompatibilityReason) return item;
+
+                        return (
+                          <Tooltip key={option.value}>
+                            <TooltipTrigger asChild>
+                              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                              <span tabIndex={0} className="block">
+                                {item}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="right" className="max-w-64">
+                              {incompatibilityReason}
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      })}
                     </SelectContent>
                   </Select>
                 </FieldContent>
@@ -502,6 +635,12 @@ export const ProfileDefaultsStep = ({
           requiredUsages={policyConstraints.requiredKeyUsages}
           values={watchedDefaultKeyUsages}
           onChange={(next) => setValue("defaults.keyUsages", next)}
+          blockedUsages={blockedKeyUsages}
+          hint={
+            needsClassicalKeyHint
+              ? "Post-quantum and composite keys can only sign, so requests that use these default key usages need an RSA key for Key or Data Encipherment, or an ECDSA key for Key Agreement, Encipher Only or Decipher Only."
+              : undefined
+          }
         />
       )}
 

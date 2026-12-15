@@ -1,3 +1,27 @@
+import type { TDomains } from "@app/domains/domains";
+import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
+import {
+  registerIncidentContactRouter,
+  registerOrganizationRouter,
+  registerOrgGroupMembershipRouter
+} from "@app/domains/platform/org-management/ce/module";
+import {
+  registerOrgAdminProjectRouter,
+  registerProjectRouter as registerProjectManagementRouter,
+  TProjectsRouterDeps
+} from "@app/domains/platform/project-management/ce/module";
+import {
+  registerAccountRecoveryRouter,
+  registerAuthRouter,
+  registerUserMfaRouter,
+  registerPasswordRouter,
+  registerServerAdminUserRouter,
+  registerUserActionRouter,
+  registerUserActivationRouter,
+  registerUserEngagementRouter,
+  registerUserRouter as registerUserAccountRouter
+} from "@app/domains/platform/user-accounts/ce/module";
+import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
@@ -13,12 +37,9 @@ import {
   SECRET_VALIDATION_RULE_REGISTER_ROUTER_MAP
 } from "@app/server/routes/v1/secret-validation-rule-routers";
 
-import { registerAccountRecoveryRouter } from "./account-recovery-router";
 import { registerAdminRouter } from "./admin-router";
-import { registerAlertRouter } from "./alert-router";
 import { registerAnnouncementRouter } from "./announcement-router";
 import { APPROVAL_POLICY_REGISTER_ROUTER_MAP } from "./approval-policy-routers";
-import { registerAuthRoutes } from "./auth-router";
 import { registerProjectBotRouter } from "./bot-router";
 import { registerCertManagerAccessRouter } from "./cert-manager-access-routers";
 import { registerCertManagerExportRouter } from "./cert-manager-export-router";
@@ -45,7 +66,7 @@ import { registerDeprecatedSecretFolderRouter } from "./deprecated-secret-folder
 import { registerDeprecatedSecretImportRouter } from "./deprecated-secret-import-router";
 import { registerDeprecatedSecretTagRouter } from "./deprecated-secret-tag-router";
 import { registerEventRouter } from "./event-router";
-import { registerExternalGroupOrgRoleMappingRouter } from "./external-group-org-role-mapping-router";
+import { registerGatewayV1Routers } from "./gateway-routers";
 import { registerGitHubAppRouter } from "./github-app-router";
 import { registerGroupOrgMembershipRouter } from "./group-org-membership-router";
 import { registerGroupProjectRouter } from "./group-project-router";
@@ -67,18 +88,16 @@ import { registerIdentitySpiffeAuthRouter } from "./identity-spiffe-auth-router"
 import { registerIdentityTlsCertAuthRouter } from "./identity-tls-cert-auth-router";
 import { registerIdentityTokenAuthRouter } from "./identity-token-auth-router";
 import { registerIdentityUaRouter } from "./identity-universal-auth-router";
+import { registerInstanceRouter } from "./instance-router";
 import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
-import { registerMicrosoftTeamsRouter } from "./microsoft-teams-router";
-import { registerNotificationRouter } from "./notification-router";
-import { registerOAuthRouter } from "./oauth-router";
 import { registerOidcIssuerRouter } from "./oidc-issuer-router";
-import { registerOrgAdminRouter } from "./org-admin-router";
 import { registerOrgIdentityRouter } from "./org-identity-router";
+import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
 import { registerOrganizationMembershipsRouter } from "./organization-memberships-router";
 import { registerOrgRouter } from "./organization-router";
-import { registerPasswordRouter } from "./password-router";
+import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
 import { registerPkiCollectionRouter } from "./pki-collection-router";
@@ -91,26 +110,34 @@ import { registerProjectIdentityRouter } from "./project-identity-router";
 import { registerProjectKeyRouter } from "./project-key-router";
 import { registerProjectMembershipRouter } from "./project-membership-router";
 import { registerProjectRouter } from "./project-router";
+import { registerProjectsEeRouters } from "./projects-ee-routers";
 import { SECRET_REMINDER_REGISTER_ROUTER_MAP } from "./reminder-routers";
 import { registerSecretRequestsRouter } from "./secret-requests-router";
 import { registerSecretSharingRouter } from "./secret-sharing-router";
 import { registerSecretTagRouter } from "./secret-tag-router";
 import { registerSignerMembershipRoutes } from "./signer-membership-routers";
 import { registerSignerRouter } from "./signer-routers";
-import { registerSlackRouter } from "./slack-router";
-import { registerSsoRouter } from "./sso-router";
-import { registerUserActionRouter } from "./user-action-router";
-import { registerUserActivationRouter } from "./user-activation-router";
-import { registerUserEngagementRouter } from "./user-engagement-router";
+import { registerUserFederationRouters } from "./user-federation-routers";
 import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
-import { registerWorkflowIntegrationRouter } from "./workflow-integration-router";
 
-export const registerV1Routes = async (server: FastifyZodProvider) => {
-  await server.register(registerSsoRouter, { prefix: "/sso" });
+const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TProjectsRouterDeps => ({
+  projectMembershipService: domains.projectManagement.projectMembershipService,
+  projectManagementService: domains.projectManagement.projectManagementService,
+  // Read per call: routes register before the services exist when the OpenAPI spec is generated.
+  projectAccessNotifier: {
+    notifyOrgAdminSelfGrant: (input) => server.services.projectAccessNotifier.notifyOrgAdminSelfGrant(input)
+  },
+  auditLogRecorderService: domains.auditLog.auditLogRecorderService
+});
+
+export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   await server.register(
     async (authRouter) => {
-      await authRouter.register(registerAuthRoutes);
+      await authRouter.register(registerAuthRouter, {
+        sessionService: domains.userAccounts.sessionService,
+        secureCookies: getConfig().HTTPS_ENABLED
+      });
       await authRouter.register(registerIdentityTokenAuthRouter);
       await authRouter.register(registerIdentityUaRouter);
       await authRouter.register(registerIdentityKubernetesRouter);
@@ -124,17 +151,48 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
       await authRouter.register(registerIdentityOidcAuthRouter);
       await authRouter.register(registerIdentityJwtAuthRouter);
       await authRouter.register(registerIdentitySpiffeAuthRouter);
-      await authRouter.register(registerIdentityLdapAuthRouter);
+      await authRouter.register(registerIdentityLdapAuthRouter, { ldapClient: domains.userFederationEe.ldapClient });
     },
     { prefix: "/auth" }
   );
-  await server.register(registerPasswordRouter, { prefix: "/password" });
-  await server.register(registerAccountRecoveryRouter, { prefix: "/account-recovery" });
-  await server.register(registerOAuthRouter, { prefix: "/oauth" });
+  await server.register(registerPasswordRouter, {
+    prefix: "/password",
+    credentialService: domains.userAccounts.credentialService,
+    secureCookies: getConfig().HTTPS_ENABLED
+  });
+  await server.register(registerAccountRecoveryRouter, {
+    prefix: "/account-recovery",
+    credentialService: domains.userAccounts.credentialService
+  });
+  await server.register(registerOauthRouter, {
+    prefix: "/oauth",
+    oauthClientService: domains.oauthServer.oauthClientService,
+    oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+    oauthTokenService: domains.oauthServer.oauthTokenService,
+    oauthTokenExchangeService: domains.oauthServer.oauthTokenExchangeService,
+    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    // Read per call: routes register before the services exist when the OpenAPI spec is generated.
+    actorContextService: {
+      forPrincipal: (input) => server.services.actorContextService.forPrincipal(input)
+    }
+  });
   await server.register(registerOidcIssuerRouter, { prefix: "/oidc-issuer" });
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
+      await orgRouter.register(registerMcpConnectionRouter, {
+        mcpAccessService: domains.oauthServer.mcpAccessService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
+      await orgRouter.register(registerOrganizationRouter, {
+        organizationsService: domains.organizations.organizationsService,
+        orgSsoMethods: domains.userFederationEe.ssoMethodService,
+        projectsService: domains.projects.projectsService
+      });
+      await orgRouter.register(registerIncidentContactRouter, {
+        incidentContactsService: domains.orgManagement.incidentContactsService
+      });
+      await orgRouter.register(registerOrgAiConfigRouter);
       await orgRouter.register(registerOrgIdentityRouter);
       await orgRouter.register(registerIdentityOrgMembershipRouter);
       await orgRouter.register(registerGroupOrgMembershipRouter);
@@ -142,27 +200,68 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
     { prefix: "/organization" }
   );
   await server.register(registerOrganizationMembershipsRouter, { prefix: "/organizations" });
-  await server.register(registerAdminRouter, { prefix: "/admin" });
-  await server.register(registerOrgAdminRouter, { prefix: "/organization-admin" });
-  await server.register(registerUserRouter, { prefix: "/user" });
-  await server.register(registerNotificationRouter, { prefix: "/notifications" });
-  await server.register(registerAlertRouter, { prefix: "/alerts" });
+  await server.register(
+    async (orgServer) => {
+      await orgServer.register(registerOrgGroupMembershipRouter, {
+        orgGroupMembershipService: domains.organizations.orgGroupMembershipService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
+    },
+    { prefix: "/organizations" }
+  );
+  await registerOrganizationsEeRouters(server, domains);
+  await registerUserFederationRouters(server, domains);
+  await registerGatewayV1Routers(server, domains);
+  await registerProjectsEeRouters(server, domains);
+  await server.register(registerAdminRouter, {
+    prefix: "/admin",
+    invitationResendService: domains.orgManagement.invitationResendService
+  });
+  await server.register(registerServerAdminUserRouter, {
+    prefix: "/admin",
+    serverAdminService: domains.userAccounts.serverAdminService
+  });
+  await server.register(registerInstanceRouter, { prefix: "/instance" });
+  await server.register(registerOrgAdminProjectRouter, {
+    prefix: "/organization-admin",
+    ...projectsRouterDeps(server, domains)
+  });
+  await server.register(
+    async (userRouter) => {
+      await userRouter.register(registerUserRouter);
+      await userRouter.register(registerUserAccountRouter, {
+        userService: domains.userAccounts.userService,
+        membershipService: domains.accessControl.membershipService
+      });
+      await userRouter.register(registerUserMfaRouter, {
+        mfaFactorService: domains.userAccounts.mfaFactorService,
+        passkeyService: domains.userAccounts.passkeyService,
+        mfaLockoutService: domains.userAccounts.mfaLockoutService,
+        mfaSessionService: domains.userAccounts.mfaSessionService,
+        userService: domains.userAccounts.userService,
+        siteUrl: getConfig().SITE_URL
+      });
+    },
+    { prefix: "/user" }
+  );
   await server.register(registerAnnouncementRouter, { prefix: "/announcement" });
-  await server.register(registerInviteOrgRouter, { prefix: "/invite-org" });
-  await server.register(registerUserActionRouter, { prefix: "/user-action" });
-  await server.register(registerUserActivationRouter, { prefix: "/user-activation" });
+  await server.register(registerInviteOrgRouter, {
+    prefix: "/invite-org",
+    invitationService: domains.orgManagement.invitationService,
+    invitationResendService: domains.orgManagement.invitationResendService,
+    invitationVerificationService: domains.orgManagement.invitationVerificationService
+  });
+  await server.register(registerUserActionRouter, {
+    prefix: "/user-action",
+    userActionService: domains.userAccounts.userActionService
+  });
+  await server.register(registerUserActivationRouter, {
+    prefix: "/user-activation",
+    secretsActivationService: domains.userAccounts.secretsActivationService
+  });
   await server.register(registerDeprecatedSecretImportRouter, { prefix: "/secret-imports" });
   await server.register(registerProjectFolderGrantRouter, { prefix: "/project-folder-grants" });
   await server.register(registerDeprecatedSecretFolderRouter, { prefix: "/folders" });
-
-  await server.register(
-    async (workflowIntegrationRouter) => {
-      await workflowIntegrationRouter.register(registerWorkflowIntegrationRouter);
-      await workflowIntegrationRouter.register(registerSlackRouter, { prefix: "/slack" });
-      await workflowIntegrationRouter.register(registerMicrosoftTeamsRouter, { prefix: "/microsoft-teams" });
-    },
-    { prefix: "/workflow-integrations" }
-  );
 
   await server.register(registerGitHubAppRouter, { prefix: "/github-apps" });
 
@@ -181,7 +280,12 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
   await server.register(
     async (projectRouter) => {
       await projectRouter.register(registerProjectRouter);
-      await projectRouter.register(registerProjectMembershipRouter);
+      await projectRouter.register(registerProjectManagementRouter, {
+        projectManagementService: domains.projectManagement.projectManagementService
+      });
+      await projectRouter.register(registerProjectMembershipRouter, {
+        invitationService: domains.orgManagement.invitationService
+      });
       await projectRouter.register(registerProjectIdentityRouter);
       await projectRouter.register(registerProjectEnvRouter);
       await projectRouter.register(registerSecretTagRouter);
@@ -229,9 +333,9 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
       await pkiRouter.register(
         async (applicationsRouter) => {
           applicationsRouter.addHook("preHandler", async (req) => {
-            if (!req.permission?.orgId) return;
+            if (!req.actor?.orgId) return;
             const activeProjectId = await applicationsRouter.services.certManagerProjectResolver.getActiveProjectId(
-              req.permission.orgId
+              req.actor.orgId
             );
             if (!activeProjectId) {
               throw new BadRequestError({
@@ -254,7 +358,11 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
       await pkiRouter.register(registerSignerMembershipRoutes, { prefix: "/signers" });
       await pkiRouter.register(registerCertificateCleanupRouter, { prefix: "/certificate-cleanup" });
       await pkiRouter.register(registerCertificateInventoryViewRouter, { prefix: "/certificate-inventory-views" });
-      await pkiRouter.register(registerCertManagerAccessRouter, { prefix: "/access" });
+      await pkiRouter.register(registerCertManagerAccessRouter, {
+        prefix: "/access",
+        projectRoleService: domains.projectManagement.projectRoleService,
+        invitationService: domains.orgManagement.invitationService
+      });
       await pkiRouter.register(
         async (pkiSyncRouter) => {
           await registerPkiSyncRouter(pkiSyncRouter as unknown as FastifyZodProvider);
@@ -322,10 +430,12 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
     { prefix: "/shared-secrets" }
   );
 
-  await server.register(registerUserEngagementRouter, { prefix: "/user-engagement" });
+  await server.register(registerUserEngagementRouter, {
+    prefix: "/user-engagement",
+    userEngagementService: domains.userAccounts.userEngagementService
+  });
   await server.register(registerDashboardRouter, { prefix: "/dashboard" });
   await server.register(registerCmekRouter, { prefix: "/kms" });
-  await server.register(registerExternalGroupOrgRoleMappingRouter, { prefix: "/scim/group-org-role-mappings" });
 
   await server.register(
     async (appConnectionRouter) => {

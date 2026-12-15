@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
-import { KmsDataKey } from "@app/services/kms/kms-types";
 import { HsmKeyAlgorithm } from "@app/services/signer/signer-enums";
 
 import type { THsmConnectorServiceFactoryDep } from "./hsm-connector-service";
@@ -20,8 +20,14 @@ export const HsmKeyLabelSchema = z
   );
 
 export enum HsmGatewayCapability {
-  MlDsa = "pkcs11MlDsa"
+  MlDsa = "pkcs11MlDsa",
+  MlDsaContext = "pkcs11MlDsaContext"
 }
+
+export const resolveHsmGatewayCapability = (isMlDsa: boolean, requiresMlDsaContext?: boolean) => {
+  if (requiresMlDsaContext) return HsmGatewayCapability.MlDsaContext;
+  return isMlDsa ? HsmGatewayCapability.MlDsa : undefined;
+};
 
 const HSM_KEY_ALGORITHM_BY_CERT_KEY_ALGORITHM: Partial<Record<string, HsmKeyAlgorithm>> = {
   [CertKeyAlgorithm.RSA_2048]: HsmKeyAlgorithm.RSA_2048,
@@ -54,13 +60,13 @@ export type THsmConnectorCredentialsSchemaType = z.infer<typeof HsmConnectorCred
 export const encryptHsmConnectorCredentials = async ({
   projectId,
   credentials,
-  kmsService
+  kmsDataKeyService
 }: {
   projectId: string;
   credentials: THsmConnectorCredentials;
-  kmsService: THsmConnectorServiceFactoryDep["kmsService"];
+  kmsDataKeyService: THsmConnectorServiceFactoryDep["kmsDataKeyService"];
 }): Promise<Buffer> => {
-  const { encryptor } = await kmsService.createCipherPairWithDataKey({
+  const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
     type: KmsDataKey.SecretManager,
     projectId
   });
@@ -73,13 +79,13 @@ export const encryptHsmConnectorCredentials = async ({
 export const decryptHsmConnectorCredentials = async ({
   projectId,
   encryptedCredentials,
-  kmsService
+  kmsDataKeyService
 }: {
   projectId: string;
   encryptedCredentials: Buffer;
-  kmsService: THsmConnectorServiceFactoryDep["kmsService"];
+  kmsDataKeyService: THsmConnectorServiceFactoryDep["kmsDataKeyService"];
 }): Promise<THsmConnectorCredentials> => {
-  const { decryptor } = await kmsService.createCipherPairWithDataKey({
+  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
     type: KmsDataKey.SecretManager,
     projectId
   });

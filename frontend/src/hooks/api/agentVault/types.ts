@@ -1,10 +1,12 @@
 import {
   AgentVaultCredentialType,
   AgentVaultDelegationScope,
+  AgentVaultGrantTargetType,
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
+  AgentVaultOauthClientAuthMethod,
   AgentVaultOauthStatus,
   AgentVaultServiceType,
   AgentVaultSessionLogDecision,
@@ -14,7 +16,8 @@ import {
   AgentVaultSubstitutionSurface,
   AgentVaultTrafficPolicy,
   AgentVaultVariableReferenceField,
-  AgentVaultVariableScope
+  AgentVaultVariableScope,
+  AgentVaultVariableType
 } from "./enums";
 
 /** A field an admin can leave to each member: a bearer token or basic password, or a basic username. */
@@ -26,12 +29,17 @@ export type TAgentVaultBearerMemberField = AgentVaultVariableReferenceField.Cred
 
 export type TAgentVaultOauthRegistration = "manual" | "dynamic";
 
+export type TAgentVaultOauthCredentialSource = "service" | "member" | "variable";
+
 // With the sign-in left to each member, the service holds no tokens of its own, so it has no status.
 export type TAgentVaultOauthCredentialSummary = {
   type: AgentVaultCredentialType.OAuth;
+  source: TAgentVaultOauthCredentialSource;
   memberProvidedFields: TAgentVaultBearerMemberField[];
+  // The OAuth variable a service signs in with. Left out for whoever can't read variables.
+  variable?: { id: string; key: string };
   status?: AgentVaultOauthStatus;
-  issuer: string;
+  issuer?: string;
   grantedScopes: string[];
   requiredScopes: string[];
   // Left out for Agent Vault members.
@@ -60,11 +68,12 @@ export type TAgentVaultCredentialSummary =
   | { type: AgentVaultCredentialType.SshKey; hasCertificate: boolean }
   | TAgentVaultOauthCredentialSummary;
 
-// Either the admin's own sign-in (authorizationId) or, with memberProvidedFields, a sign-in left to each member, who
-// all sign in with the client set here (or one registered automatically).
+// The admin's own sign-in (authorizationId), an OAuth variable's (variable, by key) or, with memberProvidedFields, a
+// sign-in left to each member, who all sign in with the client set here (or one registered automatically).
 export type TAgentVaultOauthCredentialInput = {
   type: AgentVaultCredentialType.OAuth;
   authorizationId?: string;
+  variable?: string;
   memberProvidedFields?: TAgentVaultBearerMemberField[];
   clientId?: string;
   clientSecret?: string;
@@ -141,13 +150,6 @@ export type TAgentVaultSubstitutionInput = {
   value?: string;
 };
 
-export type TAgentVaultServiceHook = { url: string };
-
-export type TAgentVaultServiceHookInput = { url: string; signingSecret: string };
-
-// signingSecret left out keeps the saved one.
-export type TAgentVaultServiceHookUpdate = { url: string; signingSecret?: string };
-
 export type TAgentVaultVariableReference = {
   variableId: string;
   key: string;
@@ -205,10 +207,12 @@ type TAgentVaultCredentialSummaryOf<T extends AgentVaultCredentialType> = Extrac
 // MCP services, substitutions on HTTP services.
 export type TAgentVaultService = (
   | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Http> & {
+      // OAuth only through an OAuth variable.
       credential: TAgentVaultCredentialSummaryOf<
         | AgentVaultCredentialType.Bearer
         | AgentVaultCredentialType.Basic
         | AgentVaultCredentialType.Passthrough
+        | AgentVaultCredentialType.OAuth
       >;
       customHeaders: TAgentVaultCustomHeaderSummary[];
       substitutions: TAgentVaultSubstitutionSummary[];
@@ -235,7 +239,7 @@ export type TAgentVaultService = (
   variableReferences?: TAgentVaultVariableReference[];
   // The caller's own values, on reads only. null when the admin sets the whole credential.
   personalValues?: TAgentVaultPersonalValues | null;
-  // Left out for a member. null when the service has no hook.
+  // Left out for a caller who can't read hooks.
   hook?: TAgentVaultServiceHook | null;
   createdAt: string;
   updatedAt: string;
@@ -243,12 +247,14 @@ export type TAgentVaultService = (
 
 export type TAgentVaultBundleRef = { id: string; name: string };
 
-// A service or skill an add request named that was already in the access bundle.
+// A service or skill in an add request that was already in the access bundle.
 export type TAgentVaultSkippedBundleItem = { id: string; name: string };
 
 // A service read from the project, with the access bundles it is in. A member gets only the ones they reach.
 export type TAgentVaultProjectService = TAgentVaultService & {
   accessBundles: TAgentVaultBundleRef[];
+  // Whether the caller holds a grant on the service itself, rather than only through a bundle.
+  isGranted?: boolean;
 };
 
 export type TAgentVaultActor =
@@ -288,6 +294,20 @@ export type TAgentVaultProductMember = TAgentVaultProductActor & {
   addedAt: string;
 };
 
+// How a member can use a service or skill apart from a direct grant of their own. Only the service and skill grant
+// lists return it.
+export type TAgentVaultOtherAccess = {
+  isAdmin: boolean;
+  accessBundles: { id: string; name: string }[];
+  groups: { id: string; name: string }[];
+};
+
+export type TAgentVaultGrantMember = TAgentVaultMember & { otherAccess?: TAgentVaultOtherAccess };
+
+export type TAgentVaultGrantCandidate = TAgentVaultProductMember & {
+  otherAccess?: TAgentVaultOtherAccess;
+};
+
 export type TAgentVaultProductMemberOf<T extends AgentVaultMemberType> = Extract<
   TAgentVaultProductMember,
   { type: T }
@@ -311,6 +331,7 @@ export type TListAgentVaultAccessBundlesDTO = Omit<TListAgentVaultProxiesDTO, "o
 
 export type TListAgentVaultVariablesDTO = {
   scope?: AgentVaultVariableScope;
+  type?: AgentVaultVariableType;
   search?: string;
   /** Exact keys. A key that doesn't exist is left out of the response. */
   keys?: string[];
@@ -367,6 +388,7 @@ export type TAgentVaultAccessBundleListItem = TAgentVaultAccessBundle & {
 };
 
 export type TAgentVaultAccessBundleDetails = TAgentVaultAccessBundle & {
+  projectId: string;
   services: TAgentVaultService[];
 };
 
@@ -416,8 +438,41 @@ export type TAgentVaultSessionInlineService = (
   // The name it was sent with, or its first host when it was sent without one.
   name: string;
   description: string | null;
+  // Left out for a caller who can't read hooks.
   hook?: TAgentVaultServiceHook | null;
 };
+
+/**
+ * A session's service: one it lists by name, which carries only what identifies it, or one sent with it. isInline tells
+ * them apart.
+ */
+export type TAgentVaultSessionService =
+  | (TAgentVaultSessionInlineService & { isInline: true })
+  | {
+      id: string;
+      name: string;
+      type: AgentVaultServiceType;
+      description: string | null;
+      /** The host an HTTP or MCP service matches. Null for database and SSH services. */
+      hostPattern: string | null;
+      isInline: false;
+    };
+
+/**
+ * A session's skill: one it lists by name, which carries only what identifies it, or one sent with it, which also
+ * carries the hash and size of its files.
+ */
+export type TAgentVaultSessionSkill =
+  | { id: string; name: string; description: string; isInline: false }
+  | {
+      id: string;
+      name: string;
+      description: string;
+      sha256: string;
+      sizeBytes: number;
+      fileCount: number;
+      isInline: true;
+    };
 
 export type TAgentVaultSessionActor =
   | (Omit<Extract<TAgentVaultActor, { type: AgentVaultMemberType.User }>, "id"> & {
@@ -436,6 +491,7 @@ export type TAgentVaultSessionOnBehalfOf = Extract<
 export type TAgentVaultSession = {
   id: string;
   label: string | null;
+  metadata: Record<string, string>;
   actor: TAgentVaultSessionActor;
   onBehalfOf: TAgentVaultSessionOnBehalfOf | null;
   status: AgentVaultSessionStatus;
@@ -443,15 +499,51 @@ export type TAgentVaultSession = {
   revokedAt: string | null;
   createdAt: string;
   accessBundle: TAgentVaultSessionAccessBundle | null;
-  services: TAgentVaultSessionInlineService[];
+  /** Its services, listed by name or sent with it, in the order they were sent. Its access bundle's aren't listed. */
+  services: TAgentVaultSessionService[];
+  /** Its skills, listed by name or sent with it, in the order they were sent. Its access bundle's aren't listed. */
+  skills: TAgentVaultSessionSkill[];
   /** Null until the proxy uploads the session's first log chunk. */
   stats: TAgentVaultSessionStats | null;
+  /** Null until the proxy uploads a log chunk with an LLM request in it. */
+  llmUsage: TAgentVaultSessionLlmUsage | null;
 };
 
 export type TAgentVaultSessionStats = {
   requests: number;
   /** Null when a proxy on a CLI older than 0.45.5 uploaded any of the session's logs. */
   brokered: number | null;
+};
+
+export type TAgentVaultSessionLlmModelUsage = {
+  provider: string;
+  model: string | null;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadInputTokens: number;
+  cacheWriteInputTokens: number;
+  webSearchRequests: number;
+  estimatedCostUsd: number;
+  unpricedRequests: number;
+  /** One per step the model ran; more than requests when it ran an earlier step of a request it didn't answer. */
+  calls: number;
+  unpricedCalls: number;
+};
+
+export type TAgentVaultSessionLlmUsage = {
+  /** At list API prices; leaves out unknown and unpriced requests. */
+  estimatedCostUsd: number;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadInputTokens: number;
+  cacheWriteInputTokens: number;
+  unpricedRequests: number;
+  unknownRequests: number;
+  models: TAgentVaultSessionLlmModelUsage[];
+  /** A reason can be one this frontend doesn't know yet. */
+  unknown: { provider: string; reason: string; requests: number }[];
 };
 
 export type TAgentVaultDelegation = {
@@ -469,17 +561,19 @@ export type TAgentVaultDelegation = {
 
 export type TAgentVaultMissingAccessBundle = { id: string; name: string };
 
-// Reading or writing one delegation also says which bundles its machine identity can't act on: the ones each user and
-// group can use and the identity can't.
-export type TAgentVaultDelegationDetail = Omit<TAgentVaultDelegation, "users" | "groups"> & {
-  users: (TAgentVaultDelegation["users"][number] & {
-    missingAccessBundles: TAgentVaultMissingAccessBundle[];
-  })[];
-  groups: (TAgentVaultDelegation["groups"][number] & {
-    missingAccessBundles: TAgentVaultMissingAccessBundle[];
-  })[];
+// What a machine identity can't act on for someone: the bundles they can use and the identity can't, and the services
+// and skills granted to them on their own that a session on their behalf still couldn't use.
+export type TAgentVaultMissingAccess = {
   missingAccessBundles: TAgentVaultMissingAccessBundle[];
+  missingServices: { id: string; name: string }[];
+  missingSkills: { id: string; name: string }[];
 };
+
+// Reading or writing one delegation also says what its machine identity can't act on, per user and group and in total.
+export type TAgentVaultDelegationDetail = Omit<TAgentVaultDelegation, "users" | "groups"> & {
+  users: (TAgentVaultDelegation["users"][number] & TAgentVaultMissingAccess)[];
+  groups: (TAgentVaultDelegation["groups"][number] & TAgentVaultMissingAccess)[];
+} & TAgentVaultMissingAccess;
 
 export type TChangeAgentVaultDelegationSubjectsDTO = {
   machineIdentityId: string;
@@ -497,12 +591,14 @@ export type TSetAgentVaultDelegationDTO = {
 export type TAgentVaultMintedSession = {
   id: string;
   label: string | null;
+  metadata: Record<string, string>;
   token: string;
   expiresAt: string | null;
   createdAt: string;
   projectId: string;
   accessBundle: TAgentVaultSessionAccessBundle | null;
-  services: TAgentVaultSessionInlineService[];
+  services: TAgentVaultSessionService[];
+  skills: TAgentVaultSessionSkill[];
 };
 
 export type TAgentVaultProxy = {
@@ -539,6 +635,7 @@ export type TListAgentVaultSessionsDTO = {
   limit?: number;
   offset?: number;
   search?: string;
+  metadata?: Record<string, string>;
 };
 
 export type TCreateAgentVaultAccessBundleDTO = {
@@ -564,7 +661,7 @@ export type TCreateAgentVaultServiceDTO = {
       hostPattern: string;
       allowedMethods?: AgentVaultHttpMethod[] | null;
       allowedPathPrefixes?: string[] | null;
-      credential: TAgentVaultCredentialInput;
+      credential: TAgentVaultCredentialInput | TAgentVaultOauthCredentialInput;
       customHeaders?: TAgentVaultCustomHeaderInput[];
       substitutions?: TAgentVaultSubstitutionInput[];
     }
@@ -619,8 +716,8 @@ export type TUpdateAgentVaultServiceDTO = {
   credential?: TAgentVaultCredentialUpdate | TAgentVaultSshKeyCredentialUpdate;
   customHeaders?: TAgentVaultCustomHeaderInput[];
   substitutions?: TAgentVaultSubstitutionInput[];
-  // null removes the hook and its signing secret.
-  hook?: TAgentVaultServiceHookUpdate | null;
+  /** Left out keeps the service's hook; null removes it. */
+  hook?: TAgentVaultServiceHookInput | null;
 };
 
 /** Credential and header values left out fall back to what the saved service stores, as on update. */
@@ -680,15 +777,29 @@ export type TAddAgentVaultMembersDTO = TAgentVaultActorIdsDTO & {
   accessBundleId: string;
 };
 
-export type TCreateAgentVaultSessionDTO = {
-  accessBundle: string;
-  ttl: string;
-  label?: string;
+// What a grant names: an access bundle, or a service or skill granted on its own.
+export type TAgentVaultGrantTarget = { type: AgentVaultGrantTargetType; id: string };
+
+export type TChangeAgentVaultGrantsDTO = TAgentVaultActorIdsDTO & {
+  target: TAgentVaultGrantTarget;
 };
 
-export type TUpdateAgentVaultSessionLabelDTO = {
+// Needs an access bundle, or at least one service or skill. Each is named rather than referenced by ID. The API also
+// takes services and skills defined inline, which this UI doesn't send.
+export type TCreateAgentVaultSessionDTO = {
+  accessBundle?: string;
+  services?: string[];
+  skills?: string[];
+  ttl: string;
+  label?: string;
+  metadata?: Record<string, string>;
+};
+
+export type TUpdateAgentVaultSessionDTO = {
   sessionId: string;
-  label: string | null;
+  label?: string | null;
+  /** Replaces the session's whole metadata set; an empty object clears it. */
+  metadata?: Record<string, string>;
 };
 
 export type TAgentVaultProxySettingsDTO = {
@@ -825,6 +936,32 @@ export type TAgentVaultSessionLogHookOutcome = {
   deliveryId?: string;
 };
 
+// One model that ran for an LLM request. Field names match the CLI's llmCall JSON tags.
+export type TAgentVaultSessionLogLlmCall = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadInputTokens: number;
+  cacheWrite5mInputTokens: number;
+  cacheWrite1hInputTokens: number;
+  cacheWrite30mInputTokens: number;
+  cacheWrite12hInputTokens: number;
+  webSearchRequests: number;
+  speed?: string;
+  serviceTier?: string;
+  inferenceGeo?: string;
+};
+
+// What the proxy read from an LLM provider's response. Written by the proxy; field names match the CLI's llmDetail
+// JSON tags.
+export type TAgentVaultSessionLogLlmDetail = {
+  provider: string;
+  model?: string;
+  streamed: boolean;
+  unknownReason?: string;
+  calls?: TAgentVaultSessionLogLlmCall[];
+};
+
 export type TAgentVaultSessionLogRecord = {
   ts: string;
   seq: number;
@@ -842,6 +979,7 @@ export type TAgentVaultSessionLogRecord = {
   mcp?: TAgentVaultSessionLogMcpDetail;
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
+  llm?: TAgentVaultSessionLogLlmDetail;
 };
 
 export type TAgentVaultSessionLogGapReason =
@@ -882,10 +1020,39 @@ export type TAgentVaultVariableUsedByService = {
   accessBundles?: TAgentVaultBundleRef[];
 };
 
+export type TAgentVaultOauthVariableConnection = {
+  issuer: string;
+  grantedScopes: string[];
+  requiredScopes: string[];
+  expiresAt: string | null;
+  authorizedAt: string | null;
+  lastError: string | null;
+};
+
+// An OAuth variable's provider settings and sign-in. Its tokens and client secret never come back.
+export type TAgentVaultOauthVariable = {
+  status: AgentVaultOauthStatus;
+  serverUrl: string | null;
+  issuer: string | null;
+  authorizationEndpoint: string | null;
+  tokenEndpoint: string | null;
+  clientId: string | null;
+  registration: TAgentVaultOauthRegistration;
+  tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod | null;
+  scopes: string[];
+  resource: string | null;
+  clientName: string | null;
+  // Set when an app hosts the sign-in callback, so a sign-in started here would return to that app.
+  redirectUri: string | null;
+  connection: TAgentVaultOauthVariableConnection | null;
+};
+
 export type TAgentVaultVariable = {
   id: string;
   key: string;
   scope: AgentVaultVariableScope;
+  type: AgentVaultVariableType;
+  oauth?: TAgentVaultOauthVariable | null;
   // Every service that references the variable, across all access bundles. For a personal variable, the services
   // whose personal values, as the caller set them, use it.
   usedByServices: TAgentVaultVariableUsedByService[];
@@ -893,16 +1060,65 @@ export type TAgentVaultVariable = {
   updatedAt: string;
 };
 
-export type TCreateAgentVaultVariableDTO = {
-  scope: AgentVaultVariableScope;
-  key: string;
-  value: string;
+export type TAgentVaultOauthVariableSettingsInput = {
+  serverUrl?: string;
+  issuer?: string;
+  authorizationEndpoint?: string;
+  tokenEndpoint?: string;
+  clientId?: string;
+  tokenEndpointAuthMethod?: AgentVaultOauthClientAuthMethod;
+  scopes?: string[];
+  resource?: string;
+  clientName?: string;
+  redirectUri?: string;
 };
+
+// null clears a setting.
+export type TAgentVaultOauthVariableSettingsUpdate = {
+  [K in keyof TAgentVaultOauthVariableSettingsInput]?: K extends "scopes"
+    ? string[]
+    : TAgentVaultOauthVariableSettingsInput[K] | null;
+};
+
+export type TCreateAgentVaultVariableDTO =
+  | {
+      scope: AgentVaultVariableScope;
+      type?: AgentVaultVariableType.Text;
+      key: string;
+      value: string;
+    }
+  | {
+      scope: AgentVaultVariableScope.Global;
+      type: AgentVaultVariableType.OAuth;
+      key: string;
+      oauth?: TAgentVaultOauthVariableSettingsInput;
+    };
 
 export type TUpdateAgentVaultVariableDTO = {
   variableId: string;
   key?: string;
-  value?: string;
+  // null disconnects an OAuth variable.
+  value?: string | null;
+  oauth?: TAgentVaultOauthVariableSettingsUpdate;
+};
+
+// What starting a sign-in for an OAuth variable returns: the link, or what the variable needs before there can be one.
+export type TAgentVaultOauthVariableSignInStart = {
+  authorization: { id: string; authorizeUrl: string; expiresAt: string } | null;
+  registrationRequired: boolean;
+  manualSetupRequired: boolean;
+  prefill: {
+    authorizationEndpoint: string;
+    tokenEndpoint: string;
+    issuer: string | null;
+    scopes: string[];
+  } | null;
+  redirectUri: string;
+};
+
+export type TStartAgentVaultOauthVariableSignInDTO = {
+  variableId: string;
+  clientSecret?: string;
 };
 
 // The caller's own values for one service, and which of them they have set. Values never come back.
@@ -967,6 +1183,8 @@ export type TAgentVaultSkillSummary = {
 export type TAgentVaultSkill = TAgentVaultSkillSummary & {
   /** Sorted by name. */
   accessBundles: { id: string; name: string }[];
+  /** Whether the caller holds a grant on the skill itself, rather than only through a bundle. */
+  isGranted: boolean;
 };
 
 export type TAgentVaultSkillDetail = TAgentVaultSkill & {
@@ -990,6 +1208,8 @@ export type TListAgentVaultSkillsDTO = {
   search?: string;
   /** Exact name. */
   name?: string;
+  /** Only skills in bundles granted to the caller, leaving out the ones an admin reaches by role. */
+  granted?: boolean;
   limit?: number;
   offset?: number;
 };
@@ -1027,4 +1247,80 @@ export type TUpdateAgentVaultSkillDTO = TCreateAgentVaultSkillDTO & {
   skillId: string;
   /** The version the files were edited from. The server refuses the save when a newer one was published since. */
   baseVersion?: number;
+};
+
+export type TAgentVaultFreeUsage = {
+  used: number;
+  limit: number;
+  resetsAt: string;
+};
+
+export type TAgentVaultAccess = {
+  /** `free` and `limit-reached` are orgs without Agent Vault on their plan, counted against the free monthly requests. */
+  state: "self-hosted" | "plan" | "open" | "free" | "limit-reached";
+  /** False once the free requests are used: proxies refuse agent requests until a payment method is added or the month resets. */
+  allowed: boolean;
+  /** Only for an org on the free tier. Org-wide: sub-organizations share their root's count. */
+  freeUsage: TAgentVaultFreeUsage | null;
+  /** True from 80% of the free requests. */
+  warn: boolean;
+};
+
+/** What a hook checks of its service: methods and paths of an HTTP service, tools of an MCP service. A list left out
+ * matches everything. */
+export type TAgentVaultHookNarrowing = {
+  methods?: AgentVaultHttpMethod[];
+  paths?: string[];
+  tools?: string[];
+};
+
+/** A service's hook, with what it checks of that service. */
+export type TAgentVaultServiceHook = TAgentVaultHookNarrowing & {
+  id: string;
+  name: string;
+};
+
+/** A service's hook as sent: a saved hook by name. */
+export type TAgentVaultServiceHookInput = TAgentVaultHookNarrowing & {
+  name: string;
+};
+
+/** A saved hook. Its secret is write-only and never returned. */
+export type TAgentVaultHook = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  url: string;
+  /** The saved services that use it. */
+  usedBy: { id: string; name: string; type: AgentVaultServiceType; hostPattern: string | null }[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TListAgentVaultHooksDTO = {
+  search?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type TAgentVaultHookPage = {
+  hooks: TAgentVaultHook[];
+  totalCount: number;
+};
+
+export type TCreateAgentVaultHookDTO = {
+  name: string;
+  description?: string;
+  url: string;
+  secret: string;
+};
+
+/** Fields left out keep their values; `secret` left out keeps the saved one and `description: null` removes it. */
+export type TUpdateAgentVaultHookDTO = {
+  hookId: string;
+  name?: string;
+  description?: string | null;
+  url?: string;
+  secret?: string;
 };

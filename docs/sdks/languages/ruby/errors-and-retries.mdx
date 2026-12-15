@@ -1,0 +1,53 @@
+---
+title: "Errors and retries"
+description: "Handle errors and retries in the Ruby SDK."
+---
+
+## Errors
+
+If Infisical returns an [error response](/api-reference/overview/errors#common-status-codes), the SDK raises an `Infisical::APIError`, or one of these subclasses of it:
+
+| Error | HTTP status |
+| --- | --- |
+| `Infisical::AuthenticationError` | `401`, because the access token is missing, expired, or not valid |
+| `Infisical::PermissionError` | `403`, because the machine identity's role doesn't allow the call |
+| `Infisical::NotFoundError` | `404`, such as for a secret that doesn't exist |
+| `Infisical::RateLimitError` | `429`, after the SDK has used up its retries |
+| `Infisical::ServerError` | `5xx` |
+
+An `APIError` has these methods:
+
+<ResponseField name="status" type="Integer">
+  The HTTP status code.
+</ResponseField>
+
+<ResponseField name="message" type="String">
+  The method, URL, and status code of the request, followed by Infisical's description of the error.
+</ResponseField>
+
+<ResponseField name="request_id" type="String">
+  The ID that Infisical gave the request, which Infisical support can use to find it.
+</ResponseField>
+
+If the SDK can't reach Infisical, it raises an `Infisical::RequestError` after its last retry. The error's `cause` is the network error. `APIError` and `RequestError` are both subclasses of `Infisical::Error`.
+
+This example creates a secret if it doesn't exist yet:
+
+```ruby
+begin
+  client.secrets.get("SESSION_KEY", project_id: "<project-id>", environment: "dev")
+rescue Infisical::NotFoundError
+  client.secrets.create(
+    "SESSION_KEY",
+    "<new-session-key>",
+    project_id: "<project-id>",
+    environment: "dev"
+  )
+end
+```
+
+## Retries
+
+The SDK retries a request up to four times if it can't reach Infisical, if the request times out, or if Infisical returns `429`. It waits about 1, 2, 4, and then 8 seconds before each retry. After a `429`, it waits as long as Infisical's `Retry-After` header says instead.
+
+The SDK doesn't retry any other error response. You can't change how the SDK retries requests.

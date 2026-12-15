@@ -426,10 +426,11 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   appConnectionDAL,
-  kmsService,
-  gatewayV2Service,
-  gatewayPoolService,
+  kmsDataKeyService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   _keyStore,
+  _instanceConfigService,
   passwordValidationContext
 ) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
@@ -444,7 +445,7 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
   let resolvedConnection: typeof connection | undefined;
   const getResolvedConnection = async () => {
     if (!resolvedConnection) {
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       });
@@ -470,10 +471,16 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 
     let directSshError: string | undefined;
     try {
-      await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort) => {
-        const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort);
-        client.destroy();
-      });
+      await executeWithPotentialGateway(
+        verifyConfig,
+        gatewayConnectionService,
+        async (targetHost, targetPort, addresses) => {
+          const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort, {
+            targetAddresses: addresses
+          });
+          client.destroy();
+        }
+      );
       return;
     } catch (error) {
       directSshError = (error as Error).message;
@@ -495,16 +502,18 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
     try {
       await executeWithPotentialGateway(
         appConnConfig,
-        gatewayV2Service,
-        async (targetHost, targetPort) => {
-          const client = await getSshConnectionClient(appConnConfig, targetHost, targetPort);
+        gatewayConnectionService,
+        async (targetHost, targetPort, addresses) => {
+          const client = await getSshConnectionClient(appConnConfig, targetHost, targetPort, {
+            targetAddresses: addresses
+          });
           try {
             await verifySuLogin(client, targetUsername, targetPassword);
           } finally {
             client.destroy();
           }
         },
-        gatewayPoolService
+        gatewayRoutingService
       );
     } catch (suError) {
       throw new Error(
@@ -558,34 +567,40 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
       } as TSshConnectionConfig;
     }
 
-    await executeWithPotentialGateway(connectConfig, gatewayV2Service, async (targetHost, targetPort) => {
-      const client = await getSshConnectionClient(connectConfig, targetHost, targetPort);
+    await executeWithPotentialGateway(
+      connectConfig,
+      gatewayConnectionService,
+      async (targetHost, targetPort, addresses) => {
+        const client = await getSshConnectionClient(connectConfig, targetHost, targetPort, {
+          targetAddresses: addresses
+        });
 
-      try {
-        if (isSelfRotation && currentPassword) {
-          await changeSelfPassword(client, currentPassword, newPassword);
-        } else {
-          const appConnectionPassword =
-            conn.method === SshConnectionMethod.Password
-              ? (conn.credentials as { password: string }).password
+        try {
+          if (isSelfRotation && currentPassword) {
+            await changeSelfPassword(client, currentPassword, newPassword);
+          } else {
+            const appConnectionPassword =
+              conn.method === SshConnectionMethod.Password
+                ? (conn.credentials as { password: string }).password
+                : undefined;
+            const aixFlagContext = (await isAixHost(client))
+              ? {
+                  targetUsername: username,
+                  useSudo: shouldUseSudo,
+                  runCommand: createAdminCommandRunner(client, shouldUseSudo, appConnectionPassword)
+                }
               : undefined;
-          const aixFlagContext = (await isAixHost(client))
-            ? {
-                targetUsername: username,
-                useSudo: shouldUseSudo,
-                runCommand: createAdminCommandRunner(client, shouldUseSudo, appConnectionPassword)
-              }
-            : undefined;
-          if (aixFlagContext) await ensureAixPasswordFlagsWritable(aixFlagContext);
+            if (aixFlagContext) await ensureAixPasswordFlagsWritable(aixFlagContext);
 
-          await changeManagedPassword(client, username, newPassword, shouldUseSudo, appConnectionPassword);
+            await changeManagedPassword(client, username, newPassword, shouldUseSudo, appConnectionPassword);
 
-          if (aixFlagContext) await clearAixAdminChangeFlag(aixFlagContext);
+            if (aixFlagContext) await clearAixAdminChangeFlag(aixFlagContext);
+          }
+        } finally {
+          client.destroy();
         }
-      } finally {
-        client.destroy();
       }
-    });
+    );
 
     await $verifyCredentials(username, newPassword);
 

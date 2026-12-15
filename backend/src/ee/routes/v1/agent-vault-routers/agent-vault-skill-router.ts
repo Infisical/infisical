@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AgentVaultGrantResource } from "@app/ee/services/agent-vault-grant/agent-vault-grant-types";
 import {
   AGENT_VAULT_SKILL_NAME_MAX_LENGTH,
   AGENT_VAULT_SKILL_UPLOAD_BODY_LIMIT,
@@ -8,12 +9,13 @@ import {
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import { registerAgentVaultGrantEndpoints } from "./agent-vault-grant-endpoints";
 import { actorContext, resolveRequestedProjectId } from "./agent-vault-router-fns";
 import {
   agentVaultListQuery,
@@ -60,7 +62,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SKILL_CREATE,
@@ -89,19 +91,42 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
       hide: false,
       operationId: "listAgentVaultSkills",
       description:
-        "List the skills in an Agent Vault project and the access bundles each is in, ordered by name. A member sees only the skills on access bundles they have been granted.",
+        "List the skills in an Agent Vault project and the access bundles each is in, ordered by name. A member sees only the skills granted to them, directly or through an access bundle.",
       tags: [ApiDocsTags.AgentVaultSkills],
-      querystring: z.object({
-        projectId: AgentVaultProjectIdSchema,
-        name: z
-          .string()
-          .trim()
-          .min(1)
-          .max(AGENT_VAULT_SKILL_NAME_MAX_LENGTH)
-          .optional()
-          .describe(AGENT_VAULT.SKILL.nameFilter),
-        ...agentVaultListQuery(AGENT_VAULT.SKILL)
-      }),
+      querystring: z
+        .object({
+          projectId: AgentVaultProjectIdSchema,
+          name: z
+            .string()
+            .trim()
+            .min(1)
+            .max(AGENT_VAULT_SKILL_NAME_MAX_LENGTH)
+            .optional()
+            .describe(AGENT_VAULT.SKILL.nameFilter),
+          // Only true, like the services list: false would read like "only the ones I reach as an admin".
+          granted: z
+            .literal("true")
+            .transform(() => true)
+            .optional()
+            .describe(AGENT_VAULT.SKILL.granted),
+          onBehalfOfUserId: z.string().uuid().optional().describe(AGENT_VAULT.SKILL.onBehalfOfUserId),
+          onBehalfOfUserEmail: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .email()
+            .max(255)
+            .optional()
+            .describe(AGENT_VAULT.SKILL.onBehalfOfUserEmail),
+          ...agentVaultListQuery(AGENT_VAULT.SKILL)
+        })
+        .refine((query) => !(query.onBehalfOfUserId && query.onBehalfOfUserEmail), {
+          message: "Name the user by onBehalfOfUserId or by onBehalfOfUserEmail, not both"
+        })
+        .refine((query) => query.granted === undefined || !(query.onBehalfOfUserId || query.onBehalfOfUserEmail), {
+          message:
+            "granted filters your own skills, so it can't be combined with onBehalfOfUserId or onBehalfOfUserEmail"
+        }),
       response: {
         200: z.object({
           skills: AgentVaultSkillDetailSchema.array(),
@@ -111,12 +136,16 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { projectId: requestedProjectId, ...query } = req.query;
+      const { projectId: requestedProjectId, onBehalfOfUserId, onBehalfOfUserEmail, ...query } = req.query;
       const projectId = await resolveRequestedProjectId(req, requestedProjectId, "query");
       return server.services.agentVaultSkill.listSkills({
         projectId,
         ctx: actorContext(req),
-        ...query
+        ...query,
+        onBehalfOf:
+          onBehalfOfUserId || onBehalfOfUserEmail
+            ? { userId: onBehalfOfUserId, userEmail: onBehalfOfUserEmail }
+            : undefined
       });
     }
   });
@@ -160,7 +189,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
       hide: false,
       operationId: "getAgentVaultSkill",
       description:
-        "Get a skill in an Agent Vault project, the access bundles it is in, and the files of its latest version. A member can get only a skill on an access bundle they have been granted.",
+        "Get a skill in an Agent Vault project, the access bundles it is in, and the files of its latest version. A member can get only a skill granted to them, directly or through an access bundle.",
       tags: [ApiDocsTags.AgentVaultSkills],
       params: SkillIdParamsSchema,
       response: {
@@ -185,7 +214,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SKILL_VERSION_VIEW,
@@ -235,7 +264,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
       if (!unchanged) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId,
           event: {
             type: EventType.AGENT_VAULT_SKILL_VERSION_CREATE,
@@ -246,7 +275,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
         if (previousName) {
           await server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId,
             event: {
               type: EventType.AGENT_VAULT_SKILL_RENAME,
@@ -278,7 +307,8 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
     schema: {
       hide: false,
       operationId: "deleteAgentVaultSkill",
-      description: "Delete a skill from its Agent Vault project. It is removed from every access bundle.",
+      description:
+        "Delete a skill from its Agent Vault project. It is removed from every access bundle, and its direct grants are revoked.",
       tags: [ApiDocsTags.AgentVaultSkills],
       params: SkillIdParamsSchema,
       response: { 200: z.object({ skill: AgentVaultSkillSchema }) }
@@ -297,7 +327,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SKILL_DELETE,
@@ -372,7 +402,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SKILL_VERSION_VIEW,
@@ -420,7 +450,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SKILL_VERSION_RESTORE,
@@ -448,4 +478,6 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
       return { skill, version, unchanged };
     }
   });
+
+  registerAgentVaultGrantEndpoints(server, AgentVaultGrantResource.Skill);
 };

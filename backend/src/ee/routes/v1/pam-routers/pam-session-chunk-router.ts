@@ -2,12 +2,13 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PAM_RECORDING_MAX_CHUNK_BYTES } from "@app/ee/services/pam-session-recording/pam-recording-constants";
 import { PamRecordingStorageBackend } from "@app/ee/services/pam-session-recording/pam-recording-enums";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 
 const GATEWAY_TOKEN_HEADER = "x-gateway-upload-token";
 
@@ -43,6 +44,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
           url: z.string(),
           objectKey: z.string(),
           method: z.literal("PUT"),
+          headers: z.record(z.string()).optional(),
           expiresInSeconds: z.number()
         })
       }
@@ -53,7 +55,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
       if (typeof uploadToken !== "string" || !uploadToken) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: req.internalPamProjectId,
           event: {
             type: EventType.PAM_SESSION_UPLOAD_TOKEN_INVALID,
@@ -74,14 +76,14 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
             isKeyframe: req.body.isKeyframe,
             uploadToken
           },
-          req.permission
+          req.actor
         );
       } catch (err) {
         const msg = (err as Error)?.message ?? "";
         if (msg.includes("Invalid upload token")) {
           await server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: req.internalPamProjectId,
             event: {
               type: EventType.PAM_SESSION_UPLOAD_TOKEN_INVALID,
@@ -105,13 +107,29 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
       params: z.object({ sessionId: z.string().uuid().describe("The ID of the session") }),
       body: z.object({
         chunkIndex: z.number().int().nonnegative().max(999999).describe("Sequential chunk index"),
-        startElapsedMs: z.number().describe("Start time offset in milliseconds"),
-        endElapsedMs: z.number().describe("End time offset in milliseconds"),
-        ciphertextSha256: z.string().describe("SHA-256 hash of the ciphertext"),
+        startElapsedMs: z
+          .number()
+          .nonnegative()
+          .max(Number.MAX_SAFE_INTEGER)
+          .describe("Start time offset in milliseconds"),
+        endElapsedMs: z.number().nonnegative().max(Number.MAX_SAFE_INTEGER).describe("End time offset in milliseconds"),
+        ciphertextSha256: z.string().max(64).describe("SHA-256 hash of the ciphertext"),
         ciphertextBytes: z.number().int().positive().describe("Size of the encrypted chunk in bytes"),
-        iv: z.string().describe("Initialization vector for decryption"),
-        keyframeObjectKey: z.string().nullable().optional().describe("Object key for the keyframe in storage"),
-        keyframeSizeBytes: z.number().int().nonnegative().nullable().optional().describe("Size of the keyframe"),
+        iv: z.string().max(32).describe("Initialization vector for decryption"),
+        keyframeObjectKey: z
+          .string()
+          .max(1024)
+          .nullable()
+          .optional()
+          .describe("Object key for the keyframe in storage"),
+        keyframeSizeBytes: z
+          .number()
+          .int()
+          .nonnegative()
+          .max(PAM_RECORDING_MAX_CHUNK_BYTES)
+          .nullable()
+          .optional()
+          .describe("Size of the keyframe"),
         ciphertext: z.string().optional().describe("Base64-encoded ciphertext for inline storage")
       }),
       response: {
@@ -127,7 +145,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
       if (typeof uploadToken !== "string" || !uploadToken) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: req.internalPamProjectId,
           event: {
             type: EventType.PAM_SESSION_UPLOAD_TOKEN_INVALID,
@@ -164,14 +182,14 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
             ciphertext: ciphertextBuf,
             uploadToken
           },
-          req.permission
+          req.actor
         );
       } catch (err) {
         const msg = (err as Error)?.message ?? "";
         if (msg.includes("Invalid upload token")) {
           await server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: req.internalPamProjectId,
             event: {
               type: EventType.PAM_SESSION_UPLOAD_TOKEN_INVALID,
@@ -184,7 +202,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: result.projectId,
         event: {
           type: EventType.PAM_SESSION_CHUNK_UPLOAD,
@@ -196,6 +214,12 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
             ciphertextBytes: req.body.ciphertextBytes
           }
         }
+      });
+
+      await server.services.pamSessionActivity.queueChunkExport({
+        orgId: req.actor.orgId,
+        sessionId: req.params.sessionId,
+        chunkIndex: req.body.chunkIndex
       });
 
       return { ok: true as const, storageBackend: result.storageBackend };
@@ -217,18 +241,20 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
           sessionKey: z.string(),
           projectId: z.string(),
           storageBackend: z.string(),
+          playbackLinkError: z.string().nullable(),
           chunks: z.array(ChunkPlaybackSchema)
         })
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const result = await server.services.pamSessionChunk.getSessionPlayback(req.params.sessionId, req.permission);
+      const result = await server.services.pamSessionChunk.getSessionPlayback(req.params.sessionId, req.actor);
       return {
         sessionComplete: result.sessionComplete,
         sessionKey: result.sessionKey,
         projectId: result.projectId,
         storageBackend: result.storageBackend,
+        playbackLinkError: result.playbackLinkError,
         chunks: result.chunks
       };
     }
@@ -252,7 +278,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
       const { ciphertext } = await server.services.pamSessionChunk.getChunkCiphertext(
         req.params.sessionId,
         req.params.chunkIndex,
-        req.permission
+        req.actor
       );
       void reply.header("Content-Type", "application/octet-stream");
       void reply.header("Cache-Control", "no-store");

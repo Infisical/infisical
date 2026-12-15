@@ -4,13 +4,13 @@ import { z } from "zod";
 import { IdentityAlicloudAuthsSchema, IdentityAuthMethod } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ALICLOUD_AUTH, ApiDocsTags } from "@app/lib/api-docs";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
 import { validateArns } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-validators";
 import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
@@ -21,7 +21,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
     method: "POST",
     url: "/alicloud-auth/login",
     config: {
-      rateLimit: writeLimit
+      rateLimit: identityLoginLimit
     },
     schema: {
       hide: false,
@@ -79,6 +79,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
         })
       }
     },
+    preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
         const { identityAliCloudAuth, accessToken, identityAccessToken, identity } =
@@ -122,7 +123,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityAliCloudAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityAliCloudAuth.accessTokenMaxTTL
         };
       } catch (error) {
@@ -198,7 +199,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
           accessTokenMaxTTL: z
             .number()
             .int()
-            .min(1)
+            .min(0)
             .max(315360000)
             .default(2592000)
             .describe(ALICLOUD_AUTH.ATTACH.accessTokenMaxTTL),
@@ -210,7 +211,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
             .describe(ALICLOUD_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
         .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+          (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
           "Access Token TTL cannot be greater than Access Token Max TTL."
         ),
       response: {
@@ -221,10 +222,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
     },
     handler: async (req) => {
       const identityAliCloudAuth = await server.services.identityAliCloudAuth.attachAliCloudAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
@@ -329,10 +327,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
     },
     handler: async (req) => {
       const identityAliCloudAuth = await server.services.identityAliCloudAuth.updateAliCloudAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         allowedArns: req.body.allowedArns,
@@ -403,10 +398,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
     handler: async (req) => {
       const identityAliCloudAuth = await server.services.identityAliCloudAuth.getAliCloudAuth({
         identityId: req.params.identityId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -451,10 +443,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
     },
     handler: async (req) => {
       const identityAliCloudAuth = await server.services.identityAliCloudAuth.revokeIdentityAliCloudAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
       });

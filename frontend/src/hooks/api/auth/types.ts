@@ -37,30 +37,11 @@ export type TOauthTokenExchangeDTO = {
   email: string;
 };
 
-export type Login1DTO = {
-  email: string;
-  clientPublicKey: string;
-  providerAuthToken?: string;
-};
-
-export type Login2DTO = {
-  captchaToken?: string;
-  email: string;
-  clientProof: string;
-  providerAuthToken?: string;
-  password: string;
-};
-
 export type LoginV3DTO = {
   email: string;
   password: string;
   providerAuthToken?: string;
   captchaToken?: string;
-};
-
-export type Login1Res = {
-  serverPublicKey: string;
-  salt: string;
 };
 
 export type Login2Res = {

@@ -1,10 +1,10 @@
 import { render } from "@react-email/components";
 import { createTransport } from "nodemailer";
 import SMTPTransport from "nodemailer/lib/smtp-transport";
+import type { XOAuth2ProvisionCallback } from "nodemailer/lib/xoauth2";
 import React from "react";
 
 import { getConfig } from "@app/lib/config/env";
-import { InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import {
@@ -14,6 +14,8 @@ import {
   AccessPamRequestBypassedTemplate,
   AccessPamRequestTemplate,
   AccountDeletionConfirmationTemplate,
+  AgentVaultFreeUsageLimitTemplate,
+  AgentVaultFreeUsageWarningTemplate,
   AlertNotificationTemplate,
   AuditLogMigrationAlertTemplate,
   AuditReportTemplate,
@@ -26,7 +28,6 @@ import {
   ExternalImportStartedTemplate,
   ExternalImportSucceededTemplate,
   HealthAlertTemplate,
-  HoneyTokenTriggeredTemplate,
   IntegrationSyncFailedTemplate,
   LegacyPkiDeprecationTemplate,
   MfaRecoveryCodeUsedTemplate,
@@ -41,6 +42,7 @@ import {
   PamFolderAdminAccessTemplate,
   PasswordResetTemplate,
   PasswordSetupTemplate,
+  PkiApprovalRequestDecidedTemplate,
   PkiApprovalRequestNeedsReviewTemplate,
   PkiExpirationAlertTemplate,
   ProjectAccessRequestTemplate,
@@ -54,7 +56,6 @@ import {
   SecretRequestCompletedTemplate,
   SecretScanningScanFailedTemplate,
   SecretScanningSecretsDetectedTemplate,
-  SecretSyncFailedTemplate,
   ServiceTokenExpiryNoticeTemplate,
   SignupEmailVerificationTemplate,
   SignupExistingAccountTemplate,
@@ -62,6 +63,9 @@ import {
   UnlockAccountTemplate
 } from "./emails";
 import DynamicSecretLeaseRevocationFailedTemplate from "./emails/DynamicSecretLeaseRevocationFailedTemplate";
+import { SmtpTemplates } from "./smtp-templates";
+
+export { SmtpTemplates };
 
 export type TSmtpConfig = SMTPTransport.Options & Pick<SMTPTransport.MailOptions, "from">;
 export type TSmtpAttachment = {
@@ -77,63 +81,6 @@ export type TSmtpSendMail = {
   attachments?: TSmtpAttachment[];
 };
 export type TSmtpService = ReturnType<typeof smtpServiceFactory>;
-
-export enum SmtpTemplates {
-  SignupEmailVerification = "signupEmailVerification",
-  SignupExistingAccount = "signupExistingAccount",
-  EmailVerification = "emailVerification",
-  EmailChangeRequestNotification = "emailChangeRequestNotification",
-  EmailChangeExistingAccount = "emailChangeExistingAccount",
-  SecretReminder = "secretReminder",
-  EmailMfa = "emailMfa",
-  MfaRecoveryCodeUsed = "mfaRecoveryCodeUsed",
-  UnlockAccount = "unlockAccount",
-  AccessApprovalRequest = "accessApprovalRequest",
-  AccessApprovalRequestUpdated = "accessApprovalRequestUpdated",
-  AccessSecretRequestBypassed = "accessSecretRequestBypassed",
-  AccessPamRequestBypassed = "accessPamRequestBypassed",
-  AccessPamRequestAutoApproved = "accessPamRequestAutoApproved",
-  AccessPamRequest = "accessPamRequest",
-  PkiApprovalRequestNeedsReview = "pkiApprovalRequestNeedsReview",
-  SecretApprovalRequestNeedsReview = "secretApprovalRequestNeedsReview",
-  // HistoricalSecretList = "historicalSecretLeakIncident", not used anymore?
-  NewDeviceJoin = "newDevice",
-  LegacyPkiDeprecation = "legacyPkiDeprecation",
-  NativeIntegrationDeprecationOrgAdmin = "nativeIntegrationDeprecationOrgAdmin",
-  NativeIntegrationDeprecationProjectAdmin = "nativeIntegrationDeprecationProjectAdmin",
-  OrgInvite = "organizationInvitation",
-  SubOrgInvite = "subOrganizationInvitation",
-  OrgAssignment = "organizationAssignment",
-  OAuthPasswordReset = "oAuthPasswordReset",
-  ResetPassword = "passwordReset",
-  SetupPassword = "passwordSetup",
-  SecretLeakIncident = "secretLeakIncident",
-  WorkspaceInvite = "workspaceInvitation",
-  ScimUserProvisioned = "scimUserProvisioned",
-  ScimTokenExpired = "scimTokenExpired",
-  PkiExpirationAlert = "pkiExpirationAlert",
-  IntegrationSyncFailed = "integrationSyncFailed",
-  SecretSyncFailed = "secretSyncFailed",
-  ExternalImportSuccessful = "externalImportSuccessful",
-  ExternalImportFailed = "externalImportFailed",
-  ExternalImportStarted = "externalImportStarted",
-  SecretRequestCompleted = "secretRequestCompleted",
-  ProjectAccessRequest = "projectAccess",
-  OrgAdminProjectDirectAccess = "orgAdminProjectFolderGrantAccess",
-  PamFolderAdminAccess = "pamFolderAdminAccess",
-  OrgAdminBreakglassAccess = "orgAdminBreakglassAccess",
-  ServiceTokenExpired = "serviceTokenExpired",
-  SecretScanningV2ScanFailed = "secretScanningV2ScanFailed",
-  SecretScanningV2SecretsDetected = "secretScanningV2SecretsDetected",
-  AccountDeletionConfirmation = "accountDeletionConfirmation",
-  HealthAlert = "healthAlert",
-  DynamicSecretLeaseRevocationFailed = "dynamicSecretLeaseRevocationFailed",
-  CredentialRotationFailed = "credentialRotationFailed",
-  AuditLogMigrationAlert = "auditLogMigrationAlert",
-  HoneyTokenTriggered = "honeyTokenTriggered",
-  AuditReport = "auditReport",
-  AlertNotification = "alertNotification"
-}
 
 export enum SmtpHost {
   Sendgrid = "smtp.sendgrid.net",
@@ -170,17 +117,19 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.AccessPamRequestAutoApproved]: AccessPamRequestAutoApprovedTemplate,
   [SmtpTemplates.AccessPamRequest]: AccessPamRequestTemplate,
   [SmtpTemplates.PkiApprovalRequestNeedsReview]: PkiApprovalRequestNeedsReviewTemplate,
+  [SmtpTemplates.PkiApprovalRequestDecided]: PkiApprovalRequestDecidedTemplate,
   [SmtpTemplates.IntegrationSyncFailed]: IntegrationSyncFailedTemplate,
   [SmtpTemplates.OrgAdminBreakglassAccess]: OrgAdminBreakglassAccessTemplate,
   [SmtpTemplates.SecretLeakIncident]: SecretLeakIncidentTemplate,
   [SmtpTemplates.WorkspaceInvite]: ProjectInvitationTemplate,
   [SmtpTemplates.ScimUserProvisioned]: ScimUserProvisionedTemplate,
   [SmtpTemplates.ScimTokenExpired]: ScimTokenExpiryNoticeTemplate,
+  [SmtpTemplates.AgentVaultFreeUsageWarning]: AgentVaultFreeUsageWarningTemplate,
+  [SmtpTemplates.AgentVaultFreeUsageLimit]: AgentVaultFreeUsageLimitTemplate,
   [SmtpTemplates.SecretRequestCompleted]: SecretRequestCompletedTemplate,
   [SmtpTemplates.UnlockAccount]: UnlockAccountTemplate,
   [SmtpTemplates.ServiceTokenExpired]: ServiceTokenExpiryNoticeTemplate,
   [SmtpTemplates.SecretReminder]: SecretReminderTemplate,
-  [SmtpTemplates.SecretSyncFailed]: SecretSyncFailedTemplate,
   [SmtpTemplates.OrgAdminProjectDirectAccess]: OrgAdminProjectFolderGrantAccessTemplate,
   [SmtpTemplates.PamFolderAdminAccess]: PamFolderAdminAccessTemplate,
   [SmtpTemplates.ProjectAccessRequest]: ProjectAccessRequestTemplate,
@@ -196,7 +145,6 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.DynamicSecretLeaseRevocationFailed]: DynamicSecretLeaseRevocationFailedTemplate,
   [SmtpTemplates.CredentialRotationFailed]: CredentialRotationFailedTemplate,
   [SmtpTemplates.AuditLogMigrationAlert]: AuditLogMigrationAlertTemplate,
-  [SmtpTemplates.HoneyTokenTriggered]: HoneyTokenTriggeredTemplate,
   [SmtpTemplates.AuditReport]: AuditReportTemplate,
   [SmtpTemplates.AlertNotification]: AlertNotificationTemplate
 };
@@ -257,18 +205,10 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
     return isConnected;
   };
 
-  return { sendMail, verify };
-};
+  // set after construction: the token source needs the db and KMS, which are built later
+  const useOAuthAccessTokens = (provisionCallback: XOAuth2ProvisionCallback) => {
+    smtp.set("oauth2_provision_cb", provisionCallback);
+  };
 
-export const throwIfSmtpError = (err: unknown, logMessage: string) => {
-  logger.error(err, logMessage);
-  const { isCloud } = getConfig();
-  // We must always throw so the user is not left waiting for an email that never arrives.
-  // On cloud, we show a generic message to avoid exposing internal misconfiguration details.
-  throw new InternalServerError({
-    message: isCloud
-      ? "We could not send you an email. Please try again later."
-      : "Failed to send email. This is likely due to a misconfigured SMTP server. Please check your SMTP settings and try again.",
-    name: "SmtpError"
-  });
+  return { sendMail, verify, useOAuthAccessTokens };
 };

@@ -1,41 +1,66 @@
-import { ForbiddenError, subject } from "@casl/ability";
 import slugify from "@sindresorhus/slugify";
 import RE2 from "re2";
 
-import { ActionProjectType, ResourceType } from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { ProjectType } from "@app/db/schemas";
+import {
+  ApplicationPermissionActions,
+  ApplicationPermissionSub,
+  TApplicationPermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermissionCertificatePolicyActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import {
-  ResourcePermissionApplicationActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { findTemplatePolicyProblem } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-template-fns";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 
-import { ActorAuthMethod, ActorType } from "../auth/auth-type";
 import {
   CertPolicyState,
   CertSubjectAlternativeNameType,
   CertSubjectAttributeType,
-  MAX_CUSTOM_EXTENSION_RULES_PER_POLICY
+  MAX_CUSTOM_EXTENSION_RULES_PER_POLICY,
+  MICROSOFT_AUTOENROLLMENT_EXTENSION_OIDS,
+  POLICY_KEY_ALGORITHM_TO_REQUEST,
+  POLICY_SIGNATURE_ALGORITHM_TO_REQUEST
 } from "../certificate-common/certificate-constants";
 import {
   CUSTOM_EXTENSION_PRESETS_BY_OID,
   describeReservedExtensionOid,
+  findMicrosoftAutoenrollmentRuleProblems,
   isReservedExtensionOid,
   resolveCustomExtensions,
   TCustomExtensionRule,
   validateCustomExtensionValue
 } from "../certificate-common/certificate-extension-fns";
+import {
+  assertCompositeAlgorithmAvailable,
+  assertPolicyKeyUsagesIssuable
+} from "../certificate-common/certificate-utils";
+import { assertPkiResourceInActorOrg } from "../certificate-common/pki-org-scope-fns";
+import { TProjectDALFactory } from "../project/project-dal";
 import { TCertificatePolicyDALFactory } from "./certificate-policy-dal";
 import {
+  certificatePolicyNotFoundError,
+  describeDeniedSan,
+  describeDisallowedSans,
+  describeCommonNameSanRuleWithoutCommonName,
+  describeMissingRequiredSan,
+  describeTtlExceedsMax,
+  describeUnsupportedCommonNameDefaultSans,
+  describeValueNotAllowed,
+  quotePolicyValues,
   isDomainComponentRule,
   isWildcardPattern,
   matchesNormalizedPattern,
+  matchesSanRuleValue,
+  normalizeUriForComparison,
+  parsePolicyTtl,
+  RequestReference,
   validateDomainComponentsAgainstRule
 } from "./certificate-policy-fns";
 import {
@@ -50,12 +75,28 @@ import {
 
 type TCertificatePolicyServiceFactoryDep = {
   certificatePolicyDAL: TCertificatePolicyDALFactory;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getResourcePermission">;
+  projectPermissionService: TProjectPermissionService;
+  applicationPermissionService: TApplicationPermissionService;
+  projectDAL: Pick<TProjectDALFactory, "findById">;
 };
+
+const findDuplicates = (values: string[]): string[] => {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  values.forEach((value) => {
+    if (seen.has(value)) duplicates.add(value);
+    seen.add(value);
+  });
+  return [...duplicates];
+};
+
+const NON_PRINTABLE_ASCII_REGEX = new RE2(/[^\x20-\x7E]/);
 
 export const certificatePolicyServiceFactory = ({
   certificatePolicyDAL,
-  permissionService
+  projectPermissionService,
+  applicationPermissionService,
+  projectDAL
 }: TCertificatePolicyServiceFactoryDep) => {
   const consolidateAttributeArray = <T extends { type: string }>(attributes: T[]): T[] => {
     const consolidated = new Map<string, T>();
@@ -74,30 +115,6 @@ export const certificatePolicyServiceFactory = ({
     return Array.from(consolidated.values());
   };
 
-  const parseTTL = (ttl: string): number => {
-    const regex = new RE2("^(\\d+)([dmyh])$");
-    const match = regex.exec(ttl);
-    if (!match) {
-      throw new Error(`Invalid TTL format: ${ttl}`);
-    }
-
-    const value = parseInt(match[1], 10);
-    const unit = match[2];
-
-    switch (unit) {
-      case "h":
-        return value * 60 * 60 * 1000;
-      case "d":
-        return value * 24 * 60 * 60 * 1000;
-      case "m":
-        return value * 30 * 24 * 60 * 60 * 1000;
-      case "y":
-        return value * 365 * 24 * 60 * 60 * 1000;
-      default:
-        throw new Error(`Unsupported TTL unit: ${unit}`);
-    }
-  };
-
   const validateSubjectAttributePolicy = (subjectAttributes: TSubjectRule[]) => {
     if (!subjectAttributes || subjectAttributes.length === 0) return;
 
@@ -106,7 +123,7 @@ export const certificatePolicyServiceFactory = ({
       // Ensure at least one field is provided
       if (!attr.allowed && !attr.required && !attr.denied) {
         throw new ForbiddenRequestError({
-          message: `Subject attribute type '${attr.type}' must have at least one allowed, required, or denied value`
+          message: `The subject rule for '${attr.type}' has no values. Add at least one allowed, required or denied value, or remove the rule.`
         });
       }
 
@@ -117,13 +134,11 @@ export const certificatePolicyServiceFactory = ({
       ];
 
       for (const { name, values } of arrays) {
-        if (values && values.length > 0) {
-          const uniqueValues = new Set(values);
-          if (uniqueValues.size !== values.length) {
-            throw new ForbiddenRequestError({
-              message: `Duplicate values found in ${name} list for subject attribute type '${attr.type}'`
-            });
-          }
+        const duplicates = findDuplicates(values ?? []);
+        if (duplicates.length > 0) {
+          throw new ForbiddenRequestError({
+            message: `The ${name} list of the subject rule for '${attr.type}' repeats ${duplicates.join(", ")}. List each value once.`
+          });
         }
       }
     }
@@ -138,7 +153,7 @@ export const certificatePolicyServiceFactory = ({
     for (const san of sans) {
       if (!san.allowed && !san.required && !san.denied) {
         throw new ForbiddenRequestError({
-          message: `SAN type '${san.type}' must have at least one allowed, required, or denied value`
+          message: `The SAN rule for '${san.type}' has no values. Add at least one allowed, required or denied value, or remove the rule.`
         });
       }
 
@@ -149,14 +164,22 @@ export const certificatePolicyServiceFactory = ({
       ];
 
       for (const { name, values } of arrays) {
-        if (values && values.length > 0) {
-          const uniqueValues = new Set(values);
-          if (uniqueValues.size !== values.length) {
-            throw new ForbiddenRequestError({
-              message: `Duplicate values found in ${name} list for SAN type '${san.type}'`
-            });
-          }
+        const duplicates = findDuplicates(values ?? []);
+        if (duplicates.length > 0) {
+          throw new ForbiddenRequestError({
+            message: `The ${name} list of the SAN rule for '${san.type}' repeats ${duplicates.join(", ")}. List each value once.`
+          });
         }
+      }
+
+      const deniedValues = new Set(san.denied);
+      const conflicting = (san.required ?? []).filter((value) => deniedValues.has(value));
+      if (conflicting.length > 0) {
+        throw new BadRequestError({
+          message: `SAN rule for type '${san.type}' both requires and denies ${conflicting
+            .map((value) => (value === RequestReference.CommonName ? `"Same as common name" (${value})` : value))
+            .join(", ")}, so no request could ever satisfy it.`
+        });
       }
     }
   };
@@ -211,9 +234,13 @@ export const certificatePolicyServiceFactory = ({
     }
   };
 
+  // slugify adds a hyphen at each camelCase boundary, so a name within the route's 255 limit can still outgrow the
+  // 255-character name column; a cut can also end on a hyphen, which a slug may not.
+  const truncateSlug = (slug: string, maxLength: number) => slug.slice(0, maxLength).replace(/-+$/, "");
+
   const generateTemplateSlug = (baseName?: string): string => {
     if (baseName) {
-      return slugify(baseName);
+      return truncateSlug(slugify(baseName), 255);
     }
     return slugify(alphaNumericNanoId(12));
   };
@@ -223,7 +250,7 @@ export const certificatePolicyServiceFactory = ({
     if (!existingTemplate || (policyId && existingTemplate.id === policyId)) {
       return desiredSlug;
     }
-    const alternativeSlug = `${desiredSlug}-${alphaNumericNanoId(8)}`;
+    const alternativeSlug = `${truncateSlug(desiredSlug, 246)}-${alphaNumericNanoId(8)}`;
     const existingAlternative = await certificatePolicyDAL.findByNameAndProjectId(alternativeSlug, projectId);
     if (!existingAlternative) {
       return alternativeSlug;
@@ -233,36 +260,19 @@ export const certificatePolicyServiceFactory = ({
     return randomSlug;
   };
 
-  const mapTemplateSignatureAlgorithmToApi = (templateFormat: string): string => {
-    const mapping: Record<string, string> = {
-      "SHA256-RSA": "RSA-SHA256",
-      "SHA384-RSA": "RSA-SHA384",
-      "SHA512-RSA": "RSA-SHA512",
-      "SHA256-ECDSA": "ECDSA-SHA256",
-      "SHA384-ECDSA": "ECDSA-SHA384",
-      "SHA512-ECDSA": "ECDSA-SHA512"
-    };
-    return mapping[templateFormat] || templateFormat;
-  };
+  const mapTemplateSignatureAlgorithmToApi = (templateFormat: string): string =>
+    POLICY_SIGNATURE_ALGORITHM_TO_REQUEST[templateFormat] || templateFormat;
 
-  const mapTemplateKeyAlgorithmToApi = (templateFormat: string): string => {
-    const mapping: Record<string, string> = {
-      "RSA-2048": "RSA_2048",
-      "RSA-3072": "RSA_3072",
-      "RSA-4096": "RSA_4096",
-      "ECDSA-P256": "EC_prime256v1",
-      "ECDSA-P384": "EC_secp384r1",
-      "ECDSA-P521": "EC_secp521r1"
-    };
-    return mapping[templateFormat] || templateFormat;
-  };
+  const mapTemplateKeyAlgorithmToApi = (templateFormat: string): string =>
+    POLICY_KEY_ALGORITHM_TO_REQUEST[templateFormat] || templateFormat;
 
   const validateKeyUsagePolicy = (keyUsages: { allowed?: string[]; required?: string[]; denied?: string[] }) => {
     if (!keyUsages) return;
 
     if (!keyUsages.allowed && !keyUsages.required && !keyUsages.denied) {
       throw new BadRequestError({
-        message: "Key usages must have at least one allowed, required, or denied value"
+        message:
+          "The key usage rule has no values. Add at least one allowed, required or denied key usage, or remove the rule."
       });
     }
 
@@ -273,13 +283,11 @@ export const certificatePolicyServiceFactory = ({
     ];
 
     for (const { name, values } of arrays) {
-      if (values && values.length > 0) {
-        const uniqueValues = new Set(values);
-        if (uniqueValues.size !== values.length) {
-          throw new BadRequestError({
-            message: `Duplicate values found in ${name} key usages list`
-          });
-        }
+      const duplicates = findDuplicates(values ?? []);
+      if (duplicates.length > 0) {
+        throw new BadRequestError({
+          message: `The ${name} key usages list repeats ${duplicates.join(", ")}. List each key usage once.`
+        });
       }
     }
   };
@@ -293,7 +301,8 @@ export const certificatePolicyServiceFactory = ({
 
     if (!extendedKeyUsages.allowed && !extendedKeyUsages.required && !extendedKeyUsages.denied) {
       throw new BadRequestError({
-        message: "Extended key usages must have at least one allowed, required, or denied value"
+        message:
+          "The extended key usage rule has no values. Add at least one allowed, required or denied extended key usage, or remove the rule."
       });
     }
 
@@ -304,23 +313,13 @@ export const certificatePolicyServiceFactory = ({
     ];
 
     for (const { name, values } of arrays) {
-      if (values && values.length > 0) {
-        const uniqueValues = new Set(values);
-        if (uniqueValues.size !== values.length) {
-          throw new BadRequestError({
-            message: `Duplicate values found in ${name} extended key usages list`
-          });
-        }
+      const duplicates = findDuplicates(values ?? []);
+      if (duplicates.length > 0) {
+        throw new BadRequestError({
+          message: `The ${name} extended key usages list repeats ${duplicates.join(", ")}. List each extended key usage once.`
+        });
       }
     }
-  };
-
-  const normalizeUriForComparison = (value: string): string => {
-    const match = new RE2("^([a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*)([/?#].*)?$").exec(value);
-    if (!match) {
-      return value;
-    }
-    return `${match[1].toLowerCase()}${match[2] ?? ""}`;
   };
 
   const validateValueAgainstConstraints = (
@@ -343,17 +342,14 @@ export const certificatePolicyServiceFactory = ({
       }
     }
 
-    if (hasWildcards) {
-      return {
-        isValid: false,
-        error: `${fieldName} value '${value}' does not match allowed patterns: ${allowedValues.join(", ")}`
-      };
-    }
     return {
       isValid: false,
-      error: `${fieldName} value '${value}' is not in allowed values list`
+      error: describeValueNotAllowed({ fieldName, value, allowedValues, hasPatterns: hasWildcards })
     };
   };
+
+  const describeAllowedTypes = (label: string, allowed: string[]): string =>
+    allowed.length > 0 ? `Allowed ${label}: ${[...new Set(allowed)].join(", ")}` : `The policy allows no ${label}`;
 
   const validateRequestAgainstPolicy = (
     template: TCertificatePolicy,
@@ -362,6 +358,7 @@ export const certificatePolicyServiceFactory = ({
   ): TPolicyValidationResult => {
     const errors: string[] = [];
     const warnings: string[] = [];
+    let ttlExceedsMax = false;
 
     // Validate subject attributes
     const subjectPolicies = template.subject;
@@ -383,7 +380,9 @@ export const certificatePolicyServiceFactory = ({
 
         if (!options?.skipRequired && attrPolicy.required && attrPolicy.required.length > 0) {
           if (!requestValue) {
-            errors.push(`Missing required ${attrPolicy.type} attribute`);
+            errors.push(
+              `The request is missing the required ${attrPolicy.type} attribute. The policy requires a value matching: ${quotePolicyValues(attrPolicy.required)}`
+            );
           } else {
             const hasMatchingRequired = attrPolicy.required.some((requiredValue) => {
               const validation = validateValueAgainstConstraints(requestValue, [requiredValue], attrPolicy.type);
@@ -391,7 +390,7 @@ export const certificatePolicyServiceFactory = ({
             });
             if (!hasMatchingRequired) {
               errors.push(
-                `${attrPolicy.type} value '${requestValue}' does not match any required patterns: ${attrPolicy.required.join(", ")}`
+                `${attrPolicy.type} value '${requestValue}' does not match any required patterns: ${quotePolicyValues(attrPolicy.required)}`
               );
             }
           }
@@ -402,7 +401,9 @@ export const certificatePolicyServiceFactory = ({
           if (attrPolicy.denied && attrPolicy.denied.length > 0) {
             const validation = validateValueAgainstConstraints(requestValue, attrPolicy.denied, attrPolicy.type);
             if (validation.isValid) {
-              errors.push(`${attrPolicy.type} value '${requestValue}' is denied by this policy`);
+              errors.push(
+                `${attrPolicy.type} value '${requestValue}' is denied by the policy. Denied values: ${quotePolicyValues(attrPolicy.denied)}`
+              );
               isValueDenied = true;
             }
           }
@@ -434,7 +435,12 @@ export const certificatePolicyServiceFactory = ({
       for (const [attrType] of requestAttributes) {
         const hasPolicy = subjectPolicies.some((policy) => policy.type === attrType);
         if (!hasPolicy) {
-          errors.push(`${attrType} is not allowed by this policy`);
+          errors.push(
+            `Subject attribute ${attrType} is not allowed by the policy. ${describeAllowedTypes(
+              "subject attributes",
+              subjectPolicies.map((policy) => policy.type)
+            )}`
+          );
         }
       }
     }
@@ -452,7 +458,12 @@ export const certificatePolicyServiceFactory = ({
     } else if (subjectPolicies && requestDomainComponents.length > 0) {
       // A subject policy is defined but has no domain_component rule, so DCs aren't
       // permitted. When no subject policy is defined at all, every subject attribute is allowed.
-      errors.push(`${CertSubjectAttributeType.DOMAIN_COMPONENT} is not allowed by this policy`);
+      errors.push(
+        `Subject attribute ${CertSubjectAttributeType.DOMAIN_COMPONENT} is not allowed by the policy. ${describeAllowedTypes(
+          "subject attributes",
+          subjectPolicies.map((policy) => policy.type)
+        )}`
+      );
     }
 
     // Validate Subject Alternative Names. An undefined SAN policy means no constraint (allow all);
@@ -476,22 +487,21 @@ export const certificatePolicyServiceFactory = ({
         const requestSans = requestSansByType.get(sanPolicy.type) || [];
 
         const isUriSan = sanPolicy.type === CertSubjectAlternativeNameType.URI;
+        const matchesRuleValue = (sanValue: string, ruleValue: string) =>
+          matchesSanRuleValue({
+            sanType: sanPolicy.type,
+            sanValue,
+            ruleValue,
+            commonName: request.commonName,
+            matchesPattern: (value, pattern) =>
+              validateValueAgainstConstraints(value, [pattern], `${sanPolicy.type} SAN`, isUriSan).isValid
+          });
 
         // Check REQUIRED values - at least one SAN must match each required pattern
         if (!options?.skipRequired && sanPolicy.required && sanPolicy.required.length > 0) {
           for (const requiredValue of sanPolicy.required) {
-            const hasMatchingRequiredSan = requestSans.some((sanValue) => {
-              const validation = validateValueAgainstConstraints(
-                sanValue,
-                [requiredValue],
-                `${sanPolicy.type} SAN`,
-                isUriSan
-              );
-              return validation.isValid;
-            });
-
-            if (!hasMatchingRequiredSan) {
-              errors.push(`Required ${sanPolicy.type} SAN matching pattern '${requiredValue}' not found in request`);
+            if (!requestSans.some((sanValue) => matchesRuleValue(sanValue, requiredValue))) {
+              errors.push(describeMissingRequiredSan(sanPolicy.type, requiredValue, request.commonName));
             }
           }
         }
@@ -499,45 +509,29 @@ export const certificatePolicyServiceFactory = ({
         // Check DENIED values - no SAN should match denied patterns
         if (sanPolicy.denied && sanPolicy.denied.length > 0) {
           for (const sanValue of requestSans) {
-            const validation = validateValueAgainstConstraints(
-              sanValue,
-              sanPolicy.denied,
-              `${sanPolicy.type} SAN`,
-              isUriSan
-            );
-            if (validation.isValid) {
-              errors.push(`${sanPolicy.type} SAN matching denied pattern '${sanValue}' found in request`);
+            const deniedValue = sanPolicy.denied.find((ruleValue) => matchesRuleValue(sanValue, ruleValue));
+            if (deniedValue) {
+              errors.push(describeDeniedSan(sanPolicy.type, sanValue, deniedValue));
             }
           }
         }
 
         // Check ALLOWED values - if present, all SANs must match at least one allowed pattern
         if (sanPolicy.allowed && sanPolicy.allowed.length > 0 && requestSans.length > 0) {
-          for (const sanValue of requestSans) {
-            let satisfiesRequired = false;
-            if (sanPolicy.required && sanPolicy.required.length > 0) {
-              satisfiesRequired = sanPolicy.required.some((requiredValue) => {
-                const validation = validateValueAgainstConstraints(
-                  sanValue,
-                  [requiredValue],
-                  `${sanPolicy.type} SAN`,
-                  isUriSan
-                );
-                return validation.isValid;
-              });
-            }
-
-            if (!satisfiesRequired) {
-              const validation = validateValueAgainstConstraints(
-                sanValue,
-                sanPolicy.allowed,
-                `${sanPolicy.type} SAN`,
-                isUriSan
-              );
-              if (!validation.isValid && validation.error) {
-                errors.push(validation.error);
-              }
-            }
+          const permittedValues = [...(sanPolicy.required ?? []), ...sanPolicy.allowed];
+          // A partial request (profile defaults) without a common name gets one at issuance, so a
+          // "Same as common name" rule may still permit the SAN then.
+          const isCommonNameDeferred = options?.skipRequired && !request.commonName;
+          const disallowedSans = requestSans.filter(
+            (sanValue) =>
+              !permittedValues.some(
+                (ruleValue) =>
+                  (isCommonNameDeferred && ruleValue === RequestReference.CommonName) ||
+                  matchesRuleValue(sanValue, ruleValue)
+              )
+          );
+          if (disallowedSans.length > 0) {
+            errors.push(describeDisallowedSans(sanPolicy.type, disallowedSans, permittedValues, request.commonName));
           }
         }
       }
@@ -546,7 +540,12 @@ export const certificatePolicyServiceFactory = ({
       for (const [requestSanType] of requestSansByType) {
         const hasPolicy = sansPolicies.some((policy) => policy.type === requestSanType);
         if (!hasPolicy) {
-          errors.push(`${requestSanType} SAN is not allowed by this policy`);
+          errors.push(
+            `SAN type ${requestSanType} is not allowed by the policy. ${describeAllowedTypes(
+              "SAN types",
+              sansPolicies.map((policy) => policy.type)
+            )}`
+          );
         }
       }
     }
@@ -558,7 +557,9 @@ export const certificatePolicyServiceFactory = ({
       if (!options?.skipRequired && keyUsagePolicy.required && keyUsagePolicy.required.length > 0) {
         const missingRequired = keyUsagePolicy.required.filter((usage) => !request.keyUsages?.includes(usage));
         if (missingRequired.length > 0) {
-          errors.push(`Missing required key usages: ${missingRequired.join(", ")}`);
+          errors.push(
+            `The request is missing the required key usages: ${missingRequired.join(", ")}. Add them to the request's key usages`
+          );
         }
       }
 
@@ -566,7 +567,9 @@ export const certificatePolicyServiceFactory = ({
       if (request.keyUsages && keyUsagePolicy.denied && keyUsagePolicy.denied.length > 0) {
         const deniedUsages = request.keyUsages.filter((usage) => keyUsagePolicy?.denied?.includes(usage));
         if (deniedUsages.length > 0) {
-          errors.push(`Denied key usages found in request: ${deniedUsages.join(", ")}`);
+          errors.push(
+            `The request includes key usages the policy denies: ${deniedUsages.join(", ")}. Remove them from the request`
+          );
         }
       }
 
@@ -575,7 +578,9 @@ export const certificatePolicyServiceFactory = ({
         const allAllowedUsages = [...(keyUsagePolicy.required || []), ...(keyUsagePolicy.allowed || [])];
         const invalidUsages = request.keyUsages.filter((usage) => !allAllowedUsages.includes(usage));
         if (invalidUsages.length > 0) {
-          errors.push(`Invalid key usages: ${invalidUsages.join(", ")}`);
+          errors.push(
+            `The request includes key usages the policy does not allow: ${invalidUsages.join(", ")}. ${describeAllowedTypes("key usages", allAllowedUsages)}`
+          );
         }
       }
     }
@@ -590,7 +595,9 @@ export const certificatePolicyServiceFactory = ({
           (usage) => !request.extendedKeyUsages?.includes(usage)
         );
         if (missingRequired.length > 0) {
-          errors.push(`Missing required extended key usages: ${missingRequired.join(", ")}`);
+          errors.push(
+            `The request is missing the required extended key usages: ${missingRequired.join(", ")}. Add them to the request's extended key usages`
+          );
         }
       }
 
@@ -600,7 +607,9 @@ export const certificatePolicyServiceFactory = ({
           extendedKeyUsagePolicy?.denied?.includes(usage)
         );
         if (deniedUsages.length > 0) {
-          errors.push(`Denied extended key usages found in request: ${deniedUsages.join(", ")}`);
+          errors.push(
+            `The request includes extended key usages the policy denies: ${deniedUsages.join(", ")}. Remove them from the request`
+          );
         }
       }
 
@@ -614,7 +623,9 @@ export const certificatePolicyServiceFactory = ({
           (usage) => !allAllowedExtendedUsages.includes(usage)
         );
         if (invalidExtendedUsages.length > 0) {
-          errors.push(`Invalid extended key usages: ${invalidExtendedUsages.join(", ")}`);
+          errors.push(
+            `The request includes extended key usages the policy does not allow: ${invalidExtendedUsages.join(", ")}. ${describeAllowedTypes("extended key usages", allAllowedExtendedUsages)}`
+          );
         }
       }
     }
@@ -624,14 +635,18 @@ export const certificatePolicyServiceFactory = ({
     if (request.signatureAlgorithm && template.algorithms?.signature && template.algorithms.signature.length > 0) {
       const mappedTemplateAlgorithms = template.algorithms.signature.map(mapTemplateSignatureAlgorithmToApi);
       if (!mappedTemplateAlgorithms.includes(request.signatureAlgorithm)) {
-        errors.push(`Signature algorithm '${request.signatureAlgorithm}' is not allowed by this policy`);
+        errors.push(
+          `Signature algorithm '${request.signatureAlgorithm}' is not allowed by the policy. Allowed signature algorithms: ${mappedTemplateAlgorithms.join(", ")}`
+        );
       }
     }
 
     if (request.keyAlgorithm && template.algorithms?.keyAlgorithm && template.algorithms.keyAlgorithm.length > 0) {
       const mappedTemplateKeyTypes = template.algorithms.keyAlgorithm.map(mapTemplateKeyAlgorithmToApi);
       if (!mappedTemplateKeyTypes.includes(request.keyAlgorithm)) {
-        errors.push(`Key algorithm '${request.keyAlgorithm}' is not allowed by this policy`);
+        errors.push(
+          `Key algorithm '${request.keyAlgorithm}' is not allowed by the policy. Allowed key algorithms: ${mappedTemplateKeyTypes.join(", ")}`
+        );
       }
     }
 
@@ -643,19 +658,30 @@ export const certificatePolicyServiceFactory = ({
     }
 
     if (request.notBefore && request.notAfter && request.notBefore >= request.notAfter) {
-      errors.push("notBefore must be earlier than notAfter");
+      errors.push(
+        `notBefore (${request.notBefore.toISOString()}) must be earlier than notAfter (${request.notAfter.toISOString()})`
+      );
     }
+
+    // A policy reads m as months, but a request ttl reads m as minutes, so give a month limit in days.
+    const isMonthsMax = Boolean(template.validity?.max?.endsWith("m"));
+    const requestableMax =
+      template.validity?.max && isMonthsMax ? `${parseInt(template.validity.max, 10) * 30}d` : template.validity?.max;
+    const maxWithDays = template.validity?.max
+      ? `'${template.validity.max}'${isMonthsMax ? ` (${requestableMax})` : ""}`
+      : "";
 
     // Validate TTL against template validity constraints
     if (request.validity?.ttl && template.validity) {
-      const requestDurationMs = parseTTL(request.validity.ttl);
+      const requestDurationMs = parsePolicyTtl(request.validity.ttl);
 
       // Check maximum duration using max field
       if (template.validity.max) {
-        const maxDurationMs = parseTTL(template.validity.max);
+        const maxDurationMs = parsePolicyTtl(template.validity.max);
 
         if (requestDurationMs > maxDurationMs) {
-          errors.push("Requested validity period exceeds maximum allowed duration");
+          ttlExceedsMax = true;
+          errors.push(describeTtlExceedsMax(request.validity.ttl, maxWithDays, requestableMax));
         }
       }
     }
@@ -666,11 +692,11 @@ export const certificatePolicyServiceFactory = ({
 
       if (notAfter && notBefore && notAfter instanceof Date && notBefore instanceof Date) {
         const requestDuration = notAfter.getTime() - notBefore.getTime();
-        const maxDurationMs = parseTTL(template.validity.max);
+        const maxDurationMs = parsePolicyTtl(template.validity.max);
 
         if (requestDuration > maxDurationMs) {
           errors.push(
-            `Requested validity period (notBefore to notAfter) exceeds maximum allowed duration of ${template.validity.max}`
+            `Requested validity from notBefore ${notBefore.toISOString()} to notAfter ${notAfter.toISOString()} exceeds the policy's maximum of ${maxWithDays}. Shorten the range to ${requestableMax} or less`
           );
         }
       }
@@ -710,11 +736,47 @@ export const certificatePolicyServiceFactory = ({
       }
     }
 
+    if (template.allowWildcardCertificates === false) {
+      const wildcardDnsSans = (request.subjectAlternativeNames ?? [])
+        .filter((san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && isWildcardPattern(san.value))
+        .map((san) => san.value);
+      const wildcardNames = [
+        ...(request.commonName && isWildcardPattern(request.commonName)
+          ? [`common name ${quotePolicyValues([request.commonName])}`]
+          : []),
+        ...(wildcardDnsSans.length
+          ? [`DNS ${wildcardDnsSans.length > 1 ? "SANs" : "SAN"} ${quotePolicyValues(wildcardDnsSans)}`]
+          : [])
+      ];
+      if (wildcardNames.length > 0) {
+        errors.push(
+          `This policy does not allow wildcard certificates, so the request's ${wildcardNames.join(" and ")} cannot contain *.`
+        );
+      }
+
+      // DNS SANs are encoded keeping only the low byte of each character, so "Ī" (U+012A) is signed as "*".
+      // Refusing non-ASCII names stops them from turning into a wildcard after this check.
+      const nonAsciiNames = [
+        ...(request.commonName && NON_PRINTABLE_ASCII_REGEX.test(request.commonName) ? [request.commonName] : []),
+        ...(request.subjectAlternativeNames ?? [])
+          .filter(
+            (san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && NON_PRINTABLE_ASCII_REGEX.test(san.value)
+          )
+          .map((san) => san.value)
+      ];
+      if (nonAsciiNames.length > 0) {
+        errors.push(
+          `This policy does not allow wildcard certificates, so the common name and DNS SANs must use ASCII characters only. Write internationalized names in punycode (xn--): ${quotePolicyValues(nonAsciiNames)}.`
+        );
+      }
+    }
+
     const { extensions: resolvedCustomExtensions, errors: customExtensionErrors } = resolveCustomExtensions({
       declarations: options?.profileCustomExtensions,
       rules: template.customExtensions,
       requestExtensions: request.customExtensions,
-      skipRequired: options?.skipRequired
+      skipRequired: options?.skipRequired,
+      issuerAddedExtensions: options?.issuerAddedExtensions
     });
     errors.push(...customExtensionErrors);
 
@@ -722,40 +784,33 @@ export const certificatePolicyServiceFactory = ({
       isValid: errors.length === 0,
       errors,
       warnings,
-      resolvedCustomExtensions
+      resolvedCustomExtensions,
+      ttlExceedsMax
     };
   };
 
   const createPolicy = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     data
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     data: Omit<TCertificatePolicyInsert, "projectId">;
   }): Promise<TCertificatePolicy> => {
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificatePolicyActions.Create,
-      subject(ProjectPermissionSub.CertificatePolicies, {
+    permission.assert({
+      action: ProjectPermissionCertificatePolicyActions.Create,
+      subject: ProjectPermissionSub.CertificatePolicies,
+      fields: {
         name: data.name
-      })
-    );
+      }
+    });
 
     if (!data) {
       throw new Error("Template data is required");
@@ -775,6 +830,14 @@ export const certificatePolicyServiceFactory = ({
       validateSanPolicy(consolidatedData.sans);
     }
 
+    const commonNameSanRuleError = describeCommonNameSanRuleWithoutCommonName({
+      subject: consolidatedData.subject ?? undefined,
+      sans: consolidatedData.sans ?? undefined
+    });
+    if (commonNameSanRuleError) {
+      throw new BadRequestError({ message: commonNameSanRuleError });
+    }
+
     if (consolidatedData.keyUsages) {
       validateKeyUsagePolicy(consolidatedData.keyUsages);
     }
@@ -783,13 +846,18 @@ export const certificatePolicyServiceFactory = ({
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
     }
 
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
+    assertPolicyKeyUsagesIssuable(consolidatedData.algorithms?.keyAlgorithm, consolidatedData.keyUsages?.required);
+
     // Generate slug from name and ensure it's unique within project
     if (consolidatedData.customExtensions) {
       validateCustomExtensionPolicy(consolidatedData.customExtensions);
     }
 
     if (!data.name) {
-      throw new BadRequestError({ message: "Template name is required" });
+      throw new BadRequestError({ message: "A certificate policy needs a name. Set name in the request." });
     }
 
     const slug = generateTemplateSlug(data.name);
@@ -806,39 +874,37 @@ export const certificatePolicyServiceFactory = ({
 
   const updatePolicy = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     policyId,
     data
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     policyId: string;
     data: TCertificatePolicyUpdate;
   }): Promise<TCertificatePolicy> => {
     const existingTemplate = await certificatePolicyDAL.findById(policyId);
     if (!existingTemplate) {
-      throw new NotFoundError({ message: "Certificate policy not found" });
+      throw certificatePolicyNotFoundError(policyId);
     }
-
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
+    await assertPkiResourceInActorOrg({
+      projectDAL,
       projectId: existingTemplate.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      actorOrgId: actor.org.id,
+      notFoundError: () => certificatePolicyNotFoundError(policyId)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificatePolicyActions.Edit,
-      subject(ProjectPermissionSub.CertificatePolicies, {
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
+      projectId: existingTemplate.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({
+      action: ProjectPermissionCertificatePolicyActions.Edit,
+      subject: ProjectPermissionSub.CertificatePolicies,
+      fields: {
         name: existingTemplate.name
-      })
-    );
+      }
+    });
 
     const consolidatedData = {
       ...data,
@@ -862,10 +928,31 @@ export const certificatePolicyServiceFactory = ({
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
     }
 
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
+
+    const effectiveAlgorithms =
+      consolidatedData.algorithms === undefined
+        ? (existingTemplate.algorithms as { keyAlgorithm?: string[] } | null)
+        : consolidatedData.algorithms;
+    const effectiveKeyUsages =
+      consolidatedData.keyUsages === undefined
+        ? (existingTemplate.keyUsages as { required?: string[] } | null)
+        : consolidatedData.keyUsages;
+    if (consolidatedData.algorithms !== undefined || consolidatedData.keyUsages !== undefined) {
+      assertPolicyKeyUsagesIssuable(effectiveAlgorithms?.keyAlgorithm, effectiveKeyUsages?.required);
+    }
+
+    const isChangingNames = consolidatedData.subject !== undefined || consolidatedData.sans !== undefined;
+    const boundProfiles =
+      consolidatedData.customExtensions || isChangingNames
+        ? await certificatePolicyDAL.getProfilesUsingPolicy(policyId)
+        : [];
+
     if (consolidatedData.customExtensions) {
       validateCustomExtensionPolicy(consolidatedData.customExtensions);
 
-      const boundProfiles = await certificatePolicyDAL.getProfilesUsingPolicy(policyId);
       for (const boundProfile of boundProfiles) {
         const declarations = boundProfile.defaults?.customExtensions;
         if (declarations?.length) {
@@ -883,6 +970,29 @@ export const certificatePolicyServiceFactory = ({
       }
     }
 
+    if (isChangingNames) {
+      const updatedPolicy: Pick<TCertificatePolicy, "subject" | "sans"> = {
+        subject:
+          (consolidatedData.subject === undefined ? existingTemplate.subject : consolidatedData.subject) ?? undefined,
+        sans: (consolidatedData.sans === undefined ? existingTemplate.sans : consolidatedData.sans) ?? undefined
+      };
+      const commonNameSanRuleError = describeCommonNameSanRuleWithoutCommonName(updatedPolicy);
+      if (commonNameSanRuleError) {
+        throw new BadRequestError({ message: commonNameSanRuleError });
+      }
+      for (const boundProfile of boundProfiles) {
+        const error = describeUnsupportedCommonNameDefaultSans(
+          updatedPolicy,
+          boundProfile.defaults?.subjectAltNames ?? []
+        );
+        if (error) {
+          throw new BadRequestError({
+            message: `Certificate profile '${boundProfile.slug}' uses this policy and would no longer be valid. ${error}`
+          });
+        }
+      }
+    }
+
     const updateData = { ...consolidatedData };
     if (data.name && typeof data.name === "string") {
       const newSlug = generateTemplateSlug(data.name);
@@ -892,7 +1002,35 @@ export const certificatePolicyServiceFactory = ({
       }
     }
 
-    const updatedTemplate = await certificatePolicyDAL.updateById(policyId, updateData);
+    const windowsRuleProblems = consolidatedData.customExtensions
+      ? findMicrosoftAutoenrollmentRuleProblems(consolidatedData.customExtensions)
+      : [];
+    const updatedTemplate = await certificatePolicyDAL.transaction(async (tx) => {
+      if (windowsRuleProblems.length || consolidatedData.algorithms !== undefined) {
+        await certificatePolicyDAL.lockById(policyId, tx);
+        const windowsProfiles = await certificatePolicyDAL.findMicrosoftAutoenrollmentProfiles(policyId, tx);
+        const [windowsProfile] = windowsProfiles;
+        if (windowsProfile && windowsRuleProblems.length) {
+          throw new BadRequestError({
+            message: `Certificate profile '${windowsProfile.profileName}' uses this policy with Microsoft Autoenrollment in Application '${windowsProfile.applicationName}', which adds custom extensions ${MICROSOFT_AUTOENROLLMENT_EXTENSION_OIDS.join(" and ")} to every certificate. ${windowsRuleProblems.join(" ")} You can also turn off Microsoft Autoenrollment for that profile.`
+          });
+        }
+        const updatedPolicy = { ...existingTemplate, ...updateData } as TCertificatePolicy;
+        for (const { profileName, profileDefaults, applicationName, caKeyAlgorithm, caKeySource } of windowsProfiles) {
+          const keyProblem = findTemplatePolicyProblem(
+            { slug: profileName, defaults: profileDefaults },
+            { keyAlgorithm: caKeyAlgorithm, keySource: caKeySource },
+            (request) => validateRequestAgainstPolicy(updatedPolicy, request, { skipRequired: true }).isValid
+          );
+          if (keyProblem) {
+            throw new BadRequestError({
+              message: `Certificate profile '${profileName}' uses this policy with Microsoft Autoenrollment in Application '${applicationName}'. ${keyProblem}`
+            });
+          }
+        }
+      }
+      return certificatePolicyDAL.updateById(policyId, updateData, tx);
+    });
     if (!updatedTemplate) {
       throw new NotFoundError({ message: "Failed to update certificate policy" });
     }
@@ -901,62 +1039,57 @@ export const certificatePolicyServiceFactory = ({
 
   const getPolicyById = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     policyId,
     applicationId,
     internal = false
   }: {
-    actor?: ActorType;
-    actorId?: string;
-    actorAuthMethod?: ActorAuthMethod;
-    actorOrgId?: string;
+    actor?: TActorContext;
     policyId: string;
     applicationId?: string;
     internal?: boolean;
   }): Promise<TCertificatePolicy> => {
     const template = await certificatePolicyDAL.findById(policyId);
     if (!template) {
-      throw new NotFoundError({ message: "Certificate policy not found" });
+      throw certificatePolicyNotFoundError(policyId);
     }
 
     if (!internal) {
-      if (!actor || !actorId || !actorOrgId) {
+      if (!actor) {
         throw new BadRequestError({ message: "Actor is required" });
       }
 
-      if (applicationId && (actor === ActorType.USER || actor === ActorType.IDENTITY)) {
-        const { permission } = await permissionService.getResourcePermission({
+      await assertPkiResourceInActorOrg({
+        projectDAL,
+        projectId: template.projectId,
+        actorOrgId: actor.org.id,
+        notFoundError: () => certificatePolicyNotFoundError(policyId)
+      });
+
+      if (applicationId && (actor.principal.type === ActorType.USER || actor.principal.type === ActorType.IDENTITY)) {
+        const permission = await applicationPermissionService.getApplicationPermission({
           actor,
-          actorId,
           projectId: template.projectId,
-          resourceType: ResourceType.CertificateApplication,
-          resourceId: applicationId,
-          actorAuthMethod: actorAuthMethod || null,
-          actorOrgId
+          applicationId
         });
 
-        ForbiddenError.from(permission).throwUnlessCan(
-          ResourcePermissionApplicationActions.Read,
-          ResourcePermissionSub.Application
-        );
+        permission.assert({
+          action: ApplicationPermissionActions.Read,
+          subject: ApplicationPermissionSub.Application
+        });
       } else {
-        const { permission } = await permissionService.getProjectPermission({
+        const permission = await projectPermissionService.getProjectPermission({
           actor,
-          actorId,
           projectId: template.projectId,
-          actorAuthMethod: actorAuthMethod || null,
-          actorOrgId,
-          actionProjectType: ActionProjectType.CertificateManager
+          type: ProjectType.CertificateManager
         });
 
-        ForbiddenError.from(permission).throwUnlessCan(
-          ProjectPermissionCertificatePolicyActions.Read,
-          subject(ProjectPermissionSub.CertificatePolicies, {
+        permission.assert({
+          action: ProjectPermissionCertificatePolicyActions.Read,
+          subject: ProjectPermissionSub.CertificatePolicies,
+          fields: {
             name: template.name
-          })
-        );
+          }
+        });
       }
     }
 
@@ -965,56 +1098,44 @@ export const certificatePolicyServiceFactory = ({
 
   const getPolicyBySlug = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     slug
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     slug: string;
   }): Promise<TCertificatePolicy> => {
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
     const template = await certificatePolicyDAL.findByNameAndProjectId(slug, projectId);
     if (!template) {
-      throw new NotFoundError({ message: "Certificate policy not found" });
+      throw new NotFoundError({
+        message: `Certificate policy named '${slug}' not found in this organization. List your organization's certificate policies with GET /api/v1/cert-manager/certificate-policies to find the right name.`
+      });
     }
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificatePolicyActions.Read,
-      subject(ProjectPermissionSub.CertificatePolicies, {
+    permission.assert({
+      action: ProjectPermissionCertificatePolicyActions.Read,
+      subject: ProjectPermissionSub.CertificatePolicies,
+      fields: {
         name: template.name
-      })
-    );
+      }
+    });
     return template;
   };
 
   const listPolicies = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     offset = 0,
     limit = 20,
     search
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     offset?: number;
     limit?: number;
@@ -1023,22 +1144,19 @@ export const certificatePolicyServiceFactory = ({
     policies: TCertificatePolicy[];
     totalCount: number;
   }> => {
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificatePolicyActions.Read,
-      ProjectPermissionSub.CertificatePolicies
-    );
+    permission.assert({
+      action: ProjectPermissionCertificatePolicyActions.Read,
+      subject: ProjectPermissionSub.CertificatePolicies
+    });
 
     const processedRules = getProcessedPermissionRules(
-      permission,
+      permission.toAbility(),
       ProjectPermissionCertificatePolicyActions.Read,
       ProjectPermissionSub.CertificatePolicies
     );
@@ -1054,37 +1172,35 @@ export const certificatePolicyServiceFactory = ({
 
   const deletePolicy = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     policyId
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     policyId: string;
   }): Promise<TCertificatePolicy> => {
     const template = await certificatePolicyDAL.findById(policyId);
     if (!template) {
-      throw new NotFoundError({ message: "Certificate policy not found" });
+      throw certificatePolicyNotFoundError(policyId);
     }
-
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
+    await assertPkiResourceInActorOrg({
+      projectDAL,
       projectId: template.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      actorOrgId: actor.org.id,
+      notFoundError: () => certificatePolicyNotFoundError(policyId)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificatePolicyActions.Delete,
-      subject(ProjectPermissionSub.CertificatePolicies, {
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
+      projectId: template.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({
+      action: ProjectPermissionCertificatePolicyActions.Delete,
+      subject: ProjectPermissionSub.CertificatePolicies,
+      fields: {
         name: template.name
-      })
-    );
+      }
+    });
 
     const isInUse = await certificatePolicyDAL.isPolicyInUse(policyId);
     if (isInUse) {
@@ -1116,7 +1232,7 @@ export const certificatePolicyServiceFactory = ({
   ): Promise<TPolicyValidationResult> => {
     const policy = await certificatePolicyDAL.findById(policyId);
     if (!policy) {
-      throw new NotFoundError({ message: "Certificate policy not found" });
+      throw certificatePolicyNotFoundError(policyId);
     }
 
     return validateRequestAgainstPolicy(policy, request, options);

@@ -29,6 +29,7 @@ A CockroachDB [account](/documentation/platform/pam/accounts/overview) stores th
     | **Host** | The hostname or IP address of a node, or of a load balancer in front of the cluster |
     | **Port** | The cluster's SQL port (defaults to `26257`) |
     | **Database** | The database that sessions connect to |
+    | **Default Schema** | The schema that sessions in the browser open in and put first in their [search path](https://www.cockroachlabs.com/docs/stable/sql-name-resolution) (optional, not used by the Infisical CLI) |
     | **SSL Enabled** | Whether to connect over TLS (on by default) |
     | **Reject Unauthorized** | Whether to reject a server certificate that can't be verified (on by default, shown when **SSL Enabled** is on) |
     | **SSL Certificate** | The CA certificate that signed the cluster's node certificates (shown when **SSL Enabled** is on) |

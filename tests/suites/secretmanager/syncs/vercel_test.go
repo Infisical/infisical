@@ -22,8 +22,8 @@ import (
 
 const vercelProject = "prj_app"
 
-// The message Vercel answers a name it does not accept with, which the sync reports.
-const vercelInvalidKeyMessage = "The name of your Environment Variable contains invalid characters. Only letters, digits, and underscores are allowed. Furthermore, the name should not start with a digit."
+// The sync checks names against Vercel's rule itself and reports this, naming the secret.
+const vercelInvalidKeyMessage = "Vercel environment variable names can only contain letters, digits, and underscores, and can't start with a digit."
 
 func setupVercel(t *testing.T) (*fixture.Project, uuid.UUID, *vercel.ControlPlane) {
 	t.Helper()
@@ -90,11 +90,11 @@ func TestVercelSecretSync_Keys(t *testing.T) {
 	t.Parallel()
 
 	for _, key := range []string{"1API_KEY", "API-KEY"} {
-		t.Run("should fail on the first attempt with Vercel's reason when Vercel refuses the name "+key, func(t *testing.T) {
+		t.Run("should fail without writing anything when Vercel would refuse the name "+key, func(t *testing.T) {
 			t.Parallel()
-			spec.Why(t, `Vercel answers env_key_invalid_characters, which the sync treats as unable to
-				ever succeed. A sync records failed only once no attempt is left, so a failed status
-				after a single create proves the queue did not retry it.`)
+			spec.Why(t, `Vercel refuses a name that breaks its rule. The sync checks every name before
+				its first write, so one bad name cannot leave the others half applied, and the
+				failure names the secret to rename.`)
 
 			// Setup
 			proj, syncID, fake := setupVercel(t)
@@ -106,7 +106,8 @@ func TestVercelSecretSync_Keys(t *testing.T) {
 			// Assert
 			require.Equal(t, "failed", got.status)
 			require.Contains(t, got.message, vercelInvalidKeyMessage)
-			require.Equal(t, 1, fake.Received(t, "POST", "/v10/projects/"+vercelProject+"/env"))
+			require.Contains(t, got.message, key)
+			require.Zero(t, fake.Received(t, "POST", "/v10/projects/"+vercelProject+"/env"))
 			require.Empty(t, fake.Envs(t, vercelProject))
 		})
 	}
@@ -127,5 +128,60 @@ func TestVercelSecretSync_Keys(t *testing.T) {
 		require.Len(t, envs, 1)
 		require.Equal(t, vercel.Env{Key: "API_KEY", Value: "value", Type: "encrypted", Target: []string{"production"}},
 			vercel.Env{Key: envs[0].Key, Value: envs[0].Value, Type: envs[0].Type, Target: envs[0].Target})
+	})
+}
+
+func TestVercelSecretSync_IntegrationOwnedRecords(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should update a variable created through another Vercel integration in place", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Variables created by Infisical's old Vercel integration carry its configurationId,
+			and Vercel's upsert refuses to write over them with "already exists", so the sync
+			updates them by id instead.`)
+
+		// Setup
+		proj, syncID, fake := setupVercel(t)
+		fake.Seed(t, vercel.SeedEnv(vercelProject, vercel.Env{
+			ID: "env_legacy", Key: "API_KEY", Value: "old", Target: []string{"production"}, ConfigurationID: "icfg_legacy",
+		}))
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
+
+		// Action
+		got := syncVercel(t, proj, syncID)
+
+		// Assert
+		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
+		envs := fake.Envs(t, vercelProject)
+		require.Len(t, envs, 1)
+		require.Equal(t, vercel.Env{ID: "env_legacy", Key: "API_KEY", Value: "new", ConfigurationID: "icfg_legacy"},
+			vercel.Env{ID: envs[0].ID, Key: envs[0].Key, Value: envs[0].Value, ConfigurationID: envs[0].ConfigurationID})
+	})
+
+	t.Run("should keep the other environments of a variable created through another Vercel integration", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		proj, syncID, fake := setupVercel(t)
+		fake.Seed(t, vercel.SeedEnv(vercelProject, vercel.Env{
+			ID: "env_legacy", Key: "API_KEY", Value: "old", Target: []string{"production", "preview"}, ConfigurationID: "icfg_legacy",
+		}))
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
+
+		// Action
+		got := syncVercel(t, proj, syncID)
+
+		// Assert
+		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
+		byID := map[string]vercel.Env{}
+		for _, e := range fake.Envs(t, vercelProject) {
+			byID[e.ID] = vercel.Env{Value: e.Value, Target: e.Target, ConfigurationID: e.ConfigurationID}
+		}
+		require.Len(t, byID, 2)
+		require.Equal(t, vercel.Env{Value: "old", Target: []string{"preview"}, ConfigurationID: "icfg_legacy"}, byID["env_legacy"])
+		delete(byID, "env_legacy")
+		for _, e := range byID {
+			require.Equal(t, vercel.Env{Value: "new", Target: []string{"production"}}, e)
+		}
 	})
 }

@@ -18,16 +18,16 @@ This enforcement happens automatically — teams don't need to know the policy d
 
 ### Policy enforcement model
 
-Each policy field (Subject Attributes, SANs, Key Usages, etc.) follows a three-state enforcement model:
+Each rule list in a policy (Subject Attributes, SANs, Key Usages, etc.) follows a three-state enforcement model:
 
 | State | Meaning | Behavior |
 |-------|---------|----------|
-| **Not configured** | No constraints | Any value is allowed |
+| **Not configured** | No constraints from this list | The list adds no restriction of its own |
 | **Configured but empty** | Explicit restriction | Nothing is allowed — all requests with this field are rejected |
 | **Configured with rules** | Whitelist | Only values matching the defined rules are allowed |
 
 <Info>
-  This model lets you be precise about intent. Leave a field unconfigured to allow anything, or configure it with an empty rule set to explicitly forbid it entirely.
+  Settings outside the rule lists, such as blocking wildcard names, apply even when every rule list is unconfigured.
 </Info>
 
 ## Create a certificate policy
@@ -129,6 +129,31 @@ Each SAN rule specifies the type, a pattern (fixed or wildcard), and whether to 
 
 Once you define SAN rules, only the SAN types you explicitly include are permitted — any other SAN type in a request will be rejected. An empty SAN configuration forbids all SANs; leave the section unconfigured to allow any SAN type.
 
+To match a request's own common name, select **Same as common name** in the value field of a SAN rule. The API stores it as `{{request.commonName}}`, the whole value. It matches a SAN of the rule's type that equals the common name. DNS names and email addresses ignore case, and a DNS name may end in a dot. IP addresses match by value, so `::1` matches `0:0:0:0:0:0:0:1`. In a URI with `://`, only the scheme and authority ignore case, and other URIs must match exactly. Any other value that contains `{{` is refused.
+
+- If the value is required, the request must include a SAN equal to its common name, so a request without a common name is refused
+- If the value is allowed, a SAN equal to the common name is accepted unless a denied value matches it, so the rule accepts any name that the policy's common name rule accepts
+- If the value is denied, a SAN equal to the common name is refused
+
+To use **Same as common name**, the policy's subject rules must allow or require a common name.
+
+To add the common name to the SANs without asking requesters to enter it, set a [default SAN](/documentation/platform/pki/settings/profiles#add-the-common-name-as-a-san) on the certificate profile.
+
+### Wildcard certificates
+
+**Allow wildcards in the common name and DNS SANs**, on the **Subject** step, is on by default. Turn it off to stop teams that use this policy from getting wildcard certificates, while still letting them request any hostname your subject and SAN rules allow.
+
+If the setting is off, Infisical refuses a request when its common name or any DNS SAN contains `*`, such as `*.example.com` or `web*.example.com`, even if a rule allows that value. A `*` in a rule value still matches specific names, so a DNS SAN rule that allows `*.example.com` still accepts `api.example.com`. A `*` in an email, URI, or UPN SAN isn't affected. The common name and DNS SANs must also use ASCII characters, so write internationalized domain names in their ASCII `xn--` form, such as `xn--bcher-kva.example.com`.
+
+The setting also applies to:
+
+- Renewals: a renewal is refused if the renewed certificate would still have a wildcard common name or DNS SAN, including a certificate issued before you turned the setting off
+- Requests waiting for approval: a wildcard request approved after you turn the setting off isn't issued
+- Certificate profile defaults: creating a profile or changing its defaults fails when the default common name or a default DNS SAN contains `*` (profiles that already have such a default aren't checked when you turn the setting off, but requests that rely on it are refused)
+- Imports linked to a certificate profile: a wildcard certificate can't be imported into a profile whose policy blocks wildcards
+
+A refused renewal, manual or automatic, also stops the certificate from renewing automatically, even after you turn the setting back on. To restart automatic renewal, [renew it manually](/documentation/platform/pki/applications/certificate-renewal#renewing-a-certificate) before it expires. After you turn the setting back on, you can keep the wildcard names. While wildcards are still blocked, replace them with specific names. Before turning the setting off, update the defaults of any profile that uses a wildcard default.
+
 ### Key & signature algorithms
 
 Restrict which cryptographic algorithms are permitted:
@@ -149,6 +174,8 @@ Restrict which cryptographic algorithms are permitted:
     - Ed25519
   </Card>
 </Columns>
+
+Policies can also allow ML-DSA and composite ML-DSA algorithms. See [Post-quantum algorithms](/documentation/platform/pki/reference/pqc-algorithms) for the full list.
 
 ### Key usages
 
@@ -208,6 +235,13 @@ Add several rules for the same OID to accept more than one value. An Active Dire
 Patterns are matched against the value you enter rather than its encoded form, and matching is case sensitive. Use `*` for any value, or a wildcard such as `S-1-5-21-1004336348-1177238915-682003330-*` to accept only identifiers from one domain. A rule can also pin criticality, except where an extension's specification already fixes it.
 
 If you configure Custom Extensions, only the OIDs you list are permitted. Any other OID in a request is rejected, including one carried in a signing request, so the patterns are what limit what an enrolling client can assert. An empty configuration forbids all custom extensions, and leaving the section unconfigured allows any OID with any value.
+
+[Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment) always adds two extensions: the computer's security identifier in the **AD SID security extension** (`1.3.6.1.4.1.311.25.2`) and the **Certificate template information** (`1.3.6.1.4.1.311.21.7`). If the policy doesn't restrict custom extensions, both are added with no rule. If it does:
+
+- The policy must allow both OIDs, and their values are checked against its rules like any other extension
+- The rule for the template information must allow any value (`*`), because its value ends with a version that changes each time the method's settings are saved or computers are re-enrolled
+- The rule for the SID can't deny every value
+- Microsoft Autoenrollment can't be turned on for a profile until the policy meets these rules, and the policy can't be changed to break them while a profile uses it with Microsoft Autoenrollment
 
 Infisical manages some extensions itself, so you can't set any OID under `2.5.29.` or authority information access here.
 

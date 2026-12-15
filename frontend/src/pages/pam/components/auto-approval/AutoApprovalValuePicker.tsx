@@ -1,21 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { Combobox } from "@app/components/v3";
 import { useDebounce } from "@app/hooks";
 import {
-  approvalPolicyQuery,
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
   AutoApprovalConstraintValue,
   TAutoApprovalCatalogConstraint,
   TAutoApprovalOption
 } from "@app/hooks/api/approvalPolicies";
 
+import { getAutoApprovalOptionsQuery, TAutoApprovalSource } from "./autoApprovalSource";
+
 type Props = {
-  policyType: ApprovalPolicyType;
-  scope: ApprovalPolicyScope;
-  scopeId: string;
+  source: TAutoApprovalSource;
   connectionId: string;
   subject: string;
   constraint: TAutoApprovalCatalogConstraint;
@@ -26,12 +23,8 @@ type Props = {
   isError?: boolean;
 };
 
-const toOption = (value: string): TAutoApprovalOption => ({ value, label: value });
-
 export const AutoApprovalValuePicker = ({
-  policyType,
-  scope,
-  scopeId,
+  source,
   connectionId,
   subject,
   constraint,
@@ -48,10 +41,7 @@ export const AutoApprovalValuePicker = ({
     isFetching,
     isError: isOptionsError
   } = useQuery({
-    ...approvalPolicyQuery.autoApprovalOptions({
-      policyType,
-      scope,
-      scopeId,
+    ...getAutoApprovalOptionsQuery(source, {
       connectionId,
       subject,
       constraint: constraint.id,
@@ -63,10 +53,49 @@ export const AutoApprovalValuePicker = ({
     retry: false
   });
 
+  // A picked value keeps its label while a search shows other options, such as a schedule's name for its ID
+  const [labels, setLabels] = useState(() => new Map<string, string>());
+  useEffect(() => {
+    if (!options.length) return;
+    setLabels(
+      (current) =>
+        new Map([...current, ...options.map(({ value, label }) => [value, label] as const)])
+    );
+  }, [options]);
+
+  // Saved values outside the first page of options get their labels from one extra lookup
+  const unlabelled = values.filter((value) => !labels.has(value));
+  const { data: savedOptions } = useQuery({
+    ...getAutoApprovalOptionsQuery(source, {
+      connectionId,
+      subject,
+      constraint: constraint.id,
+      search: "",
+      siblings,
+      selected: unlabelled
+    }),
+    enabled: constraint.hasOptions && !isFetching && options.length > 0 && unlabelled.length > 0,
+    staleTime: 30_000,
+    retry: false
+  });
+  useEffect(() => {
+    if (!savedOptions?.length) return;
+    setLabels(
+      (current) =>
+        new Map([...current, ...savedOptions.map(({ value, label }) => [value, label] as const)])
+    );
+  }, [savedOptions]);
+
   const selected = useMemo(
     () =>
-      values.map((value) => options.find((option) => option.value === value) ?? toOption(value)),
-    [values, options]
+      values.map(
+        (value): TAutoApprovalOption =>
+          options.find((option) => option.value === value) ?? {
+            value,
+            label: labels.get(value) ?? value
+          }
+      ),
+    [values, options, labels]
   );
 
   // Values are free text too: a label can be new, and the service may be unreachable while editing

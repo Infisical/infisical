@@ -55,7 +55,12 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { ProjectPermissionActions, ProjectPermissionSub, useProjectPermission } from "@app/context";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSub,
+  useProjectPermission,
+  useServerConfig
+} from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
 import { useToggle } from "@app/hooks";
 import {
@@ -76,6 +81,7 @@ import {
   overviewResponsePhase,
   useOverviewTelemetry
 } from "../../OverviewTelemetry";
+import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
 import {
   notifySecretsCreatedWithoutShare,
   TCreatedSecret,
@@ -87,6 +93,7 @@ import { SecretConflictsDialog } from "../SecretConflictsDialog";
 import { CsvColumnMapContent } from "./CsvColumnMapDialog";
 import {
   buildFolderTree,
+  chunkByCount,
   chunkSecretsByRequestSize,
   createFolderResolver,
   createRateLimitedQueue,
@@ -160,7 +167,11 @@ const ImportSecretsContent = ({
   onImportSourceChange
 }: ContentProps) => {
   const telemetry = useOverviewTelemetry();
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { permission } = useProjectPermission();
+  const {
+    config: { maxSecretsPerBatchRequest }
+  } = useServerConfig();
   const [parsedSecrets, setParsedSecrets] = useState<TParsedEnv | null>(null);
   const [isImporting, setIsImporting] = useToggle();
   const isImportRunningRef = useRef(false);
@@ -411,12 +422,14 @@ const ImportSecretsContent = ({
     return new TextEncoder().encode(payload).length > MAX_BATCH_REQUEST_BYTES;
   }, [activeSecrets, keyOverrides, nestedImport, projectId, secretPath, selectedEnvs]);
 
-  // A nested upload can run for minutes while it waits out rate limits, so the sheet stays open
-  // until it finishes, and anything still queued is dropped if the sheet unmounts anyway
-  const isNestedUploadRunning = isImporting && Boolean(nestedImport);
+  // A nested or batch-capped upload sends its requests one at a time through the rate-limited
+  // queue and can run for minutes, so the sheet stays open until it finishes, and anything still
+  // queued is dropped if the sheet unmounts anyway
+  const isQueuedUploadRunning =
+    isImporting && (Boolean(nestedImport) || Boolean(maxSecretsPerBatchRequest));
   useEffect(() => {
-    onLockChange?.(isNestedUploadRunning);
-  }, [isNestedUploadRunning, onLockChange]);
+    onLockChange?.(isQueuedUploadRunning);
+  }, [isQueuedUploadRunning, onLockChange]);
   useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   const handleParsedSecrets = useCallback((env: TParsedEnv, jsonSource?: string) => {
@@ -576,7 +589,9 @@ const ImportSecretsContent = ({
         path: string,
         secrets: TParsedEnv,
         // Only nested imports pass a queue; they also split batches by size
-        enqueue?: <T>(request: () => Promise<T>) => Promise<T>
+        enqueue?: <T>(request: () => Promise<T>) => Promise<T>,
+        // Flat imports pass one when the instance's batch limit splits them into several requests
+        flatQueue?: <T>(request: () => Promise<T>) => Promise<T>
       ) => {
         // Fetch existing secrets to detect conflicts
         const fetchExisting = () =>
@@ -635,72 +650,75 @@ const ImportSecretsContent = ({
         }
 
         if (!enqueue) {
+          const sendCreate = (chunk: typeof secretsToCreate) => {
+            const request = { projectId, environment, secretPath: path, secrets: chunk };
+            return flatQueue
+              ? flatQueue(() => createNestedSecretBatch(request))
+              : createSecretBatch(request);
+          };
+          const sendUpdate = (chunk: typeof secretsToUpdate) => {
+            const request = { projectId, environment, secretPath: path, secrets: chunk };
+            return flatQueue
+              ? flatQueue(() => updateNestedSecretBatch(request))
+              : updateSecretBatch(request);
+          };
           return {
             oversizedKeys: [] as string[],
             results: await Promise.allSettled([
-              ...(secretsToCreate.length
-                ? [
-                    createSecretBatch({
-                      projectId,
-                      environment,
-                      secretPath: path,
-                      secrets: secretsToCreate
-                    }).then((result) => {
-                      addCount(createdCountByEnv, environment, result, secretsToCreate.length);
-                      if (!("approval" in result))
-                        shareableSecrets.push(
-                          ...resolvedEntries
-                            .filter(({ finalKey }) => !existingKeys.has(finalKey))
-                            .map(({ finalKey, secretData }) => ({
+              ...chunkByCount(secretsToCreate, maxSecretsPerBatchRequest).map((chunk) =>
+                sendCreate(chunk).then((result) => {
+                  addCount(createdCountByEnv, environment, result, chunk.length);
+                  if (!("approval" in result)) {
+                    const chunkKeys = new Set(chunk.map(({ secretKey }) => secretKey));
+                    shareableSecrets.push(
+                      ...resolvedEntries
+                        .filter(({ finalKey }) => chunkKeys.has(finalKey))
+                        .map(({ finalKey, secretData }) => ({
+                          environment,
+                          key: finalKey,
+                          value: secretData.value,
+                          tags: secretData.tagSlugs?.filter((slug) => slugToTagId.has(slug))
+                        }))
+                    );
+                  }
+                  return result;
+                })
+              ),
+              ...(overwriteExisting
+                ? chunkByCount(secretsToUpdate, maxSecretsPerBatchRequest)
+                : []
+              ).map((chunk) =>
+                sendUpdate(chunk).then((result) => {
+                  addCount(updatedCountByEnv, environment, result, chunk.length);
+                  if (!("approval" in result)) {
+                    const chunkKeys = new Set(chunk.map(({ secretKey }) => secretKey));
+                    shareableSecrets.push(
+                      ...resolvedEntries
+                        .filter(({ finalKey }) => chunkKeys.has(finalKey))
+                        .flatMap(({ finalKey, secretData }) => {
+                          const existing = existingSecretsByKey.get(finalKey);
+                          // The API keeps the stored value of rotated secrets and honey tokens
+                          if (!existing || existing.isRotatedSecret || existing.isHoneyTokenSecret)
+                            return [];
+                          const uploadedTags = secretData.tagSlugs?.filter((slug) =>
+                            slugToTagId.has(slug)
+                          );
+                          return [
+                            {
                               environment,
                               key: finalKey,
                               value: secretData.value,
-                              tags: secretData.tagSlugs?.filter((slug) => slugToTagId.has(slug))
-                            }))
-                        );
-                      return result;
-                    })
-                  ]
-                : []),
-              ...(overwriteExisting && secretsToUpdate.length
-                ? [
-                    updateSecretBatch({
-                      projectId,
-                      environment,
-                      secretPath: path,
-                      secrets: secretsToUpdate
-                    }).then((result) => {
-                      addCount(updatedCountByEnv, environment, result, secretsToUpdate.length);
-                      if (!("approval" in result))
-                        shareableSecrets.push(
-                          ...resolvedEntries.flatMap(({ finalKey, secretData }) => {
-                            const existing = existingSecretsByKey.get(finalKey);
-                            // The API keeps the stored value of rotated secrets and honey tokens
-                            if (
-                              !existing ||
-                              existing.isRotatedSecret ||
-                              existing.isHoneyTokenSecret
-                            )
-                              return [];
-                            const uploadedTags = secretData.tagSlugs?.filter((slug) =>
-                              slugToTagId.has(slug)
-                            );
-                            return [
-                              {
-                                environment,
-                                key: finalKey,
-                                value: secretData.value,
-                                tags: uploadedTags?.length
-                                  ? uploadedTags
-                                  : existing.tags?.map((tag) => tag.slug)
-                              }
-                            ];
-                          })
-                        );
-                      return result;
-                    })
-                  ]
-                : [])
+                              tags: uploadedTags?.length
+                                ? uploadedTags
+                                : existing.tags?.map((tag) => tag.slug)
+                            }
+                          ];
+                        })
+                    );
+                  }
+                  return result;
+                })
+              )
             ])
           };
         }
@@ -710,10 +728,16 @@ const ImportSecretsContent = ({
         const creates = chunkSecretsByRequestSize(
           envelope,
           secretsToCreate,
-          MAX_BATCH_REQUEST_BYTES
+          MAX_BATCH_REQUEST_BYTES,
+          maxSecretsPerBatchRequest
         );
         const updates = overwriteExisting
-          ? chunkSecretsByRequestSize(envelope, secretsToUpdate, MAX_BATCH_REQUEST_BYTES)
+          ? chunkSecretsByRequestSize(
+              envelope,
+              secretsToUpdate,
+              MAX_BATCH_REQUEST_BYTES,
+              maxSecretsPerBatchRequest
+            )
           : { chunks: [], oversized: [] };
         const oversizedKeys = [...creates.oversized, ...updates.oversized].map(
           ({ secretKey }) => secretKey
@@ -746,13 +770,15 @@ const ImportSecretsContent = ({
         environment: string,
         path: string,
         secrets: TParsedEnv,
-        enqueue?: <T>(request: () => Promise<T>) => Promise<T>
+        enqueue?: <T>(request: () => Promise<T>) => Promise<T>,
+        flatQueue?: <T>(request: () => Promise<T>) => Promise<T>
       ) => {
         const { results, oversizedKeys } = await importSecretsAtPath(
           environment,
           path,
           secrets,
-          enqueue
+          enqueue,
+          flatQueue
         ).catch((error) => {
           if (enqueue) failureCount += 1;
           throw error;
@@ -773,7 +799,8 @@ const ImportSecretsContent = ({
           hasApproval: results.some(
             (r) => r.status === "fulfilled" && "approval" in (r.value as object)
           ),
-          reason: describeOversizedKeys(oversizedKeys)
+          reason: describeOversizedKeys(oversizedKeys),
+          errors: results.flatMap((r) => (r.status === "rejected" ? [r.reason as unknown] : []))
         };
       };
 
@@ -794,11 +821,19 @@ const ImportSecretsContent = ({
         onProgress: setNestedProgress
       });
 
+      const flatBatchErrors: unknown[] = [];
       const envPromises = selectedEnvs.map(async (env) => {
         await ensureFolder(env.slug, secretPath);
 
         if (!nestedImport) {
-          const { status, hasApproval } = await writeSecrets(env.slug, secretPath, activeSecrets);
+          const { status, hasApproval, errors } = await writeSecrets(
+            env.slug,
+            secretPath,
+            activeSecrets,
+            undefined,
+            maxSecretsPerBatchRequest ? enqueue : undefined
+          );
+          flatBatchErrors.push(...errors);
           const isWritten = status === "written";
           return {
             environment: env.name,
@@ -920,10 +955,10 @@ const ImportSecretsContent = ({
       }
 
       if (approvalEnvs.length) {
-        createNotification({
-          type: "info",
-          text: `Change request submitted for ${approvalEnvs.join(", ")}`
-        });
+        notifyChangeRequestSubmitted(
+          approvalEnvs,
+          `Change request submitted for ${approvalEnvs.join(", ")}`
+        );
       }
 
       if (partialEnvs.length) {
@@ -933,9 +968,12 @@ const ImportSecretsContent = ({
         });
       }
 
-      // A flat import's batch failures were already toasted by the global handler, so it shows only
-      // what failed before any write, such as reading the existing secrets
-      if (!nestedImport) showSecretWriteErrors(rejectedEnvErrors.map((error) => ({ error })));
+      // A capped flat import keeps 429s quiet while the queue retries, so a batch that still fails
+      // is reported here; failures the global handler already toasted are skipped
+      if (!nestedImport)
+        showSecretWriteErrors(
+          [...rejectedEnvErrors, ...flatBatchErrors].map((error) => ({ error }))
+        );
       else if (failedEnvs.length) {
         createNotification({
           type: "error",
@@ -1463,19 +1501,19 @@ const ImportSecretsContent = ({
             variant="outline"
             onClick={handleBack}
             className="mr-auto"
-            isDisabled={isNestedUploadRunning}
+            isDisabled={isQueuedUploadRunning}
           >
             Back
           </Button>
         )}
-        {isNestedUploadRunning && nestedProgress && (
+        {isQueuedUploadRunning && nestedProgress && (
           <p className="self-center text-xs text-muted" aria-live="polite">
             {nestedProgress.waitMs
               ? "Rate limit reached, resuming shortly…"
               : `Sent ${nestedProgress.completed} of ${nestedProgress.queued} requests…`}
           </p>
         )}
-        <Button variant="ghost" onClick={onClose} isDisabled={isNestedUploadRunning}>
+        <Button variant="ghost" onClick={onClose} isDisabled={isQueuedUploadRunning}>
           Cancel
         </Button>
         <Button
@@ -1553,7 +1591,7 @@ export const ImportSecretsSheet = ({
     },
     [invocation]
   );
-  // Covers the close button, Escape and outside clicks while a nested upload is running
+  // Covers the close button, Escape and outside clicks while a queued upload is running
   const closeSheet = (open: boolean) => {
     if (owner.current.invocation !== invocation) return false;
     if (!open)

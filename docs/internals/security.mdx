@@ -44,7 +44,7 @@ Infisical’s architecture consists of various systems which together we refer t
 - Storage backend: PostgreSQL used by the server to persist data.
 - Redis: Used by Infisical for caching, queueing and cron job scheduling.
 
-The server requires clients to be authenticated and authorized for every inbound request. If using [Infisical Cloud](https://infisical.com/), all traffic is routed through [Cloudflare](https://www.cloudflare.com/) which enforces TLS and requires a minimum of TLS 1.2.
+The server requires clients to be authenticated and authorized for every inbound request. If you use [Infisical Cloud](https://infisical.com/), connections to it require TLS 1.2 or later. If a client connects with TLS 1.3 and supports [post-quantum key exchange](/internals/post-quantum#data-in-transit), the connection uses it.
 
 The server mandates that each request includes a valid token (issued for a user or machine identity) used to identify the client before performing any actions on the platform. Clients without a valid token can only access login endpoints with the exception of a few intentionally unauthenticated endpoints. For tokens issued for machine identities, Infisical provides significant configuration, including support for native authentication methods (e.g. [AWS](https://infisical.com/docs/documentation/platform/identities/aws-auth), [Azure](https://infisical.com/docs/documentation/platform/identities/azure-auth), [Kubernetes](https://infisical.com/docs/documentation/platform/identities/kubernetes-auth), etc.); custom TTLs to restrict token lifespan; IP restrictions to enforce network-based access controls; and usage caps to limit the maximum number of times that a token can be used.
 

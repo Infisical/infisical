@@ -113,11 +113,8 @@ const priceSummary = (ent: BillingEntitlement, isManaged: boolean) => {
   return null;
 };
 
-const Count = ({ value, isIdentity }: { value: number; isIdentity: boolean }) => (
-  <span className="tabular-nums">
-    {value.toLocaleString()}
-    {isIdentity && "x"}
-  </span>
+const Count = ({ value }: { value: number }) => (
+  <span className="tabular-nums">{value.toLocaleString()}</span>
 );
 
 const ScopeRow = ({
@@ -126,7 +123,6 @@ const ScopeRow = ({
   count,
   total,
   barClassName,
-  isIdentity,
   projects,
   orgLevelCount,
   hasChevronSlot
@@ -136,7 +132,6 @@ const ScopeRow = ({
   count: number;
   total: number;
   barClassName: string;
-  isIdentity: boolean;
   projects?: { id: string; name: string; count: number }[];
   orgLevelCount?: number;
   hasChevronSlot: boolean;
@@ -173,7 +168,7 @@ const ScopeRow = ({
           />
         </span>
         <span className="flex w-16 shrink-0 items-baseline justify-end gap-2">
-          <Count value={count} isIdentity={isIdentity} />
+          <Count value={count} />
           <span className="text-xs text-muted tabular-nums">{share(count, total)}</span>
         </span>
       </div>
@@ -182,13 +177,13 @@ const ScopeRow = ({
           {projects?.map((project) => (
             <span key={project.id} className="flex items-baseline justify-between gap-3 pr-2.5">
               <span className="truncate text-accent">{project.name}</span>
-              <Count value={project.count} isIdentity={isIdentity} />
+              <Count value={project.count} />
             </span>
           ))}
           {(orgLevelCount ?? 0) > 0 && (
             <span className="flex items-baseline justify-between gap-3 pr-2.5 text-muted">
               <span>Organization level · not in a project</span>
-              <Count value={orgLevelCount ?? 0} isIdentity={isIdentity} />
+              <Count value={orgLevelCount ?? 0} />
             </span>
           )}
         </div>
@@ -266,7 +261,6 @@ const BreakdownPanel = ({
               count={scope.count}
               total={total}
               barClassName={scope.isRoot ? "bg-org/85" : "bg-sub-org/85"}
-              isIdentity={isIdentity}
               projects={data.hasProjectDetail ? scope.projects : undefined}
               orgLevelCount={data.hasProjectDetail ? scope.orgLevelCount : undefined}
               hasChevronSlot={hasChevronSlot}
@@ -322,7 +316,7 @@ const BreakdownPanel = ({
                 />
               </span>
               <span className="flex w-16 shrink-0 items-baseline justify-end gap-2">
-                <Count value={row.count} isIdentity={isIdentity} />
+                <Count value={row.count} />
                 <span className="text-xs text-muted tabular-nums">{share(row.count, total)}</span>
               </span>
             </div>
@@ -402,7 +396,7 @@ const IdentitySection = ({
           <span className="text-sm font-medium">Billed identities</span>
           <span className="flex items-baseline gap-1 tabular-nums">
             <span className={cn("text-sm", overage > 0 && "text-warning")}>
-              {dim.used.toLocaleString()}x
+              {dim.used.toLocaleString()}
             </span>
             <span className="text-xs text-muted">
               / {allowance === null ? "Unlimited" : allowance.toLocaleString()}
@@ -665,9 +659,11 @@ const PlansView = ({
   const savings = plan ? annualSavingsPercent(plan) : 0;
   const currentAnnual = productAnnualCommitted(ent);
   const currentMonthly = ent.cadence === "annual" ? 0 : (ent.amount ?? 0);
+  const heldOffCatalog = !plan && Boolean(ent.planTier);
+  const showingCurrent = Boolean(plan && isCurrent) || heldOffCatalog;
 
   let footer: ReactNode = null;
-  if (plan && isCurrent) {
+  if (showingCurrent) {
     footer = (
       <>
         <span className="flex flex-col gap-0.5">
@@ -681,7 +677,7 @@ const PlansView = ({
               </span>
             </span>
           ) : (
-            <span className="text-sm">{plan.salesLed ? "Custom pricing" : "No charge"}</span>
+            <span className="text-sm">{plan?.salesLed ? "Custom pricing" : "No charge"}</span>
           )}
           {ent.renewsOn && <span className="text-xs text-muted">Renews {ent.renewsOn}</span>}
         </span>
@@ -690,7 +686,7 @@ const PlansView = ({
             {ent.trialPlan ? "End Trial" : "Cancel Trial"}
           </Button>
         )}
-        {canChangePlan && !plan.salesLed && !ent.isTrialing && !ent.trialPlan && (
+        {canChangePlan && !plan?.salesLed && !ent.isTrialing && !ent.trialPlan && (
           <Button variant="danger" size="sm" onClick={onCancel}>
             Cancel Subscription
           </Button>
@@ -761,16 +757,24 @@ const PlansView = ({
         <SheetDescription>{prod.name}</SheetDescription>
       </SheetHeader>
       <div className="flex thin-scrollbar flex-1 flex-col gap-5 overflow-y-auto p-4">
-        <Tabs value={selectedTier} onValueChange={setSelectedTier}>
-          <TabsList className="w-full" aria-label={`${prod.name} plans`}>
-            {plans.map((candidate) => (
-              <TabsTrigger key={candidate.tier} value={candidate.tier}>
-                {candidate.name}
-                {candidate.tier === ent.planTier && <span className="text-muted">· Current</span>}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {plans.length > 0 && (
+          <Tabs value={selectedTier} onValueChange={setSelectedTier}>
+            <TabsList className="w-full" aria-label={`${prod.name} plans`}>
+              {plans.map((candidate) => (
+                <TabsTrigger key={candidate.tier} value={candidate.tier}>
+                  {candidate.name}
+                  {candidate.tier === ent.planTier && <span className="text-muted">· Current</span>}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        {heldOffCatalog && (
+          <section aria-label="Current plan" className="flex flex-col gap-1">
+            <span className="text-xs text-accent">Your plan</span>
+            <p className="text-sm font-medium">{planNameFor(prod, ent.planTier)}</p>
+          </section>
+        )}
         {features.length === 0 && plan?.feature && (
           <span className="text-sm text-accent">{plan.feature}</span>
         )}

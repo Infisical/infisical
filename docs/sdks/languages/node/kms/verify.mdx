@@ -1,0 +1,71 @@
+---
+title: "Verify a signature"
+description: "Check a signature with a KMS key from the Node.js SDK."
+---
+
+`client.kms().signing().verify()` checks a signature that [`sign`](/sdks/languages/node/kms/sign) made.
+
+## Parameters
+
+<ResponseField name="options" type="KmsVerifyDataOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="keyId" type="string" required>
+      The ID of the key that signed the data.
+    </ResponseField>
+    <ResponseField name="data" type="string" required>
+      The data that was signed, encoded in base64.
+    </ResponseField>
+    <ResponseField name="signature" type="string" required>
+      The signature that `sign` returned.
+    </ResponseField>
+    <ResponseField name="signingAlgorithm" type="SigningAlgorithm" required>
+      The algorithm that signed the data.
+    </ResponseField>
+    <ResponseField name="isDigest" type="boolean" default="false">
+      Whether `data` is a hash of the data that was signed.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="KmsVerifyDataResponse">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="signatureValid" type="boolean">
+      `true` if the signature is valid.
+    </ResponseField>
+    <ResponseField name="keyId" type="string">
+      The ID of the key.
+    </ResponseField>
+    <ResponseField name="signingAlgorithm" type="SigningAlgorithm">
+      The algorithm that the signature was checked with.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+import { SigningAlgorithm } from "@infisical/sdk";
+
+const { signatureValid } = await client.kms().signing().verify({
+  keyId: "<key-id>",
+  data: Buffer.from("release-v1.4.0").toString("base64"),
+  signature,
+  signingAlgorithm: SigningAlgorithm.RSASSA_PSS_SHA_256,
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "signatureValid": true,
+  "keyId": "1f2a3b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c",
+  "signingAlgorithm": "RSASSA_PSS_SHA_256"
+}
+```
+
+</ResponseExample>

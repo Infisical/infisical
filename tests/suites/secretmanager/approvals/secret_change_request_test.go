@@ -682,6 +682,24 @@ func TestSecretApprovalRequest_Status(t *testing.T) {
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 
+	t.Run("should keep a request's approvals when it is closed and reopened, so it merges with no new review", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		p := newProtectedProject(t)
+		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
+		approve(t, p.reviewer, held.ID)
+		require.Equal(t, http.StatusOK, setStatus(t, p.committer, held.ID, api.UpdateSecretApprovalRequestStatusJSONBodyStatusClose).StatusCode())
+
+		// Action
+		reopened := setStatus(t, p.committer, held.ID, api.UpdateSecretApprovalRequestStatusJSONBodyStatusOpen)
+
+		// Assert
+		require.Equal(t, http.StatusOK, reopened.StatusCode())
+		merge(t, p.committer, held.ID)
+		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
+	})
+
 	t.Run("should refuse closing a request that is already closed", func(t *testing.T) {
 		t.Parallel()
 

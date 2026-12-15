@@ -1,7 +1,6 @@
 ---
 title: "Agent Vault with the Hermes gateway"
-sidebarTitle: "Hermes gateway"
-icon: "/images/agent-vault-agents/hermes.png"
+sidebarTitle: "With a gateway"
 description: "Learn how to run the Hermes Agent gateway through Agent Vault so Hermes can make authenticated API requests from a messaging platform without ever seeing your credentials."
 ---
 
@@ -10,7 +9,7 @@ import SeparateMachinesNote from "/snippets/agent-vault/SeparateMachinesNote.mdx
 This guide walks you through running the [Hermes Agent](https://hermes-agent.nousresearch.com/docs/) [gateway](https://hermes-agent.nousresearch.com/docs/user-guide/messaging) through Agent Vault, so Hermes can make authenticated API calls without holding any real credentials. The gateway connects Hermes to a messaging platform such as Telegram.
 
 <Tip>
-  If you use Hermes in your terminal, follow [Agent Vault with Hermes](/documentation/platform/agent-vault/guides/hermes) instead.
+  If you use Hermes in your terminal, follow [Agent Vault with Hermes](/documentation/platform/agent-vault/guides/hermes) instead. To run the gateway on a DigitalOcean Droplet with Telegram, see [Deploy on a DigitalOcean Droplet](/documentation/platform/agent-vault/guides/hermes-droplet).
 </Tip>
 
 <Accordion title="How it works">
@@ -315,7 +314,7 @@ On the Agent Vault machine, follow the proxy's logs:
 
 ### Check the model provider
 
-Send Hermes a message through your messaging platform. If Hermes replies, both the messaging platform and the model provider received the real credentials, and the proxy [logs those requests as `brokered`](/documentation/platform/agent-vault/session-logs#what-gets-recorded).
+Send Hermes a message through your messaging platform. If Hermes replies, both the messaging platform and the model provider received the real credentials, and the proxy [logs those requests as `brokered`](/documentation/platform/agent-vault/session-logs#log-contents).
 
 ### Check API calls
 
@@ -336,7 +335,7 @@ To stop Hermes from using the real credentials, open your Agent Vault project in
 To give the gateway a new session, [create a session](#create-a-session) in Infisical. Then, on the Hermes machine, replace the token in both `HTTPS_PROXY` and `HTTP_PROXY` in `~/.hermes/.env` and run `hermes gateway restart`.
 
 <Tip>
-To replace the session on a schedule instead of by hand, script these steps and [create the session with the API](/documentation/platform/agent-vault/sessions-api).
+To replace the session on a schedule instead of by hand, script these steps and [create the session with the API](/documentation/platform/agent-vault/create-a-session#create-a-session-with-the-api).
 </Tip>
 
 ## Troubleshooting

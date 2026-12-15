@@ -5,8 +5,16 @@ import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { ActorType, AuthMethod, ProviderAuthResult } from "@app/services/auth/auth-type";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { IdpMfaSignal, type TDomains } from "@app/domains/domains";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
+import {
+  OIDCConfigurationType,
+  OIDCJWTSignatureAlgorithm,
+  SamlProviders
+} from "@app/domains/platform/user-federation/ee/models/sso-config-fields";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { ProviderAuthResult, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";
 import { addUserMembership } from "../../testUtils/users";
@@ -17,10 +25,14 @@ const TEST_DOMAIN = "testdomain.local";
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getServices = () => (globalThis as any).testServices;
+const getDomains = () => (globalThis as unknown as { testDomains: TDomains }).testDomains;
+// Untyped: the sign-in cases pass loosely typed inputs.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 describe("Auth IdP Service-Level Tests", () => {
   const createdUserIds: string[] = [];
-  // Use a dummy LDAP config ID — ldapLogin only uses it for group mapping, which we don't test here
+  // Use a dummy LDAP config ID: the LDAP sign-in only uses it for group mapping, which we don't test here
   const ldapConfigId = "00000000-0000-0000-0000-000000000000";
 
   beforeAll(async () => {
@@ -82,7 +94,7 @@ describe("Auth IdP Service-Level Tests", () => {
     test("a SAML login carries the verdict on its session, and only when the IdP signalled MFA", async () => {
       const { externalId, email } = await makeAcceptedSsoUser(UserAliasType.SAML);
       const login = (idpMfa?: { verified: boolean; evidence: string[]; received: string[] }) =>
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId,
           email,
           firstName: "Signal",
@@ -107,7 +119,7 @@ describe("Auth IdP Service-Level Tests", () => {
     test("an OIDC login carries the verdict on its session, and only when the IdP signalled MFA", async () => {
       const { externalId, email } = await makeAcceptedSsoUser(UserAliasType.OIDC);
       const login = (idpMfa?: { verified: boolean; evidence: string[]; received: string[] }) =>
-        getServices().oidc.oidcLogin({
+        getUntypedDomains().userFederationEe.oidcSignInService.signIn({
           externalId,
           email,
           firstName: "Signal",
@@ -127,10 +139,17 @@ describe("Auth IdP Service-Level Tests", () => {
 
   describe("SSO config updates", () => {
     const actor = {
-      actor: ActorType.USER,
-      actorId: seedData1.id,
-      actorOrgId: TEST_ORG_ID,
-      actorAuthMethod: AuthMethod.OKTA_SAML
+      actor: {
+        principal: {
+          type: ActorType.USER,
+          id: seedData1.id,
+          username: seedData1.username,
+          email: seedData1.email,
+          authMethod: AuthMethod.OKTA_SAML,
+          isSuperAdmin: false
+        },
+        org: { id: TEST_ORG_ID, rootOrgId: TEST_ORG_ID, parentOrgId: TEST_ORG_ID, shouldUseNewPrivilegeSystem: true }
+      } as unknown as TActorContext
     };
 
     const enforceSsoAndScim = () =>
@@ -138,6 +157,15 @@ describe("Auth IdP Service-Level Tests", () => {
 
     const orgFlags = () =>
       getDb()(TableName.Organization).where({ id: TEST_ORG_ID }).first("authEnforced", "scimEnabled");
+
+    // Stored config secrets must be encrypted with the org's data key, as the services write them.
+    const encryptForOrg = async (...values: string[]) => {
+      const { encryptor } = await getServices().kmsDataKeyService.createCipherPairWithDataKey({
+        type: KmsDataKey.Organization,
+        orgId: TEST_ORG_ID
+      });
+      return values.map((value) => encryptor({ plainText: Buffer.from(value) }).cipherTextBlob as Buffer);
+    };
 
     afterEach(async () => {
       await getDb()(TableName.SamlConfig).where({ orgId: TEST_ORG_ID }).del();
@@ -148,20 +176,20 @@ describe("Auth IdP Service-Level Tests", () => {
     });
 
     test("editing only the SAML MFA signal keeps SSO enforcement, SCIM and the active config", async () => {
+      const [entryPoint, issuer, cert] = await encryptForOrg("entry-point", "issuer", "cert");
       await getDb()(TableName.SamlConfig).insert({
         orgId: TEST_ORG_ID,
         authProvider: AuthMethod.OKTA_SAML,
         isActive: true,
         lastUsed: new Date(),
-        encryptedSamlEntryPoint: Buffer.from("entry-point"),
-        encryptedSamlIssuer: Buffer.from("issuer"),
-        encryptedSamlCertificate: Buffer.from("cert")
+        encryptedSamlEntryPoint: entryPoint,
+        encryptedSamlIssuer: issuer,
+        encryptedSamlCertificate: cert
       });
       await enforceSsoAndScim();
 
-      await getServices().saml.updateSamlCfg({
+      await getDomains().userFederationEe.samlService.updateConfig({
         ...actor,
-        orgId: TEST_ORG_ID,
         mfaSignalAttribute: "session_amr",
         mfaAuthnContexts: ["urn:example:mfa"]
       });
@@ -171,25 +199,57 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(cfg).toMatchObject({ isActive: true, mfaSignalAttribute: "session_amr" });
       expect(cfg?.lastUsed).not.toBeNull();
 
-      await getServices().saml.updateSamlCfg({ ...actor, orgId: TEST_ORG_ID, isActive: false });
+      await getDomains().userFederationEe.samlService.updateConfig({ ...actor, isActive: false });
 
       expect(await orgFlags()).toEqual({ authEnforced: false, scimEnabled: false });
     });
 
+    test("a saved SAML MFA attribute value decides the login verdict, and adding or removing it keeps SSO enforcement and SCIM", async () => {
+      await getDomains().userFederationEe.samlService.createConfig({
+        ...actor,
+        authProvider: SamlProviders.OKTA_SAML,
+        isActive: true,
+        entryPoint: "https://idp.example.com/sso/saml",
+        issuer: "https://idp.example.com",
+        idpCert: "cert",
+        mfaAttributeValues: ["swk"]
+      });
+      await enforceSsoAndScim();
+
+      const isPasskeyLoginTrusted = async () => {
+        const config = await getDomains().userFederationEe.samlService.getConfig(actor.actor);
+        return IdpMfaSignal.fromSaml({
+          authnContextClassRefs: ["urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport"],
+          attributes: { amr: ["pwd", "swk"] },
+          config
+        }).verified;
+      };
+
+      expect(await isPasskeyLoginTrusted()).toBe(true);
+
+      await getDomains().userFederationEe.samlService.updateConfig({ ...actor, mfaAttributeValues: null });
+      expect(await isPasskeyLoginTrusted()).toBe(false);
+      expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
+
+      await getDomains().userFederationEe.samlService.updateConfig({ ...actor, mfaAttributeValues: ["swk"] });
+      expect(await isPasskeyLoginTrusted()).toBe(true);
+      expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
+    });
+
     test("editing only the OIDC MFA signal keeps SSO enforcement and SCIM", async () => {
+      const [clientId, clientSecret] = await encryptForOrg("client-id", "client-secret");
       await getDb()(TableName.OidcConfig).insert({
         orgId: TEST_ORG_ID,
         configurationType: "discoveryURL",
         isActive: true,
         lastUsed: new Date(),
-        encryptedOidcClientId: Buffer.from("client-id"),
-        encryptedOidcClientSecret: Buffer.from("client-secret")
+        encryptedOidcClientId: clientId,
+        encryptedOidcClientSecret: clientSecret
       });
       await enforceSsoAndScim();
 
-      await getServices().oidc.updateOidcCfg({
+      await getDomains().userFederationEe.oidcService.updateConfig({
         ...actor,
-        organizationId: TEST_ORG_ID,
         mfaClaimName: "acr",
         mfaAmrValues: ["phr"]
       });
@@ -199,9 +259,45 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(cfg).toMatchObject({ isActive: true, mfaClaimName: "acr", mfaAmrValues: ["phr"] });
       expect(cfg?.lastUsed).not.toBeNull();
 
-      await getServices().oidc.updateOidcCfg({ ...actor, organizationId: TEST_ORG_ID, allowedEmailDomains: "" });
+      await getDomains().userFederationEe.oidcService.updateConfig({
+        ...actor,
+        allowedEmailDomains: "example.com"
+      });
 
       expect(await orgFlags()).toEqual({ authEnforced: false, scimEnabled: false });
+      const updatedCfg = await getDb()(TableName.OidcConfig).where({ orgId: TEST_ORG_ID }).first();
+      expect(updatedCfg?.lastUsed).toBeNull();
+    });
+
+    test("resending unchanged OIDC connection fields keeps SSO enforcement, SCIM and lastUsed", async () => {
+      const [clientId, clientSecret] = await encryptForOrg("client-id", "client-secret");
+      await getDb()(TableName.OidcConfig).insert({
+        orgId: TEST_ORG_ID,
+        configurationType: "custom",
+        issuer: "https://idp.example.com",
+        allowedEmailDomains: "example.com,example.org",
+        jwtSignatureAlgorithm: "RS256",
+        isActive: true,
+        lastUsed: new Date(),
+        encryptedOidcClientId: clientId,
+        encryptedOidcClientSecret: clientSecret
+      });
+      await enforceSsoAndScim();
+
+      const result = await getDomains().userFederationEe.oidcService.updateConfig({
+        ...actor,
+        configurationType: OIDCConfigurationType.CUSTOM,
+        issuer: "https://idp.example.com",
+        allowedEmailDomains: "example.org, example.com",
+        jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm.RS256,
+        mfaClaimName: "acr"
+      });
+
+      expect(result.ssoEnforcementDisabled).toBe(false);
+      expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
+      const cfg = await getDb()(TableName.OidcConfig).where({ orgId: TEST_ORG_ID }).first();
+      expect(cfg).toMatchObject({ mfaClaimName: "acr" });
+      expect(cfg?.lastUsed).not.toBeNull();
     });
   });
 
@@ -210,7 +306,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `saml-ext-${crypto.randomUUID()}`;
       const email = `samluser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().saml.samlLogin({
+      const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "SAML",
@@ -238,7 +334,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `saml-ext-${crypto.randomUUID()}`;
       const email = `newuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().saml.samlLogin({
+      const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "New",
@@ -258,7 +354,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `saml-reuse-${crypto.randomUUID()}`;
       const email = `reuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result1 = await getServices().saml.samlLogin({
+      const result1 = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Reuse",
@@ -270,7 +366,7 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       createdUserIds.push(result1.userId);
 
-      const result2 = await getServices().saml.samlLogin({
+      const result2 = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Reuse",
@@ -291,7 +387,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const db = getDb();
 
       // Simulate an org/project invite: a user record created without a name
-      // (mirrors membership-user-service.createOrGetUserToAdd — both names NULL)
+      // (mirrors User.invited in User Accounts: both names NULL)
       const [invitedUser] = await db(TableName.Users)
         .insert({
           username: email,
@@ -306,7 +402,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(invitedUser.lastName).toBeNull();
 
       // First SAML login for that pre-invited user, with names from the IdP
-      await getServices().saml.samlLogin({
+      await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Saml",
@@ -329,7 +425,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     test("Login without verified domain throws", async () => {
       await expect(
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId: `saml-no-domain-${crypto.randomUUID()}`,
           email: "user@unverified-domain.local",
           firstName: "No",
@@ -348,7 +444,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `ldap-ext-${crypto.randomUUID()}`;
       const email = `ldapuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().ldap.ldapLogin({
+      const result = await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -373,7 +469,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `ldap-reuse-${crypto.randomUUID()}`;
       const email = `ldapreuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      await getServices().ldap.ldapLogin({
+      await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -390,7 +486,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(alias1).toBeDefined();
       if (alias1) createdUserIds.push(alias1.userId);
 
-      await getServices().ldap.ldapLogin({
+      await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -413,7 +509,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const db = getDb();
 
       // Simulate an org/project invite: a user record created without a name
-      // (mirrors membership-user-service.createOrGetUserToAdd — both names NULL)
+      // (mirrors User.invited in User Accounts: both names NULL)
       const [invitedUser] = await db(TableName.Users)
         .insert({
           username: email,
@@ -428,7 +524,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(invitedUser.lastName).toBeNull();
 
       // First LDAP login for that pre-invited user, with names from the directory
-      await getServices().ldap.ldapLogin({
+      await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -452,7 +548,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     test("Login without verified domain throws", async () => {
       await expect(
-        getServices().ldap.ldapLogin({
+        getUntypedDomains().userFederationEe.ldapSignInService.signIn({
           ldapConfigId,
           externalId: `ldap-no-domain-${crypto.randomUUID()}`,
           username: "user@unverified-ldap.local",
@@ -472,7 +568,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `oidc-ext-${crypto.randomUUID()}`;
       const email = `oidcuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().oidc.oidcLogin({
+      const result = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -494,7 +590,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `oidc-signup-${crypto.randomUUID()}`;
       const email = `oidcsignup-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().oidc.oidcLogin({
+      const result = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -512,7 +608,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `oidc-reuse-${crypto.randomUUID()}`;
       const email = `oidcreuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result1 = await getServices().oidc.oidcLogin({
+      const result1 = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -523,7 +619,7 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       createdUserIds.push(result1.userId);
 
-      const result2 = await getServices().oidc.oidcLogin({
+      const result2 = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -543,7 +639,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const db = getDb();
 
       // Simulate an org/project invite: a user record created without a name
-      // (mirrors membership-user-service.createOrGetUserToAdd — both names NULL)
+      // (mirrors User.invited in User Accounts: both names NULL)
       const [invitedUser] = await db(TableName.Users)
         .insert({
           username: email,
@@ -558,7 +654,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(invitedUser.lastName).toBeNull();
 
       // First OIDC login for that pre-invited user, with names from the IdP
-      await getServices().oidc.oidcLogin({
+      await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "Oidc",
@@ -580,7 +676,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     test("Login without verified domain throws", async () => {
       await expect(
-        getServices().oidc.oidcLogin({
+        getUntypedDomains().userFederationEe.oidcSignInService.signIn({
           externalId: `oidc-no-domain-${crypto.randomUUID()}`,
           email: "user@unverified-oidc.local",
           firstName: "No",
@@ -598,7 +694,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const providerUserId = `github-${crypto.randomUUID()}`;
       const email = `githubuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().login.oauth2Login({
+      const result = await getUntypedDomains().userFederation.socialSignInService.signIn({
         email,
         firstName: "GitHub",
         lastName: "User",
@@ -616,7 +712,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const providerUserId = `github-reuse-${crypto.randomUUID()}`;
       const email = `githubreuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result1 = await getServices().login.oauth2Login({
+      const result1 = await getUntypedDomains().userFederation.socialSignInService.signIn({
         email,
         firstName: "GitHub",
         lastName: "Reuse",
@@ -627,7 +723,7 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       createdUserIds.push(result1.user.id);
 
-      const result2 = await getServices().login.oauth2Login({
+      const result2 = await getUntypedDomains().userFederation.socialSignInService.signIn({
         email,
         firstName: "GitHub",
         lastName: "Reuse",
@@ -641,9 +737,8 @@ describe("Auth IdP Service-Level Tests", () => {
     });
   });
 
-  // syncSsoUserProfile is unit-tested in isolation; these cover the wiring, that each provider's
-  // login actually calls it, after the alias has been promoted to verified, with the assertion's
-  // values rather than the stored ones.
+  // The profile sync has its own unit tests. These check that each provider's login calls it once the alias is
+  // verified, with the assertion's values rather than the stored ones.
   describe("SSO profile sync", () => {
     type TIdpLoginArgs = { externalId: string; email: string; firstName: string; lastName: string };
 
@@ -652,7 +747,7 @@ describe("Auth IdP Service-Level Tests", () => {
         name: "SAML",
         slug: "saml",
         login: (args) =>
-          getServices().saml.samlLogin({
+          getUntypedDomains().userFederationEe.samlSignInService.signIn({
             ...args,
             authProvider: "okta-saml",
             orgId: TEST_ORG_ID,
@@ -664,7 +759,7 @@ describe("Auth IdP Service-Level Tests", () => {
         name: "LDAP",
         slug: "ldap",
         login: (args) =>
-          getServices().ldap.ldapLogin({
+          getUntypedDomains().userFederationEe.ldapSignInService.signIn({
             ...args,
             username: args.email,
             ldapConfigId,
@@ -677,7 +772,7 @@ describe("Auth IdP Service-Level Tests", () => {
         name: "OIDC",
         slug: "oidc",
         login: (args) =>
-          getServices().oidc.oidcLogin({
+          getUntypedDomains().userFederationEe.oidcSignInService.signIn({
             ...args,
             orgId: TEST_ORG_ID,
             ip: "127.0.0.1",
@@ -696,7 +791,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     describe.each(idpLogins)("$name Login", ({ slug, login }) => {
       // Enforcement is on for the first login of both tests so the alias is created verified,
-      // which is what syncSsoUserProfile requires before it will trust the assertion.
+      // which is what the profile sync requires before it will trust the assertion.
       const seedVerifiedAlias = async (externalId: string, email: string) => {
         await setAuthEnforced(true);
         await login({ externalId, email, firstName: "Original", lastName: "Name" });

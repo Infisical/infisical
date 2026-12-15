@@ -12,6 +12,7 @@ export enum RequestContextKey {
   OrgId = "orgId",
   OrgName = "orgName",
   ProjectDetails = "projectDetails",
+  ProjectAuditConfigs = "projectAuditConfigs",
   ReqId = "reqId",
   UserAgent = "userAgent",
   UserAuthInfo = "userAuthInfo"

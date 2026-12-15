@@ -30,3 +30,8 @@ func (cp *ControlPlane) Envs(tt *testing.T, projectID string) []Env {
 	}
 	return p.Envs
 }
+
+// SeedEnv seeds one variable record into a project, as it was before the action.
+func SeedEnv(projectID string, e Env) any {
+	return map[string]any{"projects": map[string]any{projectID: map[string]any{"envs": []Env{e}}}}
+}

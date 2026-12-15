@@ -1,36 +1,28 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
+import { AccessScope, ProjectMembershipRole, ProjectType, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
-  AccessScope,
-  ActionProjectType,
-  ProjectMembershipRole,
-  RESOURCE_SCOPE,
-  ResourceType,
-  TMemberships
-} from "@app/db/schemas";
-import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
+  ProjectPermission,
   ProjectPermissionGroupActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
+import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { TGenericPermission } from "@app/lib/types";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { lockMembershipsById, TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { assertWillRetainProjectAdmin } from "@app/services/membership/membership-fns";
+import { assertWillRetainProjectAdmin, roleNeedsPrivilegeBoundary } from "@app/services/membership/membership-fns";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectAccessRequestDALFactory } from "@app/services/project/project-access-request-dal";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { resolveUsersBySsoExternalId } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -40,12 +32,14 @@ import {
 import { resolveAgentVaultActorNames, TAgentVaultActorName } from "../agent-vault/agent-vault-actor-name-fns";
 import {
   AGENT_VAULT_ACTOR_COLUMN,
+  AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE,
   AgentVaultMemberType,
   TAgentVaultActorColumn
 } from "../agent-vault/agent-vault-enums";
 import { TAgentVaultMemberDALFactory } from "./agent-vault-member-dal";
 
 type TAgentVaultMembershipServiceFactoryDep = {
+  federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers" | "findAvailableActors">;
   membershipDAL: Pick<TMembershipDALFactory, "insertMany" | "find" | "transaction" | "delete">;
   identityDAL: Pick<TIdentityDALFactory, "find">;
@@ -53,17 +47,15 @@ type TAgentVaultMembershipServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "find">;
   projectAccessRequestDAL: Pick<TProjectAccessRequestDALFactory, "delete">;
   userDAL: Pick<TUserDALFactory, "find">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "findBySsoExternalIds">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "lockActorsForOrgAccess">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
-  usageMeteringService: TUsageMeteringService;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission" | "getProjectPermissionByRoles">;
 } & TClearPersonalValuesDeps;
 
 export type TAgentVaultMembershipServiceFactory = ReturnType<typeof agentVaultMembershipServiceFactory>;
 
 export type TListAgentVaultProductMembersDTO = {
   projectId: string;
-  ctx: TGenericPermission;
+  ctx: TActorContext;
 };
 
 export type TListAgentVaultMembersDTO = {
@@ -72,7 +64,7 @@ export type TListAgentVaultMembersDTO = {
   search?: string;
   limit: number;
   offset: number;
-  ctx: TGenericPermission;
+  ctx: TActorContext;
 };
 
 export type TAgentVaultActorRef = { type: AgentVaultMemberType; id: string };
@@ -90,18 +82,18 @@ export type TAddAgentVaultProductMembersDTO = TAgentVaultMemberIds & {
   emails: string[];
   usernames?: string[];
   role: ProjectMembershipRole.Admin | ProjectMembershipRole.Member;
-  ctx: TGenericPermission;
+  ctx: TActorContext;
 };
 
 export type TUpdateAgentVaultProductMembersDTO = TAgentVaultMemberIds & {
   projectId: string;
   role: string;
-  ctx: TGenericPermission;
+  ctx: TActorContext;
 };
 
 export type TRevokeAgentVaultProductMembersDTO = TAgentVaultMemberIds & {
   projectId: string;
-  ctx: TGenericPermission;
+  ctx: TActorContext;
 };
 
 // actorName is for the audit body; the response schemas do not select it.
@@ -117,15 +109,75 @@ type TAgentVaultMemberWriteResult<TMember> = Promise<{
   skipped: TAgentVaultNamedActor[];
 }>;
 
+type TMemberChange = "add" | "edit" | "remove";
+
+const MEMBER_CHANGE_ACTIONS = {
+  add: {
+    user: ProjectPermissionMemberActions.Create,
+    group: ProjectPermissionGroupActions.Create,
+    identity: ProjectPermissionIdentityActions.Create
+  },
+  edit: {
+    user: ProjectPermissionMemberActions.Edit,
+    group: ProjectPermissionGroupActions.Edit,
+    identity: ProjectPermissionIdentityActions.Edit
+  },
+  remove: {
+    user: ProjectPermissionMemberActions.Delete,
+    group: ProjectPermissionGroupActions.Delete,
+    identity: ProjectPermissionIdentityActions.Delete
+  }
+} as const;
+
+// The role-assignment action on each kind of member, and the fields its conditions can match on, as Secrets Management's
+// membership routes check them.
+const ROLE_ASSIGNMENT = {
+  [AgentVaultMemberType.User]: {
+    actions: [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
+    subject: ProjectPermissionSub.Member,
+    fields: (_id: string, name?: TAgentVaultActorName) => ({ userEmail: name?.email ?? undefined })
+  },
+  [AgentVaultMemberType.Group]: {
+    actions: [ProjectPermissionGroupActions.AssignRole, ProjectPermissionGroupActions.GrantPrivileges],
+    subject: ProjectPermissionSub.Groups,
+    fields: (_id: string, name?: TAgentVaultActorName) => ({ groupName: name?.name })
+  },
+  [AgentVaultMemberType.MachineIdentity]: {
+    actions: [ProjectPermissionIdentityActions.AssignRole, ProjectPermissionIdentityActions.GrantPrivileges],
+    subject: ProjectPermissionSub.Identity,
+    fields: (id: string) => ({ identityId: id })
+  }
+} as const;
+
 const VALID_PRODUCT_ROLES: string[] = [ProjectMembershipRole.Admin, ProjectMembershipRole.Member];
 
 const ALL_ACTOR_TYPES = [AgentVaultMemberType.User, AgentVaultMemberType.Group, AgentVaultMemberType.MachineIdentity];
 
-const isSelf = (actor: TAgentVaultActorRef, ctx: TGenericPermission) =>
-  (actor.type === AgentVaultMemberType.User && ctx.actor === ActorType.USER && actor.id === ctx.actorId) ||
-  (actor.type === AgentVaultMemberType.MachineIdentity && ctx.actor === ActorType.IDENTITY && actor.id === ctx.actorId);
+// An empty request is checked as every kind, so it still needs the full set rather than none.
+const memberTypesOf = ({
+  userIds,
+  groupIds,
+  machineIdentityIds,
+  emails = []
+}: TAgentVaultMemberIds & { emails?: string[] }) => {
+  const types = [
+    ...(userIds.length || emails.length ? [AgentVaultMemberType.User] : []),
+    ...(groupIds.length ? [AgentVaultMemberType.Group] : []),
+    ...(machineIdentityIds.length ? [AgentVaultMemberType.MachineIdentity] : [])
+  ];
+  return types.length ? types : ALL_ACTOR_TYPES;
+};
+
+const isSelf = (actor: TAgentVaultActorRef, ctx: TActorContext) =>
+  (actor.type === AgentVaultMemberType.User &&
+    ctx.principal.type === ActorType.USER &&
+    actor.id === ctx.principal.id) ||
+  (actor.type === AgentVaultMemberType.MachineIdentity &&
+    ctx.principal.type === ActorType.IDENTITY &&
+    actor.id === ctx.principal.id);
 
 export const agentVaultMembershipServiceFactory = ({
+  federatedAccountService,
   agentVaultMemberDAL,
   membershipDAL,
   identityDAL,
@@ -133,54 +185,73 @@ export const agentVaultMembershipServiceFactory = ({
   groupDAL,
   projectAccessRequestDAL,
   userDAL,
-  userAliasDAL,
   orgDAL,
-  permissionService,
-  usageMeteringService,
+  projectPermissionService,
   agentVaultPersonalValueDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL
 }: TAgentVaultMembershipServiceFactoryDep) => {
-  const getActorPermission = (projectId: string, ctx: TGenericPermission) =>
-    permissionService.getProjectPermission({
-      actor: ctx.actor,
-      actorId: ctx.actorId,
-      projectId,
-      actorAuthMethod: ctx.actorAuthMethod,
-      actorOrgId: ctx.actorOrgId,
-      actionProjectType: ActionProjectType.AgentVault
+  const getActorPermission = (projectId: string, ctx: TActorContext) =>
+    projectPermissionService.getProjectPermission({ actor: ctx, projectId, type: ProjectType.AgentVault });
+
+  // Each kind of member takes the action on its own subject, so a role can manage users without identities.
+  const assertCanChangeActorTypes = (
+    permission: ProjectPermission,
+    change: TMemberChange,
+    types: AgentVaultMemberType[]
+  ) => {
+    types.forEach((type) => {
+      if (type === AgentVaultMemberType.User) {
+        permission.assert({ action: MEMBER_CHANGE_ACTIONS[change].user, subject: ProjectPermissionSub.Member });
+      } else if (type === AgentVaultMemberType.Group) {
+        permission.assert({ action: MEMBER_CHANGE_ACTIONS[change].group, subject: ProjectPermissionSub.Groups });
+      } else {
+        permission.assert({ action: MEMBER_CHANGE_ACTIONS[change].identity, subject: ProjectPermissionSub.Identity });
+      }
     });
-
-  const checkProductAdmin = async (projectId: string, ctx: TGenericPermission) => {
-    const { hasRole } = await getActorPermission(projectId, ctx);
-    if (!hasRole(ProjectMembershipRole.Admin)) {
-      throw new ForbiddenRequestError({ message: "Only Agent Vault admins can perform this action" });
-    }
   };
 
-  type TProjectPermission = Awaited<ReturnType<typeof getActorPermission>>["permission"];
-
-  const canReadActorType = (permission: TProjectPermission, type: AgentVaultMemberType) => {
+  const canChangeActorType = (permission: ProjectPermission, change: TMemberChange, type: AgentVaultMemberType) => {
     if (type === AgentVaultMemberType.User) {
-      return permission.can(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member);
+      return permission.can({ action: MEMBER_CHANGE_ACTIONS[change].user, subject: ProjectPermissionSub.Member });
     }
     if (type === AgentVaultMemberType.Group) {
-      return permission.can(ProjectPermissionGroupActions.Read, ProjectPermissionSub.Groups);
+      return permission.can({ action: MEMBER_CHANGE_ACTIONS[change].group, subject: ProjectPermissionSub.Groups });
     }
-    return permission.can(ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity);
+    return permission.can({ action: MEMBER_CHANGE_ACTIONS[change].identity, subject: ProjectPermissionSub.Identity });
   };
 
-  const assertCanReadActorType = (permission: TProjectPermission, type: AgentVaultMemberType) => {
-    const forbidden = ForbiddenError.from(permission);
+  const checkCanChangeMembers = async (
+    projectId: string,
+    ctx: TActorContext,
+    change: TMemberChange,
+    types: AgentVaultMemberType[]
+  ) => {
+    const permission = await getActorPermission(projectId, ctx);
+    assertCanChangeActorTypes(permission, change, types);
+    return permission;
+  };
+
+  const canReadActorType = (permission: ProjectPermission, type: AgentVaultMemberType) => {
     if (type === AgentVaultMemberType.User) {
-      forbidden.throwUnlessCan(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member);
+      return permission.can({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
+    }
+    if (type === AgentVaultMemberType.Group) {
+      return permission.can({ action: ProjectPermissionGroupActions.Read, subject: ProjectPermissionSub.Groups });
+    }
+    return permission.can({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
+  };
+
+  const assertCanReadActorType = (permission: ProjectPermission, type: AgentVaultMemberType) => {
+    if (type === AgentVaultMemberType.User) {
+      permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
       return;
     }
     if (type === AgentVaultMemberType.Group) {
-      forbidden.throwUnlessCan(ProjectPermissionGroupActions.Read, ProjectPermissionSub.Groups);
+      permission.assert({ action: ProjectPermissionGroupActions.Read, subject: ProjectPermissionSub.Groups });
       return;
     }
-    forbidden.throwUnlessCan(ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity);
+    permission.assert({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
   };
 
   const listProductMembers = async ({
@@ -191,7 +262,7 @@ export const agentVaultMembershipServiceFactory = ({
     offset,
     ctx
   }: TListAgentVaultMembersDTO) => {
-    const { permission } = await getActorPermission(projectId, ctx);
+    const permission = await getActorPermission(projectId, ctx);
 
     const asked = actorType ? [actorType] : ALL_ACTOR_TYPES;
     const readable = asked.filter((type) => canReadActorType(permission, type));
@@ -199,7 +270,7 @@ export const agentVaultMembershipServiceFactory = ({
 
     return agentVaultMemberDAL.findProductMembers({
       projectId,
-      orgId: ctx.actorOrgId,
+      orgId: ctx.org.id,
       actorTypes: readable,
       search,
       limit,
@@ -215,18 +286,20 @@ export const agentVaultMembershipServiceFactory = ({
     offset,
     ctx
   }: TListAgentVaultMembersDTO) => {
-    await checkProductAdmin(projectId, ctx);
-
-    // checkProductAdmin reads hasRole, which does not intersect a delegated token's scopes. The CASL
-    // check below is what narrows an OAuth token holding less than the admin it acts for.
-    const { permission } = await getActorPermission(projectId, ctx);
+    const permission = await getActorPermission(projectId, ctx);
     const asked = actorType ? [actorType] : ALL_ACTOR_TYPES;
-    const readable = asked.filter((type) => canReadActorType(permission, type));
-    if (!readable.length) assertCanReadActorType(permission, asked[0]);
+    // Only kinds the caller could add are offered, so each has to be both readable and addable.
+    const readable = asked.filter(
+      (type) => canReadActorType(permission, type) && canChangeActorType(permission, "add", type)
+    );
+    if (!readable.length) {
+      assertCanReadActorType(permission, asked[0]);
+      assertCanChangeActorTypes(permission, "add", [asked[0]]);
+    }
 
     return agentVaultMemberDAL.findAvailableActors({
       projectId,
-      orgId: ctx.actorOrgId,
+      orgId: ctx.org.id,
       actorTypes: readable,
       search,
       limit,
@@ -269,12 +342,10 @@ export const agentVaultMembershipServiceFactory = ({
       const unmatched = emails.filter((email) => !userByEmail.has(email));
       if (unmatched.length) {
         const org = await orgDAL.findById(orgId);
-        const { resolved, ambiguousIdentifiers } = await resolveUsersBySsoExternalId({
+        const { resolved, ambiguousIdentifiers } = await federatedAccountService.queryOrgMemberAccounts({
           identifiers: unmatched,
           orgId,
-          rootOrgId: org?.rootOrgId,
-          userAliasDAL,
-          userDAL
+          rootOrgId: org?.rootOrgId
         });
 
         if (ambiguousIdentifiers.length) {
@@ -448,6 +519,60 @@ export const agentVaultMembershipServiceFactory = ({
     return byActor;
   };
 
+  // Giving a member a role, or changing or removing the one they hold, takes assign-role on that kind of member, and on
+  // the legacy privilege system every permission of each role involved. The change actions alone would let a role that
+  // only manages identities add or promote an Agent Vault admin.
+  const assertRoleBoundary = async ({
+    projectId,
+    permission,
+    entries,
+    baseMessage
+  }: {
+    projectId: string;
+    permission: ProjectPermission;
+    entries: { actor: TAgentVaultActorRef; roles: string[] }[];
+    baseMessage: string;
+  }) => {
+    if (!entries.length) return;
+    const slugs = [...new Set(entries.flatMap(({ roles }) => roles))].filter(roleNeedsPrivilegeBoundary);
+    const [roleAbilities, names] = await Promise.all([
+      slugs.length ? projectPermissionService.getProjectPermissionByRoles({ projectId, roles: slugs }) : [],
+      resolveActorNames(entries.map(({ actor }) => actor))
+    ]);
+    const abilityOf = new Map(roleAbilities.map((el) => [el.role?.slug, el]));
+
+    entries.forEach(({ actor, roles }) => {
+      const op = ROLE_ASSIGNMENT[actor.type];
+      permission.assertBounds({
+        actions: [...op.actions],
+        subject: op.subject,
+        fields: op.fields(actor.id, names.get(actorKey(actor))),
+        targets: roles.flatMap((role) => {
+          const ability = abilityOf.get(role);
+          return ability ? [{ permission: ability.permission, roleSlug: ability.role?.slug }] : [];
+        }),
+        message: baseMessage
+      });
+    });
+  };
+
+  // Outside the write's tx: the boundary check reads roles, and the write re-reads them under lock.
+  const currentRolesOf = async (projectId: string, actors: TAgentVaultActorRef[]) => {
+    const memberships = await findMembershipsForActors(projectId, actors);
+    const membershipIds = [...memberships.values()].map((membership) => membership.id);
+    const roles = membershipIds.length ? await membershipRoleDAL.find({ $in: { membershipId: membershipIds } }) : [];
+    return actors.flatMap((actor) => {
+      const membership = memberships.get(actorKey(actor));
+      if (!membership) return [];
+      return [
+        {
+          actor,
+          roles: roles.filter((role) => role.membershipId === membership.id).map((role) => role.role)
+        }
+      ];
+    });
+  };
+
   const addProductMembers = async ({
     projectId,
     role,
@@ -456,12 +581,23 @@ export const agentVaultMembershipServiceFactory = ({
     usernames = [],
     ...ids
   }: TAddAgentVaultProductMembersDTO): TAgentVaultMemberWriteResult<TAgentVaultWrittenMember> => {
-    await checkProductAdmin(projectId, ctx);
+    const permission = await checkCanChangeMembers(
+      projectId,
+      ctx,
+      "add",
+      memberTypesOf({ ...ids, emails: [...emails, ...usernames] })
+    );
     assertValidRole(role);
 
     // A username is matched the same way as an email, by the user's username and then their SSO aliases.
-    const actors = await resolveNamedActors({ ...ids, emails: [...emails, ...usernames] }, ctx.actorOrgId);
-    await assertActorsAreAddable(actors, ctx.actorOrgId, projectId);
+    const actors = await resolveNamedActors({ ...ids, emails: [...emails, ...usernames] }, ctx.org.id);
+    await assertActorsAreAddable(actors, ctx.org.id, projectId);
+    await assertRoleBoundary({
+      projectId,
+      permission,
+      entries: actors.map((actor) => ({ actor, roles: [role] })),
+      baseMessage: "Failed to add the member with this role"
+    });
 
     const nameByKey = await resolveActorNames(actors);
 
@@ -474,7 +610,7 @@ export const agentVaultMembershipServiceFactory = ({
       await lockAndAssertActiveOrgAccess(
         {
           orgDAL,
-          orgId: ctx.actorOrgId,
+          orgId: ctx.org.id,
           userIds: named(toCreate, AgentVaultMemberType.User),
           identityIds: named(toCreate, AgentVaultMemberType.MachineIdentity)
         },
@@ -484,7 +620,7 @@ export const agentVaultMembershipServiceFactory = ({
       const memberships = await membershipDAL.insertMany(
         toCreate.map((actor) => ({
           scope: AccessScope.Project,
-          scopeOrgId: ctx.actorOrgId,
+          scopeOrgId: ctx.org.id,
           scopeProjectId: projectId,
           [AGENT_VAULT_ACTOR_COLUMN[actor.type]]: actor.id,
           isActive: true
@@ -524,7 +660,6 @@ export const agentVaultMembershipServiceFactory = ({
       };
     });
 
-    if (written.created.length) usageMeteringService.emit(ctx.actorOrgId, Meter.AgentVaultIdentities);
     return { members: written.created, skipped: written.skipped };
   };
 
@@ -534,19 +669,32 @@ export const agentVaultMembershipServiceFactory = ({
     ctx,
     ...ids
   }: TUpdateAgentVaultProductMembersDTO): TAgentVaultMemberWriteResult<TAgentVaultWrittenMember> => {
-    await checkProductAdmin(projectId, ctx);
+    const permission = await checkCanChangeMembers(projectId, ctx, "edit", memberTypesOf(ids));
     assertValidRole(role);
 
-    const actors = await resolveNamedActors({ ...ids, emails: [] }, ctx.actorOrgId);
+    const actors = await resolveNamedActors({ ...ids, emails: [] }, ctx.org.id);
 
     if (actors.some((actor) => isSelf(actor, ctx))) {
       throw new ForbiddenRequestError({ message: "You cannot change your own role" });
     }
 
+    await assertRoleBoundary({
+      projectId,
+      permission,
+      entries: await currentRolesOf(projectId, actors),
+      baseMessage: "Failed to change the role of a more privileged member"
+    });
+    await assertRoleBoundary({
+      projectId,
+      permission,
+      entries: actors.map((actor) => ({ actor, roles: [role] })),
+      baseMessage: "Failed to give the member this role"
+    });
+
     // Promotion only: a deactivated member must not be made an admin, but taking admin away from one has
     // to work without reactivating them first.
     if (role === ProjectMembershipRole.Admin) {
-      await assertActorsAreAddable(actors, ctx.actorOrgId, projectId);
+      await assertActorsAreAddable(actors, ctx.org.id, projectId);
     }
 
     const nameByKey = await resolveActorNames(actors);
@@ -581,7 +729,7 @@ export const agentVaultMembershipServiceFactory = ({
         await assertWillRetainProjectAdmin({
           scopeProjectId: projectId,
           excludeMembershipIds: membershipIds,
-          productLabel: "This project",
+          refusal: "This project must keep at least one admin",
           tx
         });
       }
@@ -593,7 +741,7 @@ export const agentVaultMembershipServiceFactory = ({
       );
 
       // A demoted admin no longer reaches the bundles they hold no grant on, so what they saved there goes.
-      if (role !== ProjectMembershipRole.Admin) {
+      if (!AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE.includes(role)) {
         await clearPersonalValuesAfterRevoke(
           { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
           {
@@ -626,14 +774,21 @@ export const agentVaultMembershipServiceFactory = ({
     ctx,
     ...ids
   }: TRevokeAgentVaultProductMembersDTO): TAgentVaultMemberWriteResult<TAgentVaultAuditedActor> => {
-    await checkProductAdmin(projectId, ctx);
+    const permission = await checkCanChangeMembers(projectId, ctx, "remove", memberTypesOf(ids));
 
-    const actors = await resolveNamedActors({ ...ids, emails: [] }, ctx.actorOrgId);
+    const actors = await resolveNamedActors({ ...ids, emails: [] }, ctx.org.id);
 
     // Naming yourself is a mistake, not a no-op: skipping it would let an admin believe they had left.
     if (actors.some((actor) => isSelf(actor, ctx))) {
       throw new ForbiddenRequestError({ message: "You cannot remove your own access" });
     }
+
+    await assertRoleBoundary({
+      projectId,
+      permission,
+      entries: await currentRolesOf(projectId, actors),
+      baseMessage: "Failed to remove a more privileged member"
+    });
 
     // An identity scoped to this project exists only to be an Agent Vault member. Detaching it would leave
     // a live identity no screen can reach: this tab lists by membership, and the org list hides scoped ones.
@@ -663,7 +818,7 @@ export const agentVaultMembershipServiceFactory = ({
       await assertWillRetainProjectAdmin({
         scopeProjectId: projectId,
         excludeMembershipIds: membershipIds,
-        productLabel: "This project",
+        refusal: "This project must keep at least one admin",
         tx
       });
 
@@ -679,8 +834,7 @@ export const agentVaultMembershipServiceFactory = ({
             {
               scope: RESOURCE_SCOPE,
               scopeProjectId: projectId,
-              scopeResourceType: ResourceType.AgentVaultAccessBundle,
-              $in: { [AGENT_VAULT_ACTOR_COLUMN[type]]: typeIds }
+              $in: { scopeResourceType: AGENT_VAULT_GRANT_RESOURCE_TYPES, [AGENT_VAULT_ACTOR_COLUMN[type]]: typeIds }
             },
             tx
           );
@@ -691,7 +845,7 @@ export const agentVaultMembershipServiceFactory = ({
       // an identity's delegation and the users and groups a delegation names.
       await membershipDAL.delete({ $in: { id: membershipIds } }, tx);
 
-      // Their bundle grants went above. Their own variables stay, as they would if they only lost a bundle.
+      // Their grants went above. Their own variables stay, as they would if they only lost a grant.
       await clearPersonalValuesAfterRevoke(
         { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
         {
@@ -713,7 +867,6 @@ export const agentVaultMembershipServiceFactory = ({
       };
     });
 
-    if (written.removed.length) usageMeteringService.emit(ctx.actorOrgId, Meter.AgentVaultIdentities);
     return { members: written.removed, skipped: written.skipped };
   };
   return {

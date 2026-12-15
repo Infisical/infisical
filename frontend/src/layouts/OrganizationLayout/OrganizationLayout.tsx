@@ -11,6 +11,7 @@ import { CreateOrgModal } from "@app/components/organization/CreateOrgModal";
 import { Banner } from "@app/components/page-frames/Banner";
 import { PageBannerStack } from "@app/components/page-frames/PageBannerStack";
 import { SidebarInset, SidebarProvider } from "@app/components/v3";
+import { useV4DefaultCohortHandoff, V4RolloutShout } from "@app/components/v4-rollout";
 import { useOrganization, useServerConfig, useSubscription } from "@app/context";
 import { usePopUp } from "@app/hooks";
 import { useFetchServerStatus } from "@app/hooks/api";
@@ -24,9 +25,9 @@ import { InsecureConnectionBanner } from "./components/InsecureConnectionBanner"
 import { Navbar } from "./components/NavBar";
 import { NetworkHealthBanner } from "./components/NetworkHealthBanner";
 import { OrgSidebar } from "./components/OrgSidebar";
+import { PaymentFailedBanner } from "./components/PaymentFailedBanner";
 import { RedisBanner } from "./components/RedisBanner";
 import { SmtpBanner } from "./components/SmtpBanner";
-import { TrialPaymentFailedBanner } from "./components/TrialPaymentFailedBanner";
 
 export const OrganizationLayout = () => {
   const { config } = useServerConfig();
@@ -51,8 +52,9 @@ export const OrganizationLayout = () => {
   });
 
   const { popUp, handlePopUpToggle } = usePopUp(["createOrg"] as const);
+  useV4DefaultCohortHandoff();
 
-  const containerHeight = config.pageFrameContent ? "h-[94vh]" : "h-screen";
+  const containerHeight = config.pageFrameContent ? "h-[94dvh]" : "h-dvh";
 
   const { data: serverDetails, isLoading } = useFetchServerStatus();
   const { subscription } = useSubscription();
@@ -75,7 +77,7 @@ export const OrganizationLayout = () => {
         className={`dark ${containerHeight} flex !min-h-0 w-full flex-col overflow-hidden bg-page transition-all`}
       >
         <PageBannerStack>
-          <TrialPaymentFailedBanner />
+          <PaymentFailedBanner />
           {(isInsideProject || implicitProduct) && <AssumePrivilegeModeBanner />}
           {isCertManagerOverview && <CertManagerInstanceBanner />}
           {!isLoading && !isInsideProject && !serverDetails?.redisConfigured && <RedisBanner />}
@@ -99,6 +101,7 @@ export const OrganizationLayout = () => {
           </SidebarInset>
         </div>
       </SidebarProvider>
+      <V4RolloutShout />
       <CreateOrgModal
         isOpen={popUp?.createOrg?.isOpen}
         onClose={() => handlePopUpToggle("createOrg", false)}

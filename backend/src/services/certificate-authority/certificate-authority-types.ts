@@ -29,6 +29,10 @@ import {
   TCreateVenafiTppCertificateAuthorityDTO,
   TVenafiTppCertificateAuthority
 } from "./venafi-tpp/venafi-tpp-certificate-authority-types";
+import {
+  TCreateZeroSslCertificateAuthorityDTO,
+  TZeroSslCertificateAuthority
+} from "./zerossl/zerossl-certificate-authority-types";
 
 export type TCertificateAuthority =
   | TInternalCertificateAuthority
@@ -38,6 +42,7 @@ export type TCertificateAuthority =
   | TAwsPcaCertificateAuthority
   | TDigiCertCertificateAuthority
   | TGoDaddyCertificateAuthority
+  | TZeroSslCertificateAuthority
   | TAwsAcmPublicCaCertificateAuthority
   | TVenafiTppCertificateAuthority;
 
@@ -49,10 +54,16 @@ export type TCertificateAuthorityInput =
   | TCreateAwsPcaCertificateAuthorityDTO
   | TCreateDigiCertCertificateAuthorityDTO
   | TCreateGoDaddyCertificateAuthorityDTO
+  | TCreateZeroSslCertificateAuthorityDTO
   | TCreateAwsAcmPublicCaCertificateAuthorityDTO
   | TCreateVenafiTppCertificateAuthorityDTO;
 
-export type TCreateCertificateAuthorityDTO = Omit<TCertificateAuthority, "id" | "enableDirectIssuance">;
+export type TCreateCertificateAuthorityDTO = Omit<
+  TCertificateAuthority,
+  "id" | "enableDirectIssuance" | "hasDeleteProtection"
+> & {
+  hasDeleteProtection?: boolean;
+};
 
 export type TUpdateCertificateAuthorityDTO = Partial<Omit<TCreateCertificateAuthorityDTO, "projectId">> & {
   type: CaType;

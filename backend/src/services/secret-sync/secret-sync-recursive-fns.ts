@@ -1,5 +1,6 @@
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectFolderGrantDALFactory } from "@app/services/project-folder-grant/project-folder-grant-dal";
@@ -25,7 +26,7 @@ export type TFnSecretsV2FromImportsDeps = {
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   actorOrgId: string;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
 };
 
 export const getAncestorPaths = (path: string): string[] => {
@@ -102,7 +103,7 @@ export const mergeImportedSecrets = (
 // Resolves and decrypts every secret in the sync's source subtree (a single folder, or, when the
 // sync includes subfolders, that folder plus every folder beneath it), merging in any imports, and wraps the
 // result in a TSecretSyncPayload. A cross-folder duplicate name is not resolved here: flatten()
-// throws on it by default, and payload.dedupeConflicts() is how the one caller that needs to
+// throws on it by default, and payload.tolerateConflicts() is how the one caller that needs to
 // tolerate it (removal) gets a payload that won't.
 export const buildSyncPayload = async (
   args: {
@@ -113,6 +114,7 @@ export const buildSyncPayload = async (
     syncOptions: Pick<TSecretSync["syncOptions"], "includeAllSubFolders" | "keySchema"> | undefined;
     includeAllSubFolders: boolean;
     includeImports: boolean;
+    keepUnexpandableSecretsByName?: boolean;
   },
   deps: {
     folderDAL: Pick<TSecretFolderDALFactory, "find" | "findByManySecretPath">;
@@ -146,7 +148,7 @@ export const buildSyncPayload = async (
 
   const entries: TSecretPayload[] = [];
 
-  await Promise.allSettled(
+  const expansions = await Promise.allSettled(
     secrets.map(async (secret) => {
       const secretPath = pathByFolderId.get(secret.folderId) ?? sourcePath;
       const secretValue = decryptSecretValue(secret.encryptedValue);
@@ -173,8 +175,43 @@ export const buildSyncPayload = async (
     })
   );
 
+  // A secret left out of the payload reads as deleted to the destination, which then removes it. Refuse the whole
+  // payload instead, so a secret that cannot be expanded (for example one over the reference limits) is never
+  // dropped or deleted from the destination.
+  const failedExpansions = expansions.flatMap((result, index) =>
+    result.status === "rejected" ? [{ secret: secrets[index], reason: result.reason as unknown }] : []
+  );
+  if (failedExpansions.length && args.keepUnexpandableSecretsByName) {
+    failedExpansions.forEach(({ secret }) => {
+      entries.push({
+        key: secret.key,
+        path: pathByFolderId.get(secret.folderId) ?? sourcePath,
+        value: "",
+        id: secret.id,
+        secretMetadata: []
+      });
+    });
+  } else if (failedExpansions.length) {
+    const [
+      {
+        secret: { key: secretKey },
+        reason
+      }
+    ] = failedExpansions;
+    const others = failedExpansions.length > 1 ? ` (and ${failedExpansions.length - 1} more)` : "";
+    throw new SecretSyncError({
+      secretKey,
+      message: `Secret '${secretKey}'${others} could not be expanded, so the destination was left unchanged: ${
+        reason instanceof Error ? reason.message : String(reason)
+      }`,
+      shouldRetry: !(reason instanceof BadRequestError || reason instanceof ForbiddenRequestError)
+    });
+  }
+
+  const folderPaths = folders.map(({ path }) => path);
+
   if (!includeImports) {
-    return createSecretSyncPayload(entries, { environment, keySchema });
+    return createSecretSyncPayload(entries, { environment, keySchema, sourcePath, folderPaths });
   }
 
   const secretImports = await secretImportDAL.findByFolderIds(folders.map(({ folderId }) => folderId));
@@ -217,5 +254,5 @@ export const buildSyncPayload = async (
     );
   }
 
-  return createSecretSyncPayload(allEntries, { environment, keySchema });
+  return createSecretSyncPayload(allEntries, { environment, keySchema, sourcePath, folderPaths });
 };

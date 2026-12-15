@@ -6,14 +6,11 @@
   "scripts": {
     "generate": "tsx scripts/generate.ts",
     "generate:dry-run": "tsx scripts/generate.ts --dry-run",
-    "generate:local": "tsx scripts/local-generate.ts",
-    "generate:local:no-ai": "tsx scripts/local-generate.ts --no-ai",
     "test": "vitest run",
     "type:check": "tsc --noEmit",
     "validate": "tsx scripts/validate.ts"
   },
   "dependencies": {
-    "@openai/agents": "^0.8.5",
     "yaml": "^2.8.3",
     "zod": "^4.4.1"
   },

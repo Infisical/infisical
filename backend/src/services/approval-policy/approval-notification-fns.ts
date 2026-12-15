@@ -1,23 +1,36 @@
 import { TApprovalRequests } from "@app/db/schemas";
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { getConfig } from "@app/lib/config/env";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { sendSlackNotification } from "@app/services/slack/slack-fns";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { ApprovalNotificationEvent, ApproverType } from "./approval-policy-enums";
+import {
+  ApprovalNotificationEvent,
+  ApprovalPolicyType,
+  ApprovalRequestClosure,
+  ApproverType
+} from "./approval-policy-enums";
 import { TApprovalNotification, TApprovalResource } from "./approval-policy-types";
+import { isActiveOrgMember } from "./approval-request-fns";
+import { sendApprovalSlackDirectMessages, TApprovalSlackDmDeps } from "./slack-direct-message/approval-slack-dm-fns";
+
+const SELF_APPROVAL_BLOCKED_TYPES = new Set([ApprovalPolicyType.PamAccess, ApprovalPolicyType.CertCodeSigning]);
 
 export type TApprovalNotificationDeps = {
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "find">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  chatDeliveryService: Pick<TChatDeliveryService, "post">;
+  // Leave out for an approval type that sends no Slack DMs.
+  slackDirectMessages?: TApprovalSlackDmDeps;
+  eventEmitter?: Pick<TEventEmitter, "emit">;
 };
 
 export const expandApproversToUserIds = async (
@@ -34,19 +47,84 @@ export const expandApproversToUserIds = async (
   return userIds;
 };
 
+export const isDecision = (
+  event: ApprovalNotificationEvent
+): event is ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected =>
+  event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected;
+
+// The requester's notifications go only to a requester who is still an active member of the request's organization.
+// A failed lookup leaves only the requester out, so the approvers and chat channels still get their notices.
+const findActiveRequester = async (
+  request: TApprovalRequests,
+  { orgDAL }: Pick<TApprovalNotificationDeps, "orgDAL">
+) => {
+  if (!request.requesterId) return null;
+  try {
+    return (await isActiveOrgMember(orgDAL, request.requesterId, request.organizationId)) ? request.requesterId : null;
+  } catch (err) {
+    logger.error(
+      { err, requestId: request.id },
+      `Failed to check the requester's membership [requestId=${request.id}]`
+    );
+    return null;
+  }
+};
+
+// A requester who decided their own request already knows the outcome.
+const findDecisionRecipient = async (
+  request: TApprovalRequests,
+  actorId: string | undefined,
+  deps: Pick<TApprovalNotificationDeps, "orgDAL">
+) => (request.requesterId && request.requesterId !== actorId ? findActiveRequester(request, deps) : null);
+
+// Only the notice's wording needs the name, so a failed lookup sends the notice without it.
+const findDeciderName = async (
+  actorId: string,
+  request: TApprovalRequests,
+  { userDAL }: Pick<TApprovalNotificationDeps, "userDAL">
+) => {
+  try {
+    const [user] = await userDAL.find({ id: actorId });
+    if (!user) return undefined;
+    return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || undefined;
+  } catch (err) {
+    logger.error(
+      { err, actorId, requestId: request.id },
+      `Failed to look up the approver's name [requestId=${request.id}] [actorId=${actorId}]`
+    );
+    return undefined;
+  }
+};
+
 const resolveRecipients = async (
   event: ApprovalNotificationEvent,
   request: TApprovalRequests,
   approvers: { type: ApproverType; id: string }[],
   actorId: string | undefined,
-  { userGroupMembershipDAL }: Pick<TApprovalNotificationDeps, "userGroupMembershipDAL">
+  decisionRecipient: string | null,
+  deps: Pick<TApprovalNotificationDeps, "userGroupMembershipDAL" | "orgDAL">
 ) => {
-  if (event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected) {
-    return request.requesterId ? new Set([request.requesterId]) : new Set<string>();
+  const { userGroupMembershipDAL } = deps;
+  if (isDecision(event)) {
+    return decisionRecipient ? new Set([decisionRecipient]) : new Set<string>();
+  }
+
+  if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
+    const userIds = await expandApproversToUserIds(approvers, userGroupMembershipDAL);
+    const requesterId = await findActiveRequester(request, deps);
+    if (requesterId) userIds.add(requesterId);
+    return userIds;
   }
 
   const userIds = await expandApproversToUserIds(approvers, userGroupMembershipDAL);
   if (actorId) userIds.delete(actorId);
+  if (
+    event === ApprovalNotificationEvent.Requested &&
+    request.requesterId &&
+    SELF_APPROVAL_BLOCKED_TYPES.has(request.type as ApprovalPolicyType)
+  ) {
+    userIds.delete(request.requesterId);
+  }
   return userIds;
 };
 
@@ -54,17 +132,18 @@ const deliverToUsers = async (
   content: TApprovalNotification,
   recipientIds: Set<string>,
   request: TApprovalRequests,
-  { userDAL, notificationService, smtpService }: TApprovalNotificationDeps
+  { userDAL, inAppNotificationService, smtpService }: TApprovalNotificationDeps
 ) => {
   if (recipientIds.size === 0) return;
 
   if (content.inApp) {
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       [...recipientIds].map((userId) => ({ userId, orgId: request.organizationId, ...content.inApp! }))
     );
   }
 
-  if (content.email) {
+  // Without SMTP the mailer writes the whole email to the log, comments and justifications included.
+  if (content.email && getConfig().isSmtpConfigured) {
     const users = await userDAL.find({ $in: { id: [...recipientIds] } });
     const recipients = users.map((user) => user.email).filter((email): email is string => Boolean(email));
     if (recipients.length > 0) {
@@ -76,22 +155,25 @@ const deliverToUsers = async (
 const deliverToChat = async (
   content: TApprovalNotification,
   request: TApprovalRequests,
-  { slackIntegrationDAL, kmsService }: TApprovalNotificationDeps
+  { chatDeliveryService }: TApprovalNotificationDeps
 ) => {
   for (const delivery of content.chat ?? []) {
     // eslint-disable-next-line no-await-in-loop
-    const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(
-      delivery.workflowIntegrationId
-    );
-    if (slackIntegration) {
-      // eslint-disable-next-line no-await-in-loop
-      await sendSlackNotification({
-        orgId: request.organizationId,
-        notification: delivery.notification,
-        kmsService,
-        targetChannelIds: delivery.channelIds,
-        slackIntegration
-      });
+    const result = await chatDeliveryService.post({
+      orgId: request.organizationId,
+      integrationId: delivery.workflowIntegrationId,
+      channelIds: delivery.channelIds,
+      message: delivery.message
+    });
+    if (!result.integrationMissing) {
+      result.channels
+        .filter((channel) => !channel.delivered)
+        .forEach((channel) =>
+          logger.error(
+            { requestId: request.id, channelId: channel.channelId, failure: channel.failure },
+            `Failed to post approval notification to chat channel [requestId=${request.id}] [channelId=${channel.channelId}]`
+          )
+        );
     }
   }
 };
@@ -104,7 +186,8 @@ export const dispatchApprovalNotification = async (
     approvers,
     actorId,
     comment,
-    bypassReason
+    bypassReason,
+    failureReason
   }: {
     event: ApprovalNotificationEvent;
     request: TApprovalRequests;
@@ -113,6 +196,7 @@ export const dispatchApprovalNotification = async (
     actorId?: string;
     comment?: string;
     bypassReason?: string;
+    failureReason?: string;
   },
   deps: TApprovalNotificationDeps
 ) => {
@@ -123,10 +207,38 @@ export const dispatchApprovalNotification = async (
       ? await resource.filterActiveApprovers(request, approvers)
       : approvers;
 
-    const content = await resource.buildNotification({ event, request, comment, bypassReason });
+    const decisionRecipient = isDecision(event) ? await findDecisionRecipient(request, actorId, deps) : null;
+    const decidedBy = decisionRecipient && actorId ? await findDeciderName(actorId, request, deps) : undefined;
+    const content = await resource.buildNotification({
+      event,
+      request,
+      decidedBy,
+      comment,
+      bypassReason,
+      failureReason
+    });
     if (!content) return;
 
-    const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);
+    const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, decisionRecipient, deps);
+    const dmDeps = deps.slackDirectMessages;
+    if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage && dmDeps) {
+      // Not awaited: Slack calls run one approver at a time and must not hold up the request that triggered them.
+      void sendApprovalSlackDirectMessages(
+        {
+          request,
+          recipientUserIds: recipientIds,
+          directMessage: content.slackDirectMessage,
+          // The consumers re-read the request, so the closure named here does not decide the outcome shown.
+          requestCloseRewrite: async () => {
+            const closeEvent = resource.buildEvent?.({ event: ApprovalRequestClosure.Cancelled, request });
+            if (closeEvent && deps.eventEmitter) await deps.eventEmitter.emit([closeEvent]);
+          }
+        },
+        { ...dmDeps, userDAL: deps.userDAL }
+      ).catch((err: unknown) =>
+        logger.error({ err, requestId: request.id }, `Failed to send Slack approver DMs [requestId=${request.id}]`)
+      );
+    }
     await deliverToUsers(content, recipientIds, request, deps);
     await deliverToChat(content, request, deps);
   } catch (err) {

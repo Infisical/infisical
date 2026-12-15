@@ -1,6 +1,6 @@
 /* eslint-disable no-param-reassign */
 import { useCallback, useMemo } from "react";
-import { useQueries, useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { QueryClient, useQueries, useQuery, UseQueryOptions } from "@tanstack/react-query";
 import axios from "axios";
 
 import { createNotification } from "@app/components/notifications";
@@ -48,6 +48,11 @@ export const secretKeys = {
       },
       "secrets"
     ] as const,
+  getProjectSecretsBelow: ({
+    projectId,
+    environment
+  }: Pick<TGetProjectSecretsKey, "projectId" | "environment">) =>
+    [{ projectId, environment, recursive: true }, "secrets"] as const,
   getProjectSecretExportPreflight: ({
     projectId,
     environment,
@@ -79,7 +84,8 @@ export const fetchProjectSecrets = async ({
   secretPath,
   includeImports,
   expandSecretReferences,
-  viewSecretValue
+  viewSecretValue,
+  recursive
 }: TGetProjectSecretsKey) => {
   const { data } = await apiRequest.get<SecretV3RawResponse>("/api/v4/secrets", {
     params: {
@@ -88,7 +94,8 @@ export const fetchProjectSecrets = async ({
       secretPath,
       viewSecretValue,
       expandSecretReferences,
-      include_imports: includeImports
+      include_imports: includeImports,
+      recursive
     }
   });
 
@@ -210,6 +217,40 @@ export const useGetProjectSecrets = ({
       (data: Awaited<ReturnType<typeof fetchProjectSecrets>>) => mergePersonalSecrets(data.secrets),
       []
     )
+  });
+
+export const invalidateProjectSecrets = (queryClient: QueryClient, key: TGetProjectSecretsKey) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: secretKeys.getProjectSecret(key) }),
+    queryClient.invalidateQueries({ queryKey: secretKeys.getProjectSecretsBelow(key) })
+  ]);
+
+export const useGetProjectSecretsBelow = ({
+  projectId,
+  environment,
+  enabled = true
+}: Pick<TGetProjectSecretsKey, "projectId" | "environment"> & { enabled?: boolean }) =>
+  useQuery({
+    enabled: Boolean(projectId && environment) && enabled,
+    queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment }),
+    queryFn: async () => {
+      const { secrets } = await fetchProjectSecrets({
+        projectId,
+        environment,
+        secretPath: "/",
+        recursive: true
+      });
+      const byPath: Record<string, SecretV3Raw[]> = {};
+      secrets.forEach((secret) => {
+        (byPath[secret.secretPath] ??= []).push(secret);
+      });
+      return Object.fromEntries(
+        Object.entries(byPath).map(([path, pathSecrets]) => [
+          path,
+          mergePersonalSecrets(pathSecrets)
+        ])
+      );
+    }
   });
 
 export const useGetProjectSecretsAllEnv = ({

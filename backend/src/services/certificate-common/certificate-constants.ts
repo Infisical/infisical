@@ -77,6 +77,15 @@ export enum CertificateIssuanceOperation {
   RENEW = "renew"
 }
 
+// Where an issuance or renewal failed, which decides whether a failure notice may blame the CA.
+export enum CaOperationFailureStage {
+  // Infisical refused or failed before any CA call, for example a policy or eligibility check.
+  Infisical = "infisical",
+  Ca = "ca",
+  // The CA issued the certificate and Infisical stored it, but linking it to its request failed.
+  AttachingIssuedCertificate = "attaching-issued-certificate"
+}
+
 export enum CertSubjectAlternativeNameType {
   DNS_NAME = "dns_name",
   IP_ADDRESS = "ip_address",
@@ -84,6 +93,11 @@ export enum CertSubjectAlternativeNameType {
   URI = "uri",
   UPN = "upn"
 }
+
+export const ACME_SAN_TYPES: CertSubjectAlternativeNameType[] = [
+  CertSubjectAlternativeNameType.DNS_NAME,
+  CertSubjectAlternativeNameType.IP_ADDRESS
+];
 
 export enum TAltNameType {
   EMAIL = "email",
@@ -290,7 +304,13 @@ export enum CertKeyAlgorithm {
   SLH_DSA_SHAKE_192F = "SLH-DSA-SHAKE-192f",
   SLH_DSA_SHAKE_192S = "SLH-DSA-SHAKE-192s",
   SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f",
-  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s"
+  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s",
+  MLDSA87_ECDSA_P384_SHA512 = "MLDSA87-ECDSA-P384-SHA512",
+  MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512",
+  MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256",
+  MLDSA65_RSA3072_PSS_SHA512 = "MLDSA65-RSA3072-PSS-SHA512",
+  MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512",
+  MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512"
 }
 
 export enum CertSignatureAlgorithm {
@@ -314,7 +334,13 @@ export enum CertSignatureAlgorithm {
   SLH_DSA_SHAKE_192F = "SLH-DSA-SHAKE-192f",
   SLH_DSA_SHAKE_192S = "SLH-DSA-SHAKE-192s",
   SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f",
-  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s"
+  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s",
+  MLDSA87_ECDSA_P384_SHA512 = "MLDSA87-ECDSA-P384-SHA512",
+  MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512",
+  MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256",
+  MLDSA65_RSA3072_PSS_SHA512 = "MLDSA65-RSA3072-PSS-SHA512",
+  MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512",
+  MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512"
 }
 
 export enum CertificateRenewalErrorType {
@@ -345,27 +371,54 @@ export const CRL_REBUILD_LEAD_HOURS_PER_VALIDITY_DAY = 12;
 export const CRL_VALIDITY_TOLERANCE_HOURS = 1;
 export const CRL_REVOCATION_CATCH_UP_MARGIN_MINUTES = 5;
 
-/**
- * Certificates we mint just-in-time are verified by gateways, relays, and agents on hosts whose
- * clocks we do not control. A notBefore of "now" makes a fresh certificate look not-yet-valid to a
- * host running behind us, and a notAfter of "issuance + ttl" makes a short-lived one look already
- * expired to a host running ahead of us, so widen the window by this tolerance at both ends.
- *
- * Lives here rather than next to the getNotBefore/getNotAfter helpers in certificate-authority-fns
- * so `@app/lib/ssh` can read it without importing that module and closing an import cycle.
- */
-export const CERT_CLOCK_SKEW_MS = 2 * 60 * 1000;
+// Policies store RSA and ECDSA algorithms in their own spelling; every other request value is stored as is.
+const POLICY_ALGORITHM_ALIASES = {
+  ECDSA: {
+    signature: {
+      "SHA256-ECDSA": CertSignatureAlgorithm.ECDSA_SHA256,
+      "SHA384-ECDSA": CertSignatureAlgorithm.ECDSA_SHA384,
+      "SHA512-ECDSA": CertSignatureAlgorithm.ECDSA_SHA512
+    },
+    key: {
+      "ECDSA-P256": CertKeyAlgorithm.ECDSA_P256,
+      "ECDSA-P384": CertKeyAlgorithm.ECDSA_P384,
+      "ECDSA-P521": CertKeyAlgorithm.ECDSA_P521
+    }
+  },
+  RSA: {
+    signature: {
+      "SHA256-RSA": CertSignatureAlgorithm.RSA_SHA256,
+      "SHA384-RSA": CertSignatureAlgorithm.RSA_SHA384,
+      "SHA512-RSA": CertSignatureAlgorithm.RSA_SHA512
+    },
+    key: {
+      "RSA-2048": CertKeyAlgorithm.RSA_2048,
+      "RSA-3072": CertKeyAlgorithm.RSA_3072,
+      "RSA-4096": CertKeyAlgorithm.RSA_4096
+    }
+  }
+} as const;
 
 export const ALGORITHM_FAMILIES = {
   ECDSA: {
-    signature: ["SHA256-ECDSA", "SHA384-ECDSA", "SHA512-ECDSA"],
-    key: ["ECDSA-P256", "ECDSA-P384", "ECDSA-P521"]
+    signature: Object.keys(POLICY_ALGORITHM_ALIASES.ECDSA.signature),
+    key: Object.keys(POLICY_ALGORITHM_ALIASES.ECDSA.key)
   },
   RSA: {
-    signature: ["SHA256-RSA", "SHA384-RSA", "SHA512-RSA"],
-    key: ["RSA-2048", "RSA-3072", "RSA-4096"]
+    signature: Object.keys(POLICY_ALGORITHM_ALIASES.RSA.signature),
+    key: Object.keys(POLICY_ALGORITHM_ALIASES.RSA.key)
   }
-} as const;
+};
+
+export const POLICY_SIGNATURE_ALGORITHM_TO_REQUEST: Record<string, string> = {
+  ...POLICY_ALGORITHM_ALIASES.ECDSA.signature,
+  ...POLICY_ALGORITHM_ALIASES.RSA.signature
+};
+
+export const POLICY_KEY_ALGORITHM_TO_REQUEST: Record<string, string> = {
+  ...POLICY_ALGORITHM_ALIASES.ECDSA.key,
+  ...POLICY_ALGORITHM_ALIASES.RSA.key
+};
 
 export const SAN_TYPE_OPTIONS = Object.values(CertSubjectAlternativeNameType);
 export const KEY_USAGE_OPTIONS = Object.values(CertKeyUsageType);
@@ -379,6 +432,28 @@ export const POLICY_STATE_OPTIONS = Object.values(CertPolicyState);
 export const KEY_ALGORITHM_OPTIONS = Object.values(CertKeyAlgorithm);
 export const SIGNATURE_ALGORITHM_OPTIONS = Object.values(CertSignatureAlgorithm);
 
+export const POLICY_SIGNATURE_ALGORITHM_VALUES = [
+  ...Object.keys(POLICY_SIGNATURE_ALGORITHM_TO_REQUEST),
+  ...SIGNATURE_ALGORITHM_OPTIONS
+];
+export const POLICY_KEY_ALGORITHM_VALUES = [...Object.keys(POLICY_KEY_ALGORITHM_TO_REQUEST), ...KEY_ALGORITHM_OPTIONS];
+
+// A policy accepts both spellings of the RSA and ECDSA algorithms, but errors and docs list one per algorithm: the
+// policy spelling the UI stores, then the algorithms that have no alias.
+const withoutAliasedValues = (aliases: Record<string, string>, values: string[]) => {
+  const aliased = new Set(Object.values(aliases));
+  return [...Object.keys(aliases), ...values.filter((value) => !aliased.has(value))];
+};
+
+export const POLICY_SIGNATURE_ALGORITHM_DOCUMENTED_VALUES = withoutAliasedValues(
+  POLICY_SIGNATURE_ALGORITHM_TO_REQUEST,
+  SIGNATURE_ALGORITHM_OPTIONS
+);
+export const POLICY_KEY_ALGORITHM_DOCUMENTED_VALUES = withoutAliasedValues(
+  POLICY_KEY_ALGORITHM_TO_REQUEST,
+  KEY_ALGORITHM_OPTIONS
+);
+
 export enum CertExtensionCriticality {
   CRITICAL = "critical",
   NOT_CRITICAL = "not_critical"
@@ -390,6 +465,11 @@ export const CUSTOM_EXTENSION_PRESET_OIDS = {
   MS_CERTIFICATE_TEMPLATE_NAME: "1.3.6.1.4.1.311.20.2",
   MS_CERTIFICATE_TEMPLATE_INFORMATION: "1.3.6.1.4.1.311.21.7"
 } as const;
+
+export const MICROSOFT_AUTOENROLLMENT_EXTENSION_OIDS = [
+  CUSTOM_EXTENSION_PRESET_OIDS.NTDS_SID,
+  CUSTOM_EXTENSION_PRESET_OIDS.MS_CERTIFICATE_TEMPLATE_INFORMATION
+];
 
 export const MAX_CUSTOM_EXTENSIONS_PER_PROFILE = 10;
 
@@ -483,6 +563,40 @@ export const subjectAlternativeNameSchema = z.object({
     .max(PKI_TEXT_COLUMN_MAX_LENGTH, `SAN value cannot exceed ${PKI_TEXT_COLUMN_MAX_LENGTH} characters`)
 });
 
+// The item schema is a parameter so a route can add field descriptions without copying the list's limits.
+export const buildAltNamesSchema = <T extends z.ZodType<{ value: string }>>(item: T) =>
+  z
+    .array(item)
+    .max(100, "Cannot exceed 100 subject alternative names")
+    .refine(
+      (names) => names.map((san) => san.value).join(",").length <= PKI_ALT_NAMES_COLUMN_MAX_LENGTH,
+      `Subject alternative names cannot exceed ${PKI_ALT_NAMES_COLUMN_MAX_LENGTH} characters in total`
+    );
+
+export const customExtensionRequestSchema = z.object({
+  oid: certificateExtensionOidSchema,
+  value: customExtensionValueSchema.optional(),
+  critical: z.boolean().optional()
+});
+
+export const buildCustomExtensionsSchema = <T extends z.ZodType<{ oid: string }>>(item: T) =>
+  z
+    .array(item)
+    .max(MAX_CUSTOM_EXTENSIONS_PER_PROFILE)
+    .superRefine((extensions, ctx) => {
+      const seen = new Set<string>();
+      extensions.forEach((extension, index) => {
+        if (seen.has(extension.oid)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, "oid"],
+            message: `Duplicate custom extension for OID '${extension.oid}'. Each OID must appear only once.`
+          });
+        }
+        seen.add(extension.oid);
+      });
+    });
+
 export const certificateAttributesSchema = z.object({
   commonName: subjectAttributeSchema.nullish(),
   organization: subjectAttributeSchema.nullish(),
@@ -493,14 +607,7 @@ export const certificateAttributesSchema = z.object({
   domainComponents: domainComponentsSchema.nullish(),
   keyUsages: z.nativeEnum(CertKeyUsageType).array().max(20).optional(),
   extendedKeyUsages: z.nativeEnum(CertExtendedKeyUsageType).array().max(20).optional(),
-  altNames: z
-    .array(subjectAlternativeNameSchema)
-    .max(100, "Cannot exceed 100 subject alternative names")
-    .refine(
-      (names) => names.map((san) => san.value).join(",").length <= PKI_ALT_NAMES_COLUMN_MAX_LENGTH,
-      `Subject alternative names cannot exceed ${PKI_ALT_NAMES_COLUMN_MAX_LENGTH} characters in total`
-    )
-    .optional(),
+  altNames: buildAltNamesSchema(subjectAlternativeNameSchema).optional(),
   signatureAlgorithm: z.nativeEnum(CertSignatureAlgorithm).optional(),
   keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).optional(),
   ttl: z
@@ -519,27 +626,5 @@ export const certificateAttributesSchema = z.object({
       pathLength: z.number().int().min(0).max(255).optional()
     })
     .optional(),
-  customExtensions: z
-    .array(
-      z.object({
-        oid: certificateExtensionOidSchema,
-        value: customExtensionValueSchema.optional(),
-        critical: z.boolean().optional()
-      })
-    )
-    .max(MAX_CUSTOM_EXTENSIONS_PER_PROFILE)
-    .superRefine((extensions, ctx) => {
-      const seen = new Set<string>();
-      extensions.forEach((extension, index) => {
-        if (seen.has(extension.oid)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [index, "oid"],
-            message: `Duplicate custom extension for OID '${extension.oid}'. Each OID must appear only once.`
-          });
-        }
-        seen.add(extension.oid);
-      });
-    })
-    .optional()
+  customExtensions: buildCustomExtensionsSchema(customExtensionRequestSchema).optional()
 });

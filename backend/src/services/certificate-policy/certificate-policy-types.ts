@@ -86,7 +86,9 @@ export type TCertificatePolicyInsert = TPkiCertificatePoliciesInsert & {
   customExtensions?: TCustomExtensionRule[] | null;
 };
 
-export type TCertificatePolicyUpdate = Partial<Pick<TCertificatePolicy, "name" | "description">> & {
+export type TCertificatePolicyUpdate = Partial<
+  Pick<TCertificatePolicy, "name" | "description" | "allowWildcardCertificates">
+> & {
   subject?: TTemplateV2Policy["subject"] | null;
   sans?: TTemplateV2Policy["sans"] | null;
   keyUsages?: TTemplateV2Policy["keyUsages"] | null;
@@ -130,6 +132,7 @@ export interface TCertificateRequest {
 
 export interface TPolicyValidationOptions {
   skipRequired?: boolean;
+  issuerAddedExtensions?: TResolvedCustomExtension[];
   profileCustomExtensions?: TProfileCustomExtension[] | null;
 }
 
@@ -138,4 +141,5 @@ export interface TPolicyValidationResult {
   errors: string[];
   warnings: string[];
   resolvedCustomExtensions?: TResolvedCustomExtension[];
+  ttlExceedsMax?: boolean;
 }

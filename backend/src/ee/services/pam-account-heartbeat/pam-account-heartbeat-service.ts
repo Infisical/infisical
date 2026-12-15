@@ -1,14 +1,17 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { testBuiltConnectionWithGateway } from "@app/ee/services/gateway-v2/gateway-v2-fns";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ResourcePermissionPamResourceActions } from "@app/ee/services/permission/resource-permission";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import {
+  GatewayFailureKind,
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { testBuiltConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
 import { NotFoundError } from "@app/lib/errors";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
 import { logger } from "@app/lib/logger";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { isWindowsRotatableType, redactRotationError, TRotatableType } from "../pam-account-rotation/pam-rotation-fns";
@@ -29,7 +32,7 @@ import {
   validateCredentials
 } from "../pam-account/pam-account-schemas";
 import { PamAccountType, PamHeartbeatStatus, PamSshAuthMethod } from "../pam/pam-enums";
-import { checkAccountAccess, TActorContext } from "../pam/pam-permission";
+import { checkAccountAccess } from "../pam/pam-permission";
 import { TCheckAccountHeartbeatDTO, TPamHeartbeatResult } from "./pam-account-heartbeat-types";
 import {
   classifyCloudProbeError,
@@ -46,10 +49,15 @@ import {
 
 type TPamAccountHeartbeatServiceFactoryDep = {
   pamAccountDAL: TPamAccountDALFactory;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
-  permissionService: TPermissionServiceFactory;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertGatewayBindingInOrg">;
+  kmsDataKeyService: TKmsDataKeyService;
+  instanceConfigService: TInstanceConfigService;
+  pamPermissionService: TPamPermissionService;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   rotationHandlers?: typeof PAM_ROTATION_FACTORY_MAP;
 };
@@ -58,15 +66,17 @@ export type TPamAccountHeartbeatServiceFactory = ReturnType<typeof pamAccountHea
 
 export const pamAccountHeartbeatServiceFactory = ({
   pamAccountDAL,
-  gatewayV2Service,
-  gatewayPoolService,
-  kmsService,
-  permissionService,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayAttachService,
+  kmsDataKeyService,
+  instanceConfigService,
+  pamPermissionService,
   projectDAL,
   rotationHandlers = PAM_ROTATION_FACTORY_MAP
 }: TPamAccountHeartbeatServiceFactoryDep) => {
   const withCipher = async (projectId: string) =>
-    kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+    kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
   const decrypt = async (projectId: string, blob: Buffer): Promise<Record<string, unknown>> => {
     const { decryptor } = await withCipher(projectId);
@@ -152,7 +162,7 @@ export const pamAccountHeartbeatServiceFactory = ({
     const validateCloud = CLOUD_CONNECTION_VALIDATORS[accountType];
     if (validateCloud) {
       try {
-        await validateCloud({ connectionDetails, credentials, orgId });
+        await validateCloud({ connectionDetails, credentials, orgId, instanceConfigService });
         return { status: PamHeartbeatStatus.Healthy };
       } catch (err) {
         const status = classifyCloudProbeError(err);
@@ -160,7 +170,7 @@ export const pamAccountHeartbeatServiceFactory = ({
       }
     }
 
-    await gatewayPoolService.assertGatewayBindingInOrg({
+    await gatewayAttachService.assertGatewayBindingInOrg({
       gatewayId: account.gatewayId ?? account.templateGatewayId,
       gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
       orgId
@@ -192,7 +202,7 @@ export const pamAccountHeartbeatServiceFactory = ({
             gatewayId: account.gatewayId ?? account.templateGatewayId,
             gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId
           },
-          { gatewayV2Service, gatewayPoolService }
+          { gatewayConnectionService, gatewayRoutingService }
         );
       } catch (err) {
         const kind = (err as { gatewayFailureKind?: GatewayFailureKind | null }).gatewayFailureKind ?? null;
@@ -242,7 +252,7 @@ export const pamAccountHeartbeatServiceFactory = ({
       };
     }
 
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: account.gatewayId ?? account.templateGatewayId,
       gatewayPoolId:
         (account.gatewayId ?? account.templateGatewayId)
@@ -253,7 +263,12 @@ export const pamAccountHeartbeatServiceFactory = ({
       return { status: PamHeartbeatStatus.CannotCheck, message: "No gateway is attached to this account" };
     }
 
-    const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, HEARTBEAT_TIMEOUT_MS);
+    const result = await testBuiltConnectionWithGateway(
+      test,
+      gatewayId,
+      gatewayConnectionService,
+      HEARTBEAT_TIMEOUT_MS
+    );
 
     if (!result) {
       return { status: PamHeartbeatStatus.CannotCheck, message: "The gateway could not be reached" };
@@ -339,11 +354,11 @@ export const pamAccountHeartbeatServiceFactory = ({
 
     // ViewCredentials, not EditAccounts: this sends the credential wherever the account currently points.
     await checkAccountAccess(
-      permissionService,
+      pamPermissionService,
       account.id,
       account.folderId,
       projectId,
-      ResourcePermissionPamResourceActions.ViewCredentials,
+      PamResourcePermissionActions.ViewCredentials,
       ctx
     );
 
@@ -357,11 +372,11 @@ export const pamAccountHeartbeatServiceFactory = ({
     }
 
     await checkAccountAccess(
-      permissionService,
+      pamPermissionService,
       account.id,
       account.folderId,
       projectId,
-      ResourcePermissionPamResourceActions.ReadAccounts,
+      PamResourcePermissionActions.ReadAccounts,
       ctx
     );
 

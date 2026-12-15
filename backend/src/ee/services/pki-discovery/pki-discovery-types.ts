@@ -1,13 +1,18 @@
 import { z } from "zod";
 
-import { OrgServiceActor, TProjectPermission } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 
-import type { LinuxServerTargetConfigSchema, WindowsServerTargetConfigSchema } from "./pki-discovery-schemas";
+import type {
+  KubernetesTargetConfigSchema,
+  LinuxServerTargetConfigSchema,
+  WindowsServerTargetConfigSchema
+} from "./pki-discovery-schemas";
 
 export enum PkiDiscoveryType {
   Network = "network",
   LinuxServer = "linux-server",
-  WindowsServer = "windows-server"
+  WindowsServer = "windows-server",
+  Kubernetes = "kubernetes"
 }
 
 export enum WindowsCertificateStore {
@@ -70,6 +75,14 @@ export enum HostCertificateChainKind {
   Ca = "ca"
 }
 
+export enum KubernetesScanScopeStatus {
+  Ok = "ok",
+  Partial = "partial",
+  Forbidden = "forbidden",
+  Failed = "failed",
+  Skipped = "skipped"
+}
+
 export enum PkiDiscoveryScanStatus {
   Pending = "pending",
   Running = "running",
@@ -83,6 +96,7 @@ export enum PkiInstallationLocationType {
   Filesystem = "filesystem",
   Keystore = "keystore",
   OsStore = "os_store",
+  KubernetesSecret = "kubernetes_secret",
   Cloud = "cloud"
 }
 
@@ -111,7 +125,13 @@ export type TLinuxServerTargetConfig = z.infer<typeof LinuxServerTargetConfigSch
 
 export type TWindowsServerTargetConfig = z.infer<typeof WindowsServerTargetConfigSchema>;
 
-export type TPkiDiscoveryTargetConfig = TNetworkTargetConfig | TLinuxServerTargetConfig | TWindowsServerTargetConfig;
+export type TKubernetesTargetConfig = z.infer<typeof KubernetesTargetConfigSchema>;
+
+export type TPkiDiscoveryTargetConfig =
+  | TNetworkTargetConfig
+  | TLinuxServerTargetConfig
+  | TWindowsServerTargetConfig
+  | TKubernetesTargetConfig;
 
 export type TPkiInstallationLocationDetails = {
   ipAddress?: string;
@@ -128,6 +148,10 @@ export type TPkiInstallationLocationDetails = {
   storeName?: WindowsCertificateStore;
   thumbprint?: string;
   hasPrivateKey?: boolean;
+  clusterId?: string;
+  clusterName?: string;
+  namespace?: string;
+  secretName?: string;
 };
 
 export type TPkiInstallationMetadata = {
@@ -147,8 +171,7 @@ export type TCreatePkiDiscoveryDTO = {
   scanIntervalDays?: number;
   gatewayId?: string | null;
   gatewayPoolId?: string | null;
-  orgActor: OrgServiceActor;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TUpdatePkiDiscoveryDTO = {
   discoveryId: string;
@@ -160,37 +183,36 @@ export type TUpdatePkiDiscoveryDTO = {
   gatewayId?: string | null;
   gatewayPoolId?: string | null;
   isActive?: boolean;
-  orgActor: OrgServiceActor;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TDeletePkiDiscoveryDTO = {
   discoveryId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetPkiDiscoveryDTO = {
   discoveryId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TListPkiDiscoveriesDTO = {
   projectId: string;
   offset?: number;
   limit?: number;
   search?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TTriggerPkiDiscoveryScanDTO = {
   discoveryId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetLatestScanDTO = {
   discoveryId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetScanHistoryDTO = {
   discoveryId: string;
   offset?: number;
   limit?: number;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TListPkiInstallationsDTO = {
   projectId: string;
@@ -199,25 +221,25 @@ export type TListPkiInstallationsDTO = {
   offset?: number;
   limit?: number;
   search?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetPkiInstallationDTO = {
   installationId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TUpdatePkiInstallationDTO = {
   installationId: string;
   name?: string;
   keystorePassword?: string | null;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TDeletePkiInstallationDTO = {
   installationId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetPkiInstallationsByCertificateIdDTO = {
   certificateId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TScanTarget = {
   host: string;

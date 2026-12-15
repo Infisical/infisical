@@ -1,6 +1,10 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
@@ -8,7 +12,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue/queue-ser
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
@@ -17,6 +20,7 @@ import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-install
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { executeHostScan, LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
+import { KUBERNETES_SCAN } from "./pki-discovery-kubernetes-scan-fns";
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
@@ -31,16 +35,21 @@ type TPkiDiscoveryQueueFactoryDep = {
   pkiCertificateInstallationCertDAL: TPkiCertificateInstallationCertDALFactory;
   certificateDAL: TCertificateDALFactory;
   certificateBodyDAL: TCertificateBodyDALFactory;
-  projectDAL: Pick<TProjectDALFactory, "findOne" | "findById" | "updateById" | "transaction">;
-  kmsService: Pick<TKmsServiceFactory, "encryptWithKmsKey" | "generateKmsKey" | "createCipherPairWithDataKey">;
+  projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
 const SCAN_WORKER_CONCURRENCY = 3;
@@ -57,15 +66,17 @@ export const pkiDiscoveryQueueFactory = ({
   certificateDAL,
   certificateBodyDAL,
   projectDAL,
-  kmsService,
+  kmsDataKeyService,
+  kmsKeyService,
   appConnectionDAL,
   queueService,
   cronJob,
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
   telemetryService,
-  keyStore
+  keyStore,
+  auditLogService
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
     appConnectionDAL,
@@ -77,12 +88,14 @@ export const pkiDiscoveryQueueFactory = ({
     certificateDAL,
     certificateBodyDAL,
     projectDAL,
-    kmsService,
-    gatewayV2Service,
-    gatewayV2DAL,
-    gatewayPoolService,
+    kmsDataKeyService,
+    kmsKeyService,
+    gatewayConnectionService,
+    gatewayReadService,
+    gatewayRoutingService,
     telemetryService,
-    keyStore
+    keyStore,
+    auditLogService
   };
 
   const startPkiDiscoveryScanQueue = () => {
@@ -110,6 +123,9 @@ export const pkiDiscoveryQueueFactory = ({
                 break;
               case PkiDiscoveryType.WindowsServer:
                 await executeHostScan(discoveryId, WINDOWS_SERVER_SCAN, scanDeps);
+                break;
+              case PkiDiscoveryType.Kubernetes:
+                await executeHostScan(discoveryId, KUBERNETES_SCAN, scanDeps);
                 break;
               default:
                 throw new Error(`Unsupported discovery type: ${discoveryType as string}`);

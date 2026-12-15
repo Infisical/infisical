@@ -1,8 +1,7 @@
-import { EventModificationType } from "@app/services/event-outbox/event-definition";
-import { EventResultStatus, TEvent } from "@app/services/event-outbox/event-outbox-types";
+import { EventModificationType, EventResultStatus, TEvent } from "@app/domains/platform/events/ce/module";
+import { OrganizationModifiedEventV1 } from "@app/domains/platform/organizations/ce/module";
 
 import { LICENSE_ORG_DELETED_CONSUMER, licenseOrgDeletedConsumerFactory } from "./license-org-deleted-consumer";
-import { OrganizationModifiedEventV1 } from "./org-events";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },

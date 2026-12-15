@@ -1,4 +1,3 @@
-import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
 import {
   AccessScope,
   OrgMembershipRole,
@@ -9,22 +8,15 @@ import {
   TemporaryPermissionMode
 } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { agentVaultPersonalValueDALFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-dal";
-import { groupDALFactory } from "@app/ee/services/group/group-dal";
-import { removeIdentitiesFromGroup } from "@app/ee/services/group/group-fns";
 import { reapDeletedGroupFolderGrants } from "@app/ee/services/group/group-folder-grant-fns";
 import { identityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { userGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { pamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
-import { pamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { identityDALFactory } from "@app/services/identity/identity-dal";
-import { membershipDALFactory } from "@app/services/membership/membership-dal";
-import { membershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { membershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
-import { userDALFactory } from "@app/services/user/user-dal";
+
+import { settleGroupMembershipConsumers } from "../../testUtils/groups";
 
 const projectId = seedData1.project.id;
 const orgId = seedData1.organization.id;
@@ -192,7 +184,16 @@ describe("Identity folder access CRUD", () => {
     let directIdentityId: string;
     let firstGroup: { id: string; name: string; slug: string; orgId: string };
     let secondGroup: { id: string; name: string; slug: string; orgId: string };
-    let removalDeps: Omit<Parameters<typeof removeIdentitiesFromGroup>[0], "group" | "identityIds">;
+
+    const removeFromGroup = async (group: { id: string }, targetIdentityId: string) => {
+      const res = await testServer.inject({
+        method: "DELETE",
+        url: `/api/v1/groups/${group.id}/machine-identities/${targetIdentityId}`,
+        headers: authHeaders()
+      });
+      expect(res.statusCode).toBe(200);
+      await settleGroupMembershipConsumers();
+    };
 
     const createProjectGroup = async () => {
       const slug = `identity-folder-reap-grp-${alphaNumericNanoId(8)}`.toLowerCase();
@@ -219,23 +220,6 @@ describe("Identity folder access CRUD", () => {
     };
 
     beforeAll(async () => {
-      removalDeps = {
-        usageMeteringService: new FakeUsageMeteringService(),
-        identityDAL: identityDALFactory(testDb),
-        membershipDAL: membershipDALFactory(testDb),
-        groupDAL: groupDALFactory(testDb),
-        identityGroupMembershipDAL: identityGroupMembershipDALFactory(testDb),
-        userGroupMembershipDAL: userGroupMembershipDALFactory(testDb),
-        agentVaultPersonalValueDAL: agentVaultPersonalValueDALFactory(testDb),
-        additionalPrivilegeDAL: additionalPrivilegeDALFactory(testDb),
-        eventEmitter: { emit: async () => {} },
-        membershipRoleDAL: membershipRoleDALFactory(testDb),
-        pamAccountDAL: pamAccountDALFactory(testDb),
-        pamSessionDAL: pamSessionDALFactory(testDb),
-        userDAL: userDALFactory(testDb),
-        gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) }
-      };
-
       const [identity] = await testDb(TableName.Identity)
         .insert({ name: `identity-folder-reap-${alphaNumericNanoId(8)}`, orgId })
         .returning("*");
@@ -281,12 +265,12 @@ describe("Identity folder access CRUD", () => {
       expect(createRes.statusCode).toBe(200);
       const grantId = createRes.json().folderAccess.id;
 
-      await removeIdentitiesFromGroup({ ...removalDeps, group: firstGroup, identityIds: [reapIdentityId] });
+      await removeFromGroup(firstGroup, reapIdentityId);
 
       // still reaches the project through the second group, so the grant survives untouched
       expect(await testDb(TableName.AdditionalPrivilege).where({ id: grantId })).toHaveLength(1);
 
-      await removeIdentitiesFromGroup({ ...removalDeps, group: secondGroup, identityIds: [reapIdentityId] });
+      await removeFromGroup(secondGroup, reapIdentityId);
 
       expect(await testDb(TableName.AdditionalPrivilege).where({ id: grantId })).toEqual([]);
     });
@@ -301,7 +285,7 @@ describe("Identity folder access CRUD", () => {
       expect(createRes.statusCode).toBe(200);
       const grantId = createRes.json().folderAccess.id;
 
-      await removeIdentitiesFromGroup({ ...removalDeps, group: firstGroup, identityIds: [directIdentityId] });
+      await removeFromGroup(firstGroup, directIdentityId);
 
       expect(await testDb(TableName.AdditionalPrivilege).where({ id: grantId })).toHaveLength(1);
     });
@@ -401,6 +385,7 @@ describe("Identity folder access CRUD", () => {
         headers: authHeaders()
       });
       expect(res.statusCode).toBe(200);
+      await settleGroupMembershipConsumers();
     };
 
     beforeAll(async () => {

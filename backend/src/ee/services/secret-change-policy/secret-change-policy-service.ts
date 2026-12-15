@@ -1,12 +1,17 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
-import { ActionProjectType, ProjectVersion } from "@app/db/schemas";
+import { ProjectVersion } from "@app/db/schemas";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
-import { ProjectPermissionActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
+import {
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
+  TAutoApprovalConfig
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { assertPolicyTypeSupportsDelegatedApproval } from "@app/services/delegated-approval/delegated-approval-fns";
 
 import { RequestState } from "../secret-change-request/secret-change-request-types";
@@ -17,8 +22,10 @@ import {
   toSecretChangePolicy
 } from "./secret-change-policy-fns";
 import {
+  TCreateSapDTO,
   TSecretChangePolicy,
   TSecretChangePolicyEnvironment,
+  TSecretChangePolicyImport,
   TSecretChangePolicyMethods,
   TSecretChangePolicyServiceFactoryDep
 } from "./secret-change-policy-types";
@@ -36,8 +43,11 @@ export const secretChangePolicyServiceFactory = ({
   projectEnvDAL,
   projectDAL,
   userDAL,
-  permissionService,
-  licenseService
+  secretImportDAL,
+  folderDAL,
+  secretsPermissionService,
+  licenseService,
+  autoApprovalService
 }: TSecretChangePolicyServiceFactoryDep) => {
   const {
     findSecretChangePolicyById,
@@ -47,7 +57,8 @@ export const secretChangePolicyServiceFactory = ({
     resolveBypassers,
     resolveApproverUserIds,
     verifyPolicyActorsMembership,
-    updatePolicy
+    updatePolicy,
+    withAutoApproval
   } = secretChangePolicyFnsFactory({
     approvalPolicyDAL,
     approvalPolicyStepsDAL,
@@ -56,7 +67,8 @@ export const secretChangePolicyServiceFactory = ({
     approvalPolicySecretEnvironmentDAL,
     secretChangePolicyDAL,
     projectDAL,
-    userDAL
+    userDAL,
+    autoApprovalService
   });
 
   // Scoped to the actor's org so an id from another tenant reads as not found rather than forbidden.
@@ -71,12 +83,20 @@ export const secretChangePolicyServiceFactory = ({
     return toSecretChangePolicy(row);
   };
 
+  const $validateAutoApproval = (projectId: string, actor: TCreateSapDTO["actor"], config?: TAutoApprovalConfig) =>
+    config
+      ? autoApprovalService.validateConfig({
+          projectId,
+          config,
+          actor,
+          policyType: ApprovalPolicyType.SecretChange,
+          availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+        })
+      : undefined;
+
   const createSecretApprovalPolicy: TSecretChangePolicyMethods["createSecretApprovalPolicy"] = async ({
     name,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     approvals,
     approvers,
     bypassers,
@@ -86,8 +106,10 @@ export const secretChangePolicyServiceFactory = ({
     environments,
     enforcementLevel,
     allowedSelfApprovals,
+    enforceOnSecretImports,
     bypassForMachineIdentities,
-    delegatedApproval
+    delegatedApproval,
+    autoApproval
   }) => {
     if (delegatedApproval) assertPolicyTypeSupportsDelegatedApproval(ApprovalPolicyType.SecretChange);
 
@@ -96,18 +118,8 @@ export const secretChangePolicyServiceFactory = ({
     if (!groupApprovers.length && approvals > approvers.length)
       throw new BadRequestError({ message: "Approvals cannot be greater than approvers" });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Create,
-      ProjectPermissionSub.SecretApproval
-    );
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Create, subject: ProjectPermissionSub.SecretApproval });
 
     const project = await projectDAL.findById(projectId);
     if (!project) {
@@ -120,7 +132,7 @@ export const secretChangePolicyServiceFactory = ({
       });
     }
 
-    const plan = await licenseService.getPlan(actorOrgId);
+    const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.SecretApproval)) {
       throw new BadRequestError({
         message:
@@ -148,21 +160,35 @@ export const secretChangePolicyServiceFactory = ({
       groupApprovers,
       bypasserUserIds,
       groupBypassers,
-      orgId: actorOrgId,
+      orgId: actor.org.id,
       projectId
     });
 
-    return approvalPolicyDAL.transaction(async (tx) => {
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    const autoApprovalConfig = await $validateAutoApproval(projectId, actor, autoApproval);
+
+    const policy = await approvalPolicyDAL.transaction(async (tx) => {
+      await assertApprovalPolicyEnvironmentCapacity(
+        {
+          approvalPolicySecretEnvironmentDAL,
+          resourceLimits,
+          envs,
+          describe: (envSlug, max) =>
+            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
+        },
+        tx
+      );
+
       const doc = await approvalPolicyDAL.create(
         {
           projectId,
-          organizationId: actorOrgId,
+          organizationId: actor.org.id,
           type: ApprovalPolicyType.SecretChange,
           name,
           enforcementLevel,
           bypassForMachineIdentities,
           conditions: { version: 1, conditions: [] },
-          constraints: { version: 1, constraints: { allowedSelfApprovals } },
+          constraints: { version: 1, constraints: { allowedSelfApprovals, enforceOnSecretImports } },
           scopeType: null,
           scopeId: null
         },
@@ -199,18 +225,22 @@ export const secretChangePolicyServiceFactory = ({
         tx
       );
 
+      if (autoApprovalConfig) {
+        await autoApprovalService.replaceConfig(doc.id, autoApprovalConfig, tx);
+      }
+
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: doc.id }, tx);
-      return toSecretChangePolicy(row);
+      const [created] = await withAutoApproval([toSecretChangePolicy(row)], tx);
+      return created;
     });
+
+    return policy;
   };
 
   const updateSecretApprovalPolicy: TSecretChangePolicyMethods["updateSecretApprovalPolicy"] = async ({
     secretPolicyId,
     name,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     approvals,
     approvers,
     bypassers,
@@ -218,26 +248,21 @@ export const secretChangePolicyServiceFactory = ({
     environments,
     enforcementLevel,
     allowedSelfApprovals,
+    enforceOnSecretImports,
     bypassForMachineIdentities,
-    delegatedApproval
+    delegatedApproval,
+    autoApproval
   }) => {
     if (delegatedApproval) assertPolicyTypeSupportsDelegatedApproval(ApprovalPolicyType.SecretChange);
 
     const { groupApprovers, userApprovers, userApproverNames } = splitApprovers(approvers);
 
-    const policy = await $findSecretChangePolicyOrThrow(secretPolicyId, actorOrgId);
+    const policy = await $findSecretChangePolicyOrThrow(secretPolicyId, actor.org.id);
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: policy.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.SecretApproval);
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval });
 
-    const plan = await licenseService.getPlan(actorOrgId);
+    const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.SecretApproval)) {
       throw new BadRequestError({
         message:
@@ -267,48 +292,40 @@ export const secretChangePolicyServiceFactory = ({
       groupApprovers,
       bypasserUserIds,
       groupBypassers,
-      orgId: actorOrgId,
+      orgId: actor.org.id,
       projectId: policy.projectId
     });
 
+    const autoApprovalConfig = await $validateAutoApproval(policy.projectId, actor, autoApproval);
+
     return updatePolicy({
       policy,
+      resourceLimits: await getResourceLimits(licenseService, actor.org.id),
       name,
       approvals,
       secretPath,
       enforcementLevel,
       allowedSelfApprovals,
+      enforceOnSecretImports,
       bypassForMachineIdentities,
       requestedEnvs,
       approverCount: approvers.length,
       userApproverIds,
       groupApprovers,
       bypasserUserIds,
-      groupBypassers
+      groupBypassers,
+      autoApproval: autoApprovalConfig
     });
   };
 
   const deleteSecretApprovalPolicy: TSecretChangePolicyMethods["deleteSecretApprovalPolicy"] = async ({
     secretPolicyId,
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod
+    actor
   }) => {
-    const policy = await $findSecretChangePolicyOrThrow(secretPolicyId, actorOrgId);
+    const policy = await $findSecretChangePolicyOrThrow(secretPolicyId, actor.org.id);
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: policy.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Delete,
-      ProjectPermissionSub.SecretApproval
-    );
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
+    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.SecretApproval });
 
     await approvalPolicyDAL.transaction(async (tx) => {
       const lockedPolicy = await approvalPolicyDAL.findByIdForUpdate(policy.id, tx);
@@ -328,45 +345,26 @@ export const secretChangePolicyServiceFactory = ({
 
   const getSecretApprovalPolicyById: TSecretChangePolicyMethods["getSecretApprovalPolicyById"] = async ({
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     sapId
   }) => {
-    const policy = await $findSecretChangePolicyOrThrow(sapId, actorOrgId);
+    const policy = await $findSecretChangePolicyOrThrow(sapId, actor.org.id);
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: policy.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.SecretApproval);
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
 
-    return policy;
+    const [withRules] = await withAutoApproval([policy]);
+    return withRules;
   };
 
   const getSecretApprovalPolicyByProjectId: TSecretChangePolicyMethods["getSecretApprovalPolicyByProjectId"] = async ({
-    actorId,
     actor,
-    actorOrgId,
-    actorAuthMethod,
     projectId
   }) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.SecretApproval);
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
 
     const policies = await findSecretChangePoliciesByProjectId(projectId);
-    return policies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return withAutoApproval(policies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()));
   };
 
   const $findEnvPolicies = async (projectId: string, environment: string, tx?: Knex) => {
@@ -410,25 +408,119 @@ export const secretChangePolicyServiceFactory = ({
   const getSecretApprovalPolicyOfFolder: TSecretChangePolicyMethods["getSecretApprovalPolicyOfFolder"] = async ({
     projectId,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     environment,
     secretPath
   }) => {
-    await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     return getSecretApprovalPolicy(projectId, environment, secretPath);
   };
 
+  // Any project member reads the board, so it says only whether rules exist; the rules themselves stay
+  // behind Read on SecretApproval.
+  const getSecretApprovalPolicyBoard: TSecretChangePolicyMethods["getSecretApprovalPolicyBoard"] = async (dto) => {
+    const policy = await getSecretApprovalPolicyOfFolder(dto);
+    if (!policy) return undefined;
+    const stored = (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id);
+    return { ...policy, hasAutoApproval: Boolean(stored?.rules.length) };
+  };
+
+  // Imports from the same project in the folders this policy governs. A folder governed by a more specific
+  // policy is left out, since this one does not apply there.
+  const listSecretApprovalPolicyImports: TSecretChangePolicyMethods["listSecretApprovalPolicyImports"] = async ({
+    sapId,
+    isReplication,
+    actor
+  }) => {
+    const policy = await $findSecretChangePolicyOrThrow(sapId, actor.org.id);
+
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
+
+    const imports = await secretImportDAL.findSameProjectImportsByEnvIds(
+      policy.environments.map(({ id }) => id),
+      { isReplication }
+    );
+    if (!imports.length) return [];
+
+    const folders = await folderDAL.findSecretPathByFolderIds(policy.projectId, [
+      ...new Set(imports.map(({ folderId }) => folderId))
+    ]);
+    const folderPathById = new Map(
+      folders.filter(Boolean).map((folder) => [folder!.id, folder!.path] as [string, string])
+    );
+
+    const coveredImports: TSecretChangePolicyImport[] = [];
+    for (const env of policy.environments) {
+      // eslint-disable-next-line no-await-in-loop
+      const envPolicies = await findSecretChangePoliciesByEnvId(env.id);
+      imports
+        .filter(({ envId }) => envId === env.id)
+        .forEach((secretImport) => {
+          const folderPath = folderPathById.get(secretImport.folderId);
+          if (!folderPath) return;
+          if (resolvePolicyForPath(envPolicies, folderPath)?.id !== policy.id) return;
+          if (
+            !permission.can({
+              action: ProjectPermissionActions.Read,
+              subject: ProjectPermissionSub.SecretImports,
+              fields: { environment: env.slug, secretPath: folderPath }
+            })
+          ) {
+            return;
+          }
+          coveredImports.push({
+            id: secretImport.id,
+            environment: { slug: secretImport.environmentSlug, name: secretImport.environmentName },
+            secretPath: folderPath,
+            sourceEnvironment: { slug: secretImport.sourceEnvironmentSlug, name: secretImport.sourceEnvironmentName },
+            sourceSecretPath: secretImport.importPath,
+            isReplication: Boolean(secretImport.isReplication)
+          });
+        });
+    }
+    return coveredImports;
+  };
+
+  const getAutoApprovalCatalog: TSecretChangePolicyMethods["getAutoApprovalCatalog"] = async ({ actor, projectId }) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
+
+    return autoApprovalService.getCatalog({
+      projectId,
+      actor,
+      policyType: ApprovalPolicyType.SecretChange,
+      availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+    });
+  };
+
+  const listAutoApprovalOptions: TSecretChangePolicyMethods["listAutoApprovalOptions"] = async ({
+    actor,
+    projectId,
+    ...query
+  }) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    // Values are only picked while writing a policy, and someone creating one may not be able to edit others
+    if (
+      !permission.can({ action: ProjectPermissionActions.Create, subject: ProjectPermissionSub.SecretApproval }) &&
+      !permission.can({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval })
+    ) {
+      permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval });
+    }
+
+    return autoApprovalService.listOptions({
+      ...query,
+      projectId,
+      actor,
+      policyType: ApprovalPolicyType.SecretChange,
+      availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+    });
+  };
+
   return {
+    getAutoApprovalCatalog,
+    listAutoApprovalOptions,
+    listSecretApprovalPolicyImports,
     findSecretChangePolicyById,
     createSecretApprovalPolicy,
     updateSecretApprovalPolicy,
@@ -437,6 +529,7 @@ export const secretChangePolicyServiceFactory = ({
     getSecretApprovalPolicyByPaths,
     getSecretApprovalPolicyByProjectId,
     getSecretApprovalPolicyOfFolder,
+    getSecretApprovalPolicyBoard,
     getSecretApprovalPolicyById
   };
 };

@@ -1,0 +1,43 @@
+---
+title: "Encrypt data"
+description: "Encrypt data with a KMS key from the Python SDK."
+---
+
+`client.kms.encrypt_data()` encrypts data with a key in a [KMS](/documentation/platform/kms/overview) project.
+
+## Parameters
+
+<ResponseField name="key_id" type="str" required>
+  The ID of the key.
+</ResponseField>
+
+<ResponseField name="base64EncodedPlaintext" type="str" required>
+  The data to encrypt, encoded in base64.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="ciphertext" type="str">
+  The encrypted data, which [`decrypt_data`](/sdks/languages/python/kms/decrypt) takes.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+import base64
+
+ciphertext = client.kms.encrypt_data(
+    key_id="<key-id>",
+    base64EncodedPlaintext=base64.b64encode(b"4242 4242 4242 4242").decode(),
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"vnHhD3Lr7tYx0Q2Jm8hZbW5pK1cRf4sNq9aUeO6gT3yVdXlB0iEwCjM7zPkHuGs"
+```
+
+</ResponseExample>

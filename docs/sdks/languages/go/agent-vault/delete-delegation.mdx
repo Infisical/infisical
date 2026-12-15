@@ -1,0 +1,62 @@
+---
+title: "Delete a delegation"
+description: "Delete a machine identity's Agent Vault delegation with the Go SDK."
+---
+
+`client.AgentVault().Delegations().Delete()` stops a machine identity from creating sessions on behalf of users. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+The proxy refuses the sessions that the machine identity already created on behalf of users until a delegation covers those users again. To end those sessions for good, [revoke them](/sdks/languages/go/agent-vault/revoke-session).
+
+## Parameters
+
+<ResponseField name="machineIdentityID" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="options" type="infisical.AgentVaultProjectOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to delete the delegation from.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="delegation" type="infisical.AgentVaultDelegation">
+  The deleted delegation, without `MissingAccessBundles`.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+delegation, err := client.AgentVault().Delegations().Delete("<machine-identity-id>", infisical.AgentVaultProjectOptions{
+	ProjectID: "<project-id>",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "machineIdentity": {
+    "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+    "name": "deploy-bot"
+  },
+  "scope": "selected",
+  "users": [],
+  "groups": [
+    {
+      "id": "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+      "name": "platform-team",
+      "addedAt": "2026-12-02T13:00:00Z"
+    }
+  ],
+  "createdAt": "2026-11-20T10:00:00Z",
+  "updatedAt": "2026-12-02T13:10:00Z"
+}
+```
+
+</ResponseExample>

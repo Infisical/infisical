@@ -3,8 +3,10 @@ import { GeneralName, GeneralNames } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import type { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
@@ -12,15 +14,20 @@ import { TCaSigner } from "@app/services/certificate-authority/ca-signer";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import { getCaCertChains, getCaSigner } from "@app/services/certificate-authority/certificate-authority-fns";
+import {
+  getCaCertChain,
+  getCaCertChains,
+  getCaSigner
+} from "@app/services/certificate-authority/certificate-authority-fns";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { isCertChainValid } from "@app/services/certificate/certificate-fns";
+import {
+  containsCompositeCertificate,
+  getSerialNumberSpellings,
+  isCertChainValid
+} from "@app/services/certificate/certificate-fns";
 import { CertStatus } from "@app/services/certificate/certificate-types";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { getProjectKmsCertificateKeyId } from "@app/services/project/project-fns";
 
 const RA_CERT_VALIDITY_YEARS = 10;
 
@@ -125,9 +132,8 @@ type TGenerateScepRaCertificateDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find">;
-  projectDAL: Pick<TProjectDALFactory, "findOne" | "updateById" | "transaction">;
-  kmsService: Parameters<typeof getCaCertChains>[0]["kmsService"] &
-    Pick<TKmsServiceFactory, "generateKmsKey" | "encryptWithKmsKey">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
 };
 
@@ -141,18 +147,55 @@ export const SCEP_RA_CA_SIGNING_SUPPORTED_BY_CA_TYPE: Record<CaType, boolean> = 
   [CaType.ACME]: false,
   [CaType.DIGICERT]: false,
   [CaType.GODADDY]: false,
+  [CaType.ZEROSSL]: false,
   [CaType.AWS_ACM_PUBLIC_CA]: false
 };
 
 export const isScepRaCaSigningSupported = (caType: CaType): boolean =>
   SCEP_RA_CA_SIGNING_SUPPORTED_BY_CA_TYPE[caType] ?? false;
 
-export const resolveCaType = async (
+export const findCaWithType = async (
   caId: string | null | undefined,
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">
-): Promise<CaType> => {
+) => {
   const ca = caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(caId) : null;
-  return (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL;
+  return { ca, caType: (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL };
+};
+
+type TScepCaChainDeps = {
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
+};
+
+type TScepCa = {
+  internalCa?: { keyAlgorithm?: string | null; activeCaCertId?: string | null } | null;
+};
+
+export const inspectScepCa = async (ca: TScepCa, deps: TScepCaChainDeps) => {
+  if (isCompositeAlgorithm(ca.internalCa?.keyAlgorithm)) {
+    return {
+      unsupportedReason: `SCEP enrollment can't use this profile's certificate authority, because it has a composite key and SCEP clients only support RSA and ECDSA. Give the profile a certificate authority with an RSA or ECDSA key, or use a different enrollment method.`
+    };
+  }
+  if (!ca.internalCa?.activeCaCertId) return { unsupportedReason: null };
+
+  const activeCaCertChain = await getCaCertChain({ caCertId: ca.internalCa.activeCaCertId, ...deps });
+  return {
+    unsupportedReason: containsCompositeCertificate(activeCaCertChain.caCert, activeCaCertChain.caCertChain)
+      ? `SCEP enrollment can't use this profile's certificate authority, because its certificate chain has a composite certificate and SCEP clients only support RSA and ECDSA. Give the profile a certificate authority whose whole chain is RSA or ECDSA, or use a different enrollment method.`
+      : null,
+    activeCaCertChain
+  };
+};
+
+export const getScepUnsupportedReason = async (ca: TScepCa, deps: TScepCaChainDeps) =>
+  (await inspectScepCa(ca, deps)).unsupportedReason;
+
+export const assertCaSupportsScep = async (ca: TScepCa, deps: TScepCaChainDeps) => {
+  const reason = await getScepUnsupportedReason(ca, deps);
+  if (reason) throw new BadRequestError({ message: reason });
 };
 
 export const resolveScepRaSigning = async ({
@@ -164,7 +207,7 @@ export const resolveScepRaSigning = async ({
   requestedSignRaWithCa?: boolean;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
 }): Promise<{ signRaWithCa: boolean; raCaSigningSupported: boolean }> => {
-  const caType = await resolveCaType(caId, certificateAuthorityDAL);
+  const { caType } = await findCaWithType(caId, certificateAuthorityDAL);
   const raCaSigningSupported = isScepRaCaSigningSupported(caType);
   if (requestedSignRaWithCa === true && !raCaSigningSupported) {
     throw new BadRequestError({
@@ -179,8 +222,8 @@ const buildCaSignedRaCertificate = async (slug: string, caId: string, deps: TGen
     caId,
     certificateAuthorityDAL: deps.certificateAuthorityDAL,
     certificateAuthoritySecretDAL: deps.certificateAuthoritySecretDAL,
-    projectDAL: deps.projectDAL,
-    kmsService: deps.kmsService,
+    kmsDataKeyService: deps.kmsDataKeyService,
+    kmsKeyService: deps.kmsKeyService,
     caKeySourceService: deps.caKeySourceService
   });
 
@@ -188,8 +231,8 @@ const buildCaSignedRaCertificate = async (slug: string, caId: string, deps: TGen
     caId,
     certificateAuthorityDAL: deps.certificateAuthorityDAL,
     certificateAuthorityCertDAL: deps.certificateAuthorityCertDAL,
-    projectDAL: deps.projectDAL,
-    kmsService: deps.kmsService
+    kmsDataKeyService: deps.kmsDataKeyService,
+    kmsKeyService: deps.kmsKeyService
   });
   const activeChain = chains[chains.length - 1];
   if (!activeChain) {
@@ -241,12 +284,8 @@ export const generateAndEncryptScepRaCertificate = async ({
 }): Promise<{ certificatePem: string; expiresAt: Date; encryptedPrivateKey: Buffer }> => {
   const raCert = await generateScepRaCertificate({ slug, caId, signRaWithCa, deps });
 
-  const certificateManagerKmsId = await getProjectKmsCertificateKeyId({
-    projectId,
-    projectDAL: deps.projectDAL,
-    kmsService: deps.kmsService
-  });
-  const kmsEncryptor = await deps.kmsService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
+  const certificateManagerKmsId = await deps.kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+  const kmsEncryptor = await deps.kmsKeyService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
   const { cipherTextBlob } = await kmsEncryptor({ plainText: Buffer.from(raCert.privateKeyDer) });
 
   return { certificatePem: raCert.certificatePem, expiresAt: raCert.expiresAt, encryptedPrivateKey: cipherTextBlob };
@@ -259,18 +298,26 @@ export const isSignerCertIssuedByCa = async ({
   certificateDAL,
   certificateAuthorityCertDAL,
   certificateAuthorityDAL,
-  projectDAL,
-  kmsService
+  kmsDataKeyService,
+  kmsKeyService,
+  shouldThrowLookupErrors = false
 }: {
   signerCertDer: Buffer;
   signerCert?: x509.X509Certificate;
   caId: string;
-  certificateDAL: Pick<TCertificateDALFactory, "findOne" | "transaction">;
+  certificateDAL: Pick<TCertificateDALFactory, "findOneLiveFirst" | "transaction">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById">;
-  projectDAL: Pick<TProjectDALFactory, "findOne" | "updateById" | "transaction">;
-  kmsService: Pick<TKmsServiceFactory, "decryptWithKmsKey" | "generateKmsKey">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
+  shouldThrowLookupErrors?: boolean;
 }): Promise<boolean> => {
+  let lookupError: Error | undefined;
+  const lookUp = <T>(lookup: Promise<T>) =>
+    lookup.catch((error: Error) => {
+      lookupError = error;
+      throw error;
+    });
   try {
     const signerCert = providedSignerCert ?? new x509.X509Certificate(asNonSharedBuffer(signerCertDer));
 
@@ -278,13 +325,15 @@ export const isSignerCertIssuedByCa = async ({
       return false;
     }
 
-    const caCertChains = await getCaCertChains({
-      caId,
-      certificateAuthorityCertDAL,
-      certificateAuthorityDAL,
-      projectDAL,
-      kmsService
-    });
+    const caCertChains = await lookUp(
+      getCaCertChains({
+        caId,
+        certificateAuthorityCertDAL,
+        certificateAuthorityDAL,
+        kmsDataKeyService,
+        kmsKeyService
+      })
+    );
 
     const verifiedChains = await Promise.all(
       caCertChains.map(async (chain) => {
@@ -303,16 +352,19 @@ export const isSignerCertIssuedByCa = async ({
 
     // Check if the certificate has been revoked in the database
     // Use transaction to read from primary DB (not replica) since this is a security-critical check
-    const isRevoked = await certificateDAL.transaction(async (tx) => {
-      const storedCert = await certificateDAL.findOne(
-        {
-          serialNumber: signerCert.serialNumber,
-          caId
-        },
-        tx
-      );
-      return storedCert?.status === CertStatus.REVOKED;
-    });
+    const isRevoked = await lookUp(
+      certificateDAL.transaction(async (tx) => {
+        const revokedCert = await certificateDAL.findOneLiveFirst(
+          {
+            $in: { serialNumber: getSerialNumberSpellings(signerCert.serialNumber) },
+            caId,
+            status: CertStatus.REVOKED
+          },
+          tx
+        );
+        return Boolean(revokedCert);
+      })
+    );
 
     if (isRevoked) {
       return false;
@@ -320,6 +372,7 @@ export const isSignerCertIssuedByCa = async ({
 
     return true;
   } catch {
+    if (shouldThrowLookupErrors && lookupError) throw lookupError;
     return false;
   }
 };
@@ -333,7 +386,9 @@ export enum ScepRenewalDenyReason {
   SubjectAltNameMismatch = "subject-alt-name-mismatch"
 }
 
-export type TScepRenewalAuthResult = { authorized: true } | { authorized: false; reason: ScepRenewalDenyReason };
+export type TScepRenewalAuthResult =
+  | { authorized: true; isCsrSanMatch: boolean }
+  | { authorized: false; reason: ScepRenewalDenyReason };
 
 const DN_WHITESPACE_RE = new RE2("\\s+", "g");
 
@@ -421,6 +476,7 @@ export const evaluateScepRenewalAuthorization = ({
   csrSubjectName,
   signerCertSubjectName,
   csrSubjectAltNames,
+  csrCommonNameCopySubjectAltNames,
   signerCertSubjectAltNames
 }: {
   isValidSigner: boolean;
@@ -432,6 +488,7 @@ export const evaluateScepRenewalAuthorization = ({
   csrSubjectName: x509.Name;
   signerCertSubjectName: x509.Name;
   csrSubjectAltNames?: x509.Extension | null;
+  csrCommonNameCopySubjectAltNames?: x509.Extension | null;
   signerCertSubjectAltNames?: x509.Extension | null;
 }): TScepRenewalAuthResult => {
   if (!isValidSigner) {
@@ -454,8 +511,12 @@ export const evaluateScepRenewalAuthorization = ({
     return { authorized: false, reason: ScepRenewalDenyReason.SubjectMismatch };
   }
 
+  const signerCertSans = normalizeIssuedSubjectAltNames(signerCertSubjectAltNames);
+  const isCsrSanMatch = normalizeIssuedSubjectAltNames(csrSubjectAltNames) === signerCertSans;
   if (
-    normalizeIssuedSubjectAltNames(csrSubjectAltNames) !== normalizeIssuedSubjectAltNames(signerCertSubjectAltNames)
+    !isCsrSanMatch &&
+    (!csrCommonNameCopySubjectAltNames ||
+      normalizeIssuedSubjectAltNames(csrCommonNameCopySubjectAltNames) !== signerCertSans)
   ) {
     return { authorized: false, reason: ScepRenewalDenyReason.SubjectAltNameMismatch };
   }
@@ -473,7 +534,7 @@ export const evaluateScepRenewalAuthorization = ({
     }
   }
 
-  return { authorized: true };
+  return { authorized: true, isCsrSanMatch };
 };
 
 export const getScepCapabilities = ({ allowCertBasedRenewal }: { allowCertBasedRenewal: boolean }): string => {

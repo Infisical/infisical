@@ -1,0 +1,46 @@
+import { randomUUID } from "node:crypto";
+
+import { Actor } from "@app/domains/lib/actor-context";
+import { ActorType } from "@app/lib/auth/actor-types";
+
+import { TIdentityAttributeStore } from "../services/dependencies";
+import { InMemoryGrantStore } from "./in-memory-grant-store";
+
+export class InMemoryIdentityAttributeStore implements TIdentityAttributeStore {
+  constructor(private readonly grantStore: InMemoryGrantStore) {}
+
+  async replace({
+    orgId,
+    actor,
+    attributes
+  }: {
+    orgId: string;
+    actor: Actor;
+    attributes: { key: string; value: string }[];
+  }): Promise<void> {
+    await this.deleteForActor({ orgId, actor });
+    const now = new Date();
+    attributes.forEach(({ key, value }) => {
+      const id = randomUUID();
+      this.grantStore.rows.attributes.set(id, {
+        id,
+        orgId,
+        key,
+        value,
+        userId: actor.type === ActorType.USER ? actor.id : null,
+        identityId: actor.type === ActorType.IDENTITY ? actor.id : null,
+        createdAt: now,
+        updatedAt: now
+      });
+    });
+  }
+
+  async deleteForActor({ orgId, actor }: { orgId: string; actor: Actor }): Promise<void> {
+    [...this.grantStore.rows.attributes.values()]
+      .filter(
+        (row) =>
+          row.orgId === orgId && (actor.type === ActorType.USER ? row.userId === actor.id : row.identityId === actor.id)
+      )
+      .forEach((row) => this.grantStore.rows.attributes.delete(row.id));
+  }
+}

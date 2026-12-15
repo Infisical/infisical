@@ -63,7 +63,9 @@ export enum AgentVaultCredentialType {
 export enum AgentVaultOauthStatus {
   Connected = "connected",
   NeedsReauthorization = "needs-reauthorization",
-  NeedsAdditionalScopes = "needs-additional-scopes"
+  NeedsAdditionalScopes = "needs-additional-scopes",
+  // An OAuth variable with no sign-in yet, or one an edit disconnected.
+  NotConnected = "not-connected"
 }
 
 export enum AgentVaultOauthAuthorizationStatus {
@@ -76,6 +78,13 @@ export enum AgentVaultMemberType {
   User = "user",
   MachineIdentity = "machineIdentity",
   Group = "group"
+}
+
+// What a grant is on: a whole access bundle, or one service or skill on its own.
+export enum AgentVaultGrantTargetType {
+  AccessBundle = "access-bundle",
+  Service = "service",
+  Skill = "skill"
 }
 
 export enum AgentVaultTrafficPolicy {
@@ -111,6 +120,18 @@ export enum AgentVaultVariableScope {
   Personal = "personal"
 }
 
+/** A text variable holds a value. An OAuth variable holds a sign-in that services use as their credential. */
+export enum AgentVaultVariableType {
+  Text = "text",
+  OAuth = "oauth"
+}
+
+export enum AgentVaultOauthClientAuthMethod {
+  None = "none",
+  ClientSecretBasic = "client_secret_basic",
+  ClientSecretPost = "client_secret_post"
+}
+
 export enum AgentVaultSessionLogDecision {
   Brokered = "brokered",
   Passthrough = "passthrough",
@@ -133,4 +154,20 @@ export enum AgentVaultVariableReferenceField {
 export enum AgentVaultSessionLogStorageType {
   Default = "default",
   External = "external"
+}
+
+// The `error` the API gives a refused service or skill when a session is created, which the session form shows under
+// that field rather than in a toast.
+export enum AgentVaultSessionErrorCode {
+  ServiceNotGranted = "ServiceNotGranted",
+  SkillNotGranted = "SkillNotGranted",
+  ServiceHostConflict = "ServiceHostConflict"
+}
+
+// Why the proxy couldn't read an LLM request's tokens. The proxy may send a reason this frontend doesn't know yet.
+export enum AgentVaultLlmUnknownUsageReason {
+  StreamWithoutUsage = "stream_without_usage",
+  Incomplete = "incomplete",
+  Compressed = "compressed",
+  Unrecognized = "unrecognized"
 }

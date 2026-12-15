@@ -46,6 +46,8 @@ export type Project = {
   enforceEncryptedSecretManagerSecretMetadata: boolean;
   secretBlindIndexEnabled: boolean;
   isLegacyAdditionalPrivilegesEnabled: boolean;
+  // A built-in role's slug, or a custom role's id.
+  defaultMembershipRole: string;
 };
 
 export type TProjectNavigation = Pick<Project, "id" | "orgId" | "name" | "slug" | "type">;
@@ -75,21 +77,6 @@ export type ProjectDeletedEnv = ProjectEnv & {
 
 export type ProjectTag = { id: string; name: string; slug: string };
 
-export type NameWorkspaceSecretsDTO = {
-  projectId: string;
-  secretsToUpdate: {
-    secretName: string;
-    secretId: string;
-  }[];
-};
-
-export type TGetUpgradeProjectStatusDTO = {
-  projectId: string;
-  onSuccess?: (data?: { status: string }) => void;
-  enabled?: boolean;
-  refetchInterval?: number;
-};
-
 // mutation dto
 export type CreateWorkspaceDTO = {
   projectName: string;
@@ -111,6 +98,7 @@ export type UpdateProjectDTO = {
   autoCapitalization?: boolean;
   hasDeleteProtection?: boolean;
   enforceEncryptedSecretManagerSecretMetadata?: boolean;
+  defaultMembershipRoleSlug?: string;
 };
 
 export type UpdatePitVersionLimitDTO = { projectSlug: string; pitVersionLimit: number };

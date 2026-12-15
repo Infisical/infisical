@@ -1,3 +1,5 @@
+import type { FeedbackSurveySentProperties } from "./feedback";
+
 export const AnalyticsEvent = {
   SecretsOverviewViewed: "Secrets Overview Viewed",
   SecretsOverviewLoaded: "Secrets Overview Loaded",
@@ -11,7 +13,7 @@ export const AnalyticsEvent = {
   PaywallUpgradeClicked: "Paywall Upgrade Clicked",
   FolderAccessSheetOpened: "Folder Access Sheet Opened",
   FolderAccessAddSheetOpened: "Folder Access Add Sheet Opened",
-  FolderAccessGrantSheetOpened: "Folder Access Grant Sheet Opened",
+  FolderAccessChanged: "Folder Access Changed",
   SecretsAddResourceMenuOpened: "Secrets Add Resource Menu Opened",
   SecretsAddResourceActionSelected: "Secrets Add Resource Action Selected",
   ThemePreferenceChanged: "Theme Preference Changed",
@@ -20,7 +22,17 @@ export const AnalyticsEvent = {
   OnboardingResourceClicked: "Onboarding Resource Clicked",
   OnboardingDocumentationClicked: "Onboarding Documentation Clicked",
   SecretScanningOpened: "Secret Scanning Opened",
-  AgentVaultRedirectClicked: "Agent Vault Redirect Clicked"
+  AgentVaultRedirectClicked: "Agent Vault Redirect Clicked",
+  NativeIntegrationCreationBlockedModalViewed: "Native Integration Creation Blocked Modal Viewed",
+  SecretApprovalReviewSubmitted: "Secret Approval Review Submitted",
+  FeedbackSurveySent: "survey sent",
+  V4SwitchedOn: "V4 Switched On",
+  V4SwitchedOff: "V4 Switched Off",
+  V4DailySession: "V4 Daily Session",
+  V4ShoutViewed: "V4 Shout Viewed",
+  V4ShoutDismissed: "V4 Shout Dismissed",
+  V4WelcomeViewed: "V4 Welcome Viewed",
+  V4WelcomeDismissed: "V4 Welcome Dismissed"
 } as const;
 
 export type OverviewCountBucket = "0" | "1" | "2-5" | "6-20" | "21-100" | "101+";
@@ -144,21 +156,29 @@ type PaywallProperties = {
   plan: string;
 };
 
-export type FolderAccessSheetSource = "breadcrumb" | "folder_row";
+export type FolderAccessSheetSource = "overview_breadcrumb" | "overview_folder_row";
 
 type FolderAccessSheetOpenedProperties = {
   source: FolderAccessSheetSource;
   projectId: string;
 };
 
+export type FolderAccessAddSheetSource = "card_header" | "empty_state";
+
 type FolderAccessAddSheetOpenedProperties = {
+  source: FolderAccessAddSheetSource;
+  actorType: "user" | "identity";
   projectId: string;
 };
 
-export type FolderAccessGrantSheetSource = "card_header" | "empty_state";
+export type FolderAccessChangeSource =
+  | FolderAccessSheetSource
+  | "access_control_member"
+  | "access_control_identity";
 
-type FolderAccessGrantSheetOpenedProperties = {
-  source: FolderAccessGrantSheetSource;
+type FolderAccessChangedProperties = {
+  source: FolderAccessChangeSource;
+  action: "added" | "updated" | "removed";
   actorType: "user" | "identity";
   projectId: string;
 };
@@ -224,6 +244,28 @@ type AgentVaultRedirectClickedProperties = {
   action: AgentVaultRedirectAction;
 };
 
+type NativeIntegrationCreationBlockedModalViewedProperties = {
+  projectId: string;
+  projectType: string;
+};
+
+export type SecretApprovalReviewSubmittedProperties = {
+  projectId: string;
+  mode: "bulk" | "single";
+  decision: "approved" | "rejected";
+  requestCount: number;
+  entryPoint: "request-detail" | "bulk-review-sheet";
+  mergeRequested: boolean;
+};
+
+export type V4ExposureReason = "rollout" | "flag" | "rollout-and-flag";
+
+export type V4ShoutProperties = {
+  rolloutBucket: number;
+  rolloutPercentage: number;
+  exposure: V4ExposureReason;
+};
+
 export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.SecretsActivationModalViewed]: SecretsActivationProperties;
   [AnalyticsEvent.SecretsActivationModalMembersInvited]: SecretsActivationProperties & {
@@ -244,16 +286,42 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.PaywallUpgradeClicked]: PaywallProperties;
   [AnalyticsEvent.FolderAccessSheetOpened]: FolderAccessSheetOpenedProperties;
   [AnalyticsEvent.FolderAccessAddSheetOpened]: FolderAccessAddSheetOpenedProperties;
-  [AnalyticsEvent.FolderAccessGrantSheetOpened]: FolderAccessGrantSheetOpenedProperties;
+  [AnalyticsEvent.FolderAccessChanged]: FolderAccessChangedProperties;
   [AnalyticsEvent.SecretsAddResourceMenuOpened]: SecretsAddResourceMenuOpenedProperties;
   [AnalyticsEvent.SecretsAddResourceActionSelected]: SecretsAddResourceActionSelectedProperties;
   [AnalyticsEvent.BillingCancellationReasonSubmitted]: BillingCancellationReasonSubmittedProperties;
   [AnalyticsEvent.OnboardingResourceClicked]: OnboardingResourceClickedProperties;
   [AnalyticsEvent.SecretScanningOpened]: SecretScanningOpenedProperties;
   [AnalyticsEvent.AgentVaultRedirectClicked]: AgentVaultRedirectClickedProperties;
+  [AnalyticsEvent.NativeIntegrationCreationBlockedModalViewed]: NativeIntegrationCreationBlockedModalViewedProperties;
+  [AnalyticsEvent.SecretApprovalReviewSubmitted]: SecretApprovalReviewSubmittedProperties;
+  [AnalyticsEvent.FeedbackSurveySent]: FeedbackSurveySentProperties;
+  [AnalyticsEvent.V4SwitchedOn]: V4SwitchedProperties;
+  [AnalyticsEvent.V4SwitchedOff]: V4SwitchedProperties;
+  [AnalyticsEvent.V4DailySession]: Record<string, never>;
+  [AnalyticsEvent.V4ShoutViewed]: V4ShoutProperties;
+  [AnalyticsEvent.V4ShoutDismissed]: V4ShoutProperties;
+  [AnalyticsEvent.V4WelcomeViewed]: Record<string, never>;
+  [AnalyticsEvent.V4WelcomeDismissed]: Record<string, never>;
 };
 
 export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;
+
+export type UiVersion = "v4";
+
+export type V4SwitchSource =
+  | "settings-card"
+  | "account-menu"
+  | "top-bar"
+  | "shout"
+  | "legacy-notice"
+  | "other";
+
+export type V4SwitchedProperties = {
+  source: V4SwitchSource;
+  // True when the person had not chosen a UI and the default-to-v4 cohort was showing them v4.
+  defaulted: boolean;
+};
 
 export type ThemePreferenceChangedProperties = {
   source: "command-menu" | "navbar-toggle" | "profile-menu";

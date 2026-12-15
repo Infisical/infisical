@@ -1,15 +1,33 @@
 /* eslint-disable no-bitwise */
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { AsnConvert } from "@peculiar/asn1-schema";
 import * as asn1x509 from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
-import { beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { getCaCertChain, getCaCertChains } from "@app/services/certificate-authority/certificate-authority-fns";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import {
   decodeAsn1ChallengePasswordValue,
   evaluateScepRenewalAuthorization,
   extractScepChallengePassword,
+  getScepUnsupportedReason,
+  isSignerCertIssuedByCa,
   ScepRenewalDenyReason
 } from "./pki-scep-fns";
+
+vi.mock("@app/services/certificate-authority/certificate-authority-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/services/certificate-authority/certificate-authority-fns")>()),
+  getCaCertChain: vi.fn(),
+  getCaCertChains: vi.fn()
+}));
 
 // Builds a DER-encoded ASN.1 string (tag + length + value) like @peculiar/x509 surfaces the attribute value.
 const derString = (tag: number, value: string): Uint8Array => {
@@ -102,7 +120,8 @@ describe("evaluateScepRenewalAuthorization", () => {
     csrSanExt,
     signerSanExt,
     csrForwardedToCa,
-    priorCsrSanExt
+    priorCsrSanExt,
+    csrCommonNameCopySans
   }: {
     csrSubject: string;
     signerSubject: string;
@@ -112,6 +131,7 @@ describe("evaluateScepRenewalAuthorization", () => {
     signerSanExt?: x509.Extension | null;
     csrForwardedToCa?: boolean;
     priorCsrSanExt?: x509.Extension | null;
+    csrCommonNameCopySans?: x509.JsonGeneralName[];
   }) =>
     evaluateScepRenewalAuthorization({
       isValidSigner: true,
@@ -122,18 +142,21 @@ describe("evaluateScepRenewalAuthorization", () => {
       csrSubjectName: new x509.Name(csrSubject),
       signerCertSubjectName: new x509.Name(signerSubject),
       csrSubjectAltNames: csrSanExt ?? (csrSans ? new x509.SubjectAlternativeNameExtension(csrSans) : null),
+      csrCommonNameCopySubjectAltNames: csrCommonNameCopySans
+        ? new x509.SubjectAlternativeNameExtension(csrCommonNameCopySans)
+        : null,
       signerCertSubjectAltNames:
         signerSanExt ?? (signerSans ? new x509.SubjectAlternativeNameExtension(signerSans) : null)
     });
 
   test("authorizes a renewal whose CSR identity matches the signer certificate", () => {
-    expect(authorize({ csrSubject: "CN=device-01,OU=eng", signerSubject: "CN=device-01,OU=eng" })).toEqual({
+    expect(authorize({ csrSubject: "CN=device-01,OU=eng", signerSubject: "CN=device-01,OU=eng" })).toMatchObject({
       authorized: true
     });
   });
 
   test("still authorizes when the two subjects differ only by case and whitespace", () => {
-    expect(authorize({ csrSubject: "CN=Device-01,  OU=Eng", signerSubject: "CN=device-01,OU=eng" })).toEqual({
+    expect(authorize({ csrSubject: "CN=Device-01,  OU=Eng", signerSubject: "CN=device-01,OU=eng" })).toMatchObject({
       authorized: true
     });
   });
@@ -180,6 +203,27 @@ describe("evaluateScepRenewalAuthorization", () => {
     ).toEqual({ authorized: false, reason: ScepRenewalDenyReason.SubjectAltNameMismatch });
   });
 
+  test("authorizes a SAN-less CSR whose certificate carries the common name the profile default added", () => {
+    expect(
+      authorize({
+        csrSubject: "CN=device-01.example.com",
+        signerSubject: "CN=device-01.example.com",
+        signerSans: [{ type: "dns", value: "device-01.example.com" }],
+        csrCommonNameCopySans: [{ type: "dns", value: "device-01.example.com" }]
+      })
+    ).toEqual({ authorized: true, isCsrSanMatch: false });
+  });
+
+  test("still authorizes a SAN-less CSR whose certificate predates the common name default, and keeps it SAN-less", () => {
+    expect(
+      authorize({
+        csrSubject: "CN=device-01.example.com",
+        signerSubject: "CN=device-01.example.com",
+        csrCommonNameCopySans: [{ type: "dns", value: "device-01.example.com" }]
+      })
+    ).toEqual({ authorized: true, isCsrSanMatch: true });
+  });
+
   test("authorizes matching SAN sets regardless of entry order", () => {
     expect(
       authorize({
@@ -194,7 +238,7 @@ describe("evaluateScepRenewalAuthorization", () => {
           { type: "dns", value: "B.example.com" }
         ]
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   const sanExtensionFromGeneralNames = (names: asn1x509.GeneralName[]): x509.Extension => {
@@ -241,7 +285,7 @@ describe("evaluateScepRenewalAuthorization", () => {
           upnGeneralName(new asn1x509.DirectoryString({ utf8String: "user@corp.local" }))
         ])
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   test("authorizes an internal-CA renewal whose CSR keeps a SAN entry issuance strips", () => {
@@ -255,7 +299,7 @@ describe("evaluateScepRenewalAuthorization", () => {
         ]),
         signerSanExt: sanExtensionFromGeneralNames([dnsGeneralName("d.example.com")])
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   test("denies the same CSR when the CA receives it verbatim", () => {
@@ -288,7 +332,7 @@ describe("evaluateScepRenewalAuthorization", () => {
         signerSanExt: sanExtensionFromGeneralNames(names),
         csrForwardedToCa: true
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   test("denies a renewal that adds a supported SAN the certificate does not have", () => {
@@ -345,7 +389,7 @@ describe("evaluateScepRenewalAuthorization", () => {
         ]),
         signerSanExt: sanExtensionFromGeneralNames([dnsGeneralName("w.example.com")])
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   // An external CA may add names of its own (ADCS stamps a GUID otherName); that must not
@@ -362,7 +406,7 @@ describe("evaluateScepRenewalAuthorization", () => {
         ]),
         csrForwardedToCa: true
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   test("authorizes an unchanged forwarded renewal when the CA dropped the entry from the certificate", () => {
@@ -380,7 +424,7 @@ describe("evaluateScepRenewalAuthorization", () => {
         priorCsrSanExt: deviceCsrSan,
         csrForwardedToCa: true
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   test("authorizes a forwarded renewal that repeats an entry the CA itself added to the certificate", () => {
@@ -394,7 +438,7 @@ describe("evaluateScepRenewalAuthorization", () => {
         priorCsrSanExt: sanExtensionFromGeneralNames([dnsGeneralName("w.example.com")]),
         csrForwardedToCa: true
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   test("denies a forwarded renewal adding an entry that is in neither the original CSR nor the certificate", () => {
@@ -455,7 +499,7 @@ describe("evaluateScepRenewalAuthorization", () => {
         csrSubjectName: new x509.Name("CN=device-01"),
         signerCertSubjectName: new x509.Name("CN=device-01")
       })
-    ).toEqual({ authorized: true });
+    ).toMatchObject({ authorized: true });
   });
 
   test("denies when the signer certificate was deleted", () => {
@@ -495,5 +539,160 @@ describe("evaluateScepRenewalAuthorization", () => {
         signerCertSubjectName: new x509.Name("CN=device-01")
       })
     ).toEqual({ authorized: false, reason: ScepRenewalDenyReason.InvalidSigner });
+  });
+});
+
+describe("isSignerCertIssuedByCa", () => {
+  let signerCert: x509.X509Certificate;
+  let expiredSignerCert: x509.X509Certificate;
+
+  const createSignerCert = async (notAfter: Date) =>
+    x509.X509CertificateGenerator.createSelfSigned({
+      serialNumber: "0a1b2c3d",
+      name: "CN=device-01",
+      notBefore: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      notAfter,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" },
+      keys: await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+    });
+
+  const check = (cert: x509.X509Certificate, shouldThrowLookupErrors?: boolean) =>
+    isSignerCertIssuedByCa({
+      signerCertDer: Buffer.from(cert.rawData),
+      signerCert: cert,
+      caId: "ca-id",
+      certificateDAL: { findOne: vi.fn(), transaction: vi.fn() },
+      certificateAuthorityCertDAL: { find: vi.fn(), findById: vi.fn() },
+      certificateAuthorityDAL: { findById: vi.fn() },
+      projectDAL: { findOne: vi.fn(), updateById: vi.fn(), transaction: vi.fn() },
+      kmsService: { decryptWithKmsKey: vi.fn(), generateKmsKey: vi.fn() },
+      shouldThrowLookupErrors
+    } as unknown as Parameters<typeof isSignerCertIssuedByCa>[0]);
+
+  beforeAll(async () => {
+    x509.cryptoProvider.set(globalThis.crypto);
+    signerCert = await createSignerCert(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    expiredSignerCert = await createSignerCert(new Date(Date.now() - 1000));
+  });
+
+  test("treats a failure to load the CA chain as an invalid signer by default", async () => {
+    vi.mocked(getCaCertChains).mockRejectedValueOnce(new Error("connection terminated"));
+
+    await expect(check(signerCert)).resolves.toBe(false);
+  });
+
+  test("passes on a failure to load the CA chain when asked to", async () => {
+    vi.mocked(getCaCertChains).mockRejectedValueOnce(new Error("connection terminated"));
+
+    await expect(check(signerCert, true)).rejects.toThrow("connection terminated");
+  });
+
+  test("still treats an expired signer as invalid without a lookup when asked to pass on lookup failures", async () => {
+    vi.mocked(getCaCertChains).mockClear();
+
+    await expect(check(expiredSignerCert, true)).resolves.toBe(false);
+    expect(getCaCertChains).not.toHaveBeenCalled();
+  });
+
+  test("treats a signer no CA certificate verifies as invalid when asked to pass on lookup failures", async () => {
+    vi.mocked(getCaCertChains).mockResolvedValueOnce([]);
+
+    await expect(check(signerCert, true)).resolves.toBe(false);
+  });
+});
+
+describe("getScepUnsupportedReason", () => {
+  const deps = {
+    certificateAuthorityDAL: { findById: vi.fn() },
+    certificateAuthorityCertDAL: { findById: vi.fn() },
+    kmsDataKeyService: {} as TKmsDataKeyService,
+    kmsKeyService: {} as TKmsKeyService
+  };
+  const pems: Record<string, string> = {};
+  let isPqcOpensslAvailable = false;
+
+  beforeAll(async () => {
+    await initializePqcSupport();
+    isPqcOpensslAvailable = await verifyPqcOpenSSLAvailability();
+    const issue = async (name: string) => {
+      const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify"
+      ])) as CryptoKeyPair;
+      const cert = await x509.X509CertificateGenerator.createSelfSigned({
+        name,
+        keys,
+        signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+      });
+      return cert.toString("pem");
+    };
+    pems.intermediate = await issue("CN=Intermediate CA");
+    pems.classicalRoot = await issue("CN=Classical Root CA");
+    if (isPqcOpensslAvailable) {
+      const { tests } = JSON.parse(
+        readFileSync(join(__dirname, "../../../lib/crypto/pqc/composite/fixtures/rfc10073-vectors.json"), "utf8")
+      ) as { tests: { tcId: string; x5c: string }[] };
+      const compositeDer = Buffer.from(
+        tests.find(({ tcId }) => tcId === "id-MLDSA44-ECDSA-P256-SHA256")!.x5c,
+        "base64"
+      );
+      pems.compositeRoot = new x509.X509Certificate(compositeDer).toString("pem");
+    }
+  });
+
+  afterAll(() => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+  });
+
+  const classicalCa = {
+    name: "issuing-ca",
+    internalCa: { keyAlgorithm: CertKeyAlgorithm.ECDSA_P256, activeCaCertId: "ca-cert-1" }
+  };
+
+  test("refuses a composite CA without reading its chain", async () => {
+    vi.mocked(getCaCertChain).mockClear();
+
+    await expect(
+      getScepUnsupportedReason(
+        {
+          internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, activeCaCertId: "x" }
+        },
+        deps
+      )
+    ).resolves.toMatch("can't use this profile's certificate authority, because it has a composite key");
+    expect(getCaCertChain).not.toHaveBeenCalled();
+  });
+
+  test("allows a CA with no certificate installed yet", async () => {
+    vi.mocked(getCaCertChain).mockClear();
+
+    await expect(
+      getScepUnsupportedReason({ internalCa: { keyAlgorithm: CertKeyAlgorithm.RSA_2048 } }, deps)
+    ).resolves.toBeNull();
+    expect(getCaCertChain).not.toHaveBeenCalled();
+  });
+
+  test("allows a classical CA whose chain is classical", async () => {
+    vi.mocked(getCaCertChain).mockResolvedValueOnce({
+      caId: "ca-1",
+      caCert: pems.intermediate,
+      caCertChain: pems.classicalRoot
+    } as Awaited<ReturnType<typeof getCaCertChain>>);
+
+    await expect(getScepUnsupportedReason(classicalCa, deps)).resolves.toBeNull();
+    expect(getCaCertChain).toHaveBeenLastCalledWith(expect.objectContaining({ caCertId: "ca-cert-1" }));
+  });
+
+  test("refuses a classical CA with a composite certificate in its chain", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    vi.mocked(getCaCertChain).mockResolvedValueOnce({
+      caId: "ca-1",
+      caCert: pems.intermediate,
+      caCertChain: pems.compositeRoot
+    } as Awaited<ReturnType<typeof getCaCertChain>>);
+
+    await expect(getScepUnsupportedReason(classicalCa, deps)).resolves.toMatch(
+      "its certificate chain has a composite certificate"
+    );
   });
 });

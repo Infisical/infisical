@@ -1,6 +1,6 @@
 import { AuditLogEventClass } from "../auditLogSettings/types";
 import { CaStatus } from "../ca";
-import { CertStatus, CrlReason } from "../certificates/enums";
+import { CertificateRevocationSource, CertStatus, CrlReason } from "../certificates/enums";
 import { IdentityTrustedIp } from "../identities/types";
 import { PkiItemType } from "../pkiCollections/constants";
 import { WorkflowIntegration } from "../workflowIntegrations/types";
@@ -24,6 +24,7 @@ export type TGetAuditLogsFilter = {
   actor?: string; // user ID format
   secretPath?: string;
   secretKey?: string;
+  certificate?: string;
   startDate: Date;
   endDate: Date;
   limit: number;
@@ -103,6 +104,11 @@ export interface EstAccountActor {
   metadata: EstAccountActorMetadata;
 }
 
+export interface MicrosoftAutoenrollmentAccountActor {
+  type: ActorType.MICROSOFT_AUTOENROLLMENT_ACCOUNT;
+  metadata: { profileId: string };
+}
+
 export interface AgentVaultProxyActor {
   type: ActorType.AGENT_VAULT_PROXY;
   metadata: { agentVaultProxyId: string };
@@ -118,6 +124,7 @@ export type Actor =
   | AcmeProfileActor
   | AcmeAccountActor
   | EstAccountActor
+  | MicrosoftAutoenrollmentAccountActor
   | AgentVaultProxyActor;
 
 interface GetSecretsEvent {
@@ -730,6 +737,10 @@ interface DeleteCert {
     deletionAllowedReason?: string;
     applicationId?: string | null;
     applicationName?: string | null;
+    approvalRequestId?: string;
+    approvalPolicyName?: string;
+    requesterName?: string;
+    requesterEmail?: string;
   };
 }
 
@@ -740,6 +751,78 @@ interface RevokeCert {
     cn: string;
     serialNumber: string;
     revocationReason?: CrlReason;
+    approvalRequestId?: string;
+    requesterName?: string;
+    requesterEmail?: string;
+    crlWarning?: string;
+    source?: CertificateRevocationSource;
+  };
+}
+
+interface RequestCertRevocation {
+  type: EventType.REQUEST_CERT_REVOCATION;
+  metadata: {
+    certId: string;
+    cn: string;
+    serialNumber: string;
+    applicationId?: string | null;
+    applicationName?: string | null;
+    revocationReason: CrlReason;
+    approvalRequestId: string;
+    requesterName: string;
+    requesterEmail: string;
+    approvalPolicyId: string;
+    approvalPolicyName: string;
+  };
+}
+
+interface CertRevocationFailed {
+  type: EventType.CERT_REVOCATION_FAILED;
+  metadata: {
+    certId: string;
+    cn: string;
+    serialNumber: string;
+    applicationId: string;
+    applicationName?: string | null;
+    revocationReason: CrlReason;
+    approvalRequestId: string;
+    requesterName: string;
+    requesterEmail: string;
+    error: string;
+  };
+}
+
+interface RequestCertDeletion {
+  type: EventType.REQUEST_CERT_DELETION;
+  metadata: {
+    certId: string;
+    cn: string;
+    friendlyName?: string | null;
+    serialNumber: string;
+    applicationId?: string | null;
+    applicationName?: string | null;
+    approvalRequestId: string;
+    requesterName: string;
+    requesterEmail: string;
+    approvalPolicyId: string;
+    approvalPolicyName: string;
+  };
+}
+
+interface CertDeletionFailed {
+  type: EventType.CERT_DELETION_FAILED;
+  metadata: {
+    certId: string;
+    cn: string;
+    friendlyName?: string | null;
+    serialNumber: string;
+    applicationId: string;
+    applicationName?: string | null;
+    approvalRequestId: string;
+    approvalPolicyName?: string;
+    requesterName: string;
+    requesterEmail?: string;
+    error: string;
   };
 }
 
@@ -1049,6 +1132,7 @@ interface SecretFolderAccessEventMetadata {
   environment: string;
   secretPath: string;
   permission: string;
+  isPermissionRecursive?: boolean;
   userId?: string;
   identityId?: string;
   isTemporary: boolean;
@@ -1137,6 +1221,10 @@ export type Event =
   | GetCert
   | DeleteCert
   | RevokeCert
+  | RequestCertRevocation
+  | CertRevocationFailed
+  | RequestCertDeletion
+  | CertDeletionFailed
   | GetCertBody
   | GetCertPrivateKey
   | GetCertBundle
@@ -1185,4 +1273,29 @@ export type AuditLog = {
   updatedAt: string;
   projectName?: string;
   projectId?: string;
+};
+
+export type TGenerateAuditLogFilterDTO = {
+  prompt: string;
+  projectId?: string;
+  timezone: string;
+  currentFilters: { property: string; value: string }[];
+};
+
+export type TGeneratedAuditLogFilter = {
+  filter: {
+    eventType: EventType[];
+    actorType: ActorType | null;
+    actor: string | null;
+    userAgentType: UserAgentType | null;
+    environment: string | null;
+    secretPath: string | null;
+    secretKey: string | null;
+    certificate: string | null;
+    startDate: string | null;
+    endDate: string | null;
+  };
+  actorName: string | null;
+  relativeTimeRange: string | null;
+  refinesCurrentSearch: boolean;
 };

@@ -1,8 +1,8 @@
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { SnowflakeProvider } from "@app/ee/services/dynamic-secret/providers/snowflake";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
-import { TGatewayPoolServiceFactory } from "../../gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
 import { AwsElastiCacheDatabaseProvider } from "./aws-elasticache";
 import { AwsIamProvider } from "./aws-iam";
 import { AwsMemoryDbDatabaseProvider } from "./aws-memorydb";
@@ -22,8 +22,10 @@ import { MilvusProvider } from "./milvus";
 import { DynamicSecretProviders, TDynamicProviderFns } from "./models";
 import { MongoAtlasProvider } from "./mongo-atlas";
 import { MongoDBProvider } from "./mongo-db";
+import { NeonProvider } from "./neon";
 import { OAuth2Provider } from "./oauth2";
 import { OpenRouterProvider } from "./openrouter";
+import { PlanetScaleProvider } from "./planetscale";
 import { RabbitMqProvider } from "./rabbit-mq";
 import { RedisDatabaseProvider } from "./redis";
 import { SapAseProvider } from "./sap-ase";
@@ -35,18 +37,20 @@ import { TotpProvider } from "./totp";
 import { VerticaProvider } from "./vertica";
 
 type TBuildDynamicSecretProviderDTO = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
+  instanceConfigService: TInstanceConfigService;
 };
 
 export const buildDynamicSecretProviders = ({
-  gatewayV2Service,
-  gatewayPoolService,
-  projectDAL
+  gatewayConnectionService,
+  gatewayRoutingService,
+  projectDAL,
+  instanceConfigService
 }: TBuildDynamicSecretProviderDTO): Record<DynamicSecretProviders, TDynamicProviderFns> => ({
-  [DynamicSecretProviders.SqlDatabase]: SqlDatabaseProvider({ gatewayV2Service, gatewayPoolService }),
-  [DynamicSecretProviders.Clickhouse]: ClickhouseProvider({ gatewayV2Service, gatewayPoolService }),
+  [DynamicSecretProviders.SqlDatabase]: SqlDatabaseProvider({ gatewayConnectionService, gatewayRoutingService }),
+  [DynamicSecretProviders.Clickhouse]: ClickhouseProvider({ gatewayConnectionService, gatewayRoutingService }),
   [DynamicSecretProviders.Cassandra]: CassandraProvider(),
   [DynamicSecretProviders.AwsIam]: AwsIamProvider(),
   [DynamicSecretProviders.Redis]: RedisDatabaseProvider(),
@@ -57,22 +61,27 @@ export const buildDynamicSecretProviders = ({
   [DynamicSecretProviders.ElasticSearch]: ElasticSearchProvider(),
   [DynamicSecretProviders.RabbitMq]: RabbitMqProvider(),
   [DynamicSecretProviders.AzureEntraID]: AzureEntraIDProvider(),
-  [DynamicSecretProviders.AzureSqlDatabase]: AzureSqlDatabaseProvider({ gatewayV2Service, gatewayPoolService }),
+  [DynamicSecretProviders.AzureSqlDatabase]: AzureSqlDatabaseProvider({
+    gatewayConnectionService,
+    gatewayRoutingService
+  }),
   [DynamicSecretProviders.Ldap]: LdapProvider(),
   [DynamicSecretProviders.SapHana]: SapHanaProvider(),
   [DynamicSecretProviders.Snowflake]: SnowflakeProvider(),
   [DynamicSecretProviders.Totp]: TotpProvider(),
   [DynamicSecretProviders.SapAse]: SapAseProvider(),
-  [DynamicSecretProviders.Kubernetes]: KubernetesProvider({ gatewayV2Service, gatewayPoolService }),
-  [DynamicSecretProviders.Vertica]: VerticaProvider({ gatewayV2Service, gatewayPoolService }),
-  [DynamicSecretProviders.GcpIam]: GcpIamProvider({ projectDAL }),
+  [DynamicSecretProviders.Kubernetes]: KubernetesProvider({ gatewayConnectionService, gatewayRoutingService }),
+  [DynamicSecretProviders.Vertica]: VerticaProvider({ gatewayConnectionService, gatewayRoutingService }),
+  [DynamicSecretProviders.GcpIam]: GcpIamProvider({ projectDAL, instanceConfigService }),
   [DynamicSecretProviders.Github]: GithubProvider(),
   [DynamicSecretProviders.Couchbase]: CouchbaseProvider(),
-  [DynamicSecretProviders.Milvus]: MilvusProvider({ gatewayV2Service, gatewayPoolService }),
+  [DynamicSecretProviders.Milvus]: MilvusProvider({ gatewayConnectionService, gatewayRoutingService }),
   [DynamicSecretProviders.Ssh]: SshProvider(),
   [DynamicSecretProviders.IbmApiConnect]: IbmApiConnectProvider(),
   [DynamicSecretProviders.Tailscale]: TailscaleProvider(),
   [DynamicSecretProviders.OAuth2]: OAuth2Provider(),
   [DynamicSecretProviders.Kafka]: KafkaProvider(),
-  [DynamicSecretProviders.OpenRouter]: OpenRouterProvider()
+  [DynamicSecretProviders.OpenRouter]: OpenRouterProvider(),
+  [DynamicSecretProviders.Neon]: NeonProvider(),
+  [DynamicSecretProviders.PlanetScale]: PlanetScaleProvider()
 });

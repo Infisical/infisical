@@ -1,11 +1,12 @@
 import { Knex } from "knex";
 import net from "net";
+import { z } from "zod";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
+import { EventBusServiceEvents } from "@app/ee/services/event-bus/event-bus-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -98,7 +99,7 @@ export const sendPamSessionCancellationSignal = ({
   actorId,
   actorType = ActorType.USER,
   actorEmail,
-  gatewayV2Service
+  gatewayConnectionService
 }: {
   sessionId: string;
   gatewayId: string;
@@ -106,11 +107,11 @@ export const sendPamSessionCancellationSignal = ({
   actorId: string;
   actorType?: ActorType.USER | ActorType.IDENTITY;
   actorEmail: string;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
 }) => {
   void (async () => {
     try {
-      const certs = await gatewayV2Service.getPAMConnectionDetails({
+      const certs = await gatewayConnectionService.getPAMConnectionDetails({
         gatewayId,
         sessionId,
         accountType: accountType as PamAccountType,
@@ -126,7 +127,7 @@ export const sendPamSessionCancellationSignal = ({
         );
         return;
       }
-      await withGatewayV2Proxy(
+      await gatewayConnectionService.withProxy(
         (port) =>
           new Promise<void>((resolve, reject) => {
             // The ALPN signal is the connection itself, so the tunnel must outlive the forward.
@@ -148,6 +149,16 @@ export const sendPamSessionCancellationSignal = ({
   })();
 };
 
+export const PamSessionTerminatedEventSchema = z.object({ sessionId: z.string().uuid() });
+export type TPamSessionTerminatedEvent = z.infer<typeof PamSessionTerminatedEventSchema>;
+
+// Not awaited so a stalled Redis cannot delay cancellation; browser sessions still notice on their next keepalive.
+export const publishPamSessionTerminated = (eventBusService: Pick<TEventBusService, "publish">, sessionId: string) => {
+  void eventBusService
+    .publish<TPamSessionTerminatedEvent>(EventBusServiceEvents.PamSessionTerminated, { sessionId })
+    .catch((err) => logger.error(err, `Failed to publish PAM session termination [sessionId=${sessionId}]`));
+};
+
 // Flips a set of session rows to terminated and returns the callback that cuts their live tunnels. The
 // two halves are deliberately separate: the row update is undone by a rollback, the ALPN signal is not.
 // A caller inside a transaction that can still fail (account deletion, which can be blocked by the
@@ -159,14 +170,16 @@ export const terminatePamSessions = async ({
   actorId,
   actorEmail,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
+  eventBusService,
   tx
 }: {
   sessions: { id: string; gatewayId?: string | null; accountType: string }[];
   actorId: string;
   actorEmail: string;
   pamSessionDAL: Pick<TPamSessionDALFactory, "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
+  eventBusService: Pick<TEventBusService, "publish">;
   tx?: Knex;
 }) => {
   // One statement rather than one per session: callers run this inside a transaction, holding a connection.
@@ -183,6 +196,7 @@ export const terminatePamSessions = async ({
 
   return () => {
     for (const session of sessions) {
+      publishPamSessionTerminated(eventBusService, session.id);
       if (session.gatewayId) {
         sendPamSessionCancellationSignal({
           sessionId: session.id,
@@ -190,7 +204,7 @@ export const terminatePamSessions = async ({
           accountType: session.accountType,
           actorId,
           actorEmail,
-          gatewayV2Service
+          gatewayConnectionService
         });
       }
     }

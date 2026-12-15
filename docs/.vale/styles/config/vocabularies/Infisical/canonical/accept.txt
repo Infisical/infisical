@@ -65,6 +65,7 @@ winget
 Node.js
 Python
 Ruby
+Perl
 Java
 Golang
 Rust
@@ -159,12 +160,15 @@ CodeBuild
 CodePipeline
 Azure Key Vault
 Azure App Configuration
+Azure Blob Storage
 Azure DevOps
 Azure SQL Database
 Entra ID
 Microsoft Teams
 Microsoft SQL Server
 Microsoft Intune
+Microsoft Autoenrollment
+Group Policy
 Jamf Pro
 Ivanti
 WinRM
@@ -179,6 +183,7 @@ DNSCache
 Dataplane
 Dataplane V2
 Cloud SQL
+Cloud Load Balancing
 Cloud Run
 Cloud 66
 
@@ -205,6 +210,8 @@ Railway
 Qovery
 Northflank
 Portainer
+Coolify
+Buildkite
 Fly.io
 DigitalOcean
 Cloudflare
@@ -219,6 +226,7 @@ Convex
 Hasura
 Hasura Cloud
 PlanetScale
+Vitess
 Databricks
 Snowflake
 Snowsight
@@ -229,6 +237,7 @@ Checkly
 Camunda
 Salesforce
 ServiceNow
+incident.io
 Backstage
 Cribl
 Splunk
@@ -309,6 +318,7 @@ Sigstore
 Fortanix
 Thales
 Luna
+Luna Cloud HSM
 SunPKCS11
 SEKM
 NGINX
@@ -349,6 +359,7 @@ Sentinel
 Elasticsearch
 Cassandra
 Couchbase
+Neon
 RabbitMQ
 Vertica
 Milvus
@@ -459,6 +470,10 @@ ECS
 EdDSA
 EFS
 EKS
+AMI(?:s)?
+Auto Mode
+Nitro Sandbox(?:es)?
+Nitro Enclaves
 ELB
 ALB
 EST
@@ -469,6 +484,7 @@ FQDN(?:s)?
 GCM
 GKE
 GPG
+GPU(?:s)?
 GUID(?:s)?
 HIPAA
 HMAC
@@ -710,3 +726,11 @@ gVisor
 
 # --- Surfaced by the Agent Vault E2B guide ---
 SOCKS5
+
+# --- Surfaced by the Agent Vault guide catalog ---
+Ashby
+Droplet
+ZeroSSL
+
+# --- Surfaced by the Vercel sandbox guide ---
+nftables

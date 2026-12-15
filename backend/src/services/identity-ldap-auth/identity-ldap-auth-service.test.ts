@@ -1,9 +1,10 @@
-import { createMongoAbility } from "@casl/ability";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { testLDAPConfig } from "@app/ee/services/ldap-config/ldap-fns";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { ConflictError } from "@app/lib/errors";
 
 import { identityLdapAuthServiceFactory } from "./identity-ldap-auth-service";
@@ -16,9 +17,7 @@ vi.mock("../super-admin/super-admin-fns", () => ({
   validateIdentityUpdateForSuperAdminPrivileges: vi.fn()
 }));
 
-vi.mock("@app/ee/services/ldap-config/ldap-fns", () => ({
-  testLDAPConfig: vi.fn().mockResolvedValue(true)
-}));
+const ldapClient = { testConnection: vi.fn().mockResolvedValue(true) };
 
 const ORG_ID = "org-id";
 const IDENTITY_ID = "identity-id";
@@ -73,6 +72,7 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
   };
 
   const service = identityLdapAuthServiceFactory({
+    ldapClient,
     identityAccessTokenDAL: { delete: vi.fn() },
     identityDAL: { findById: vi.fn(), findOne: vi.fn().mockResolvedValue({ id: IDENTITY_ID }) },
     identityLdapAuthDAL,
@@ -89,14 +89,16 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
       machineIdentityAuthTemplates: true,
       ipAllowlisting: true
     }),
-    permissionService: {
+    orgPermissionService: {
       getOrgPermission: vi
         .fn()
-        .mockResolvedValue({ permission: createMongoAbility([{ action: "manage", subject: "all" }]) }),
-      getProjectPermission: vi.fn(),
-      getActorGrantAbilities: vi.fn().mockResolvedValue([])
+        .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] })),
+      getGrantPermissions: vi.fn().mockResolvedValue([])
     },
-    kmsService: {
+    projectPermissionService: { getProjectPermission: vi.fn(), getGrantPermissions: vi.fn().mockResolvedValue([]) },
+    secretsPermissionService: { getFolderGrantPermissions: vi.fn().mockResolvedValue([]) },
+    actorGrantsService: { getActorGrants: vi.fn() },
+    kmsDataKeyService: {
       createCipherPairWithDataKey: vi.fn().mockResolvedValue({
         encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }),
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
@@ -105,7 +107,6 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
     identityAuthTemplateDAL,
     keyStore: {},
     orgDAL: {
-      findById: vi.fn().mockResolvedValue({ id: ORG_ID, shouldUseNewPrivilegeSystem: true }),
       findOne: vi.fn(),
       findEffectiveOrgMembership: vi.fn()
     },
@@ -117,14 +118,14 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
     eventEmitter: { emit: vi.fn() }
   } as unknown as Parameters<typeof identityLdapAuthServiceFactory>[0]);
 
-  return { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow };
+  return { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow, storedAuthRow };
 };
 
 const baseActor = {
-  actor: "user",
-  actorId: "actor-id",
-  actorAuthMethod: undefined,
-  actorOrgId: ORG_ID
+  actor: {
+    principal: { type: ActorType.USER, id: "actor-id" },
+    org: { id: ORG_ID, shouldUseNewPrivilegeSystem: true }
+  } as unknown as TActorContext
 };
 
 const attachWithTemplate = (service: ReturnType<typeof createService>["service"]) =>
@@ -140,12 +141,15 @@ const attachWithTemplate = (service: ReturnType<typeof createService>["service"]
   } as unknown as Parameters<typeof service.attachLdapAuth>[0]);
 
 describe("identityLdapAuthServiceFactory template lock", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ldapClient.testConnection.mockReset().mockResolvedValue(true);
+  });
 
   it("tests the LDAP connection before the transaction opens and locks the template before inserting", async () => {
     const { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow } = createService();
     const order: string[] = [];
-    vi.mocked(testLDAPConfig).mockImplementation(async () => {
+    ldapClient.testConnection.mockImplementation(async () => {
       order.push("ldap-test");
       return true;
     });
@@ -213,5 +217,52 @@ describe("identityLdapAuthServiceFactory template lock", () => {
     } as unknown as Parameters<typeof service.updateLdapAuth>[0]);
 
     expect(identityAuthTemplateDAL.findByIdForShare).not.toHaveBeenCalled();
+  });
+});
+
+describe("identityLdapAuthServiceFactory access token TTL on update", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const update = (service: ReturnType<typeof createService>["service"], ttls: Record<string, number>) =>
+    service.updateLdapAuth({
+      ...baseActor,
+      identityId: IDENTITY_ID,
+      ...ttls
+    } as unknown as Parameters<typeof service.updateLdapAuth>[0]);
+
+  it("keeps an explicit max TTL of 0 instead of checking against the stored max", async () => {
+    const { service, identityLdapAuthDAL } = createService({ identityAuthMethods: [IdentityAuthMethod.LDAP_AUTH] });
+
+    await update(service, { accessTokenTTL: 86400, accessTokenMaxTTL: 0 });
+
+    expect(identityLdapAuthDAL.updateById).toHaveBeenCalledWith(
+      "ldap-auth-id",
+      expect.objectContaining({ accessTokenTTL: 86400, accessTokenMaxTTL: 0 }),
+      expect.anything()
+    );
+  });
+
+  it("still rejects a TTL above the stored max TTL when the max TTL is omitted", async () => {
+    const { service, identityLdapAuthDAL } = createService({ identityAuthMethods: [IdentityAuthMethod.LDAP_AUTH] });
+
+    await expect(update(service, { accessTokenTTL: 86400 })).rejects.toThrow(
+      "Access token TTL cannot be greater than max TTL"
+    );
+    expect(identityLdapAuthDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  it("skips the TTL check when the update sends no TTL values", async () => {
+    const { service, identityLdapAuthDAL, storedAuthRow } = createService({
+      identityAuthMethods: [IdentityAuthMethod.LDAP_AUTH]
+    });
+    identityLdapAuthDAL.findOne.mockResolvedValueOnce({
+      ...storedAuthRow,
+      accessTokenTTL: 86400,
+      accessTokenMaxTTL: 3600
+    });
+
+    await update(service, { accessTokenNumUsesLimit: 5 });
+
+    expect(identityLdapAuthDAL.updateById).toHaveBeenCalled();
   });
 });

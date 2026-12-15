@@ -268,6 +268,7 @@ export const useGetProjectSecretsOverview = (
     includeSecretRotations,
     includeHoneyTokens,
     includeProxiedServices,
+    includeImportDetails,
     environments
   }: TGetDashboardProjectSecretsOverviewDTO,
   options?: Omit<
@@ -303,6 +304,7 @@ export const useGetProjectSecretsOverview = (
       includeSecretRotations,
       includeHoneyTokens,
       includeProxiedServices,
+      includeImportDetails,
       environments
     }),
     queryFn: async () => {
@@ -323,6 +325,7 @@ export const useGetProjectSecretsOverview = (
         includeSecretRotations,
         includeHoneyTokens,
         includeProxiedServices,
+        includeImportDetails,
         environments
       });
 

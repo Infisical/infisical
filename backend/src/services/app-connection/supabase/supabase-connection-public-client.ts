@@ -1,11 +1,10 @@
 /* eslint-disable no-await-in-loop */
 /* eslint-disable class-methods-use-this */
-import { AxiosInstance, AxiosRequestConfig, AxiosResponse, HttpStatusCode } from "axios";
+import { AxiosRequestConfig, AxiosResponse, HttpStatusCode } from "axios";
 
-import { createRequestClient } from "@app/lib/config/request";
 import { delay } from "@app/lib/delay";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 
 import { SupabaseConnectionMethod } from "./supabase-connection-constants";
 import { TSupabaseConnectionConfig, TSupabaseProject, TSupabaseSecret } from "./supabase-connection-types";
@@ -48,26 +47,17 @@ export function getSupabaseRatelimiter(response: AxiosResponse): {
 }
 
 class SupabasePublicClient {
-  private client: AxiosInstance;
-
-  constructor() {
-    this.client = createRequestClient({
-      headers: {
-        "Content-Type": "application/json"
-      }
-    });
-  }
-
   async send<T>(
     connection: TSupabaseConnectionConfig,
     config: AxiosRequestConfig,
     retryAttempt = 0
   ): Promise<T | undefined> {
-    const response = await this.client.request<T>({
+    const response = await safeRequest.request<T>({
       ...config,
+      url: config.url as string,
       baseURL: await getSupabaseInstanceUrl(connection),
       validateStatus: (status) => (status >= 200 && status < 300) || status === HttpStatusCode.TooManyRequests,
-      headers: getSupabaseAuthHeaders(connection)
+      headers: { "Content-Type": "application/json", ...getSupabaseAuthHeaders(connection) }
     });
 
     const limiter = getSupabaseRatelimiter(response);

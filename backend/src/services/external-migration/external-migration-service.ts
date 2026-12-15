@@ -1,29 +1,36 @@
 import { MongoAbility, subject } from "@casl/ability";
 
-import { ActionProjectType, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
+import { OrgMembershipRole } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService,
+  getMissingGatewayMessage
+} from "@app/domains/platform/gateway/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSecretActions,
+  ProjectPermissionSet,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import {
   AuditLogInfo,
   EventType,
   SecretApprovalEvent,
   TAuditLogServiceFactory
 } from "@app/ee/services/audit-log/audit-log-types";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
-  ProjectPermissionActions,
-  ProjectPermissionSecretActions,
-  ProjectPermissionSet,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
-import { OrgServiceActor } from "@app/lib/types";
+import { toGenericPermission } from "@app/lib/types";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnection } from "../app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
@@ -150,7 +157,8 @@ const $assertVaultImportCreatePermissions = ({
 };
 
 type TExternalMigrationServiceFactoryDep = {
-  permissionService: TPermissionServiceFactory;
+  orgPermissionService: TOrgPermissionService;
+  secretsPermissionService: TSecretsPermissionService;
   secretService: TSecretServiceFactory;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   externalMigrationQueue: TExternalMigrationQueueFactory;
@@ -159,37 +167,39 @@ type TExternalMigrationServiceFactoryDep = {
     "connectAppConnectionById" | "validateAppConnectionUsageById"
   >;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveEffectiveGatewayId" | "resolveAttachableGatewayFromPool" | "pickHealthyGateway"
-  >;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "pickHealthyGateway">;
+  gatewayAttachService: Pick<TGatewayAttachService, "resolveAttachableGatewayFromPool">;
   folderService: Pick<TSecretFolderServiceFactory, "createManyFolders">;
   folderDAL: Pick<TSecretFolderDALFactory, "transaction" | "findByManySecretPath">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TExternalMigrationServiceFactory = ReturnType<typeof externalMigrationServiceFactory>;
 
 export const externalMigrationServiceFactory = ({
-  permissionService,
+  orgPermissionService,
+  secretsPermissionService,
   externalMigrationQueue,
   userDAL,
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
+  gatewayAttachService,
   secretService,
   auditLogService,
   appConnectionService,
   folderService,
   folderDAL,
-  projectEnvDAL
+  projectEnvDAL,
+  licenseService
 }: TExternalMigrationServiceFactoryDep) => {
   const getGatewayDetails = async (connection: THCVaultConnection) => {
     let gatewayDetails: TGatewayDetails | undefined;
 
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
@@ -207,7 +217,7 @@ export const externalMigrationServiceFactory = ({
       // eslint-disable-next-line no-nested-ternary
       const targetPort = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
 
-      const gatewayV2Details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+      const gatewayV2Details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
         gatewayId: effectiveGatewayId,
         targetHost,
         targetPort
@@ -227,40 +237,25 @@ export const externalMigrationServiceFactory = ({
     return gatewayDetails;
   };
 
-  const importEnvKeyData = async ({
-    decryptionKey,
-    encryptedJson,
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod
-  }: TImportEnvKeyDataDTO) => {
+  const importEnvKeyData = async ({ decryptionKey, encryptedJson, actor }: TImportEnvKeyDataDTO) => {
     if (crypto.isFipsModeEnabled()) {
       throw new BadRequestError({ message: "EnvKey migration is not supported when running in FIPS mode." });
     }
 
-    const { hasRole } = await permissionService.getOrgPermission({
-      actorId,
-      actor,
-      orgId: actorOrgId,
-      actorOrgId,
-      actorAuthMethod,
-      scope: OrganizationActionScope.Any
-    });
-    if (!hasRole(OrgMembershipRole.Admin)) {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    if (!permission.hasRole({ slug: OrgMembershipRole.Admin })) {
       throw new ForbiddenRequestError({ message: "Only admins can import data" });
     }
 
+    const actorId = actor.principal.id;
+    const actorOrgId = actor.org.id;
     const user = await userDAL.findById(actorId);
     const json = await decryptEnvKeyDataFn(decryptionKey, encryptedJson);
     const envKeyData = await parseEnvKeyDataFn(json);
 
     const stringifiedJson = JSON.stringify({
       data: envKeyData,
-      actor,
-      actorId,
-      actorOrgId,
-      actorAuthMethod
+      ...toGenericPermission(actor)
     });
 
     recordLegacyRootKeyUsageMetric({ operation: "encrypt", surface: "external_migration" });
@@ -284,24 +279,16 @@ export const externalMigrationServiceFactory = ({
     vaultUrl,
     gatewayId,
     gatewayPoolId,
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod
+    actor
   }: TImportVaultDataDTO) => {
-    const { hasRole } = await permissionService.getOrgPermission({
-      actorId,
-      actor,
-      orgId: actorOrgId,
-      actorOrgId,
-      actorAuthMethod,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    if (!hasRole(OrgMembershipRole.Admin)) {
+    if (!permission.hasRole({ slug: OrgMembershipRole.Admin })) {
       throw new ForbiddenRequestError({ message: "Only admins can import data" });
     }
 
+    const actorId = actor.principal.id;
+    const actorOrgId = actor.org.id;
     const user = await userDAL.findById(actorId);
 
     if (gatewayId && gatewayPoolId) {
@@ -310,21 +297,21 @@ export const externalMigrationServiceFactory = ({
 
     let effectiveGatewayId: string | null = gatewayId ?? null;
     if (gatewayId) {
-      const gatewayV2 = await gatewayV2DAL.find({ id: gatewayId, orgId: actorOrgId }, { limit: 1 });
+      const gatewayV2 = await gatewayReadService.findGatewayById({ gatewayId, orgId: actorOrgId });
 
       // Ensure gatewayId is part of the actor's org
-      if (!gatewayV2.length) {
+      if (!gatewayV2) {
         throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
       }
     }
 
     if (gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actorOrgId,
-        actor: { type: actor, id: actorId, orgId: actorOrgId, authMethod: actorAuthMethod }
+        actor
       });
-      const picked = await gatewayPoolService.pickHealthyGateway(gatewayPoolId);
+      const picked = await gatewayRoutingService.pickHealthyGateway(gatewayPoolId);
       effectiveGatewayId = picked.id;
     }
 
@@ -338,16 +325,13 @@ export const externalMigrationServiceFactory = ({
         orgId: actorOrgId
       },
       {
-        gatewayV2Service
+        gatewayConnectionService
       }
     );
 
     const stringifiedJson = JSON.stringify({
       data: vaultData,
-      actor,
-      actorId,
-      actorOrgId,
-      actorAuthMethod
+      ...toGenericPermission(actor)
     });
 
     recordLegacyRootKeyUsageMetric({ operation: "encrypt", surface: "external_migration" });
@@ -364,23 +348,10 @@ export const externalMigrationServiceFactory = ({
     });
   };
 
-  const hasCustomVaultMigration = async ({
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    provider
-  }: THasCustomVaultMigrationDTO) => {
-    const { hasRole } = await permissionService.getOrgPermission({
-      actorId,
-      actor,
-      orgId: actorOrgId,
-      actorOrgId,
-      actorAuthMethod,
-      scope: OrganizationActionScope.Any
-    });
+  const hasCustomVaultMigration = async ({ actor, provider }: THasCustomVaultMigrationDTO) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    if (!hasRole(OrgMembershipRole.Admin)) {
+    if (!permission.hasRole({ slug: OrgMembershipRole.Admin })) {
       throw new ForbiddenRequestError({ message: "Only admins can check custom migration status" });
     }
 
@@ -390,16 +361,16 @@ export const externalMigrationServiceFactory = ({
       });
     }
 
-    return actorOrgId in vaultMigrationTransformMappings;
+    return actor.org.id in vaultMigrationTransformMappings;
   };
 
-  const getVaultNamespaces = async ({ actor, connectionId }: { actor: OrgServiceActor; connectionId: string }) => {
+  const getVaultNamespaces = async ({ actor, connectionId }: { actor: TActorContext; connectionId: string }) => {
     const connection = await appConnectionService.connectAppConnectionById<THCVaultConnection>(
       AppConnection.HCVault,
       connectionId,
       actor
     );
-    return listHCVaultNamespaces(connection, gatewayV2Service);
+    return listHCVaultNamespaces(connection, gatewayConnectionService);
   };
 
   const getVaultPolicies = async ({
@@ -407,7 +378,7 @@ export const externalMigrationServiceFactory = ({
     namespace,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     connectionId: string;
   }) => {
@@ -419,7 +390,7 @@ export const externalMigrationServiceFactory = ({
 
     const gatewayDetails = await getGatewayDetails(connection);
 
-    return listHCVaultPolicies(namespace, connection, gatewayV2Service, gatewayDetails);
+    return listHCVaultPolicies(namespace, connection, gatewayConnectionService, gatewayDetails);
   };
 
   const getVaultMounts = async ({
@@ -427,7 +398,7 @@ export const externalMigrationServiceFactory = ({
     namespace,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     connectionId: string;
   }) => {
@@ -439,7 +410,7 @@ export const externalMigrationServiceFactory = ({
 
     const gatewayDetails = await getGatewayDetails(connection);
 
-    return listHCVaultMounts(connection, gatewayV2Service, namespace, gatewayDetails);
+    return listHCVaultMounts(connection, gatewayConnectionService, namespace, gatewayDetails);
   };
 
   const getVaultSecretPaths = async ({
@@ -448,7 +419,7 @@ export const externalMigrationServiceFactory = ({
     mountPath,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     mountPath: string;
     connectionId: string;
@@ -461,7 +432,7 @@ export const externalMigrationServiceFactory = ({
 
     const gatewayDetails = await getGatewayDetails(connection);
 
-    return listHCVaultSecretPaths(namespace, connection, gatewayV2Service, mountPath, gatewayDetails);
+    return listHCVaultSecretPaths(namespace, connection, gatewayConnectionService, mountPath, gatewayDetails);
   };
 
   const $importVaultSecretsPreservingStructure = async ({
@@ -473,7 +444,7 @@ export const externalMigrationServiceFactory = ({
     secretsPerPath,
     auditLogInfo
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     secretPath: string;
@@ -508,16 +479,10 @@ export const externalMigrationServiceFactory = ({
       }
     }
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const unitsWithSecrets = units.filter(({ secrets }) => secrets.length);
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
 
     const results = await folderDAL.transaction(async (tx) => {
       const [baseFolder, ...candidateFolders] = await folderDAL.findByManySecretPath(
@@ -534,7 +499,7 @@ export const externalMigrationServiceFactory = ({
       const pathsToCreate = candidatePaths.filter((_, idx) => !candidateFolders[idx]);
 
       $assertVaultImportCreatePermissions({
-        permission,
+        permission: permission.toAbility(),
         environment,
         pathsToCreate,
         units
@@ -562,12 +527,10 @@ export const externalMigrationServiceFactory = ({
       if (foldersToCreate.length) {
         await folderService.createManyFolders({
           projectId,
-          actor: actor.type,
-          actorId: actor.id,
-          actorAuthMethod: actor.authMethod,
-          actorOrgId: actor.orgId,
+          actor,
           folders: foldersToCreate,
-          tx
+          tx,
+          resourceLimits
         });
 
         const createdFolders = await folderDAL.findByManySecretPath(
@@ -592,10 +555,7 @@ export const externalMigrationServiceFactory = ({
 
         // eslint-disable-next-line no-await-in-loop
         const secretOperation = await secretService.createManySecretsRaw({
-          actorId: actor.id,
-          actor: actor.type,
-          actorAuthMethod: actor.authMethod,
-          actorOrgId: actor.orgId,
+          actor,
           projectId,
           environment,
           secretPath: folderPath,
@@ -627,9 +587,9 @@ export const externalMigrationServiceFactory = ({
         projectId,
         environment,
         environmentName: env.name,
-        actor: actor.type,
-        actorId: actor.id,
-        actorOrgId: actor.orgId,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        actorOrgId: actor.org.id,
         auditLogInfo,
         writtenFolders: writtenResults.map(({ folderPath, secrets }) => ({
           folderPath,
@@ -674,7 +634,7 @@ export const externalMigrationServiceFactory = ({
     keepVaultStructure,
     auditLogInfo
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     secretPath: string;
@@ -704,7 +664,7 @@ export const externalMigrationServiceFactory = ({
       mountPath,
       uniqueVaultSecretPaths,
       connection,
-      gatewayV2Service
+      gatewayConnectionService
     );
 
     if (keepVaultStructure) {
@@ -750,10 +710,7 @@ export const externalMigrationServiceFactory = ({
 
     try {
       const secretOperation = await secretService.createManySecretsRaw({
-        actorId: actor.id,
-        actor: actor.type,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
+        actor,
         secretPath,
         environment,
         projectId,
@@ -812,7 +769,7 @@ export const externalMigrationServiceFactory = ({
     authType,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     authType?: string;
     connectionId: string;
@@ -822,7 +779,7 @@ export const externalMigrationServiceFactory = ({
       connectionId,
       actor
     );
-    return getHCVaultAuthMounts(namespace, authType as HCVaultAuthType, connection, gatewayV2Service);
+    return getHCVaultAuthMounts(namespace, authType as HCVaultAuthType, connection, gatewayConnectionService);
   };
 
   const getVaultKubernetesAuthRoles = async ({
@@ -831,7 +788,7 @@ export const externalMigrationServiceFactory = ({
     mountPath,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     mountPath: string;
     connectionId: string;
@@ -841,7 +798,7 @@ export const externalMigrationServiceFactory = ({
       connectionId,
       actor
     );
-    return getHCVaultKubernetesAuthRoles(namespace, mountPath, connection, gatewayV2Service);
+    return getHCVaultKubernetesAuthRoles(namespace, mountPath, connection, gatewayConnectionService);
   };
 
   const getVaultKubernetesRoles = async ({
@@ -850,7 +807,7 @@ export const externalMigrationServiceFactory = ({
     mountPath,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     mountPath: string;
     connectionId: string;
@@ -860,7 +817,7 @@ export const externalMigrationServiceFactory = ({
       connectionId,
       actor
     );
-    return getHCVaultKubernetesRoles(namespace, mountPath, connection, gatewayV2Service);
+    return getHCVaultKubernetesRoles(namespace, mountPath, connection, gatewayConnectionService);
   };
 
   const getVaultDatabaseRoles = async ({
@@ -869,7 +826,7 @@ export const externalMigrationServiceFactory = ({
     mountPath,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     mountPath: string;
     connectionId: string;
@@ -879,7 +836,7 @@ export const externalMigrationServiceFactory = ({
       connectionId,
       actor
     );
-    return getHCVaultDatabaseRoles(namespace, mountPath, connection, gatewayV2Service);
+    return getHCVaultDatabaseRoles(namespace, mountPath, connection, gatewayConnectionService);
   };
 
   const getVaultLdapRoles = async ({
@@ -888,7 +845,7 @@ export const externalMigrationServiceFactory = ({
     mountPath,
     connectionId
   }: {
-    actor: OrgServiceActor;
+    actor: TActorContext;
     namespace: string;
     mountPath: string;
     connectionId: string;
@@ -898,23 +855,23 @@ export const externalMigrationServiceFactory = ({
       connectionId,
       actor
     );
-    return getHCVaultLdapRoles(namespace, mountPath, connection, gatewayV2Service);
+    return getHCVaultLdapRoles(namespace, mountPath, connection, gatewayConnectionService);
   };
 
   // ─── Doppler In-Platform Migration ──────────────────────────────────────────
 
   // CASL is enforced inside connectAppConnectionById for project- or org-scoped connections.
-  const getDopplerConnection = (connectionId: string, actor: OrgServiceActor) =>
+  const getDopplerConnection = (connectionId: string, actor: TActorContext) =>
     appConnectionService.connectAppConnectionById<TDopplerConnection>(AppConnection.Doppler, connectionId, actor);
 
-  const getDopplerConnectionForImport = (connectionId: string, projectId: string, actor: OrgServiceActor) =>
+  const getDopplerConnectionForImport = (connectionId: string, projectId: string, actor: TActorContext) =>
     appConnectionService.validateAppConnectionUsageById(
       AppConnection.Doppler,
       { connectionId, projectId },
       actor
     ) as Promise<TDopplerConnection>;
 
-  const getDopplerProjects = async ({ connectionId, actor }: { connectionId: string; actor: OrgServiceActor }) => {
+  const getDopplerProjects = async ({ connectionId, actor }: { connectionId: string; actor: TActorContext }) => {
     const appConnection = await getDopplerConnection(connectionId, actor);
     return listDopplerProjects(appConnection);
   };
@@ -926,7 +883,7 @@ export const externalMigrationServiceFactory = ({
   }: {
     connectionId: string;
     projectSlug: string;
-    actor: OrgServiceActor;
+    actor: TActorContext;
   }) => {
     const appConnection = await getDopplerConnection(connectionId, actor);
     return listDopplerEnvironments(appConnection, projectSlug);
@@ -939,7 +896,7 @@ export const externalMigrationServiceFactory = ({
   }: {
     connectionId: string;
     projectSlug: string;
-    actor: OrgServiceActor;
+    actor: TActorContext;
   }) => {
     const appConnection = await getDopplerConnection(connectionId, actor);
     return listDopplerConfigs(appConnection, projectSlug);
@@ -961,10 +918,7 @@ export const externalMigrationServiceFactory = ({
 
     try {
       const secretOperation = await secretService.createManySecretsRaw({
-        actorId: actor.id,
-        actor: actor.type,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
+        actor,
         projectId: targetProjectId,
         environment: targetEnvironment,
         secretPath: targetSecretPath,

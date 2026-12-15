@@ -6,6 +6,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
 
 import { accountAccessibilitySql } from "../pam-account/pam-account-dal";
+import { countPamRowsInOrgTree } from "../pam/pam-resource-limit-fns";
 
 export type TPamFolderWithCount = TPamFolders & { accountCount: number };
 
@@ -61,5 +62,8 @@ export const pamFolderDALFactory = (db: TDbClient) => {
     return Number(result.count);
   };
 
-  return { ...orm, findByProjectIdFiltered, countAccountsByFolderId };
+  const countInOrgTree = (rootOrgId: string, tx?: Knex) =>
+    countPamRowsInOrgTree(tx || db, TableName.PamFolder, rootOrgId);
+
+  return { ...orm, findByProjectIdFiltered, countAccountsByFolderId, countInOrgTree };
 };

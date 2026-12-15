@@ -3,10 +3,12 @@ import RE2 from "re2";
 
 import { TDbClient } from "@app/db";
 import { IdentityAuthMethod, TableName, TAuditLogs } from "@app/db/schemas";
-import { DatabaseError } from "@app/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { DatabaseError, GatewayTimeoutError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 
+import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
+import { AUDIT_LOG_MATCH_COUNT_CAP, toCappedMatchCount } from "./audit-log-count-fns";
 import { TPamAuditLogScope } from "./audit-log-dal";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
@@ -29,6 +31,7 @@ type TClickHouseFindArg = {
   excludeEventType?: EventType[];
   eventMetadata?: Record<string, string>;
   pamScope?: TPamAuditLogScope;
+  certificateFilter?: TAuditLogCertificateFilter;
 };
 
 type TClickHouseCountByDateArg = {
@@ -103,8 +106,10 @@ const isSafeKey = (key: string): boolean => SAFE_KEY_RE.test(key);
 
 export type TClickHouseAuditLogDALFactory = ReturnType<typeof clickhouseAuditLogDALFactory>;
 
+const isClickHouseTimeout = (error: unknown) => error instanceof Error && /timeout/i.test(error.message);
+
 export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient, db: TDbClient, tableName: string) => {
-  const find = async (arg: TClickHouseFindArg): Promise<TAuditLogWithProjectName[]> => {
+  const whereOf = (arg: TClickHouseFindArg) => {
     const conditions: string[] = [];
     const params: Record<string, unknown> = {};
 
@@ -199,6 +204,33 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
       conditions.push(scopeClauses.length ? `(${scopeClauses.join(" OR ")})` : "1 = 0");
     }
 
+    // Keys are compile-time constants from the catalog, so they are inlined; only the values are bound
+    if (arg.certificateFilter) {
+      const certificateClauses = getCertificateFilterMatchers(arg.certificateFilter).map((matcher, index) => {
+        const param = `certMatch${index}`;
+        switch (matcher.kind) {
+          case "value":
+            params[param] = matcher.values;
+            return `JSONExtractString(eventMetadata, '${matcher.key}') IN ({${param}:Array(String)})`;
+          case "list":
+            params[param] = matcher.values;
+            return `hasAny(JSONExtract(eventMetadata, '${matcher.key}', 'Array(String)'), {${param}:Array(String)})`;
+          case "objectList":
+            params[param] = matcher.values;
+            return `arrayExists(x -> JSONExtractString(x, '${matcher.field}') IN ({${param}:Array(String)}), JSONExtractArrayRaw(eventMetadata, '${matcher.key}'))`;
+          case "caseInsensitiveValue":
+            params[param] = matcher.value;
+            return `lowerUTF8(JSONExtractString(eventMetadata, '${matcher.key}')) = {${param}:String}`;
+          case "caseInsensitiveObjectList":
+            params[param] = matcher.value;
+            return `arrayExists(x -> lowerUTF8(JSONExtractString(x, '${matcher.field}')) = {${param}:String}, JSONExtractArrayRaw(eventMetadata, '${matcher.key}'))`;
+          default:
+            return "1 = 0";
+        }
+      });
+      conditions.push(certificateClauses.length ? `(${certificateClauses.join(" OR ")})` : "1 = 0");
+    }
+
     // Secret-specific filters (environment, secretPath, secretKey)
     const eventIsSecretType =
       !arg.eventType?.length || arg.eventType.some((event) => filterableSecretEvents.includes(event));
@@ -230,7 +262,11 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
       }
     }
 
-    const whereClause = conditions.join(" AND ");
+    return { whereClause: conditions.join(" AND "), params };
+  };
+
+  const find = async (arg: TClickHouseFindArg): Promise<TAuditLogWithProjectName[]> => {
+    const { whereClause, params } = whereOf(arg);
 
     const query = `
       SELECT
@@ -281,6 +317,44 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
       })) as TAuditLogWithProjectName[];
     } catch (error) {
       logger.error(error, "Failed to query audit logs from ClickHouse");
+      throw new DatabaseError({ error });
+    }
+  };
+
+  const countMatches = async (arg: TClickHouseFindArg) => {
+    const { whereClause, params } = whereOf(arg);
+    // No ORDER BY. The cap only needs any matches past the ceiling, and sorting the window
+    // keeps reading after the cap is already full.
+    const query = `
+      SELECT count() AS count
+      FROM (
+        SELECT 1
+        FROM ${tableName}
+        WHERE ${whereClause}
+        LIMIT {matchCap:UInt32}
+      )
+    `;
+
+    try {
+      const result = await clickhouseClient.query({
+        query,
+        query_params: { ...params, matchCap: AUDIT_LOG_MATCH_COUNT_CAP + 1 },
+        clickhouse_settings: {
+          max_execution_time: 10
+        },
+        format: "JSONEachRow"
+      });
+      const rows = await result.json<{ count: string | number }>();
+      const matched = Number(rows[0]?.count ?? 0);
+      return toCappedMatchCount(Number.isFinite(matched) ? matched : 0);
+    } catch (error) {
+      if (isClickHouseTimeout(error)) {
+        throw new GatewayTimeoutError({
+          error,
+          message: "Failed to count audit logs due to timeout. Add more search filters."
+        });
+      }
+      logger.error(error, "Failed to count audit logs from ClickHouse");
       throw new DatabaseError({ error });
     }
   };
@@ -499,6 +573,7 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
 
   return {
     find,
+    countMatches,
     countByDateForOrg,
     countByIdentityAuthMethodForOrg,
     countByDateAndActorForProject,

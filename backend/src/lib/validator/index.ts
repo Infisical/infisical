@@ -9,6 +9,9 @@ export {
   buildSsrfSafeJwksFetcher,
   buildSsrfSafeUrl,
   buildUncachedSsrfSafeAgent,
+  buildUrlForValidatedHost,
+  lookupFromCheckedAddresses,
+  pickValidatedAddress,
   PRIVATE_ADDRESS_REFUSED_MESSAGE,
   safeRequest,
   ssrfSafeLookup,
@@ -34,6 +37,7 @@ export {
 } from "./validate-smb";
 export {
   blockLocalAndPrivateIpAddresses,
+  isValidAzureAppConfigurationUrl,
   isValidAzureKeyVaultUrl,
   ssrfSafeGet,
   ssrfSafePost,

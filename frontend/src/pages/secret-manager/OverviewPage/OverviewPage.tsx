@@ -44,6 +44,7 @@ import { twMerge } from "tailwind-merge";
 
 import {
   CreateHoneyTokenModal,
+  DeleteHoneyTokenModal,
   EditHoneyTokenModal,
   HoneyTokenDetailsDrawer,
   RevokeHoneyTokenModal
@@ -142,6 +143,7 @@ import {
   ProjectPermissionSub,
   useProject,
   useProjectPermission,
+  useServerConfig,
   useSubscription,
   useUser
 } from "@app/context";
@@ -215,7 +217,8 @@ import {
   TSecretRotationV2
 } from "@app/hooks/api/secretRotationsV2";
 import { useCheckSecretRotationV2Credentials } from "@app/hooks/api/secretRotationsV2/mutations";
-import { useCreateCommit } from "@app/hooks/api/secrets/mutations";
+import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
+import { useCreateCommit, useCreateCommits } from "@app/hooks/api/secrets/mutations";
 import { fetchProjectSecrets, mergePersonalSecrets } from "@app/hooks/api/secrets/queries";
 import {
   ApiErrorTypes,
@@ -238,7 +241,7 @@ import {
   useSecretOverview,
   useSecretRotationOverview
 } from "@app/hooks/utils";
-import { analytics, AnalyticsEvent } from "@app/lib/analytics";
+import { analytics, AnalyticsEvent, FolderAccessSheetSource } from "@app/lib/analytics";
 import { OverviewFlowProperties, OverviewScopeProperties } from "@app/lib/analytics/events";
 import { AddShareSecretModal } from "@app/pages/organization/SecretSharingPage/components/ShareSecret/AddShareSecretModal";
 import { RequestAccessModal } from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/components/RequestAccessModal";
@@ -310,6 +313,12 @@ import {
   type TableRowActivityId
 } from "./components/tableRowActivity";
 import {
+  TUnsavedChange,
+  UnsavedEditsBar,
+  UnsavedEditsScope,
+  useUnsavedEdits
+} from "./components/UnsavedEditsBar";
+import {
   createOverviewTelemetry,
   observeOverviewRequest,
   overviewCountBucket,
@@ -317,6 +326,10 @@ import {
   overviewResponsePhase,
   withOverviewTelemetry
 } from "./OverviewTelemetry";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "./useNotifyChangeRequestSubmitted";
 import { useNotifySecretsCreated } from "./useNotifySecretsCreated";
 
 export enum EntryType {
@@ -391,6 +404,19 @@ const overviewRowKey = (rowType: string, ...parts: (string | number)[]) =>
 const getSecretSortValue = (orderBy: DashboardSecretsOrderBy, orderDirection: OrderByDirection) =>
   `${orderBy}:${orderDirection}`;
 
+// A commit is saved in one request so it applies all or nothing, and the server caps its creates and
+// updates separately, so a save past the cap is refused here with a message instead of a 422
+const getCommitLimitError = (
+  createCount: number,
+  updateCount: number,
+  maxSecretsPerBatchRequest?: number | null
+) =>
+  maxSecretsPerBatchRequest && Math.max(createCount, updateCount) > maxSecretsPerBatchRequest
+    ? new Error(
+        `A save can create at most ${maxSecretsPerBatchRequest} secrets and update at most ${maxSecretsPerBatchRequest} secrets. Save some of the changes first, then save the rest.`
+      )
+    : undefined;
+
 const SECRET_SORT_OPTIONS = [
   {
     label: "Name (A to Z)",
@@ -436,6 +462,9 @@ type UpgradeRequest = {
 
 const OverviewPageContent = () => {
   const { t } = useTranslation();
+  const {
+    config: { maxSecretsPerBatchRequest }
+  } = useServerConfig();
 
   const router = useRouter();
   const navigate = useNavigate({
@@ -831,6 +860,24 @@ const OverviewPageContent = () => {
 
   const isSingleEnvView = visibleEnvs.length === 1;
   const [activeTableRows, setActiveTableRows] = useState<Set<TableRowActivityId>>(new Set());
+  const {
+    count: unsavedEditsCount,
+    getEdits: getUnsavedEdits,
+    isCommitting: isCommittingUnsavedEdits,
+    setCommitting: setCommittingUnsavedEdits,
+    dropHeldDrafts
+  } = useUnsavedEdits();
+
+  useEffect(() => {
+    dropHeldDrafts();
+  }, [projectId, secretPath, dropHeldDrafts]);
+  const isCommittingUnsavedEditsRef = useRef(false);
+  const { mutateAsync: createCommits } = useCreateCommits();
+  const [layoutContainer, setLayoutContainer] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setLayoutContainer(document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]'));
+  }, []);
   const handleTableRowActivityChange = useCallback<TableRowActivityChangeHandler>(
     (rowId, isActive) => {
       setActiveTableRows((current) => {
@@ -1038,6 +1085,7 @@ const OverviewPageContent = () => {
         return (data ?? []).map((item) => ({
           environment: item.environment,
           secretPath: item.secretPath,
+          importId: item.importId,
           sourceEnv,
           secrets: item.secrets
         }));
@@ -1154,7 +1202,8 @@ const OverviewPageContent = () => {
     folderPath: string;
     environmentSlug: string;
   } | null>(null);
-  const [isCurrentFolderAccessOpen, setIsCurrentFolderAccessOpen] = useState(false);
+  const [currentFolderAccessSource, setCurrentFolderAccessSource] =
+    useState<FolderAccessSheetSource | null>(null);
 
   const canManageFolderAccessAt = useCallback(
     (environment: string, folderPath: string) =>
@@ -1563,6 +1612,17 @@ const OverviewPageContent = () => {
     [isSingleEnvView, singleEnvSlug, getSecretImportsForEnv]
   );
   const [sortableImportItems, setSortableImportItems] = useState<TSecretImport[]>([]);
+  // A replication import's secrets are reported under its source's environment and path, so rows need to know
+  // which groups belong to one to keep a regular import of the same source from showing them.
+  const importedSecretsForRows = useMemo(() => {
+    const replicationImportIds = new Set(
+      sortableImportItems.filter(({ isReplication }) => isReplication).map(({ id }) => id)
+    );
+    return importedSecretsFlat.map((group) => ({
+      ...group,
+      isReplication: Boolean(group.importId && replicationImportIds.has(group.importId))
+    }));
+  }, [importedSecretsFlat, sortableImportItems]);
 
   useEffect(() => {
     if (!isOverviewFetching) {
@@ -1617,6 +1677,7 @@ const OverviewPageContent = () => {
     "importFromDoppler",
     "editHoneyToken",
     "revokeHoneyToken",
+    "deleteHoneyToken",
     "createEnvironment",
     "createSharedSecret"
   ] as const);
@@ -1690,6 +1751,7 @@ const OverviewPageContent = () => {
       [handlePopUpOpen]
     )
   );
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { openUpgradeGate: openSharedUpgradeGate, upgradeGate } = useUpgradeGate();
   const [commitHistoryEnv, setCommitHistoryEnv] = useState<{ slug: string; name: string } | null>(
     null
@@ -1754,7 +1816,7 @@ const OverviewPageContent = () => {
           environmentSlug: singleEnvSlug
         });
         analytics.captureForOrganization(AnalyticsEvent.FolderAccessSheetOpened, orgId, {
-          source: "folder_row",
+          source: "overview_folder_row",
           projectId
         });
       };
@@ -1779,11 +1841,23 @@ const OverviewPageContent = () => {
     ]
   );
 
+  // an inherited grant is managed on the folder that set it, so the nested sheet hands off to that one
+  const handleManageInheritedAccess = useCallback(
+    (inheritedPath: string, source: FolderAccessSheetSource) => {
+      setFolderAccessTarget(null);
+      setCurrentFolderAccessSource(null);
+      navigate({ search: (prev) => ({ ...prev, secretPath: inheritedPath }) }).then(() =>
+        setCurrentFolderAccessSource(source)
+      );
+    },
+    [navigate]
+  );
+
   const handleCurrentFolderAccessOpen = useCallback(() => {
     const openCurrentFolderAccess = () => {
-      setIsCurrentFolderAccessOpen(true);
+      setCurrentFolderAccessSource("overview_breadcrumb");
       analytics.captureForOrganization(AnalyticsEvent.FolderAccessSheetOpened, orgId, {
-        source: "breadcrumb",
+        source: "overview_breadcrumb",
         projectId
       });
     };
@@ -1830,13 +1904,12 @@ const OverviewPageContent = () => {
     if (status === ExternalMigrationImportStatus.ApprovalRequired) {
       const pendingCount = approvalRequiredPaths?.length ?? vaultPaths.length;
 
-      createNotification({
-        type: "info",
-        text:
-          pendingCount > 1
-            ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
-            : "Secret change request created successfully. Awaiting approval."
-      });
+      notifyChangeRequestSubmitted(
+        [singleEnvSlug],
+        pendingCount > 1
+          ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
+          : "Secret change request created successfully. Awaiting approval."
+      );
     } else {
       const folderCount = importedPaths?.length ?? 0;
       const source =
@@ -2276,6 +2349,53 @@ const OverviewPageContent = () => {
     });
   };
 
+  const ensureSecretFolder = async (env: string) => {
+    if (secretPath === "/") return;
+    const pathSegment = secretPath.split("/").filter(Boolean);
+    const parentPath = `/${pathSegment.slice(0, -1).join("/")}`;
+    const folderName = pathSegment.at(-1);
+    const canCreateFolder = permission.can(
+      ProjectPermissionActions.Create,
+      subject(ProjectPermissionSub.SecretFolders, {
+        environment: env,
+        secretPath: parentPath
+      })
+    );
+    if (folderName && parentPath && canCreateFolder) {
+      await getOrCreateFolder({
+        projectId,
+        path: parentPath,
+        environment: env,
+        name: folderName
+      });
+    }
+  };
+
+  const createSecretInEnvironment = async (
+    env: string,
+    key: string,
+    value: string,
+    type: SecretType,
+    comment: string,
+    source: "row" | "quick-add"
+  ) => {
+    await ensureSecretFolder(env);
+    return observeOverviewRequest(
+      overviewTelemetry,
+      { action: "create", resourceType: "secret", source, countBucket: "1" },
+      () =>
+        createSecretV3({
+          environment: env,
+          projectId,
+          secretPath,
+          secretKey: key,
+          secretValue: value,
+          secretComment: comment,
+          type
+        })
+    );
+  };
+
   const handleSecretCreate = async (
     env: string,
     key: string,
@@ -2308,54 +2428,80 @@ const OverviewPageContent = () => {
       return;
     }
 
-    // create folder if not existing
-    if (secretPath !== "/") {
-      // /hello/world -> [hello","world"]
-      const pathSegment = secretPath.split("/").filter(Boolean);
-      const parentPath = `/${pathSegment.slice(0, -1).join("/")}`;
-      const folderName = pathSegment.at(-1);
-      const canCreateFolder = permission.can(
-        ProjectPermissionActions.Create,
-        subject(ProjectPermissionSub.SecretFolders, {
-          environment: env,
-          secretPath: parentPath
-        })
-      );
-      if (folderName && parentPath && canCreateFolder) {
-        await getOrCreateFolder({
-          projectId,
-          path: parentPath,
-          environment: env,
-          name: folderName
-        });
-      }
-    }
-    const result = await observeOverviewRequest(
-      overviewTelemetry,
-      { action: "create", resourceType: "secret", source, countBucket: "1" },
-      () =>
-        createSecretV3({
-          environment: env,
-          projectId,
-          secretPath,
-          secretKey: key,
-          secretValue: value,
-          secretComment: comment,
-          type
-        })
-    );
+    const result = await createSecretInEnvironment(env, key, value, type, comment, source);
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       notifySecretsCreated(1, type === SecretType.Shared ? [{ environment: env, key, value }] : []);
 
       // The user just created a secret: check whether to surface the activation nudge.
       checkSecretsActivation();
     }
+  };
+
+  const handleQuickAddSecretCreate = async (
+    environments: string[],
+    key: string,
+    value: string,
+    comment: string,
+    isDirectSave: boolean
+  ) => {
+    if (isSingleEnvView) {
+      setRecentQuickAddKeys((prev) => [key, ...prev.filter((recentKey) => recentKey !== key)]);
+      if (!isDirectSave)
+        return Promise.allSettled([
+          handleSecretCreate(
+            environments[0],
+            key,
+            value,
+            SecretType.Shared,
+            comment,
+            "quick-add",
+            isDirectSave
+          )
+        ]);
+    }
+
+    const results = await Promise.allSettled(
+      environments.map((env) =>
+        createSecretInEnvironment(env, key, value, SecretType.Shared, comment, "quick-add")
+      )
+    );
+    const envsWithOutcome = (isApproval: boolean) =>
+      environments.filter((_, index) => {
+        const result = results[index];
+        return result.status === "fulfilled" && "approval" in result.value === isApproval;
+      });
+    const approvalEnvs = envsWithOutcome(true);
+    const createdEnvs = envsWithOutcome(false);
+
+    if (approvalEnvs.length) {
+      notifyChangeRequestSubmitted(
+        approvalEnvs,
+        environments.length === 1
+          ? "Requested change has been sent for review"
+          : `Change request submitted for ${
+              approvalEnvs.length > 1 ? "environments" : "environment"
+            }: ${approvalEnvs.join(", ")}`,
+        results.map((result) =>
+          result.status === "fulfilled" ? getChangeRequestId(result.value) : undefined
+        )
+      );
+    }
+
+    if (createdEnvs.length) {
+      notifySecretsCreated(
+        1,
+        createdEnvs.map((environment) => ({ environment, key, value })),
+        createdEnvs.length > 1 ? `Added to ${createdEnvs.length} environments` : undefined
+      );
+      checkSecretsActivation();
+    }
+
+    return results;
   };
 
   const handleSecretUpdate = async ({
@@ -2508,15 +2654,168 @@ const OverviewPageContent = () => {
     );
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
         text: "Successfully updated secret"
       });
+    }
+  };
+
+  const getUnsavedChanges = () => getUnsavedEdits().flatMap((edit) => edit.getChanges());
+
+  const handleCommitUnsavedEdits = async (message: string) => {
+    const edits = getUnsavedEdits().map((edit) => ({ edit, changes: edit.getChanges() }));
+    const changes = edits.flatMap((edit) => edit.changes);
+    if (!changes.length || isCommittingUnsavedEditsRef.current) return false;
+
+    const commitLimitError = [...new Set(changes.map((change) => change.environment))]
+      .map((environment) => {
+        const envChanges = changes.filter((change) => change.environment === environment);
+        return getCommitLimitError(
+          envChanges.filter((change) => change.isCreate).length,
+          envChanges.filter((change) => !change.isCreate).length,
+          maxSecretsPerBatchRequest
+        );
+      })
+      .find(Boolean);
+    if (commitLimitError) {
+      showSecretWriteErrors([{ error: commitLimitError }]);
+      return false;
+    }
+
+    isCommittingUnsavedEditsRef.current = true;
+    setCommittingUnsavedEdits(true);
+    try {
+      const createEnvironments = [
+        ...new Set(changes.filter((change) => change.isCreate).map((change) => change.environment))
+      ];
+      const preparedFolders = await Promise.allSettled(createEnvironments.map(ensureSecretFolder));
+      const folderFailures = createEnvironments.flatMap((environment, index) => {
+        const result = preparedFolders[index];
+        return result.status === "rejected"
+          ? [{ environment, commit: undefined, error: result.reason as unknown }]
+          : [];
+      });
+      const sendableChanges = changes.filter(
+        (change) => !folderFailures.some(({ environment }) => environment === change.environment)
+      );
+      const updateEnvironments = [
+        ...new Set(
+          sendableChanges.filter((change) => !change.isCreate).map((change) => change.environment)
+        )
+      ];
+      const fetchedSecrets = await Promise.allSettled(
+        updateEnvironments.map((environment) =>
+          fetchProjectSecrets({ projectId, environment, secretPath, viewSecretValue: false })
+        )
+      );
+      const currentSecrets = new Map(
+        updateEnvironments.flatMap((environment, index) => {
+          const result = fetchedSecrets[index];
+          return result.status === "fulfilled"
+            ? [[environment, result.value.secrets] as const]
+            : [];
+        })
+      );
+      const isDeleted = (change: TUnsavedChange) =>
+        !change.isCreate &&
+        currentSecrets.has(change.environment) &&
+        !currentSecrets
+          .get(change.environment)
+          ?.some(({ secretKey }) => secretKey === change.secretKey);
+      const deletedChanges = sendableChanges.filter(isDeleted);
+      const savableChanges = sendableChanges.filter((change) => !isDeleted(change));
+      if (deletedChanges.length) {
+        createNotification({
+          type: "warning",
+          text: `${deletedChanges.length} change${deletedChanges.length === 1 ? " wasn't" : "s weren't"} saved because the secret wasn't found. Discard ${deletedChanges.length === 1 ? "it" : "them"} if the secret was deleted.`
+        });
+      }
+      const { commits: sentCommits } = savableChanges.length
+        ? await createCommits({
+            projectId,
+            secretPath,
+            message,
+            secrets: savableChanges.map((change) => {
+              if (change.isCreate) return change;
+              const current = currentSecrets
+                .get(change.environment)
+                ?.find(({ secretKey }) => secretKey === change.secretKey);
+              return current
+                ? {
+                    ...change,
+                    secretComment: current.secretComment,
+                    tagIds: current.tags?.map((tag) => tag.id)
+                  }
+                : change;
+            })
+          })
+        : { commits: [] };
+      const commits = [...sentCommits, ...folderFailures];
+      const failedEnvironments = commits
+        .filter(({ commit }) => !commit)
+        .map(({ environment }) => environment);
+      const reviewEnvironments = commits
+        .filter(({ commit }) => commit?.approval)
+        .map(({ environment }) => environment);
+      edits.forEach(({ edit, changes: editChanges }) => {
+        const committed = editChanges.filter(
+          (change) =>
+            !failedEnvironments.includes(change.environment) && !deletedChanges.includes(change)
+        );
+        if (committed.length) edit.settle(committed, reviewEnvironments);
+      });
+      showSecretWriteErrors(
+        commits.flatMap(({ environment, error }) =>
+          error
+            ? [
+                {
+                  error,
+                  environmentName: changes.find((change) => change.environment === environment)
+                    ?.environmentName
+                }
+              ]
+            : []
+        )
+      );
+
+      const reviewEnvironmentNames = [
+        ...new Set(
+          changes
+            .filter((change) => reviewEnvironments.includes(change.environment))
+            .map((change) => change.environmentName)
+        )
+      ];
+      const committedCount = savableChanges.filter(
+        (change) =>
+          !reviewEnvironments.includes(change.environment) &&
+          !failedEnvironments.includes(change.environment)
+      ).length;
+
+      if (committedCount > 0) {
+        createNotification({
+          type: "success",
+          text: `Committed ${committedCount} change${committedCount === 1 ? "" : "s"}`
+        });
+      }
+      if (reviewEnvironmentNames.length > 0) {
+        notifyChangeRequestSubmitted(
+          reviewEnvironments,
+          `Change request opened for ${reviewEnvironmentNames.join(", ")}`,
+          commits.map(({ commit }) => commit?.approval?.id)
+        );
+      }
+      return failedEnvironments.length < commits.length;
+    } catch (error) {
+      showSecretWriteErrors([{ error }]);
+      return false;
+    } finally {
+      isCommittingUnsavedEditsRef.current = false;
+      setCommittingUnsavedEdits(false);
     }
   };
 
@@ -2580,10 +2879,9 @@ const OverviewPageContent = () => {
       });
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
@@ -2894,6 +3192,12 @@ const OverviewPageContent = () => {
         throw new Error(
           "Another save is still in progress. Wait for it to finish, then save again."
         );
+      const commitLimitError = getCommitLimitError(
+        changes.secrets.filter((change) => change.type === PendingAction.Create).length,
+        changes.secrets.filter((change) => change.type === PendingAction.Update).length,
+        maxSecretsPerBatchRequest
+      );
+      if (commitLimitError) throw commitLimitError;
       isSavingPendingRef.current = true;
       setIsSavingPending(true);
       const environment = singleVisibleEnv.slug;
@@ -2914,6 +3218,7 @@ const OverviewPageContent = () => {
         });
 
         let isApprovalRequested = false;
+        let changeRequestId: string | undefined;
         let appliedSecrets: SecretV3Raw[] = [];
         try {
           if (!isSingleChange) {
@@ -2925,6 +3230,7 @@ const OverviewPageContent = () => {
               message
             });
             isApprovalRequested = Boolean(result.approval);
+            changeRequestId = result.approval?.id;
             appliedSecrets = [...result.secrets.created, ...result.secrets.updated];
           } else if (secretChange) {
             let result: object;
@@ -2969,6 +3275,7 @@ const OverviewPageContent = () => {
               });
             }
             isApprovalRequested = "approval" in result;
+            changeRequestId = getChangeRequestId(result);
             if (secretChange.type !== PendingAction.Delete && "secret" in result)
               appliedSecrets = [result.secret as SecretV3Raw];
           } else if (folderChange.type === PendingAction.Create) {
@@ -3026,12 +3333,13 @@ const OverviewPageContent = () => {
         });
 
         if (isApprovalRequested) {
-          createNotification({
-            type: "info",
-            text: isSingleChange
+          notifyChangeRequestSubmitted(
+            [environment],
+            isSingleChange
               ? "Requested change has been sent for review"
-              : "Requested changes have been sent for review"
-          });
+              : "Requested changes have been sent for review",
+            [changeRequestId]
+          );
           return [];
         }
 
@@ -3091,7 +3399,9 @@ const OverviewPageContent = () => {
       updateFolder,
       deleteFolder,
       checkSecretsActivation,
-      notifySecretsCreated
+      notifySecretsCreated,
+      notifyChangeRequestSubmitted,
+      maxSecretsPerBatchRequest
     ]
   );
 
@@ -3306,6 +3616,9 @@ const OverviewPageContent = () => {
     secrets?.length || folders?.length || secretRotationNames?.length
   );
 
+  const hasSelectedEntries = Object.values(selectedEntries).some(
+    (entries) => Object.keys(entries).length > 0
+  );
   const hasSelectedEntriesOnPage =
     mergedFolderNamesAndDescriptions.some(({ name }) => selectedEntries.folder[name]) ||
     secretRotationNames.some((name) => selectedEntries.secretRotation[name]) ||
@@ -4526,31 +4839,33 @@ const OverviewPageContent = () => {
                           <div className="flex w-full items-center justify-between gap-2">
                             Value
                             <div className="-mr-1.5 flex items-center gap-2">
-                              <Badge variant="ghost" asChild>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    overviewTelemetry.interaction({
-                                      action: isSingleEnvSecretsVisible ? "hide" : "reveal",
-                                      source: "header",
-                                      resourceType: "secret"
-                                    });
-                                    setIsSingleEnvSecretsVisible.toggle();
-                                  }}
-                                >
-                                  {isSingleEnvSecretsVisible ? (
-                                    <>
-                                      <EyeOffIcon />
-                                      Hide Values
-                                    </>
-                                  ) : (
-                                    <>
-                                      <EyeIcon />
-                                      Reveal All
-                                    </>
-                                  )}
-                                </button>
-                              </Badge>
+                              {(mergedSecKeys.length > 0 || sortableImportItems.length > 0) && (
+                                <Badge variant="ghost" asChild>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      overviewTelemetry.interaction({
+                                        action: isSingleEnvSecretsVisible ? "hide" : "reveal",
+                                        source: "header",
+                                        resourceType: "secret"
+                                      });
+                                      setIsSingleEnvSecretsVisible.toggle();
+                                    }}
+                                  >
+                                    {isSingleEnvSecretsVisible ? (
+                                      <>
+                                        <EyeOffIcon />
+                                        Hide Values
+                                      </>
+                                    ) : (
+                                      <>
+                                        <EyeIcon />
+                                        Reveal All
+                                      </>
+                                    )}
+                                  </button>
+                                </Badge>
+                              )}
                               {isProtectedBranch && (
                                 <Tooltip>
                                   <TooltipTrigger>
@@ -4683,22 +4998,7 @@ const OverviewPageContent = () => {
                               existingSecretKeys={quickAddReservedKeys}
                               onActivityChange={handleTableRowActivityChange}
                               saveLabel={quickAddSaveLabel}
-                              onCreateSecret={(environment, key, value, comment, isDirectSave) => {
-                                if (isSingleEnvView)
-                                  setRecentQuickAddKeys((prev) => [
-                                    key,
-                                    ...prev.filter((recentKey) => recentKey !== key)
-                                  ]);
-                                return handleSecretCreate(
-                                  environment,
-                                  key,
-                                  value,
-                                  SecretType.Shared,
-                                  comment,
-                                  "quick-add",
-                                  isDirectSave
-                                );
-                              }}
+                              onCreateSecret={handleQuickAddSecretCreate}
                               onQueuedSecretConflict={(draft) => {
                                 const pendingCreate = batchStoreApi
                                   .getState()
@@ -4765,7 +5065,7 @@ const OverviewPageContent = () => {
                               onDelete={(secretImport) =>
                                 handlePopUpOpen("deleteSecretImport", secretImport)
                               }
-                              importedSecrets={importedSecretsFlat}
+                              importedSecrets={importedSecretsForRows}
                               isVisible={isSingleEnvSecretsVisible}
                               activityId={getTableRowActivityId("secret-import", imp.id)}
                               onActivityChange={handleTableRowActivityChange}
@@ -4797,7 +5097,7 @@ const OverviewPageContent = () => {
                                 onDelete={(secretImport) =>
                                   handlePopUpOpen("deleteSecretImport", secretImport)
                                 }
-                                importedSecrets={importedSecretsFlat}
+                                importedSecrets={importedSecretsForRows}
                                 isVisible={isSingleEnvSecretsVisible}
                                 activityId={getTableRowActivityId(
                                   "secret-import",
@@ -4952,6 +5252,7 @@ const OverviewPageContent = () => {
                         {honeyTokenNames.map((honeyTokenName) => (
                           <HoneyTokenTableRow
                             honeyTokenName={honeyTokenName}
+                            secretPath={secretPath}
                             isHoneyTokenInEnv={isHoneyTokenPresentInEnv}
                             environments={visibleEnvs}
                             getHoneyTokenByName={getHoneyTokenByName}
@@ -4968,6 +5269,9 @@ const OverviewPageContent = () => {
                             onEdit={(honeyToken) => handlePopUpOpen("editHoneyToken", honeyToken)}
                             onRevoke={(honeyToken) =>
                               handlePopUpOpen("revokeHoneyToken", honeyToken)
+                            }
+                            onDelete={(honeyToken) =>
+                              handlePopUpOpen("deleteHoneyToken", honeyToken)
                             }
                             onViewDetails={(honeyToken) =>
                               setDetailsDrawerHoneyTokenId(honeyToken.id)
@@ -5415,6 +5719,7 @@ const OverviewPageContent = () => {
         onOpenChange={(isOpen) => handlePopUpToggle("deleteSecretRotation", isOpen)}
       />
       <EditHoneyTokenModal
+        secretPath={secretPath}
         isOpen={popUp.editHoneyToken.isOpen}
         honeyToken={popUp.editHoneyToken.data as TDashboardHoneyToken}
         onOpenChange={(isOpen) => handlePopUpToggle("editHoneyToken", isOpen)}
@@ -5423,6 +5728,11 @@ const OverviewPageContent = () => {
         isOpen={popUp.revokeHoneyToken.isOpen}
         honeyToken={popUp.revokeHoneyToken.data as TDashboardHoneyToken}
         onOpenChange={(isOpen) => handlePopUpToggle("revokeHoneyToken", isOpen)}
+      />
+      <DeleteHoneyTokenModal
+        isOpen={popUp.deleteHoneyToken.isOpen}
+        honeyToken={popUp.deleteHoneyToken.data as TDashboardHoneyToken}
+        onOpenChange={(isOpen) => handlePopUpToggle("deleteHoneyToken", isOpen)}
       />
       {commitHistoryEnv && (
         <CommitHistorySheet
@@ -5562,16 +5872,26 @@ const OverviewPageContent = () => {
             userAvailableEnvs.find((env) => env.slug === folderAccessTarget.environmentSlug)
               ?.name ?? folderAccessTarget.environmentSlug
           }
+          onManageInheritedAccess={(path) =>
+            handleManageInheritedAccess(path, "overview_folder_row")
+          }
+          source="overview_folder_row"
         />
       )}
-      {isCurrentFolderAccessOpen && (
+      {currentFolderAccessSource && (
         <FolderAccessSheet
           isOpen
-          onOpenChange={setIsCurrentFolderAccessOpen}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) setCurrentFolderAccessSource(null);
+          }}
           projectId={projectId}
           environmentSlug={singleEnvSlug}
           folderPath={secretPath}
           environmentName={singleEnvName}
+          onManageInheritedAccess={(path) =>
+            handleManageInheritedAccess(path, currentFolderAccessSource)
+          }
+          source={currentFolderAccessSource}
         />
       )}
       <ConfirmationAlertDialog
@@ -5605,10 +5925,7 @@ const OverviewPageContent = () => {
       <SecretsActivationNudge
         popUp={invitePopUp}
         handlePopUpToggle={handleInvitePopUpToggle}
-        isLifted={
-          hasPendingBatchChanges ||
-          Object.values(selectedEntries).some((entries) => Object.keys(entries).length > 0)
-        }
+        isLifted={hasPendingBatchChanges || hasSelectedEntries || unsavedEditsCount > 0}
       />
       {isSingleEnvView && singleVisibleEnv && (
         <CommitForm
@@ -5623,12 +5940,24 @@ const OverviewPageContent = () => {
           onReviewOpenChange={setIsReviewOpen}
         />
       )}
+      {!isSingleEnvView && (
+        <UnsavedEditsBar
+          count={hasSelectedEntries ? 0 : unsavedEditsCount}
+          isCommitting={isCommittingUnsavedEdits}
+          portalContainer={layoutContainer}
+          getChanges={getUnsavedChanges}
+          onCommit={handleCommitUnsavedEdits}
+          onDiscardAll={() => getUnsavedEdits().forEach((edit) => edit.discard())}
+        />
+      )}
     </div>
   );
 };
 
 export const OverviewPage = () => (
   <StoreProvider>
-    <OverviewPageContent />
+    <UnsavedEditsScope>
+      <OverviewPageContent />
+    </UnsavedEditsScope>
   </StoreProvider>
 );

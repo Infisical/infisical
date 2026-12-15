@@ -1,12 +1,12 @@
 import msFn from "ms";
 
 import { TAdditionalPrivileges, TApprovalRequestGrants, TApprovalRequests, TUsers } from "@app/db/schemas";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { SecretsChatNotificationType } from "@app/domains/secrets-manager/secrets/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { triggerWorkflowIntegrationNotification } from "@app/lib/workflow-integrations/trigger-notification";
-import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestGrantStatus,
@@ -23,7 +23,6 @@ import {
 } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
 import { TSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-types";
 import { TDelegatedApprovalRequest } from "@app/services/delegated-approval/delegated-approval-types";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { TSecretAccessApprovalPolicyDALFactory } from "../access-approval-policy/access-approval-policy-dal";
@@ -124,15 +123,7 @@ export const toLegacyAccessApprovalRequest = (
 
 type TNotifySecretAccessStepApproversDep = Pick<
   TSecretAccessApprovalRequestServiceFactoryDep,
-  | "userDAL"
-  | "userGroupMembershipDAL"
-  | "projectDAL"
-  | "projectSlackConfigDAL"
-  | "kmsService"
-  | "microsoftTeamsService"
-  | "projectMicrosoftTeamsConfigDAL"
-  | "notificationService"
-  | "smtpService"
+  "userDAL" | "userGroupMembershipDAL" | "secretsChatNotificationService" | "inAppNotificationService" | "smtpService"
 >;
 
 export const notifySecretAccessStepApprovers = async (
@@ -156,12 +147,8 @@ export const notifySecretAccessStepApprovers = async (
   {
     userDAL,
     userGroupMembershipDAL,
-    projectDAL,
-    projectSlackConfigDAL,
-    kmsService,
-    microsoftTeamsService,
-    projectMicrosoftTeamsConfigDAL,
-    notificationService,
+    secretsChatNotificationService,
+    inAppNotificationService,
     smtpService
   }: TNotifySecretAccessStepApproversDep
 ) => {
@@ -178,35 +165,26 @@ export const notifySecretAccessStepApprovers = async (
     : [];
 
   try {
-    await triggerWorkflowIntegrationNotification({
-      input: {
-        notification: {
-          type: TriggerFeature.ACCESS_REQUEST,
-          payload: {
-            projectName: project.name,
-            projectPath,
-            requesterFullName,
-            isTemporary: data.isTemporary,
-            requesterEmail: request.requesterEmail,
-            secretPath,
-            environment: environment.slug,
-            permissions: accessTypes,
-            approvalUrl,
-            note: request.justification ?? undefined
-          }
-        },
-        projectId: project.id
-      },
-      dependencies: {
-        projectDAL,
-        projectSlackConfigDAL,
-        kmsService,
-        microsoftTeamsService,
-        projectMicrosoftTeamsConfigDAL
+    await secretsChatNotificationService.notify({
+      projectId: project.id,
+      notification: {
+        type: SecretsChatNotificationType.AccessRequest,
+        payload: {
+          projectName: project.name,
+          projectPath,
+          requesterFullName,
+          isTemporary: data.isTemporary,
+          requesterEmail: request.requesterEmail,
+          secretPath,
+          environment: environment.slug,
+          permissions: accessTypes,
+          approvalUrl,
+          note: request.justification ?? undefined
+        }
       }
     });
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       approverUsers.map((approver) => ({
         userId: approver.id,
         orgId: request.organizationId,
@@ -244,7 +222,7 @@ export const notifySecretAccessStepApprovers = async (
 
 type TNotifySecretAccessBypassDep = Pick<
   TSecretAccessApprovalRequestServiceFactoryDep,
-  "userDAL" | "userGroupMembershipDAL" | "notificationService" | "smtpService"
+  "userDAL" | "userGroupMembershipDAL" | "inAppNotificationService" | "smtpService"
 >;
 
 export const notifySecretAccessBypass = async (
@@ -265,7 +243,7 @@ export const notifySecretAccessBypass = async (
     secretPath: string;
     bypassReason: string;
   },
-  { userDAL, userGroupMembershipDAL, notificationService, smtpService }: TNotifySecretAccessBypassDep
+  { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }: TNotifySecretAccessBypassDep
 ) => {
   try {
     const approverUserIds = await resolveStepApproverUserIds(
@@ -284,7 +262,7 @@ export const notifySecretAccessBypass = async (
     const actingUserFullName = [actingUser.firstName, actingUser.lastName].filter(Boolean).join(" ");
     const approvalPath = `/organizations/${project.orgId}/projects/secret-management/${project.id}/approval?selectedTab=resource-requests&requestId=${encodeURIComponent(request.id)}`;
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       approverUsers.map((approver) => ({
         userId: approver.id,
         orgId: request.organizationId,
@@ -483,6 +461,7 @@ export const composeSecretAccessRequestRows = ({
             deletedAt: null,
             maxTimePeriod: policy.maxTimePeriod,
             requestExpirationTime: policy.requestExpirationTime,
+            requireJustification: policy.requireJustification,
             approvers,
             bypassers,
             delegatedApproval: policy.delegatedApproval ? { type: policy.delegatedApproval.type } : null
@@ -560,6 +539,7 @@ export const toSecretAccessRequestListItem = (
       deletedAt: row.request.updatedAt,
       maxTimePeriod: null,
       requestExpirationTime: null,
+      requireJustification: false,
       approvers: [],
       bypassers: [],
       delegatedApproval: null

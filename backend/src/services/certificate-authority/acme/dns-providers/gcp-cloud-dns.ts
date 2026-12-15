@@ -8,7 +8,7 @@ import { logger } from "@app/lib/logger";
 import { GCP_CLOUD_DNS_ZONE_RESOURCE_PATTERN } from "@app/services/app-connection/gcp/gcp-connection-constants";
 import { isGcpServiceDisabledError, TGoogleApiError } from "@app/services/app-connection/gcp/gcp-connection-errors";
 import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnection } from "@app/services/app-connection/gcp/gcp-connection-types";
+import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { TDnsRecordLockKeyStore, withDnsRecordLock } from "./dns-record-lock";
@@ -21,6 +21,8 @@ type TGcpResourceRecordSet = {
 };
 
 type TRecordSetChange = { additions?: TGcpResourceRecordSet[]; deletions?: TGcpResourceRecordSet[] };
+
+export type TGcpRecordType = "TXT" | "CNAME";
 
 type TBuildChange = (fqdn: string, existing: TGcpResourceRecordSet | null) => TRecordSetChange | null;
 
@@ -48,7 +50,7 @@ const toFqdn = (recordName: string) => (recordName.endsWith(".") ? recordName : 
 
 const normalizeTxtValue = (value: string) => value.replace(QUOTES_REGEX, "");
 
-const toGcpDnsError = (error: unknown, hostedZoneId: string, fqdn: string) => {
+const toGcpDnsError = (error: unknown, hostedZoneId: string, fqdn: string, type: TGcpRecordType) => {
   if (isAxiosError(error)) {
     const body = error.response?.data as TGoogleApiError | undefined;
     const message = body?.error?.message || error.message || "Unknown error";
@@ -66,7 +68,7 @@ const toGcpDnsError = (error: unknown, hostedZoneId: string, fqdn: string) => {
     }
 
     const [, , , zoneName] = hostedZoneId.split("/");
-    return new Error(`Failed to update Google Cloud DNS TXT record '${fqdn}' in zone '${zoneName}': ${message}`);
+    return new Error(`Failed to update Google Cloud DNS ${type} record '${fqdn}' in zone '${zoneName}': ${message}`);
   }
   return error;
 };
@@ -78,9 +80,9 @@ const isConflictError = (error: unknown, changeHadDeletions: boolean) =>
     error.response?.status === 412 ||
     (error.response?.status === 404 && changeHadDeletions));
 
-const getTxtRecordSet = async (zoneUrl: string, accessToken: string, fqdn: string) => {
+const getRecordSet = async (zoneUrl: string, accessToken: string, fqdn: string, type: TGcpRecordType) => {
   try {
-    const { data } = await request.get<TGcpResourceRecordSet>(`${zoneUrl}/rrsets/${encodeURIComponent(fqdn)}/TXT`, {
+    const { data } = await request.get<TGcpResourceRecordSet>(`${zoneUrl}/rrsets/${encodeURIComponent(fqdn)}/${type}`, {
       headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
       timeout: REQUEST_TIMEOUT_MS
     });
@@ -100,18 +102,20 @@ const submitChange = async (zoneUrl: string, accessToken: string, change: TRecor
 
 const submitWithRetry = async (
   connection: TGcpConnection,
+  authDeps: TGcpConnectionAuthDeps,
   hostedZoneId: string,
   zoneUrl: string,
   fqdn: string,
+  type: TGcpRecordType,
   buildChange: TBuildChange
 ) => {
-  const accessToken = await getGcpConnectionAuthToken(connection);
+  const accessToken = await getGcpConnectionAuthToken(connection, authDeps);
 
   for (let attempt = 1; attempt <= MAX_CHANGE_ATTEMPTS; attempt += 1) {
     let changeHadDeletions = false;
     try {
       // eslint-disable-next-line no-await-in-loop
-      const existing = await getTxtRecordSet(zoneUrl, accessToken, fqdn);
+      const existing = await getRecordSet(zoneUrl, accessToken, fqdn, type);
       const change = buildChange(fqdn, existing);
       if (!change) return;
       changeHadDeletions = Boolean(change.deletions?.length);
@@ -121,7 +125,7 @@ const submitWithRetry = async (
       return;
     } catch (error) {
       if (!isConflictError(error, changeHadDeletions) || attempt === MAX_CHANGE_ATTEMPTS) {
-        throw toGcpDnsError(error, hostedZoneId, fqdn);
+        throw toGcpDnsError(error, hostedZoneId, fqdn, type);
       }
       // eslint-disable-next-line no-await-in-loop
       await delay(CHANGE_RETRY_DELAY_MS);
@@ -129,13 +133,16 @@ const submitWithRetry = async (
   }
 };
 
-const applyTxtRecordChange = async (
+export const applyGcpRecordChange = async (
   connection: TGcpConnection,
+  authDeps: TGcpConnectionAuthDeps,
   hostedZoneId: string,
   recordName: string,
+  recordType: TGcpRecordType,
   buildChange: TBuildChange,
   keyStore: TDnsRecordLockKeyStore,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  lockTtlMs: number = RECORD_LOCK_TTL_MS
 ) => {
   const zoneUrl = getZoneUrl(hostedZoneId);
   const fqdn = toFqdn(recordName);
@@ -146,16 +153,27 @@ const applyTxtRecordChange = async (
       zoneId: hostedZoneId,
       name: fqdn,
       providerName: "Google Cloud DNS",
-      lockTtlMs: RECORD_LOCK_TTL_MS,
+      lockTtlMs,
       abortSignal
     },
     keyStore,
-    () => submitWithRetry(connection, hostedZoneId, zoneUrl, fqdn, buildChange)
+    () => submitWithRetry(connection, authDeps, hostedZoneId, zoneUrl, fqdn, recordType, buildChange)
   );
 };
 
+const applyTxtRecordChange = (
+  connection: TGcpConnection,
+  authDeps: TGcpConnectionAuthDeps,
+  hostedZoneId: string,
+  recordName: string,
+  buildChange: TBuildChange,
+  keyStore: TDnsRecordLockKeyStore,
+  abortSignal?: AbortSignal
+) => applyGcpRecordChange(connection, authDeps, hostedZoneId, recordName, "TXT", buildChange, keyStore, abortSignal);
+
 export const gcpCloudDnsInsertTxtRecord = async (
   connection: TGcpConnection,
+  authDeps: TGcpConnectionAuthDeps,
   hostedZoneId: string,
   recordName: string,
   value: string,
@@ -164,6 +182,7 @@ export const gcpCloudDnsInsertTxtRecord = async (
 ) => {
   await applyTxtRecordChange(
     connection,
+    authDeps,
     hostedZoneId,
     recordName,
     (fqdn, existing) => {
@@ -187,6 +206,7 @@ export const gcpCloudDnsInsertTxtRecord = async (
 
 export const gcpCloudDnsDeleteTxtRecord = async (
   connection: TGcpConnection,
+  authDeps: TGcpConnectionAuthDeps,
   hostedZoneId: string,
   recordName: string,
   value: string,
@@ -194,6 +214,7 @@ export const gcpCloudDnsDeleteTxtRecord = async (
 ) => {
   await applyTxtRecordChange(
     connection,
+    authDeps,
     hostedZoneId,
     recordName,
     (fqdn, existing) => {

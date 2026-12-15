@@ -89,6 +89,11 @@ export const mockKeyStore = (): TKeyStoreFactory => {
     incrementByIfUnderLimitWithFixedExpiry: async (_key, value) => {
       return value;
     },
+    incrementByWithFixedExpiry: async (key, value) => {
+      const current = typeof store[key] === "string" ? parseInt(store[key] as string, 10) : 0;
+      store[key] = String(current + value);
+      return current + value;
+    },
     claimLeastLoaded: async (keys, baseOccupancies) => {
       if (keys.length === 0) return 0;
       if (keys.length !== baseOccupancies.length) {
@@ -108,6 +113,11 @@ export const mockKeyStore = (): TKeyStoreFactory => {
       const current = typeof store[chosen] === "string" ? parseInt(store[chosen] as string, 10) : 0;
       store[chosen] = String(current + 1);
       return bestIdx;
+    },
+    deleteItemIfValue: async (key, value) => {
+      if (store[key] !== value) return false;
+      delete store[key];
+      return true;
     },
     decrementIfExists: async (key) => {
       if (typeof store[key] !== "string") {
@@ -191,6 +201,20 @@ export const mockKeyStore = (): TKeyStoreFactory => {
         .sort(([, a], [, b]) => a - b)
         .map(([member]) => member);
     },
+    claimSortedSetSlot: async (key, member, limit, expiryInSeconds) => {
+      const now = Date.now();
+      const slots = sortedSetStore[key] ?? {};
+      Object.entries(slots).forEach(([slot, expiresAt]) => {
+        if (expiresAt <= now) delete slots[slot];
+      });
+      if (slots[member] === undefined && Object.keys(slots).length >= limit) return false;
+      slots[member] = now + expiryInSeconds * 1000;
+      sortedSetStore[key] = slots;
+      return true;
+    },
+    releaseSortedSetSlot: async (key, member) => {
+      delete sortedSetStore[key]?.[member];
+    },
     pgIncrementBy: async () => {
       return 1;
     },
@@ -227,49 +251,6 @@ export const mockKeyStore = (): TKeyStoreFactory => {
       }) as Promise<Lock>;
     },
     waitTillReady: async () => {},
-    listPush: async (key, value) => {
-      const existing = store[key];
-      let list: string[] = [];
-      if (typeof existing === "string") {
-        list = JSON.parse(existing) as string[];
-      }
-      list.push(value);
-      store[key] = JSON.stringify(list);
-      return list.length;
-    },
-    listRange: async (key, start, stop) => {
-      const existing = store[key];
-      let list: string[] = [];
-      if (typeof existing === "string") {
-        list = JSON.parse(existing) as string[];
-      }
-      return list.slice(start, stop + 1);
-    },
-    listRemove: async (key: string, count: number, value: string) => {
-      const existing = store[key];
-      let list: string[] = [];
-      if (typeof existing === "string") {
-        list = JSON.parse(existing) as string[];
-      }
-
-      let removed = 0;
-      const filtered = list.filter((item) => {
-        const shouldRemove = item === value && (count === 0 || removed < count);
-        if (shouldRemove) removed += 1;
-        return !shouldRemove;
-      });
-
-      store[key] = JSON.stringify(filtered);
-      return removed;
-    },
-    listLength: async (key) => {
-      const existing = store[key];
-      let list: string[] = [];
-      if (typeof existing === "string") {
-        list = JSON.parse(existing) as string[];
-      }
-      return list.length;
-    },
     streamAdd: async () => null,
     streamLength: async () => 0,
     streamRange: async () => [],

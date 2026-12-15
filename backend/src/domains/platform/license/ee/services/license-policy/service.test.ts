@@ -39,15 +39,19 @@ const resolve = async ({
   onlineEntitlements,
   onlineFails = false
 }: TResolveOptions) => {
-  const licenseServerClient: TLicenseServerEntitlements = {
-    getEntitlements: async () => (onlineFails ? null : (onlineEntitlements ?? null))
+  const licenseServerClient: TLicenseServerEntitlements & { renewedTokens: number } = {
+    renewedTokens: 0,
+    getEntitlements: async () => (onlineFails ? null : (onlineEntitlements ?? null)),
+    renewInstanceToken() {
+      this.renewedTokens += 1;
+    }
   };
   const policy = new LicensePolicyService(
     isCloud,
     getLicenseKeyConfig({ LICENSE_KEY: licenseKey, LICENSE_KEY_OFFLINE: licenseKeyOffline }),
     licenseServerClient
   );
-  return { policy, instance: await policy.resolveInstanceEntitlements() };
+  return { policy, licenseServerClient, instance: await policy.resolveInstanceEntitlements() };
 };
 
 beforeEach(() => {
@@ -205,6 +209,21 @@ describe("LicensePolicyService.refreshInstanceEntitlements", () => {
     expect(refreshed[0]?.instanceType).toBe(InstanceType.EnterpriseOnPrem);
     expect(refreshed[1]).toBeNull();
   });
+
+  test.each([
+    ["should keep the cached token by default", {}, 0],
+    ["should drop the cached token when asked to renew it", { renewToken: true }, 1]
+  ])("%s", async (_name, opts, wantRenewed) => {
+    // Setup
+    const online = await resolve({ licenseKey: "online-license-key", onlineEntitlements: entitlements({}) });
+
+    // Action
+    const refreshed = await online.policy.refreshInstanceEntitlements(opts);
+
+    // Assert
+    expect(refreshed?.instanceType).toBe(InstanceType.EnterpriseOnPrem);
+    expect(online.licenseServerClient.renewedTokens).toBe(wantRenewed);
+  });
 });
 
 const ROOT_ORG: TEntitlementOrg = { id: "root-org", name: "Acme", slug: "acme" };
@@ -219,7 +238,8 @@ const cloudPolicy = (answer: TEntitlementsResponse | null) => {
       getEntitlements: async (org) => {
         asked.push(org);
         return answer;
-      }
+      },
+      renewInstanceToken: () => {}
     }
   );
   return { policy, asked };
@@ -239,7 +259,7 @@ describe("LicensePolicyService.fetchPlan", () => {
     expect(plan.has(PlanFeature.Rbac)).toBe(true);
   });
 
-  test("should throw when the License Server cannot be read, so the domain serves the fallback", async () => {
+  test("should throw when the License Server cannot be read, so the domain serves the free plan", async () => {
     // Setup
     const { policy } = cloudPolicy(null);
 
@@ -251,13 +271,13 @@ describe("LicensePolicyService.fetchPlan", () => {
   });
 });
 
-describe("LicensePolicyService.fallbackPlan", () => {
+describe("LicensePolicyService.freePlan", () => {
   test("should be the free tier with cloud defaults, and no slug", () => {
     // Setup
     const { policy } = cloudPolicy(null);
 
     // Action
-    const plan = policy.fallbackPlan();
+    const plan = policy.freePlan();
 
     // Assert
     expect(plan.slug).toBeNull();

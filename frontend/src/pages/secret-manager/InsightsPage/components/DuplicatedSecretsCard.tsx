@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
@@ -11,6 +11,7 @@ import {
   LockIcon
 } from "lucide-react";
 
+import { CollapsedRowsFooter } from "@app/components/secrets/CollapsedRowsFooter";
 import {
   Accordion,
   AccordionContent,
@@ -48,6 +49,7 @@ import {
   useGetSecretBlindIndexStatus,
   useGetSecretsDuplication
 } from "@app/hooks/api/secretInsights";
+import { useCollapsedRows } from "@app/hooks/useCollapsedRows";
 
 const overviewRoute =
   "/organizations/$orgId/projects/secret-management/$projectId/overview" as const;
@@ -62,7 +64,18 @@ export const DuplicatedSecretsCard = () => {
 
   const { data, isPending } = useGetSecretsDuplication({ projectId }, { enabled: !!projectId });
 
-  const groups = data?.groups ?? [];
+  const [open, setOpen] = useState<string[]>([]);
+  const groups = useMemo(
+    () =>
+      (data?.groups ?? []).map((group, groupIdx) => ({
+        ...group,
+        value: `group-${String(groupIdx)}`
+      })),
+    [data?.groups]
+  );
+  const { rows, paged, canShowMore, canShowFewer, showMore, showFewer } = useCollapsedRows(groups, {
+    isKept: (group) => open.includes(group.value)
+  });
   const secretBlindIndexEnabled = data?.secretBlindIndexEnabled ?? true;
 
   const shouldPollStatus = !!projectId && !isPending && !secretBlindIndexEnabled;
@@ -199,17 +212,14 @@ export const DuplicatedSecretsCard = () => {
           </Empty>
         )}
         {!isPending && secretBlindIndexEnabled && groups.length > 0 && (
-          <Accordion type="multiple">
-            {groups.map((group, groupIdx) => {
+          <Accordion type="multiple" value={open} onValueChange={setOpen}>
+            {rows.map((group) => {
               const locationCount = new Set(
                 group.secrets.map((s) => `${s.environment.slug}:${s.secretPath}`)
               ).size;
 
               return (
-                <AccordionItem
-                  key={`group-${String(groupIdx)}`}
-                  value={`group-${String(groupIdx)}`}
-                >
+                <AccordionItem key={group.value} value={group.value}>
                   <AccordionTrigger>
                     <div className="flex flex-1 items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -298,6 +308,12 @@ export const DuplicatedSecretsCard = () => {
           </Accordion>
         )}
       </CardContent>
+      {!isPending && secretBlindIndexEnabled && paged && (
+        <CollapsedRowsFooter
+          onShowMore={canShowMore ? showMore : undefined}
+          onShowFewer={canShowFewer ? showFewer : undefined}
+        />
+      )}
     </Card>
   );
 };

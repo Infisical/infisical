@@ -1,7 +1,7 @@
 /* eslint-disable no-nested-ternary */
+import type { ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { format } from "date-fns";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, HardDriveIcon, InfoIcon, UserIcon } from "lucide-react";
 
 import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
@@ -21,60 +21,68 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
-import { CaType } from "@app/hooks/api/ca/enums";
-import { TCertificateExternalMetadata } from "@app/hooks/api/certificates/types";
+import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  formatDateUTC,
+  UtcDateWithLocalTooltip
+} from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
 
 import {
-  getCertificateDeletedBySummary,
+  getCertificateChangeSummary,
   getCertificateDisplayStatus,
   getCertSourceLabel,
-  getCertValidUntilBadgeDetails
+  getCertValidUntilBadgeDetails,
+  getProviderReference,
+  getRevokedAtNote
 } from "../../CertificatesPage/components/CertificatesTable.utils";
 import { CertificateMetadataSection } from "./CertificateMetadataSection";
 
 type Props = {
   certificateId: string;
+  pendingActionBadges?: ReactNode;
 };
 
-const formatDateUTC = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toUTCString().replace("GMT", "UTC");
+const CertificateChangeValue = ({
+  change
+}: {
+  change: Parameters<typeof getCertificateChangeSummary>[0];
+}) => {
+  const summary = getCertificateChangeSummary(change);
+  if (!summary) return <span className="text-muted">Not recorded</span>;
+
+  const ActorIcon = summary.actorKind === "machine-identity" ? HardDriveIcon : UserIcon;
+  return (
+    <div className="flex flex-col">
+      <span className="flex items-center gap-1.5">
+        {summary.actorKind && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex shrink-0 rounded-sm text-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                aria-label={summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+              >
+                <ActorIcon className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <div className="flex flex-col">
+                <span>
+                  {summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+                </span>
+                {summary.actorId && <span className="font-mono text-xs">{summary.actorId}</span>}
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {summary.actor}
+      </span>
+      {summary.detail && <span className="text-xs text-muted">{summary.detail}</span>}
+    </div>
+  );
 };
 
-const formatDateLocal = (dateString: string) => {
-  return format(new Date(dateString), "EEE, dd MMM yyyy HH:mm:ss");
-};
-
-const getProviderReference = (metadata?: TCertificateExternalMetadata | null) => {
-  if (!metadata) return null;
-
-  switch (metadata.type) {
-    case CaType.DIGICERT:
-      return {
-        provider: "DigiCert CertCentral",
-        references: [
-          { label: "Order ID", value: String(metadata.orderId) },
-          ...(metadata.certificateId !== undefined
-            ? [{ label: "DigiCert Certificate ID", value: String(metadata.certificateId) }]
-            : [])
-        ]
-      };
-    case CaType.GODADDY:
-      return {
-        provider: "GoDaddy",
-        references: [{ label: "Certificate ID", value: metadata.certificateId }]
-      };
-    case CaType.AWS_ACM_PUBLIC_CA:
-      return {
-        provider: "AWS ACM Public CA",
-        references: [{ label: "Certificate ARN", value: metadata.arn }]
-      };
-    default:
-      return null;
-  }
-};
-
-export const CertificateOverviewSection = ({ certificateId }: Props) => {
+export const CertificateOverviewSection = ({ certificateId, pendingActionBadges }: Props) => {
   const { orgId } = useParams({
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/certificates/$certificateId"
   });
@@ -101,6 +109,11 @@ export const CertificateOverviewSection = ({ certificateId }: Props) => {
     certificate.notAfter
   );
   const displayStatus = getCertificateDisplayStatus(certificate);
+  const revocationReasonName =
+    certificate.revocationReason !== null && certificate.revocationReason !== undefined
+      ? crlReasonCodeToNameMap[certificate.revocationReason]
+      : undefined;
+  const revokedAtNote = getRevokedAtNote(certificate.revokedVia);
 
   const showCaLink = certificate.caId && certificate.caName && certificate.caType === "internal";
   const providerReference = getProviderReference(certificate.externalMetadata);
@@ -152,14 +165,96 @@ export const CertificateOverviewSection = ({ certificateId }: Props) => {
                   {certificate.deletedAt && certificate.status === CertStatus.REVOKED && (
                     <Badge variant="danger">Revoked</Badge>
                   )}
+                  {pendingActionBadges}
                 </div>
               </DetailValue>
             </Detail>
+            {certificate.status === CertStatus.REVOKED && (
+              <>
+                <Detail>
+                  <DetailLabel>Revoked By</DetailLabel>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.revokedByActorType,
+                        actorId: certificate.revokedByActorId,
+                        actorName: certificate.revokedByActorName,
+                        via: certificate.revokedVia
+                      }}
+                    />
+                  </DetailValue>
+                </Detail>
+                {certificate.revokedAt && (
+                  <Detail>
+                    <DetailLabel>Revoked At</DetailLabel>
+                    <DetailValue>
+                      <div className="flex items-center gap-1.5">
+                        <UtcDateWithLocalTooltip date={certificate.revokedAt} />
+                        {revokedAtNote && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                className="inline-flex shrink-0 rounded-sm text-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                aria-label={revokedAtNote}
+                              >
+                                <InfoIcon className="size-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-xs">{revokedAtNote}</TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
+                    </DetailValue>
+                  </Detail>
+                )}
+                {revocationReasonName && (
+                  <Detail>
+                    <DetailLabel>Revocation Reason</DetailLabel>
+                    <DetailValue>{revocationReasonName}</DetailValue>
+                  </Detail>
+                )}
+              </>
+            )}
+            {certificate.renewedByCertificateId && (
+              <>
+                <Detail>
+                  <DetailLabel>Renewal Requested By</DetailLabel>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.renewedByActorType,
+                        actorId: certificate.renewedByActorId,
+                        actorName: certificate.renewedByActorName,
+                        via: certificate.renewedVia
+                      }}
+                    />
+                  </DetailValue>
+                </Detail>
+                {certificate.renewedAt && (
+                  <Detail>
+                    <DetailLabel>Renewed At</DetailLabel>
+                    <DetailValue>
+                      <UtcDateWithLocalTooltip date={certificate.renewedAt} />
+                    </DetailValue>
+                  </Detail>
+                )}
+              </>
+            )}
             {certificate.deletedAt && (
               <>
                 <Detail>
                   <DetailLabel>Deleted By</DetailLabel>
-                  <DetailValue>{getCertificateDeletedBySummary(certificate)}</DetailValue>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.deletedByActorType,
+                        actorId: certificate.deletedByActorId,
+                        actorName: certificate.deletedByActorName,
+                        via: certificate.deletedVia
+                      }}
+                    />
+                  </DetailValue>
                 </Detail>
                 <Detail>
                   <DetailLabel>Deleted At</DetailLabel>
@@ -181,14 +276,7 @@ export const CertificateOverviewSection = ({ certificateId }: Props) => {
               <DetailLabel>Not Before</DetailLabel>
               <DetailValue>
                 {certificate.notBefore ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button type="button" className="cursor-default">
-                        {formatDateUTC(certificate.notBefore)}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">{`${formatDateLocal(certificate.notBefore)} (Local)`}</TooltipContent>
-                  </Tooltip>
+                  <UtcDateWithLocalTooltip date={certificate.notBefore} />
                 ) : (
                   <span className="text-muted">—</span>
                 )}
@@ -198,14 +286,7 @@ export const CertificateOverviewSection = ({ certificateId }: Props) => {
               <DetailLabel>Not After</DetailLabel>
               <DetailValue>
                 {certificate.notAfter ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button type="button" className="cursor-default">
-                        {formatDateUTC(certificate.notAfter)}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">{`${formatDateLocal(certificate.notAfter)} (Local)`}</TooltipContent>
-                  </Tooltip>
+                  <UtcDateWithLocalTooltip date={certificate.notAfter} />
                 ) : (
                   <span className="text-muted">—</span>
                 )}
@@ -327,7 +408,7 @@ export const CertificateOverviewSection = ({ certificateId }: Props) => {
             )}
             {certificate.renewedByCertificateId && (
               <Detail>
-                <DetailLabel>Renewed By</DetailLabel>
+                <DetailLabel>Replaced By</DetailLabel>
                 <DetailValue>
                   <Link
                     to="/organizations/$orgId/cert-manager/certificates/$certificateId"

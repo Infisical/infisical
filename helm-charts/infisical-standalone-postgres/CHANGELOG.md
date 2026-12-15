@@ -1,3 +1,134 @@
+## 1.12.16
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.25` to `v0.167.26`.
+
+Upgrade notes:
+* Group member removal cleans up after it commits (`v0.167.26`): Removing a user or machine identity from a group (UI, API, SCIM or SSO group sync) now removes their leftover additional privileges, Agent Vault personal values, alert recipients and open PAM sessions a few seconds after the removal instead of in the same request. A member added back before that runs keeps their earlier privileges. No action required. Expect open PAM sessions of a removed member to end within seconds rather than immediately.
+
+## 1.12.15
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.24` to `v0.167.25`.
+
+## 1.12.14
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.23` to `v0.167.24`.
+
+Upgrade notes:
+* Certificate profile default SANs must meet the policy (`v0.167.24`): Creating or updating a certificate profile with defaults (`POST /api/v1/cert-manager/certificate-profiles` or `PATCH /api/v1/cert-manager/certificate-profiles/:id`) now returns a 400 when its default subject alternative names break its certificate policy's SAN rules. The UI resends a profile's defaults on every edit, so even an unrelated change to such a profile is refused. If a profile create or update is refused, change the profile's default SANs or the policy's SAN rules so the defaults are allowed.
+* CSR requests are signed with the profile's default signature algorithm (`v0.167.24`): When a certificate profile on an internal CA has a default signature algorithm, certificates requested with a CSR (API, ACME, EST, SCEP, Microsoft autoenrollment) are now signed with that default instead of the algorithm the CSR was signed with, except on a CA whose AWS KMS key requires one algorithm. The request is refused when the CA's key cannot sign with that default or the certificate policy does not allow it. Before upgrading, check each certificate profile that has a default signature algorithm: the default must match its CA's key type (an RSA algorithm for an RSA key, an ECDSA algorithm for an EC key) and be allowed by its certificate policy. Change or remove the default on any profile that fails the check.
+* Discovered certificate key algorithm names (`v0.167.24`): Discovered certificates now report keyAlgorithm with the same values as issued certificates, for example RSA_2048 and EC_prime256v1 instead of RSA-2048 and EC-P-256, and ML-DSA or SLH-DSA names instead of OIDs. A migration renames the stored values. Update API clients, scripts and saved inventory views that filter on the old keyAlgorithm values. Run each discovery job once after upgrading to fill in the signature algorithm of post-quantum certificates found before the upgrade.
+* Larger disposable email blocklist (`v0.167.24`): The disposable email blocklist grew from about 3,500 to about 38,000 domains, so sign-up, OAuth account creation, email change, and user and admin invites now refuse addresses on many more free-mail domains. Major providers such as Gmail, Outlook, Yahoo, iCloud and Proton are not on it, and accounts that already exist keep signing in. No action required. If you invite users from a less common free-mail provider, check that an invite to one of their addresses still succeeds after upgrading.
+* MCP_SERVER_URL proxies must keep the Host header (`v0.167.24`): If MCP_SERVER_URL is on a different host than SITE_URL and its proxy sends your SITE_URL's host as the Host header, MCP clients configured with MCP_SERVER_URL can't sign in, because Infisical now points requests on that host to SITE_URL/api/mcp. nginx sends that host by default when proxy_pass targets SITE_URL. Make the proxy for MCP_SERVER_URL forward the request's original Host header (in nginx, proxy_set_header Host $host;).
+* PAM sessions recorded to the database stop at 10 GB (`v0.167.24`): A PAM session whose recording is stored in the Infisical database is terminated once its recording reaches 10 GB. Sessions recording to S3 or Azure Blob Storage are not affected. If single sessions can record more than 10 GB, configure S3 or Azure Blob Storage for recordings on their account templates before upgrading.
+* PAM request input limits (`v0.167.24`): PAM routes now reject: account ports outside 1-65535, usernames or passwords over 256 characters, CA certificates over 256 KB (accounts and Active Directory discovery WinRM), more than 50 Windows hosts, S3 recording buckets over 63 characters or key prefixes over 512, access paths over 1024 characters, session or membership durations over 32 characters, more than 100 users or emails per bulk member add, and more than 100 approvers per policy step. Before upgrading, update scripts or Terraform that send PAM values over these limits.
+* Profile custom extension defaults no longer apply on certificate renewal (`v0.167.24`): Certificate renewals through the v1 and deprecated v3 renewal APIs and automatic renewal no longer apply custom extension defaults or default criticality from the certificate profile, and POST /api/v1/cert-manager/certificates/:id/renew now requires a value for each entry in attributes.customExtensions. Pending renewal approvals captured before upgrading fail snapshot validation if their rebuilt custom extensions differ from the approved snapshot, and automatic renewals missing a policy-required OID fail until manually renewed. Finish pending renewal approvals before upgrading (or resubmit them afterward), manually renew any auto-renewed certificates missing a policy-required OID with the full attributes.customExtensions list, and pass value and critical explicitly in renewal API calls instead of relying on profile defaults.
+* User sessions list is paginated (`v0.167.24`): GET /api/v2/users/me/sessions now returns an object with sessions and totalCount, where it returned a bare array, and returns 20 sessions per call unless limit (at most 100) and offset are passed. Update scripts that call this route to read the sessions field and to page with offset and limit.
+* ADCS certificates issued during the rollout may skip auto-renewal (`v0.167.24`): While pods of the previous version still run, a certificate issued from a Microsoft ADCS or Azure ADCS profile through an Application enrollment with auto-renewal turned on can be issued without a renewal date, so it is not renewed automatically. After every pod runs the new version, find ADCS and Azure ADCS certificates issued during the rollout from an enrollment with auto-renewal on that have no renewal date, and set their auto-renewal in the certificate's renewal settings or renew them manually before they expire.
+* AWS Private CA, Azure AD CS and Venafi TPP issuance during a rolling deploy (`v0.167.24`): During a rolling deploy, a pod still on the previous version can pick up an AWS Private CA, Azure AD CS or Venafi TPP issuance that is waiting for the CA and submit it again with a new key, so the request can fail or end with a certificate that does not match its key. Upgrade when no certificates from AWS Private CA, Azure AD CS or Venafi TPP CAs are being issued or are due for auto-renewal, and don't request new ones until every pod runs the new version. After the rollout, for any certificate from these CAs that failed during it, check the CA for an issued certificate before requesting it again.
+* SAML group sync is turned off for providers other than Google (`v0.167.24`): SAML group membership mapping was only ever supported for Google SAML. A startup migration turns it off on SAML configurations that use another provider, and `PATCH /api/v1/sso/saml/config` now refuses to turn it on for them. No action required unless you turned on `enableGroupSync` through the API for another provider. In that case, manage group membership with SCIM after upgrading.
+* Blocking wildcard certificates needs every pod upgraded (`v0.167.24`): Pods still running the previous version ignore a certificate policy's new "Allow wildcards in the common name and DNS SANs" setting and keep issuing wildcard certificates under a policy that blocks them, including after a rollback to that version. Turn the setting off only after every pod runs the new version. If you roll back, treat policies that block wildcards as allowing them until you upgrade again, and if you also restore the database or revert its migrations, which erases the setting, record which policies block wildcards before rolling back and turn the setting off on them again after upgrading.
+
+## 1.12.13
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.22` to `v0.167.23`.
+
+## 1.12.12
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.21` to `v0.167.22`.
+
+Upgrade notes:
+* Clearing ACME enrollment stops registered ACME accounts (`v0.167.22`): After ACME enrollment is disabled for an application's profile, registered ACME accounts get a 403 unauthorized problem on new orders, challenges and finalize. They can still download certificates already issued. Re-enable ACME enrollment on the profile for any ACME client that should keep ordering certificates.
+* Revoking an ACME-issued certificate now revokes it at the ACME CA (`v0.167.22`): Revoking a certificate from an ACME certificate authority sends the revocation to the ACME server, and the certificate is marked Revoked only after the server accepts it. A refusal returns 400, an unreachable server or timeout returns 504, and a deleted ACME certificate can no longer be revoked through Infisical. Make sure each ACME certificate authority's directory URL and account still work. Revoke deleted ACME certificates directly at the ACME CA.
+* Approval policies refuse steps that can never be approved (`v0.167.22`): Creating or updating a certificate request, PAM access or code signing policy through /api/v1/approval-policies/<type> returns 400 for a step with no approvers or more required approvals than distinct user approvers; steps with a group approver are allowed. Certificate revocation and deletion policies return the same 400 instead of a 422 validation error. Before resending a policy's steps, give each step enough approvers or lower its required approvals, and handle 400 instead of 422 for revocation and deletion policies.
+* AWS ELB syncs fail when a listener refuses the certificate (`v0.167.22`): When an AWS Elastic Load Balancer listener refuses a certificate, for example because of a missing IAM permission, the certificate sync is marked failed with the listener and the AWS reason. The previous version reported success. After upgrading, check ELB certificate syncs for failures and grant the connection's IAM role elasticloadbalancing:AddListenerCertificates where it is missing.
+* Another organization's alert or signer ID returns 404 (`v0.167.22`): Reading, updating or deleting an alert of any type under /api/v1/alerts/:alertId, and every /api/v1/cert-manager/signers/:signerId route, return 404 instead of 403 for an ID that belongs to another organization. Update clients that treat 403 as "exists in another organization" to handle 404 for those routes.
+* ACME certificates revoked before the upgrade are still valid at the CA (`v0.167.22`): The previous version marked ACME-issued certificates as revoked in Infisical without contacting the ACME CA, so those certificates stay valid at the CA, and revoking them again in Infisical reports them as already revoked. After upgrading, revoke any ACME-issued certificate that Infisical shows as Revoked directly at its ACME CA if clients must stop trusting it.
+
+## 1.12.11
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.20` to `v0.167.21`.
+
+Upgrade notes:
+* Approved certificate revocations recheck the requester (`v0.167.21`): When a certificate revocation request is approved, Infisical now revokes the certificate only if the user or machine identity that requested it still exists, can still access the organization, and still has a role in the certificate's Application that can revoke or request revocation. The previous version revoked the certificate whatever had happened to the requester. When the check fails the request still shows as approved and the certificate stays active, a `cert-revocation-failed` audit event is recorded, and the requester and approvers get a Certificate Revocation Failed notification. This also applies to requests that were pending before the upgrade. If you use certificate revocation approval policies, check pending revocation requests whose requester has since been removed from the Application or the organization, including deleted machine identities, and after upgrading have someone who can still request revocation request it again. Automation that requests revocations has to keep its identity and its Application role until the request is approved.
+* Redfish app connections created on the previous version need a manual fix (`v0.167.21`): A startup migration rewrites stored HPE iLO app connections from `hpe-ilo` to `redfish`, and this version no longer reads the old value. Pods of the previous version still store new Redfish connections as `hpe-ilo`, so a Redfish connection created on one of them after the migration has run, during a rolling deploy or after a rollback, cannot be read once every pod is upgraded. Versions from before the HPE iLO to Redfish rename cannot read the migrated connections at all. Existing connections and HP iLO Local Account rotations keep working through a normal upgrade. Do not create Redfish app connections while pods of the previous version are still running. If one was created in that window, or after you roll back and upgrade again, run `UPDATE app_connections SET app = 'redfish' WHERE app = 'hpe-ilo';` against the database. Before rolling back to a version from before the rename, run `UPDATE app_connections SET app = 'hpe-ilo' WHERE app = 'redfish';`.
+
+## 1.12.10
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.19` to `v0.167.20`.
+
+Upgrade notes:
+* HPE iLO app connection renamed to Redfish (`v0.167.20`): the `/api/v1/app-connections/hpe-ilo` endpoints are now `/api/v1/app-connections/redfish`, and API responses report `app` as `redfish` instead of `hpe-ilo`. Existing connections and HP iLO Local Account rotations keep working. Update API scripts that call the `hpe-ilo` endpoints or match `app: "hpe-ilo"` to use `redfish`.
+* Secret scanning findings merge (`v0.167.20`): a startup migration merges findings for the same secret value across a project's repositories into one finding. Do not remove repositories or data sources from secret scanning while any pod still runs `v0.167.19`, including after a rollback to it: `v0.167.19` deletes a merged finding with the repository it names, along with its locations in other repositories. If the migration fails, retry the upgrade rather than staying on `v0.167.19`.
+
+## 1.12.9
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.18` to `v0.167.19`.
+
+Upgrade notes:
+* Secret reference limits (`v0.167.19`): expanding a secret whose reference tree, counting references inside referenced secrets, exceeds 1,000 references or 10,485,760 characters now fails with a 400 `SecretReferenceExpansionTooLarge`, so reads, imports and syncs that include it fail. A secret sync now fails as a whole and leaves the destination unchanged when any one secret in it cannot be expanded. Creating a secret, or adding references to one, fails once its value holds more than 100 references, counting each repeat. Before upgrading, split secrets that hold or point to many references, and after upgrading, check secret syncs for "could not be expanded" errors.
+* Secret comment and metadata limits (`v0.167.19`): the v3 and v4 secret create and update routes, single and batch, reject a `secretComment` over 10,000 characters and `secretMetadata` with more than 50 entries. Clients that resend an existing secret's unchanged fields are refused too, so shorten those comments and reduce that metadata before upgrading.
+* Duplicate secret imports (`v0.167.19`): creating or repointing a secret import returns 409 when the folder already imports the same source environment and path with the same replication setting, including paths that differ only by a trailing slash. Change automation to reuse the existing import. Existing duplicates can stay.
+* One active SSO method (`v0.167.19`): creating or activating a SAML, OIDC, or LDAP config returns 409 while another of them is active. To switch methods, prepare the replacement as inactive, deactivate the current method, then activate the replacement.
+* LDAP config deletion (`v0.167.19`): `PATCH /api/v1/ldap/config` with empty `url`, `bindDN`, and `bindPass` no longer deletes the configuration and fails its connection test instead. Use `DELETE /api/v1/sso/ldap/config`, which needs the `delete` permission on LDAP. A startup migration grants it to every role that can edit LDAP.
+* Project access justification (`v0.167.19`): `POST /api/v1/projects/:projectId/project-access` returns 400 for a Secrets Management project unless `comment` is a nonblank justification.
+
+## 1.12.8
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.17` to `v0.167.18`.
+
+Upgrade notes:
+* Encryption key rollback (`v0.167.18`): Outside FIPS mode, encryption key rotation now generates a base64 256-bit ENCRYPTION_KEY instead of a 32-character key, and older versions cannot start with it. FIPS deployments are unaffected. If you may roll back to an older version, do not rotate ENCRYPTION_KEY after upgrading until you no longer need that option. After a rotation you can roll back only to a version whose Server Console Encryption page has a Generate New Key button, by setting ENCRYPTION_KEY back to the previous 32-character key while it is still kept. It stops being kept when you remove it, when you rotate again, or at the weekly cleanup after KMS_ROOT_KEY_RETENTION_DAYS (7 by default). Otherwise, rolling back needs a database backup taken before the rotation, restored with the key that was active when the backup was taken.
+* Snowflake dynamic secrets reject PUT and GET (`v0.167.18`): Creation, renewal and revocation statements that start with PUT or GET (after any leading comments) are now refused, so every lease create, renew and revoke on such a dynamic secret fails. Before upgrading, move any PUT or GET file transfer out of your Snowflake dynamic secret statements and run it outside Infisical.
+
+## 1.12.7
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.16` to `v0.167.17`.
+
+Upgrade notes:
+* SSO enforcement settings moved (`v0.167.17`): `PATCH /api/v1/organization/:organizationId` no longer applies `authEnforced`, `googleSsoAuthEnforced`, `bypassOrgAuthEnabled`, or `ssoMfaTrust`. It still returns 200, so automation that sets them leaves SSO unenforced without an error. Move it to `PATCH /api/v1/organization/sso-settings` with an organization-scoped token, and check each organization's settings with `GET /api/v1/organization/sso-settings` after upgrading.
+* SSO configs require a verified email domain (`v0.167.17`): creating a SAML, OIDC, or LDAP config returns 400 until the organization has a verified email domain. Verify the domain first in setup automation.
+* Email domain verification record (`v0.167.17`): email domain responses replace `verificationRecordName` and `verificationCode` with `verificationRecord` (`type`, `name`, `value`). `value` already includes the `infisical-domain-verification=` prefix, so publish it as returned.
+
+## 1.12.6
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.15` to `v0.167.16`.
+
+Upgrade notes:
+* Instance setup token renamed (`v0.167.16`): `INITIAL_SETUP_ACTIVATION_TOKEN` is replaced by `INSTANCE_SETUP_TOKEN` and is no longer read, so an instance that hasn't created its first admin and still sets only the old variable accepts the first admin signup without a token. The new token must be 6 to 32 characters. Before upgrading such an instance, set `INSTANCE_SETUP_TOKEN` in the `infisical.kubeSecretRef` secret, remove the old variable, and change bootstrap automation to send `setupToken` instead of `activationToken`.
+* Secret scanning notification recipients (`v0.167.16`): secret scanning notifications move to the shared alerting module and email project admins only. Commit authors who aren't project admins no longer get the secrets detected email, and in-app notifications stop. To keep notifying them, add them as recipients to each data source's alerts after upgrading.
+
+## 1.12.5
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.14` to `v0.167.15`.
+
+Upgrade notes:
+* Organization selectedMfaMethod removed (`v0.167.15`): PATCH /api/v1/organization/:organizationId ignores selectedMfaMethod, and organization responses no longer return it. A request that sets enforceMfa to true with selectedMfaMethod keeps the organization's allowed methods, which default to email only, so it leaves email allowed or, without SMTP, fails with a 400 error. Before upgrading, change automation that sets selectedMfaMethod to send allowedMfaMethods (for example `["totp"]`) instead.
+* Rollout: with the default `infisical.replicaCount: 2`, pods still running `v0.167.14` write the dropped `selectedMfaMethod` column when organization MFA settings change, so those changes fail until the rollout finishes. Don't change organization MFA settings until every pod runs `v0.167.15`.
+
+## 1.12.4
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.13` to `v0.167.14`.
+
+## 1.12.3
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.12` to `v0.167.13`.
+
+## 1.12.2
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.0` to `v0.167.12`.
+
+Upgrade notes:
+* Agent Vault session logs license (`v0.167.5`): Session logs in default storage (OBJECT_STORAGE_S3_*) now need a license that includes them, and existing licenses may not. Without one, instances stop recording them there and can't show existing ones, while external storage is unaffected. If you store session logs in default storage, confirm before upgrading that your license includes them, and replace offline license keys that don't.
+* Proxied service creation disabled (`v0.167.5`): Creating a proxied service, including through POST /api/v1/proxied-services, now returns a 400 error as Agent Proxy moves to Agent Vault. Existing proxied services keep working and can still be edited or deleted. Move any automation that creates proxied services to Agent Vault before upgrading.
+* AWS IAM dynamic secret IRSA setting (`v0.167.5`): AWS IAM dynamic secrets that use IRSA with the temporary credentials type now require KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN, as the IAM user type already did. With the default of false, creating, updating and leasing them fails. If you use these dynamic secrets, set KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN=true before upgrading, or move them to another authentication method.
+* PKI certificate deletion keeps records (`v0.167.5`): Deleting a certificate, including through Certificate Cleanup, now keeps its record as Deleted, and the same certificate can't be imported again. Change automation that deletes and re-imports a certificate so it issues a new one.
+* Legacy access approval system removed (`v0.167.8`): Infisical no longer reads the legacy access approval tables, so policies that the v0.166.9 migration left on the legacy system are not listed or enforced, and their requests can't be reviewed. Before upgrading, search the logs from your v0.166.9 or later upgrade for "migrate-access-approval-policies-to-global: policy not migrated" and recreate any policy listed there.
+* Audit log reads need a license (`v0.167.8`): GET /api/v1/organization/audit-logs and the deprecated project audit logs route now return a 400 error when the license doesn't include audit logs, which is the default without a license. Logs are still recorded. If you read audit logs through the API, confirm before upgrading that your license includes them.
+
+## 1.12.1
+Changes:
+* `infisical.image.tag` now defaults to `""`, which uses the chart's `appVersion`. Each chart release sets `appVersion` to the Infisical release it ships, so the default image no longer has to be bumped by hand. Setting `infisical.image.tag` still pins a specific version.
+
 ## 1.12.0
 Changes:
 * Added `infisical.rolloutOnEveryRender` (default `true`) to control the `updatedAt` annotation on the Infisical Deployment and pod template. The annotation is set to the render time, so every `helm upgrade`, and every Argo CD or Flux sync, rolls all pods even when nothing changed, and GitOps tools show the release as permanently out of sync. Set it to `false` to keep the pod spec stable between renders. After changing the `infisical.kubeSecretRef` secret, restart the pods with `kubectl rollout restart`.

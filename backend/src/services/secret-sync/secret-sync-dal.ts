@@ -185,22 +185,23 @@ export const secretSyncDALFactory = (
   const updateById = async <IncludeFolderPath extends boolean = true>(
     syncId: string,
     data: Parameters<(typeof secretSyncOrm)["updateById"]>[1],
-    { includeFolderPath = true as IncludeFolderPath }: TFolderPathOptions<IncludeFolderPath> = {}
+    { includeFolderPath = true as IncludeFolderPath, tx }: TFolderPathOptions<IncludeFolderPath> & { tx?: Knex } = {}
   ): Promise<TSecretSyncForFolderOption<IncludeFolderPath>> => {
-    const secretSync = (await secretSyncOrm.transaction(async (tx) => {
-      const sync = await secretSyncOrm.updateById(syncId, data, tx);
+    const updateAndFind = async (trx: Knex) => {
+      const sync = await secretSyncOrm.updateById(syncId, data, trx);
 
       return baseSecretSyncQuery({
         filter: { id: sync.id },
         db,
-        tx
+        tx: trx
       }).first();
-    }))!;
+    };
+    const secretSync = (await (tx ? updateAndFind(tx) : secretSyncOrm.transaction(updateAndFind)))!;
 
     // TODO (scott): replace with cached folder path once implemented
     const [folderWithPath] =
       includeFolderPath && secretSync.folderId
-        ? await folderDAL.findSecretPathByFolderIds(secretSync.projectId, [secretSync.folderId])
+        ? await folderDAL.findSecretPathByFolderIds(secretSync.projectId, [secretSync.folderId], tx)
         : [];
     return applyFolderOption(expandSecretSync(secretSync, folderWithPath), includeFolderPath);
   };
@@ -328,11 +329,23 @@ export const secretSyncDALFactory = (
     }
   };
 
+  // Reads the primary: a caller deciding what to delete must not mistake a row the replica has not caught up on for a missing one.
+  const findExistingIds = async (ids: string[], tx?: Knex) => {
+    try {
+      if (!ids.length) return [];
+      const rows = (await (tx || db)(TableName.SecretSync).whereIn("id", ids).select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find existing IDs - Secret Sync" });
+    }
+  };
+
   return {
     ...secretSyncOrm,
     findById,
     findOne,
     find,
+    findExistingIds,
     create,
     updateById,
     findConnectionId,

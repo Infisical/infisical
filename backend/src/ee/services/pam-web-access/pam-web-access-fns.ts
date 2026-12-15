@@ -1,3 +1,6 @@
+import { TEventBusService } from "../event-bus/event-bus-service";
+import { EventBusServiceEvents } from "../event-bus/event-bus-types";
+import { PamSessionTerminatedEventSchema } from "../pam-session/pam-session-fns";
 import { SessionEndReason } from "./pam-web-access-types";
 
 export const rawBufferToString = (rawData: Buffer | ArrayBuffer | Buffer[]): string => {
@@ -32,3 +35,21 @@ export const estimateRowBytes = (row: Record<string, unknown>): number =>
   Buffer.byteLength(
     JSON.stringify(row, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value))
   );
+
+// Open sockets by session id, so a termination published from any instance closes its socket at once.
+export const createSessionTerminationRegistry = (eventBusService: Pick<TEventBusService, "subscribe">) => {
+  const handlers = new Map<string, () => void>();
+  eventBusService.subscribe(EventBusServiceEvents.PamSessionTerminated, (event) => {
+    const parsed = PamSessionTerminatedEventSchema.safeParse(event.payload);
+    if (parsed.success) handlers.get(parsed.data.sessionId)?.();
+  });
+
+  const register = (sessionId: string, onTerminated: () => void) => {
+    handlers.set(sessionId, onTerminated);
+    return () => {
+      if (handlers.get(sessionId) === onTerminated) handlers.delete(sessionId);
+    };
+  };
+
+  return { register };
+};

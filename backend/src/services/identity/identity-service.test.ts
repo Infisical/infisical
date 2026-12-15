@@ -1,15 +1,18 @@
-import { createMongoAbility } from "@casl/ability";
 import { Knex } from "knex";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
+import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
-import { FakeOrganizationsProjectsService } from "@app/domains/platform/organizations-projects/ce/testing/fake-organizations-projects-service";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
 import { identityServiceFactory } from "./identity-service";
 import { TDeleteIdentityDTO } from "./identity-types";
 
-vi.mock("@app/lib/config/env", () => ({
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getConfig: () => ({})
 }));
 
@@ -29,26 +32,26 @@ const IDENTITY_ID = "identity-1";
 const RESOURCE_TYPE = "identity.authentication";
 
 // A sentinel so a test can prove a call joined the service's transaction rather than
-// checking out its own connection.
-const TX = { sentinel: "tx" } as unknown as Knex;
+// checking out its own connection. sealKnexTransaction only accepts a Knex transaction, which carries executionPromise.
+const TX = { sentinel: "tx", executionPromise: Promise.resolve() } as unknown as Knex;
 
 const buildDto = (): TDeleteIdentityDTO =>
   ({
-    actor: "user",
-    actorId: "actor-1",
-    actorAuthMethod: null,
-    actorOrgId: ORG_ID,
+    actor: {
+      principal: { type: "user", id: "actor-1" },
+      org: { id: ORG_ID, shouldUseNewPrivilegeSystem: false }
+    },
     id: IDENTITY_ID
   }) as unknown as TDeleteIdentityDTO;
 
 const createService = ({
-  // Equal to actorOrgId means the identity lives here and the row itself is deleted. Different
+  // Equal to the actor's org means the identity lives here and the row itself is deleted. Different
   // means it was only invited in, so the delete just takes the membership away.
   identityOrgId = ORG_ID,
   hasDeleteProtection = false,
   identityName = "ident"
 }: { identityOrgId?: string; hasDeleteProtection?: boolean; identityName?: string } = {}) => {
-  const deleteAlertsForDeletedResource = vi.fn().mockResolvedValue(0);
+  const alertLifecycleService = new FakeAlertLifecycleService();
   const removeIdentityFromOrg = vi.fn().mockResolvedValue(undefined);
 
   const identityDAL = {
@@ -77,28 +80,30 @@ const createService = ({
     membershipIdentityService: { removeIdentityFromOrg },
     membershipRoleDAL: {} as never,
     identityProjectDAL: { findByIdentityId: vi.fn() } as never,
-    permissionService: {
+    orgPermissionService: {
       getOrgPermission: vi
         .fn()
-        .mockResolvedValue({ permission: createMongoAbility([{ action: "manage", subject: "all" }]) }),
-      getOrgPermissionByRoles: vi.fn().mockResolvedValue([{ permission: createMongoAbility([]) }])
+        .mockResolvedValue(
+          ActorPermission.of({ rules: [{ action: "manage", subject: "all" }], usesNewPrivilegeSystem: false })
+        ),
+      getOrgPermissionByRoles: vi.fn().mockResolvedValue([{ permission: Permission.fromRules({ rules: [] }) }])
     } as never,
     licenseService,
     usageMeteringService: new FakeUsageMeteringService(),
-    organizationsProjectsService: new FakeOrganizationsProjectsService(),
+    organizationsService: new FakeOrganizationsService(),
+    instanceConfigService: new FakeInstanceConfigService(),
     keyStore: { sortedSetRangeByScore: vi.fn().mockResolvedValue([]) } as never,
     orgDAL: {
-      findById: vi.fn().mockResolvedValue({ id: ORG_ID, shouldUseNewPrivilegeSystem: false }),
       findEffectiveOrgMembership: vi.fn().mockResolvedValue({ id: "membership-1", scopeOrgId: ORG_ID })
     } as never,
-    alertService: { deleteAlertsForDeletedResource } as never,
+    alertLifecycleService,
     identityAccessTokenService: {
       insertIdentityWideRevocationMarker: vi.fn().mockResolvedValue(undefined),
       bumpIdentityRevocationVersion: vi.fn().mockResolvedValue(undefined)
     } as never
   });
 
-  return { service, identityDAL, deleteAlertsForDeletedResource, removeIdentityFromOrg };
+  return { service, identityDAL, alertLifecycleService, removeIdentityFromOrg };
 };
 
 describe("deleteIdentity sub-org removal", () => {
@@ -126,27 +131,26 @@ describe("deleteIdentity alert cleanup", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("deleting the identity row reaps its alerts in every org, in the same transaction", async () => {
-    const { service, identityDAL, deleteAlertsForDeletedResource } = createService();
+    const { service, identityDAL, alertLifecycleService } = createService();
 
     await service.deleteIdentity(buildDto());
 
     // alerts.resourceId has no FK, and the identity can have been watched from a child org it was
     // invited into, so the reap must not be filtered by org.
-    expect(deleteAlertsForDeletedResource).toHaveBeenCalledTimes(1);
-    expect(deleteAlertsForDeletedResource).toHaveBeenCalledWith(
-      { resourceType: RESOURCE_TYPE, resourceId: IDENTITY_ID },
-      TX
-    );
+    expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(1);
+    const [deletion] = alertLifecycleService.deletedForDeletedResource;
+    expect(deletion).toMatchObject({ resourceType: RESOURCE_TYPE, resourceId: IDENTITY_ID });
+    expect(deletion.transaction).not.toBeNull();
     // Same tx as the row delete: the alerts come back if the delete rolls back.
     expect(identityDAL.deleteById).toHaveBeenCalledWith(IDENTITY_ID, TX);
   });
 
   test("delete protection stops the delete before anything is reaped", async () => {
-    const { service, deleteAlertsForDeletedResource } = createService({ hasDeleteProtection: true });
+    const { service, alertLifecycleService } = createService({ hasDeleteProtection: true });
 
     await expect(service.deleteIdentity(buildDto())).rejects.toThrow("Identity has delete protection");
 
-    expect(deleteAlertsForDeletedResource).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
   });
 });
 

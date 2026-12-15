@@ -3,10 +3,11 @@ import crypto from "crypto";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { escapeXml } from "@app/lib/xml";
 import {
   describePanOsError,
   getConfigRoot,
@@ -22,7 +23,6 @@ import { TPaloAltoNetworksConnection } from "@app/services/app-connection/palo-a
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { splitPemChain } from "@app/services/certificate/certificate-fns";
 import { TCertificateMap, TPkiSyncRemovalOptions } from "@app/services/pki-sync/pki-sync-types";
 
 import {
@@ -57,8 +57,8 @@ type TPaloAltoNetworksPkiSyncFactoryDeps = {
     | "updateSyncMetadata"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "find">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 const CERTIFICATE_ID_PLACEHOLDER = new RE2("\\{\\{(certificateId|shortCertificateId)\\}\\}");
@@ -72,14 +72,6 @@ const MAX_COMMIT_DESCRIPTION_LENGTH = 255;
 
 const hasSyncMetadataFlag = (record: TCertificateSyncs, flag: string) =>
   Boolean((record.syncMetadata as Record<string, unknown> | null)?.[flag]);
-
-const escapeXml = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
 
 const getFingerprint = (pem: string) => {
   try {
@@ -392,8 +384,8 @@ const getNewestLinkedUpload = (uploads: TPlannedUpload[], syncRecordsByCertId: M
 export const paloAltoNetworksPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TPaloAltoNetworksPkiSyncFactoryDeps) => {
   const withClient = async <T>(
     pkiSync: TPkiSyncWithCredentials,
@@ -407,7 +399,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
     let pkiSyncError: PkiSyncError | undefined;
 
     try {
-      return await withPanOsClient(connection, { gatewayV2Service, gatewayPoolService }, async (client) => {
+      return await withPanOsClient(connection, { gatewayConnectionService, gatewayRoutingService }, async (client) => {
         try {
           return await operation(client, await assertDeviceMatchesConfig(client, config), config);
         } catch (error) {
@@ -614,6 +606,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
     for (const name of possibleOrphans) {
       if (
         !activeNames.has(name) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(name) &&
         existingCertificates.has(name) &&
         (await isIssuedByInfisical(client, config, pkiSync.projectId, name))
       ) {
@@ -736,9 +729,13 @@ export const paloAltoNetworksPkiSyncFactory = ({
         .filter((upload) => upload.replacedName && !importedKeys.has(upload.mapKey))
         .forEach((upload) => activeNames.add(upload.replacedName as string));
 
-      const profileTarget = config.sslTlsServiceProfileName
-        ? getNewestLinkedUpload(imports.succeeded, syncRecordsByCertId)
-        : undefined;
+      const isProfileCertificateRetained = Boolean(
+        profileCertificate && pkiSync.retainedDestinationIdentifiers?.has(profileCertificate)
+      );
+      const profileTarget =
+        config.sslTlsServiceProfileName && !isProfileCertificateRetained
+          ? getNewestLinkedUpload(imports.succeeded, syncRecordsByCertId)
+          : undefined;
       if (!profileTarget && profileCertificate) activeNames.add(profileCertificate);
       if (profileTarget && profileCertificate !== profileTarget.name) {
         await deployPending.mark();

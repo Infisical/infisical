@@ -1,40 +1,57 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
 import {
   AccessScope,
-  RESOURCE_SCOPE,
   ResourceType,
   TAgentVaultServiceCustomHeaders,
   TAgentVaultServices,
   TAgentVaultServiceSubstitutions,
-  TAgentVaultServiceVariableReferencesInsert,
-  TMemberships
+  TAgentVaultServiceVariableReferencesInsert
 } from "@app/db/schemas";
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import {
+  ProjectPermission,
+  ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultHookActions,
+  ProjectPermissionAgentVaultVariableActions,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
-  ProjectPermissionAgentVaultAccessBundleActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { shake } from "@app/lib/fn";
-import { ActorType } from "@app/services/auth/auth-type";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 
+import { findOnBehalfOfListScope, TOnBehalfOfDeps } from "../agent-vault-delegation/agent-vault-on-behalf-of-fns";
 import {
-  findCallerDelegation,
-  resolveOnBehalfOfUser,
-  TOnBehalfOfDeps
-} from "../agent-vault-delegation/agent-vault-on-behalf-of-fns";
+  AGENT_VAULT_GRANTEE_ACTOR_TYPES,
+  agentVaultGrantFnsFactory,
+  agentVaultGrantScope,
+  revokedActorIdsOf,
+  TAgentVaultGrantTarget
+} from "../agent-vault-grant/agent-vault-grant-fns";
+import { TAgentVaultHookDALFactory } from "../agent-vault-hook/agent-vault-hook-dal";
+import {
+  assertAgentVaultHooksOnPlan,
+  assertHookNarrowingFitsService,
+  hookNotFoundByName,
+  isServiceHookChange,
+  NO_SERVICE_HOOK,
+  pickHookNarrowing,
+  serviceHookView,
+  TAgentVaultServiceHookInput,
+  TAgentVaultServiceHookView,
+  toServiceHookColumns,
+  TServiceHookColumns
+} from "../agent-vault-hook/agent-vault-hook-fns";
 import { TAgentVaultMemberDALFactory } from "../agent-vault-member/agent-vault-member-dal";
 import {
   checkOauthClaimUnderLock,
@@ -45,15 +62,18 @@ import {
 import {
   hashAccessToken,
   isMemberProvidedOauth,
+  isVariableOauth,
   memberOauthSetupOf,
-  oauthConnectionStatusOf
+  oauthConnectionStatusOf,
+  oauthVariableIdOf
 } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
 import {
   AGENT_VAULT_OAUTH_HEADER_NAME,
   AGENT_VAULT_OAUTH_HEADER_PREFIX,
   AgentVaultOauthRegistration,
   TAgentVaultOauthConfig,
-  TAgentVaultOauthMemberConfig
+  TAgentVaultOauthMemberConfig,
+  TAgentVaultOauthVariableCredentialConfig
 } from "../agent-vault-oauth/agent-vault-oauth-types";
 import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-value/agent-vault-personal-value-dal";
 import {
@@ -61,43 +81,32 @@ import {
   sameMemberProvidedFields
 } from "../agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TAgentVaultPersonalValueServiceFactory } from "../agent-vault-personal-value/agent-vault-personal-value-service";
-import { TAgentVaultVariableDALFactory } from "../agent-vault-variable/agent-vault-variable-dal";
 import {
-  agentVaultActorKey,
-  resolveAgentVaultActorNames,
-  TAgentVaultActorName,
-  TAgentVaultActorNameDALs
-} from "../agent-vault/agent-vault-actor-name-fns";
+  TAgentVaultOauthVariableRow,
+  TAgentVaultVariableDALFactory
+} from "../agent-vault-variable/agent-vault-variable-dal";
+import { TAgentVaultOauthVariableConfig } from "../agent-vault-variable/agent-vault-variable-types";
+import { TAgentVaultActorNameDALs } from "../agent-vault/agent-vault-actor-name-fns";
 import { describeConflict, findHostPatternConflicts } from "../agent-vault/agent-vault-conflict-fns";
 import { TAgentVaultCredentialConfig } from "../agent-vault/agent-vault-credential-schemas";
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
 import {
   AgentVaultCredentialType,
-  AgentVaultMemberType,
   AgentVaultOauthStatus,
-  AgentVaultResourceRole,
+  TAgentVaultActorColumn,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField,
+  AgentVaultVariableType,
   TAgentVaultMemberProvidedField
 } from "../agent-vault/agent-vault-enums";
-import {
-  AGENT_VAULT_HOOK_CHANGED_DURING_SAVE_MESSAGE,
-  assertAgentVaultHooksOnPlan,
-  classifyHookUpdate,
-  describeHookChange
-} from "../agent-vault/agent-vault-hook-fns";
 import {
   describeNativeTlsCaChange,
   isNativeServiceType,
   toNativeTlsConfigInput
 } from "../agent-vault/agent-vault-native-config-schemas";
 import { ownerOrNullOf } from "../agent-vault/agent-vault-owner-fns";
-import {
-  getAgentVaultGrantedReachability,
-  getAgentVaultReachability,
-  intersectAccessBundleIds
-} from "../agent-vault/agent-vault-permission";
+import { heldReachOf, serviceIdsReachedThrough, TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import {
   assertCredentialTypeSupported,
   assertServiceFieldsSupported,
@@ -119,11 +128,7 @@ import {
   toStoredVariableReferences,
   toVariableReference
 } from "../agent-vault/agent-vault-variable-fns";
-import {
-  TAgentVaultAccessBundleActorRef,
-  TAgentVaultAccessBundleDALFactory,
-  TAgentVaultAccessBundleListRow
-} from "./agent-vault-access-bundle-dal";
+import { TAgentVaultAccessBundleDALFactory, TAgentVaultAccessBundleListRow } from "./agent-vault-access-bundle-dal";
 import {
   TAddMembersDTO,
   TAddBundleServicesDTO,
@@ -182,19 +187,24 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
   agentVaultServiceDAL: TAgentVaultServiceDALFactory;
   agentVaultServiceCustomHeaderDAL: TAgentVaultServiceCustomHeaderDALFactory;
   agentVaultServiceSubstitutionDAL: TAgentVaultServiceSubstitutionDALFactory;
-  agentVaultVariableDAL: Pick<TAgentVaultVariableDALFactory, "findKeys" | "lockForReference" | "findValuesForResolve">;
+  agentVaultVariableDAL: Pick<
+    TAgentVaultVariableDALFactory,
+    "findKeys" | "lockForReference" | "findValuesForResolve" | "findOauthForResolve"
+  >;
   agentVaultServiceVariableReferenceDAL: TAgentVaultServiceVariableReferenceDALFactory;
   agentVaultPersonalValueDAL: Pick<
     TAgentVaultPersonalValueDALFactory,
     "delete" | "deleteForServiceExceptFields" | "deleteForActorsWithoutGrant"
   >;
   agentVaultPersonalValueService: Pick<TAgentVaultPersonalValueServiceFactory, "findStatusesForOwner">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  accessBundlePermissionService: TAccessBundlePermissionService;
+  actorContextService: Pick<TActorContextService, "forPrincipal">;
+  kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
+  agentVaultHookDAL: Pick<TAgentVaultHookDALFactory, "findByNameInProject" | "findByNameForService" | "findNamesByIds">;
   membershipDAL: Pick<
     TMembershipDALFactory,
-    "findOne" | "find" | "insertMany" | "delete" | "deleteById" | "transaction" | "findResourceMembershipsForActor"
+    "findOne" | "find" | "insertMany" | "delete" | "deleteById" | "transaction" | "lockProjectMembershipsForActors"
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers">;
@@ -209,6 +219,7 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
     | "buildCredentialFromAuthorization"
     | "readAuthorizationAccessToken"
     | "refreshServiceToken"
+    | "refreshVariableToken"
     | "prepareMemberOauth"
   >;
 } & TAgentVaultActorNameDALs;
@@ -216,16 +227,18 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
 export type TAgentVaultAccessBundleServiceFactory = ReturnType<typeof agentVaultAccessBundleServiceFactory>;
 
 export const OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE =
-  "An OAuth credential needs a completed authorization, or memberProvidedFields ['credential-value'] to leave the sign-in to each member.";
+  "An OAuth credential needs 'variable' with the key of a global OAuth variable, a completed authorization, or memberProvidedFields ['credential-value'] to leave the sign-in to each member.";
+
+export const HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE =
+  "An HTTP service can use OAuth only through an OAuth variable. Send 'variable' with the key of a global OAuth variable.";
+
+type TOauthVariablesById = ReadonlyMap<string, TAgentVaultOauthVariableRow>;
 
 // The old shape capped the array at 100 entries; the cap moves here now that the body is three lists.
 export const AGENT_VAULT_MAX_GRANTEES = 100;
 
-const ALL_GRANTEE_ACTOR_TYPES = [
-  AgentVaultMemberType.User,
-  AgentVaultMemberType.Group,
-  AgentVaultMemberType.MachineIdentity
-];
+// Every service and bundle, for a response that lists a service with all the bundles it is in.
+const EVERY_SERVICE: TAgentVaultServiceReach = { accessBundleIds: null, grantedServiceIds: null };
 
 export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBundleServiceFactoryDep) => {
   const {
@@ -237,197 +250,68 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     agentVaultServiceVariableReferenceDAL,
     agentVaultPersonalValueDAL,
     agentVaultPersonalValueService,
-    permissionService,
-    kmsService,
+    accessBundlePermissionService,
+    actorContextService,
+    kmsDataKeyService,
     licenseService,
+    agentVaultHookDAL,
     membershipDAL,
-    membershipRoleDAL,
     agentVaultMemberDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     agentVaultOauthService,
     userDAL,
-    groupDAL,
-    identityDAL,
     agentVaultDelegationDAL,
     orgDAL
   } = deps;
 
-  const bundleScope = (projectId: string, accessBundleId: string) => ({
-    scope: RESOURCE_SCOPE as typeof RESOURCE_SCOPE,
-    scopeProjectId: projectId,
-    scopeResourceType: ResourceType.AgentVaultAccessBundle,
-    scopeResourceId: accessBundleId
-  });
+  const bundleScope = (projectId: string, accessBundleId: string) =>
+    agentVaultGrantScope(projectId, ResourceType.AgentVaultAccessBundle, accessBundleId);
 
-  const toActorRef = (row: TMemberships): TAgentVaultAccessBundleActorRef => {
-    if (row.actorIdentityId) return { type: AgentVaultMemberType.MachineIdentity, id: row.actorIdentityId };
-    if (row.actorGroupId) return { type: AgentVaultMemberType.Group, id: row.actorGroupId };
-    return { type: AgentVaultMemberType.User, id: row.actorUserId ?? "" };
-  };
-
-  const toMember = (row: TMemberships) => ({
-    ...toActorRef(row),
-    grantedAt: row.createdAt
-  });
-
-  // actorName is for the audit body; the response schemas do not select it.
-  const withActorNames = <T extends TAgentVaultAccessBundleActorRef>(
-    members: T[],
-    nameByKey: Map<string, TAgentVaultActorName>
-  ) => members.map((member) => ({ ...member, actorName: nameByKey.get(agentVaultActorKey(member)) }));
-
-  type TGrantActorColumn = "actorUserId" | "actorIdentityId" | "actorGroupId";
-
-  type TGrantActor = { actorColumn: TGrantActorColumn; actorId: string };
-
-  const actorKey = ({ actorColumn, actorId }: TGrantActor) => `${actorColumn}:${actorId}`;
-
-  const ACTOR_TYPE_OF: Record<TGrantActorColumn, AgentVaultMemberType> = {
-    actorUserId: AgentVaultMemberType.User,
-    actorIdentityId: AgentVaultMemberType.MachineIdentity,
-    actorGroupId: AgentVaultMemberType.Group
-  };
-
-  const toActorRefFromGrant = ({ actorColumn, actorId }: TGrantActor): TAgentVaultAccessBundleActorRef => ({
-    type: ACTOR_TYPE_OF[actorColumn],
-    id: actorId
-  });
-
-  // Called before the write: a lookup that failed after commit would fail the request with the change made,
-  // and the retry finds the actor skipped, so that change would never be audited.
-  const resolveActorNames = (actors: TGrantActor[]) =>
-    resolveAgentVaultActorNames({ userDAL, groupDAL, identityDAL }, actors.map(toActorRefFromGrant));
-
-  const ACTOR_FIELD_OF: Record<TGrantActorColumn, "userId" | "identityId" | "groupId"> = {
-    actorUserId: "userId",
-    actorIdentityId: "identityId",
-    actorGroupId: "groupId"
-  };
-
-  const writeGrants = async (
-    {
-      projectId,
-      orgId,
-      accessBundleId,
-      actors
-    }: { projectId: string; orgId: string; accessBundleId: string; actors: TGrantActor[] },
-    tx: Knex
-  ) => {
-    const memberships = await membershipDAL.insertMany(
-      actors.map(({ actorColumn, actorId }) => ({
-        ...bundleScope(projectId, accessBundleId),
-        scopeOrgId: orgId,
-        [actorColumn]: actorId,
-        isActive: true
-      })),
-      tx
-    );
-    await membershipRoleDAL.insertMany(
-      memberships.map((membership) => ({ membershipId: membership.id, role: AgentVaultResourceRole.Consumer })),
-      tx
-    );
-    return memberships;
-  };
-
-  const isInProjectThroughGroup = async ({
+  const bundleGrantTarget = (projectId: string, bundleId: string, requestedId: string): TAgentVaultGrantTarget => ({
     projectId,
-    userId,
-    identityId
-  }: {
-    projectId: string;
-    userId?: string;
-    identityId?: string;
-  }) => {
-    const groups = userId
-      ? await userGroupMembershipDAL.find({ userId })
-      : await identityGroupMembershipDAL.find({ identityId: identityId! });
-    if (!groups.length) return false;
+    resourceType: ResourceType.AgentVaultAccessBundle,
+    resourceId: bundleId,
+    resourceNoun: "access bundle",
+    lockResource: (tx) => agentVaultAccessBundleDAL.lockByIdInProject({ id: bundleId, projectId }, tx),
+    notFoundMessage: `Access bundle with ID '${requestedId}' not found`
+  });
 
-    const viaGroup = await membershipDAL.find({
-      scope: AccessScope.Project,
-      scopeProjectId: projectId,
-      $in: { actorGroupId: groups.map((group) => group.groupId) }
-    });
-    return viaGroup.length > 0;
-  };
-
-  const assertActorInProject = async ({
-    projectId,
-    userId,
-    identityId,
-    groupId
-  }: {
-    projectId: string;
-    userId?: string;
-    identityId?: string;
-    groupId?: string;
-  }) => {
-    const membership = await membershipDAL.findOne({
-      scope: AccessScope.Project,
-      scopeProjectId: projectId,
-      ...(userId ? { actorUserId: userId } : {}),
-      ...(identityId ? { actorIdentityId: identityId } : {}),
-      ...(groupId ? { actorGroupId: groupId } : {})
-    });
-
-    if (membership) return;
-
-    // Named, because a batch grant rejects on the first offender and the caller would otherwise have to bisect.
-    let actor = `group '${groupId}'`;
-    if (userId) actor = `user '${userId}'`;
-    else if (identityId) actor = `machine identity '${identityId}'`;
-
-    if (!groupId && (await isInProjectThroughGroup({ projectId, userId, identityId }))) {
-      throw new BadRequestError({
-        message: `The ${actor} is in this Agent Vault project through a group. Grant the access bundle to the group, or add them directly under Access Control first.`
-      });
-    }
-
-    throw new BadRequestError({
-      message: `The ${actor} is not a member of this Agent Vault project. Add them under Access Control first.`
-    });
-  };
-
-  const assertActorsInProject = async ({ projectId, actors }: { projectId: string; actors: TGrantActor[] }) => {
-    const idsByColumn = new Map<TGrantActorColumn, string[]>();
-    actors.forEach((actor) => {
-      idsByColumn.set(actor.actorColumn, [...(idsByColumn.get(actor.actorColumn) ?? []), actor.actorId]);
-    });
-
-    const found = new Set<string>();
-    await Promise.all(
-      [...idsByColumn].map(async ([actorColumn, actorIds]) => {
-        const rows = await membershipDAL.find({
-          scope: AccessScope.Project,
-          scopeProjectId: projectId,
-          $in: { [actorColumn]: actorIds }
-        });
-        rows.forEach((row) => found.add(actorKey({ actorColumn, actorId: row[actorColumn]! })));
-      })
-    );
-
-    // The single-actor check re-queries the first offender so the caller gets the specific reason, not just a count.
-    const missing = actors.find((actor) => !found.has(actorKey(actor)));
-    if (missing) {
-      await assertActorInProject({ projectId, [ACTOR_FIELD_OF[missing.actorColumn]]: missing.actorId });
-    }
-  };
+  const { writeGrants, addGrants, revokeGrants } = agentVaultGrantFnsFactory(deps);
 
   const getProjectCipher = (projectId: string) =>
-    kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+    kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
-  const summarizeCredential = (service: TAgentVaultServices): TAgentVaultCredentialSummary => {
+  const summarizeCredential = (
+    service: TAgentVaultServices,
+    oauthVariables: TOauthVariablesById = new Map()
+  ): TAgentVaultCredentialSummary => {
     const config = service.credentialConfig as Record<string, string>;
     const memberProvidedFields = service.memberProvidedFields ?? [];
     switch (service.credentialType as AgentVaultCredentialType) {
       // Nothing secret and nothing that identifies the token. The member-provided summary includes the client ID, so the
       // UI can show which admin-entered client is kept.
       case AgentVaultCredentialType.OAuth: {
+        const variableId = oauthVariableIdOf(service);
+        if (variableId) {
+          // A variable the read can't find is one deleted since: its reference row holds it while the service uses it.
+          const variable = oauthVariables.get(variableId);
+          const connection = variable ? (variable.oauthConfig as TAgentVaultOauthVariableConfig).connection : null;
+          return {
+            type: AgentVaultCredentialType.OAuth,
+            source: "variable",
+            memberProvidedFields: [],
+            ...(variable ? { variable: { id: variable.id, key: variable.key } } : {}),
+            ...(connection
+              ? oauthConnectionStatusOf(connection as TAgentVaultOauthConfig)
+              : { status: AgentVaultOauthStatus.NotConnected, grantedScopes: [], requiredScopes: [] })
+          };
+        }
         if (isMemberProvidedOauth(service)) {
           const memberOauth = service.credentialConfig as TAgentVaultOauthMemberConfig;
           return {
             type: AgentVaultCredentialType.OAuth,
+            source: "member",
             memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue],
             issuer: memberOauth.issuer,
             grantedScopes: [],
@@ -438,6 +322,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         }
         return {
           type: AgentVaultCredentialType.OAuth,
+          source: "service",
           memberProvidedFields: [],
           ...oauthConnectionStatusOf(service.credentialConfig as TAgentVaultOauthConfig)
         };
@@ -508,18 +393,18 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     service: TAgentVaultCatalogService,
     customHeaders: TAgentVaultServiceCustomHeaders[],
     substitutions: TAgentVaultServiceSubstitutions[],
-    variableReferences: TAgentVaultVariableReferenceWithKey[]
+    variableReferences: TAgentVaultVariableReferenceWithKey[],
+    oauthVariables?: TOauthVariablesById
   ): TAgentVaultServiceSummary => {
     const base = {
       id: service.id,
       name: service.name,
       description: service.description ?? null,
       createdAt: service.createdAt,
-      updatedAt: service.updatedAt,
-      hook: service.hookUrl ? { url: service.hookUrl } : null
+      updatedAt: service.updatedAt
     };
     const references = variableReferences.map(summarizeVariableReference);
-    const credential = summarizeCredential(service);
+    const credential = summarizeCredential(service, oauthVariables);
     const customHeaderSummaries = customHeaders.map((header) => ({
       id: header.id,
       name: header.name,
@@ -539,8 +424,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           !isCredentialOfType(credential, [
             AgentVaultCredentialType.Bearer,
             AgentVaultCredentialType.Basic,
-            AgentVaultCredentialType.Passthrough
-          ])
+            AgentVaultCredentialType.Passthrough,
+            AgentVaultCredentialType.OAuth
+          ]) ||
+          (credential.type === AgentVaultCredentialType.OAuth && credential.source !== "variable")
         ) {
           throw unsupportedCredential();
         }
@@ -584,17 +471,36 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     }
   };
 
-  // A service as the caller may see it. Variables are admin only, so a member's services leave variableReferences out:
-  // an empty list would claim they use none. The OAuth sign-in state is the admin's account, so members don't get it.
-  // The hook's URL is the admin's setup too.
+  const serviceVisibilityOf = (permission: ProjectPermission) => ({
+    canReadVariables: permission.can({
+      action: ProjectPermissionAgentVaultVariableActions.Read,
+      subject: ProjectPermissionSub.AgentVaultVariables
+    }),
+    canSeeSetup: permission.can({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    }),
+    canReadHooks: permission.can({
+      action: ProjectPermissionAgentVaultHookActions.Read,
+      subject: ProjectPermissionSub.AgentVaultHooks
+    })
+  });
+
+  // A service as the caller may see it. Without Read on variables, variableReferences is left out: an empty list would
+  // claim the service uses none. The OAuth sign-in state is the account of whoever set up the service, so only those who
+  // can edit services get it. The hook is left out without Read on hooks, where null would claim there is none.
   const viewService = (
     service: TAgentVaultCatalogService,
     transformations: Awaited<ReturnType<typeof loadTransformations>>,
     {
       canReadVariables,
+      canSeeSetup,
+      canReadHooks,
       status
     }: {
       canReadVariables: boolean;
+      canSeeSetup: boolean;
+      canReadHooks: boolean;
       status?: Awaited<ReturnType<TAgentVaultPersonalValueServiceFactory["findStatusesForOwner"]>>[number];
     }
   ) => {
@@ -602,37 +508,58 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       service,
       transformations.customHeaders.filter((header) => header.serviceId === service.id),
       transformations.substitutions.filter((substitution) => substitution.serviceId === service.id),
-      transformations.variableReferences.filter((reference) => reference.serviceId === service.id)
+      transformations.variableReferences.filter((reference) => reference.serviceId === service.id),
+      transformations.oauthVariables
     );
-    const { credential } = projected;
+    let { credential } = projected;
+    // An OAuth variable's key is a variable read, like the keys in variableReferences.
+    if (credential.type === AgentVaultCredentialType.OAuth && !canReadVariables) {
+      credential = { ...credential, variable: undefined };
+    }
+    if (credential.type === AgentVaultCredentialType.OAuth && !canSeeSetup) {
+      credential = { ...credential, expiresAt: undefined, authorizedAt: undefined, lastError: undefined };
+    }
     return {
       ...projected,
-      ...(canReadVariables
-        ? {}
-        : {
-            variableReferences: undefined,
-            hook: undefined,
-            credential:
-              credential.type === AgentVaultCredentialType.OAuth
-                ? { ...credential, expiresAt: undefined, authorizedAt: undefined, lastError: undefined }
-                : credential
-          }),
+      credential,
+      ...(canReadVariables ? {} : { variableReferences: undefined }),
+      ...(canReadHooks ? { hook: serviceHookView(service, transformations.hookNames) } : {}),
       // The caller's own values, null when the admin sets the whole credential.
       personalValues: status ? { isConfigured: status.isConfigured, fields: status.fields } : null
     };
   };
 
+  const loadOauthVariables = async (
+    projectId: string,
+    services: Pick<TAgentVaultServices, "credentialType" | "credentialConfig">[]
+  ): Promise<TOauthVariablesById> => {
+    const variableIds = [...new Set(services.map(oauthVariableIdOf).filter((id): id is string => Boolean(id)))];
+    if (!variableIds.length) return new Map();
+    const rows = await agentVaultVariableDAL.findOauthForResolve({ variableIds, projectId });
+    return new Map(rows.map((row) => [row.id, row]));
+  };
+
+  const loadHookNames = (services: Pick<TAgentVaultServices, "projectId" | "hookId">[], tx?: Knex) => {
+    const ids = services.flatMap((service) => (service.hookId ? [service.hookId] : []));
+    return ids.length
+      ? agentVaultHookDAL.findNamesByIds({ ids, projectId: services[0].projectId }, tx)
+      : Promise.resolve(new Map<string, string>());
+  };
+
   const loadTransformations = async (
-    serviceIds: string[],
+    services: Pick<TAgentVaultServices, "id" | "projectId" | "credentialType" | "credentialConfig" | "hookId">[],
     tx?: Knex,
     { withVariableReferences = true }: { withVariableReferences?: boolean } = {}
   ) => {
-    const [customHeaders, substitutions, variableReferences] = await Promise.all([
+    const serviceIds = services.map((service) => service.id);
+    const [customHeaders, substitutions, variableReferences, oauthVariables, hookNames] = await Promise.all([
       agentVaultServiceCustomHeaderDAL.findByServiceIds(serviceIds, tx),
       agentVaultServiceSubstitutionDAL.findByServiceIds(serviceIds, tx),
-      withVariableReferences ? agentVaultServiceVariableReferenceDAL.findByServiceIds(serviceIds, tx) : []
+      withVariableReferences ? agentVaultServiceVariableReferenceDAL.findByServiceIds(serviceIds, tx) : [],
+      services.length ? loadOauthVariables(services[0].projectId, services) : new Map(),
+      loadHookNames(services, tx)
     ]);
-    return { customHeaders, substitutions, variableReferences };
+    return { customHeaders, substitutions, variableReferences, oauthVariables, hookNames };
   };
 
   // What a missing key's error calls the field. Never the value itself, which is secret.
@@ -670,22 +597,43 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // A key Agent Vault does not define would reach the host as literal braces, so it fails the save instead.
   // Stored text that a save keeps rather than writes needs the lookup only for the ids it holds.
-  const loadProjectVariables = async (projectId: string, texts: TReferencingText[], storedTexts: string[] = []) => {
-    if (
-      !texts.some(({ text }) => findVariableKeys(text).length) &&
-      !storedTexts.some((text) => findStoredVariableIds(text).length)
-    ) {
+  // Typed text that names a global sends that global's value to a host the caller chose, so it takes ReadValue on
+  // variables, checked before the lookup so a missing key can't be told from one the caller may not read.
+  const loadProjectVariables = async (
+    { projectId, permission }: { projectId: string; permission: ProjectPermission },
+    texts: TReferencingText[],
+    storedTexts: string[] = []
+  ) => {
+    const typesReferences = texts.some(({ text }) => findVariableKeys(text).length);
+    if (!typesReferences && !storedTexts.some((text) => findStoredVariableIds(text).length)) {
       return { idOfKey: new Map<string, string>(), variableIds: new Set<string>() };
+    }
+    if (typesReferences) {
+      permission.assert({
+        action: ProjectPermissionAgentVaultVariableActions.ReadValue,
+        subject: ProjectPermissionSub.AgentVaultVariables
+      });
     }
 
     const variables = await agentVaultVariableDAL.findKeys({ projectId, owner: null });
     const idOfKey = new Map(variables.map((variable) => [variable.key, variable.id]));
 
+    // Resolve never puts an OAuth variable's tokens into text, so a reference to one would reach the host as braces.
+    const oauthKeys = new Set(
+      variables.filter((variable) => variable.type === AgentVaultVariableType.OAuth).map((variable) => variable.key)
+    );
     texts.forEach(({ label, text }) => {
-      const missing = findVariableKeys(text).find((key) => !idOfKey.has(key));
+      const keys = findVariableKeys(text);
+      const missing = keys.find((key) => !idOfKey.has(key));
       if (missing) {
         throw new BadRequestError({
-          message: `${label} uses ${toVariableReference(missing)}, but there's no global variable named '${missing}'. Add it under Variables, or correct the name.`
+          message: `${label} uses ${toVariableReference(missing)}, but there's no global variable named '${missing}'. Correct the name, or enter the value itself.`
+        });
+      }
+      const oauthKey = keys.find((key) => oauthKeys.has(key));
+      if (oauthKey) {
+        throw new BadRequestError({
+          message: `${label} uses ${toVariableReference(oauthKey)}, but '${oauthKey}' is an OAuth variable, which can't be used in text. Set the service's credential to OAuth and choose the variable there.`
         });
       }
     });
@@ -788,11 +736,73 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     if (
       credential?.type === AgentVaultCredentialType.OAuth &&
       credential.authorizationId &&
-      ctx.actor !== ActorType.USER
+      ctx.principal.type !== ActorType.USER
     ) {
       throw new BadRequestError({ message: "OAuth services can only be connected by a user in the Infisical UI." });
     }
   };
+
+  // An HTTP service has no sign-in of its own, so its OAuth tokens can only come from an OAuth variable: the one named,
+  // or on an update, the one it already uses when the credential is sent with nothing in it.
+  const assertOauthCredentialFitsType = (
+    serviceType: AgentVaultServiceType,
+    credential?: TAgentVaultCredentialUpdate,
+    storedService?: Pick<TAgentVaultServices, "credentialType" | "credentialConfig">
+  ) => {
+    if (
+      serviceType === AgentVaultServiceType.Http &&
+      credential?.type === AgentVaultCredentialType.OAuth &&
+      !credential.variable &&
+      !(storedService && isVariableOauth(storedService) && !credential.authorizationId && !memberFieldsOf(credential))
+    ) {
+      throw new BadRequestError({ message: HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE });
+    }
+  };
+
+  // Naming an OAuth variable sends its tokens to the service's host, as a typed {{KEY}} sends a value, so it takes
+  // ReadValue on variables too, checked before the lookup so a missing key can't be told from one the caller may not
+  // read. Read on the primary, since a variable created a moment earlier may not be on a replica yet.
+  const findOauthVariableForCredential = async (
+    { projectId, permission }: { projectId: string; permission: ProjectPermission },
+    key: string
+  ) => {
+    permission.assert({
+      action: ProjectPermissionAgentVaultVariableActions.ReadValue,
+      subject: ProjectPermissionSub.AgentVaultVariables
+    });
+    const variable = (await agentVaultVariableDAL.findKeys({ projectId, owner: null })).find((row) => row.key === key);
+    if (!variable) {
+      throw new BadRequestError({
+        message: `There's no global variable named '${key}'. Create it as an OAuth variable first, or correct the name.`,
+        details: { field: "credential.variable" }
+      });
+    }
+    if (variable.type !== AgentVaultVariableType.OAuth) {
+      throw new BadRequestError({
+        message: `'${key}' is a text variable, and an OAuth credential takes an OAuth variable. To send a text variable, use a bearer or basic credential with ${toVariableReference(key)}.`,
+        details: { field: "credential.variable" }
+      });
+    }
+    return { id: variable.id, key: variable.key };
+  };
+
+  const oauthVariableCredentialConfigOf = (variableId: string): TAgentVaultOauthVariableCredentialConfig => ({
+    type: AgentVaultCredentialType.OAuth,
+    source: "variable",
+    variableId
+  });
+
+  // The row that holds an OAuth variable in place while a service sends it, the way a typed reference's row does.
+  const oauthVariableReferenceRow = (
+    serviceId: string,
+    variableId: string
+  ): TAgentVaultServiceVariableReferencesInsert => ({
+    serviceId,
+    variableId,
+    field: AgentVaultVariableReferenceField.CredentialValue,
+    customHeaderId: null,
+    substitutionId: null
+  });
 
   // The tokens come from an authorization the same user completed. Claiming it deletes it right before the write,
   // and a save that then fails puts it back, so it can be retried without authorizing again.
@@ -830,7 +840,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // A bundle the caller cannot reach is a 404, never a 403, which would confirm the id exists.
   const resolveReachableBundle = async ({ projectId, ctx, accessBundleId }: TGetAccessBundleDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, membershipDAL }, { projectId, ctx });
+    const reachability = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
 
     const bundle = await agentVaultAccessBundleDAL.findByIdInProject({ id: accessBundleId, projectId });
     // Postgres compares uuids case-insensitively but this list does not, so an uppercase id would miss.
@@ -843,35 +853,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     return { bundle, ...reachability };
   };
 
-  // What a session on the user's behalf could use: the bundles both the user and the caller reach, counted against
-  // the user's personal values. Like minting that session, it checks the delegation and then the caller's own bundles
-  // before it looks the user up, so a caller granted no bundle learns nothing about who is in the org.
-  const $onBehalfOfListScope = async ({
-    projectId,
-    ctx,
-    onBehalfOf,
-    callerAccessBundleIds
-  }: {
-    projectId: string;
-    ctx: TListAccessBundlesDTO["ctx"];
-    onBehalfOf: NonNullable<TListAccessBundlesDTO["onBehalfOf"]>;
-    callerAccessBundleIds: string[] | null;
-  }) => {
-    const delegation = await findCallerDelegation({ agentVaultDelegationDAL }, { projectId, ctx });
-    if (callerAccessBundleIds?.length === 0) {
-      return { scopeIds: [] as string[], excludeIds: [] as string[], owner: null };
-    }
-
-    const { user, accessBundleIds: userAccessBundleIds } = await resolveOnBehalfOfUser(
-      { agentVaultDelegationDAL, userDAL, orgDAL, permissionService, membershipDAL },
-      { projectId, ctx, onBehalfOf, delegation }
-    );
-    return {
-      scopeIds: intersectAccessBundleIds(userAccessBundleIds, callerAccessBundleIds),
-      excludeIds: [] as string[],
-      owner: { userId: user.id }
-    };
-  };
+  // What a session on the user's behalf could use, counted against the user's personal values.
+  const $onBehalfOfListScope = async (scope: Parameters<typeof findOnBehalfOfListScope>[1]) => ({
+    ...(await findOnBehalfOfListScope(
+      { agentVaultDelegationDAL, userDAL, orgDAL, accessBundlePermissionService, actorContextService },
+      scope
+    )),
+    excludeIds: [] as string[]
+  });
 
   // Setup is counted over every bundle the caller reaches, since an admin can start a session on one they were never
   // granted.
@@ -883,17 +872,21 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     onBehalfOf,
     ...page
   }: TListAccessBundlesDTO) => {
-    const { permission, accessBundleIds, grantedAccessBundleIds } = await getAgentVaultGrantedReachability(
-      { permissionService, membershipDAL },
-      { projectId, ctx }
-    );
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Read,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    const reachability = await accessBundlePermissionService.getGrantedAccessBundlePermission({
+      actor: ctx,
+      projectId
+    });
+    const { permission, accessBundleIds, grantedAccessBundleIds } = reachability;
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
 
     const { scopeIds, excludeIds, owner } = onBehalfOf
-      ? await $onBehalfOfListScope({ projectId, ctx, onBehalfOf, callerAccessBundleIds: accessBundleIds })
+      ? await $onBehalfOfListScope({ projectId, ctx, onBehalfOf, callerReach: reachability }).then((scope) => ({
+          ...scope,
+          scopeIds: scope.reach.accessBundleIds
+        }))
       : {
           // null is every bundle in the project, which only an admin reaches.
           scopeIds: granted ? grantedAccessBundleIds : accessBundleIds,
@@ -952,23 +945,16 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   const getAccessBundleById = async (dto: TGetAccessBundleDTO) => {
     const { bundle, permission } = await resolveReachableBundle(dto);
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Read,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
-    // Variables are admin only, so a member's services leave variableReferences out. An empty list would claim
-    // they use no variables. The OAuth sign-in state is the admin's account, so members don't get it either.
-    const canReadVariables = permission.can(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
+    const { canReadVariables, canSeeSetup, canReadHooks } = serviceVisibilityOf(permission);
 
     const services = await agentVaultServiceDAL.findByAccessBundleId(bundle.id);
-    const { customHeaders, substitutions, variableReferences } = await loadTransformations(
-      services.map((service) => service.id),
-      undefined,
-      { withVariableReferences: canReadVariables }
-    );
+    const transformations = await loadTransformations(services, undefined, {
+      withVariableReferences: canReadVariables
+    });
     const owner = ownerOrNullOf(dto.ctx);
     const statuses = owner
       ? await agentVaultPersonalValueService.findStatusesForOwner({
@@ -980,6 +966,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     return {
       id: bundle.id,
+      projectId: bundle.projectId,
       name: bundle.name,
       description: bundle.description ?? null,
       createdAt: bundle.createdAt,
@@ -987,30 +974,31 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       services: services.map((service) => ({
         // The bundle being read. Python SDK v1.4.0 and older fail to parse a service without it.
         accessBundleId: bundle.id,
-        ...viewService(
-          service,
-          { customHeaders, substitutions, variableReferences },
-          { canReadVariables, status: statuses.find((entry) => entry.serviceId === service.id) }
-        )
+        ...viewService(service, transformations, {
+          canReadVariables,
+          canSeeSetup,
+          canReadHooks,
+          status: statuses.find((entry) => entry.serviceId === service.id)
+        })
       }))
     };
   };
 
   const createAccessBundle = async ({ projectId, ctx, name, description }: TCreateAccessBundleDTO) => {
-    const { permission } = await getAgentVaultReachability({ permissionService, membershipDAL }, { projectId, ctx });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Create,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    const { permission } = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Create,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
 
     const existing = await agentVaultAccessBundleDAL.findOne({ projectId, name });
     if (existing) {
       throw new BadRequestError({ message: `An access bundle named '${name}' already exists` });
     }
 
-    let creatorColumn: TGrantActorColumn | null = null;
-    if (ctx.actor === ActorType.USER) creatorColumn = "actorUserId";
-    else if (ctx.actor === ActorType.IDENTITY) creatorColumn = "actorIdentityId";
+    let creatorColumn: TAgentVaultActorColumn | null = null;
+    if (ctx.principal.type === ActorType.USER) creatorColumn = "actorUserId";
+    else if (ctx.principal.type === ActorType.IDENTITY) creatorColumn = "actorIdentityId";
 
     const create = () =>
       agentVaultAccessBundleDAL.transaction(async (tx) => {
@@ -1018,16 +1006,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
         if (creatorColumn) {
           const direct = await membershipDAL.findOne(
-            { scope: AccessScope.Project, scopeProjectId: projectId, [creatorColumn]: ctx.actorId },
+            { scope: AccessScope.Project, scopeProjectId: projectId, [creatorColumn]: ctx.principal.id },
             tx
           );
           if (direct) {
             await writeGrants(
               {
                 projectId,
-                orgId: ctx.actorOrgId,
-                accessBundleId: bundle.id,
-                actors: [{ actorColumn: creatorColumn, actorId: ctx.actorId }]
+                orgId: ctx.org.id,
+                resourceType: ResourceType.AgentVaultAccessBundle,
+                resourceId: bundle.id,
+                actors: [{ actorColumn: creatorColumn, actorId: ctx.principal.id }]
               },
               tx
             );
@@ -1049,10 +1038,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   const updateAccessBundle = async ({ accessBundleId, name, description, ...rest }: TUpdateAccessBundleDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
 
     if (name && name !== bundle.name) {
       const existing = await agentVaultAccessBundleDAL.findOne({ projectId: rest.projectId, name });
@@ -1071,10 +1060,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   const deleteAccessBundle = async ({ accessBundleId, ...rest }: TDeleteAccessBundleDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Delete,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Delete,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
 
     // Locks in the order every path takes them, bundle row, services, grants, values, so this can't deadlock with
     // a grant, a personal values save or a removal. The services stay in the project; the delete only takes their links,
@@ -1156,11 +1145,59 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   };
 
   const requireServiceWrite = async (dto: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] }) => {
-    const { permission } = await getAgentVaultReachability({ permissionService, membershipDAL }, dto);
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    const { permission } = await accessBundlePermissionService.getAccessBundlePermission({
+      actor: dto.ctx,
+      projectId: dto.projectId
+    });
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
+    return permission;
+  };
+
+  // Setting a hook on a service is like using a variable in it: Edit on services, plus Read on hooks to name one. The
+  // plan gates only setting or changing one; removing it is never gated. The narrowing must fit the service's type.
+  const $checkServiceHook = async (
+    hook: TAgentVaultServiceHookInput,
+    {
+      permission,
+      projectId,
+      orgId,
+      service,
+      current
+    }: {
+      permission: ProjectPermission;
+      projectId: string;
+      orgId: string;
+      service: { name: string; type: AgentVaultServiceType };
+      current?: Pick<TAgentVaultServices, "hookId" | "hookMethods" | "hookPaths" | "hookTools">;
+    }
+  ) => {
+    permission.assert({
+      action: ProjectPermissionAgentVaultHookActions.Read,
+      subject: ProjectPermissionSub.AgentVaultHooks
+    });
+    assertHookNarrowingFitsService(hook, service);
+    const found = await agentVaultHookDAL.findByNameInProject({ name: hook.name, projectId });
+    if (!found) throw hookNotFoundByName(hook.name);
+    if (!current || isServiceHookChange({ id: found.id, ...hook }, current)) {
+      await assertAgentVaultHooksOnPlan(licenseService, orgId);
+    }
+  };
+
+  // In the service write's transaction, after its service locks, so a hook deleted meanwhile is a 404 rather than a
+  // failed foreign key.
+  const $serviceHookColumns = async (
+    hook: TAgentVaultServiceHookInput | null,
+    projectId: string,
+    tx: Knex
+  ): Promise<{ columns: TServiceHookColumns; hook: TAgentVaultServiceHookView | null }> => {
+    if (!hook) return { columns: NO_SERVICE_HOOK, hook: null };
+    const row = await agentVaultHookDAL.findByNameForService({ name: hook.name, projectId }, tx);
+    if (!row) throw hookNotFoundByName(hook.name);
+    const columns = toServiceHookColumns(row.id, hook);
+    return { columns, hook: { id: row.id, name: row.name, ...pickHookNarrowing(columns) } };
   };
 
   const createService = async ({
@@ -1184,12 +1221,20 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     hook,
     ...rest
   }: TCreateServiceDTO) => {
-    await requireServiceWrite(rest);
+    const permission = await requireServiceWrite(rest);
     assertOauthConnectedByUser(rest.ctx, credential);
-    if (hook) await assertAgentVaultHooksOnPlan(licenseService, rest.ctx.actorOrgId);
     const bundles = await findBundlesInProject(rest.projectId, accessBundleIds);
 
     const serviceType = getAgentVaultServiceType(type);
+    if (hook) {
+      await $checkServiceHook(hook, {
+        permission,
+        projectId: rest.projectId,
+        orgId: rest.ctx.org.id,
+        service: { name, type: serviceType.type }
+      });
+    }
+    assertOauthCredentialFitsType(serviceType.type, credential);
     assertServiceFieldsSupported(serviceType, {
       hostPattern: requestedHostPattern,
       allowedMethods,
@@ -1221,7 +1266,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     await checkHostPatternConflicts({ accessBundles: bundles, hostPattern });
 
-    const { idOfKey, variableIds } = await loadProjectVariables(rest.projectId, [
+    const { idOfKey, variableIds } = await loadProjectVariables({ projectId: rest.projectId, permission }, [
       ...credentialReferenceTexts(credential),
       ...(customHeaders ?? []).map((header) => ({ label: `The custom header '${header.name}'`, text: header.value })),
       ...(substitutions ?? []).map((substitution) => ({
@@ -1230,6 +1275,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       }))
     ]);
     const store = (text: string) => toStoredVariableReferences(text, idOfKey);
+    const oauthVariable =
+      credential.type === AgentVaultCredentialType.OAuth && credential.variable
+        ? await findOauthVariableForCredential({ projectId: rest.projectId, permission }, credential.variable)
+        : null;
 
     // Encrypt before the lock: KMS is a network call and the transaction has to stay short.
     const split =
@@ -1257,7 +1306,6 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       position,
       encryptedValue: seal(storedSubstitutionValues[position])
     }));
-    const encryptedHookSecret = hook ? seal(hook.signingSecret) : null;
 
     const memberOauth =
       credential.type === AgentVaultCredentialType.OAuth && memberFieldsOf(credential)
@@ -1267,7 +1315,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             clientSecret: credential.clientSecret
           })
         : null;
-    if (credential.type === AgentVaultCredentialType.OAuth && !memberOauth && !credential.authorizationId) {
+    if (
+      credential.type === AgentVaultCredentialType.OAuth &&
+      !memberOauth &&
+      !credential.authorizationId &&
+      !oauthVariable
+    ) {
       throw new BadRequestError({ message: OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE });
     }
     const oauth =
@@ -1279,7 +1332,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             authorizationId: credential.authorizationId
           })
         : null;
-    const credentialConfig: TAgentVaultCredentialConfig = oauth?.config ?? memberOauth?.config ?? split!.config;
+    const credentialConfig: TAgentVaultCredentialConfig =
+      oauth?.config ??
+      memberOauth?.config ??
+      (oauthVariable ? oauthVariableCredentialConfigOf(oauthVariable.id) : split!.config);
     const memberProvidedFields = memberOauth
       ? [AgentVaultVariableReferenceField.CredentialValue]
       : (split?.memberProvidedFields ?? null);
@@ -1306,6 +1362,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           if (!locked) throw new NotFoundError({ message: `Access bundle with ID '${bundle.id}' not found` });
         }
         await checkHostPatternConflicts({ accessBundles: bundles, hostPattern }, tx);
+        const serviceHook = hook ? await $serviceHookColumns(hook, rest.projectId, tx) : undefined;
 
         const created = await agentVaultServiceDAL.create(
           {
@@ -1322,8 +1379,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             credentialConfig,
             encryptedCredential,
             memberProvidedFields,
-            hookUrl: hook?.url ?? null,
-            encryptedHookSecret
+            ...serviceHook?.columns
           },
           tx
         );
@@ -1343,6 +1399,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
         const referenceRows = [
           ...credentialReferenceRowsOf(created.id, secret, variableIds),
+          ...(oauthVariable ? [oauthVariableReferenceRow(created.id, oauthVariable.id)] : []),
           ...insertedCustomHeaders.flatMap((row) =>
             referenceRowsOf(
               created.id,
@@ -1369,7 +1426,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           tx
         );
 
-        return { created, insertedCustomHeaders, insertedSubstitutions, variableReferences };
+        return {
+          created,
+          insertedCustomHeaders,
+          insertedSubstitutions,
+          variableReferences,
+          hook: serviceHook?.hook ?? null
+        };
       });
 
     let result;
@@ -1398,8 +1461,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           result.created as TAgentVaultCatalogService,
           result.insertedCustomHeaders,
           result.insertedSubstitutions,
-          result.variableReferences
+          result.variableReferences,
+          await loadOauthVariables(rest.projectId, [result.created])
         ),
+        ...(serviceVisibilityOf(permission).canReadHooks ? { hook: result.hook } : {}),
         accessBundles: bundles
       }
     };
@@ -1426,7 +1491,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     hook,
     ...rest
   }: TUpdateServiceDTO) => {
-    await requireServiceWrite(rest);
+    const permission = await requireServiceWrite(rest);
     assertOauthConnectedByUser(rest.ctx, credential);
 
     const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId: rest.projectId });
@@ -1458,17 +1523,19 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       },
       service.hostPattern ?? null
     );
-    // Read back like the type's other fields: the URL it already has with no new secret, or null with none stored.
-    const hookChange = classifyHookUpdate(hook, service.hookUrl);
     // The schema's check sees the read-back fields too, so a request holding only those reaches here with nothing to
     // change.
-    if (
-      [name, description, credential, hookChange, ...Object.values(sentFields)].every((value) => value === undefined)
-    ) {
+    if ([name, description, credential, hook, ...Object.values(sentFields)].every((value) => value === undefined)) {
       throw new BadRequestError({ message: "Provide at least one field besides 'type' to update" });
     }
-    if (hookChange && hookChange.kind !== "removed") {
-      await assertAgentVaultHooksOnPlan(licenseService, rest.ctx.actorOrgId);
+    if (hook) {
+      await $checkServiceHook(hook, {
+        permission,
+        projectId: rest.projectId,
+        orgId: rest.ctx.org.id,
+        service: { name: name ?? service.name, type: serviceType.type },
+        current: service
+      });
     }
     const requestedHostPattern = sentFields.hostPattern ?? undefined;
     const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions } = sentFields;
@@ -1493,6 +1560,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       tls
     });
     if (credential) assertCredentialTypeSupported(serviceType, credential.type);
+    assertOauthCredentialFitsType(serviceType.type, credential, service);
 
     // The fields of the type's config this request sent. Ones left out keep their stored value, so the config
     // is merged here for the fast checks and again under the lock against the row read there.
@@ -1507,12 +1575,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const storedMemberOauth = isMemberProvidedOauth(service)
       ? (service.credentialConfig as TAgentVaultOauthMemberConfig)
       : undefined;
+    // The service's own sign-in. An OAuth variable's tokens aren't bound to the service's server.
     const storedOauth =
-      service.credentialType === AgentVaultCredentialType.OAuth && !storedMemberOauth
+      service.credentialType === AgentVaultCredentialType.OAuth && !storedMemberOauth && !isVariableOauth(service)
         ? (service.credentialConfig as TAgentVaultOauthConfig)
         : undefined;
     const oauthAuthorizationId =
       credential?.type === AgentVaultCredentialType.OAuth ? credential.authorizationId : undefined;
+    const oauthVariableKey = credential?.type === AgentVaultCredentialType.OAuth ? credential.variable : undefined;
     const storedServerUrl = getServiceServerUrl(service.config);
     const serverUrlChanged = serverUrl !== undefined && serverUrl !== storedServerUrl;
     // Whether each member signs in once this update is applied. Their tokens are bound to the server and client, so
@@ -1520,11 +1590,25 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const endsMemberOauth = credential
       ? credential.type === AgentVaultCredentialType.OAuth && Boolean(nextMemberFieldsOf(credential, service)?.length)
       : Boolean(storedMemberOauth);
-    const staysOauth = credential ? credential.type === AgentVaultCredentialType.OAuth : Boolean(storedOauth);
-    if (serverUrlChanged && staysOauth && !endsMemberOauth && !oauthAuthorizationId) {
+    // An OAuth credential sent with nothing in it keeps what is stored, so it stays on an OAuth variable it uses.
+    const keepsVariable =
+      isVariableOauth(service) &&
+      credential?.type === AgentVaultCredentialType.OAuth &&
+      !oauthAuthorizationId &&
+      !endsMemberOauth;
+    const staysOwnOauth = credential
+      ? credential.type === AgentVaultCredentialType.OAuth && !oauthVariableKey && !keepsVariable
+      : Boolean(storedOauth);
+    if (serverUrlChanged && staysOwnOauth && !endsMemberOauth && !oauthAuthorizationId) {
       throw new BadRequestError({ message: OAUTH_SERVER_URL_NEEDS_AUTHORIZATION_MESSAGE });
     }
-    if (credential?.type === AgentVaultCredentialType.OAuth && !endsMemberOauth && !oauthAuthorizationId) {
+    if (
+      credential?.type === AgentVaultCredentialType.OAuth &&
+      !endsMemberOauth &&
+      !oauthAuthorizationId &&
+      !oauthVariableKey &&
+      !keepsVariable
+    ) {
       throw new BadRequestError({ message: OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE });
     }
 
@@ -1561,7 +1645,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     // Only the values that arrived. One left out keeps what is sealed, and so keeps its references.
     const { idOfKey, variableIds } = await loadProjectVariables(
-      rest.projectId,
+      { projectId: rest.projectId, permission },
       [
         ...(credential ? credentialReferenceTexts(credential) : []),
         ...(customHeaders ?? []).flatMap((header) =>
@@ -1576,6 +1660,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       storedSecret ? Object.values(storedSecret) : []
     );
     const store = (text: string) => toStoredVariableReferences(text, idOfKey);
+    const oauthVariable = oauthVariableKey
+      ? await findOauthVariableForCredential({ projectId: rest.projectId, permission }, oauthVariableKey)
+      : null;
 
     let credentialUpdate = {};
     // Undefined leaves the sealed secret, and the references read off it, as they are.
@@ -1664,11 +1751,21 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         encryptedCredential !== undefined && (Boolean(service.encryptedCredential) || encryptedCredential !== null);
     }
 
-    const newHookSigningSecret = hookChange && hookChange.kind !== "removed" ? hookChange.signingSecret : undefined;
+    if (oauthVariable) {
+      credentialUpdate = {
+        credentialType: AgentVaultCredentialType.OAuth,
+        credentialConfig: oauthVariableCredentialConfigOf(oauthVariable.id),
+        encryptedCredential: null,
+        memberProvidedFields: null
+      };
+      effectiveCredentialConfig = oauthVariableCredentialConfigOf(oauthVariable.id);
+      // Clears the credential's reference rows, and the variable's row is written again with them.
+      writtenSecret = null;
+      credentialReplaced = Boolean(service.encryptedCredential) || oauthVariableIdOf(service) !== oauthVariable.id;
+    }
+
     const cipherForTransformations =
-      customHeaders?.length || substitutions?.length || newHookSigningSecret !== undefined
-        ? await getProjectCipher(rest.projectId)
-        : null;
+      customHeaders?.length || substitutions?.length ? await getProjectCipher(rest.projectId) : null;
     const seal = (storedValue: string | undefined) =>
       storedValue === undefined
         ? undefined
@@ -1705,8 +1802,6 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       encryptedValue: seal(storedSubstitutionValues[index])
     }));
 
-    const encryptedHookSecret = seal(newHookSigningSecret);
-
     const oauth = oauthAuthorizationId
       ? await claimOauthCredential({
           projectId: rest.projectId,
@@ -1735,7 +1830,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     // reauthorized it, and writing over it from the first read would undo it. Pure, so it can't touch the database.
     const reconcileWithLockedRow = (locked: TAgentVaultServices) => {
       const lockedOauth =
-        locked.credentialType === AgentVaultCredentialType.OAuth && !isMemberProvidedOauth(locked)
+        locked.credentialType === AgentVaultCredentialType.OAuth &&
+        !isMemberProvidedOauth(locked) &&
+        !isVariableOauth(locked)
           ? (locked.credentialConfig as TAgentVaultOauthConfig)
           : undefined;
       let lockedServiceConfig = serviceConfig;
@@ -1751,6 +1848,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           lockedOauth &&
           !oauth &&
           !memberOauth &&
+          !oauthVariable &&
           (!credential || credential.type === AgentVaultCredentialType.OAuth)
         ) {
           checkOauthServerUnderLock({
@@ -1836,12 +1934,6 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         }
       }
 
-      // Setting a hook means there was none, and changing or removing one means there was one; a save in between
-      // decides what this request means.
-      if (hookChange && (hookChange.kind === "set") === Boolean(locked.hookUrl)) {
-        throw new ConflictError({ message: AGENT_VAULT_HOOK_CHANGED_DURING_SAVE_MESSAGE });
-      }
-
       return {
         serviceConfig: lockedServiceConfig,
         hostPattern: lockedHostPattern,
@@ -1867,12 +1959,6 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         const tlsCaChanged = reconciled.serviceConfig
           ? describeNativeTlsCaChange(locked.config, reconciled.serviceConfig)
           : undefined;
-        let hookColumns: { hookUrl: string | null; encryptedHookSecret?: Buffer | null } | undefined;
-        if (hookChange?.kind === "removed") hookColumns = { hookUrl: null, encryptedHookSecret: null };
-        else if (hookChange) {
-          hookColumns = { hookUrl: hookChange.url, ...(encryptedHookSecret ? { encryptedHookSecret } : {}) };
-        }
-        const hookAudit = hookChange ? describeHookChange(hookChange, locked.hookUrl) : undefined;
 
         // Only when the pattern actually changes, against the siblings read under the lock.
         if (reconciled.hostPattern && reconciled.hostPattern !== locked.hostPattern) {
@@ -1880,6 +1966,15 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             { accessBundles: bundles, hostPattern: reconciled.hostPattern, excludeServiceId: service.id },
             tx
           );
+        }
+
+        const serviceHook = hook === undefined ? undefined : await $serviceHookColumns(hook, rest.projectId, tx);
+        let hookChange:
+          | { previous: TAgentVaultServiceHookView | null; current: TAgentVaultServiceHookView | null }
+          | undefined;
+        if (serviceHook && (serviceHook.hook ? isServiceHookChange(serviceHook.hook, locked) : locked.hookId)) {
+          const previous = locked.hookId ? serviceHookView(locked, await loadHookNames([locked], tx)) : null;
+          hookChange = { previous, current: serviceHook.hook };
         }
 
         if (credential || customHeaders) {
@@ -1900,7 +1995,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           allowedPathPrefixes !== undefined ||
           allowedTools !== undefined ||
           Object.keys(reconciled.credentialUpdate).length > 0 ||
-          hookColumns !== undefined;
+          serviceHook !== undefined;
 
         const updatedService = hasColumnUpdate
           ? await agentVaultServiceDAL.updateById(
@@ -1915,7 +2010,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
                 ...(allowedPathPrefixes === undefined ? {} : { allowedPathPrefixes }),
                 ...(allowedTools === undefined ? {} : { allowedTools }),
                 ...reconciled.credentialUpdate,
-                ...(hookColumns ?? {})
+                ...serviceHook?.columns
               },
               tx
             )
@@ -2035,6 +2130,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         }
         const referenceRows = [
           ...(writtenSecret === undefined ? [] : credentialReferenceRowsOf(service.id, writtenSecret, variableIds)),
+          ...(oauthVariable ? [oauthVariableReferenceRow(service.id, oauthVariable.id)] : []),
           ...rewrittenCustomHeaders.flatMap(({ id, storedValue }) =>
             referenceRowsOf(
               service.id,
@@ -2062,7 +2158,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           variableReferences,
           personalValuesCleared,
           tlsCaChanged,
-          hookAudit
+          hookChange
         };
       });
 
@@ -2095,8 +2191,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           result.updatedService as TAgentVaultCatalogService,
           result.updatedCustomHeaders,
           result.updatedSubstitutions,
-          result.variableReferences
+          result.variableReferences,
+          await loadOauthVariables(rest.projectId, [result.updatedService])
         ),
+        ...(serviceVisibilityOf(permission).canReadHooks
+          ? {
+              hook: serviceHookView(
+                result.updatedService,
+                await loadHookNames([result.updatedService as TAgentVaultCatalogService])
+              )
+            }
+          : {}),
         accessBundles: await bundlesOf()
       },
       update: {
@@ -2114,7 +2219,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         allowedTools,
         customHeaders,
         substitutions,
-        ...result.hookAudit
+        hookChange: result.hookChange
       },
       credentialReplaced,
       personalValuesCleared: result.personalValuesCleared
@@ -2130,7 +2235,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     customHeaders,
     ...rest
   }: TListMcpToolsDTO) => {
-    await requireServiceWrite(rest);
+    const permission = await requireServiceWrite(rest);
     assertOauthConnectedByUser(rest.ctx, credential);
     if (credential) assertCredentialTypeSupported(getAgentVaultServiceType(AgentVaultServiceType.Mcp), credential.type);
 
@@ -2156,7 +2261,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     // Typed values name variables by key and stored ones by id, so typed ones are stored first and every value is
     // filled in the way resolve fills it in.
-    const { idOfKey } = await loadProjectVariables(rest.projectId, [
+    const { idOfKey } = await loadProjectVariables({ projectId: rest.projectId, permission }, [
       ...(credential ? credentialReferenceTexts(credential) : []),
       ...(customHeaders ?? []).flatMap((header) =>
         header.value === undefined ? [] : [{ label: `The custom header '${header.name}'`, text: header.value }]
@@ -2168,22 +2273,77 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     let credentialHeader: { name: string; prefix?: string; value: string; isTyped: boolean };
     // Set when the token is the service's saved OAuth token, which can be refreshed if the server refuses it.
     let refreshSavedToken: ((rejectedTokenHash: string) => Promise<string>) | undefined;
+    // Set when an OAuth variable's token is refreshed with no saved service pinning it, which a refusal may blame even
+    // for a request unlike the saved service.
+    let refreshesVariableOnly = false;
     const credentialType = credential?.type ?? (service?.credentialType as AgentVaultCredentialType | undefined);
     if (credentialType === AgentVaultCredentialType.OAuth) {
-      const memberSignIn =
-        credential?.type === AgentVaultCredentialType.OAuth
-          ? Boolean(memberFieldsOf(credential)) ||
-            (!credential.authorizationId && Boolean(service && isMemberProvidedOauth(service)))
-          : Boolean(service && isMemberProvidedOauth(service));
+      const sentOauth = credential?.type === AgentVaultCredentialType.OAuth ? credential : undefined;
+      const memberSignIn = sentOauth
+        ? Boolean(memberFieldsOf(sentOauth)) ||
+          (!sentOauth.authorizationId && !sentOauth.variable && Boolean(service && isMemberProvidedOauth(service)))
+        : Boolean(service && isMemberProvidedOauth(service));
       if (memberSignIn) {
         throw new BadRequestError({
           message: "Each member signs in to this service, so Infisical has no connection to load its tools with."
         });
       }
+      let oauthVariableId: string | null = null;
+      if (sentOauth?.variable) {
+        oauthVariableId = (
+          await findOauthVariableForCredential({ projectId: rest.projectId, permission }, sentOauth.variable)
+        ).id;
+      } else if (!sentOauth?.authorizationId && service && isVariableOauth(service)) {
+        oauthVariableId = oauthVariableIdOf(service);
+      }
       let accessToken: string;
-      if (credential?.type === AgentVaultCredentialType.OAuth && credential.authorizationId) {
+      if (oauthVariableId) {
+        const [variable] = await agentVaultVariableDAL.findOauthForResolve({
+          variableIds: [oauthVariableId],
+          projectId: rest.projectId
+        });
+        const connection = variable && (variable.oauthConfig as TAgentVaultOauthVariableConfig).connection;
+        if (!variable?.encryptedValue || !connection) {
+          throw new BadRequestError({
+            message: `The OAuth variable${variable ? ` '${variable.key}'` : ""} isn't connected. Authorize it on the Variables page, then load the tools.`
+          });
+        }
+        const storedServerUrl = service ? getServiceServerUrl(service.config) : null;
+        const variableIdToRefresh = oauthVariableId;
+        const variableKey = variable.key;
+        // Through the saved service when the request sends the token where it points, so the refresh is pinned to it.
+        // Otherwise the token goes only to the URL typed here, so the variable is refreshed on its own.
+        const savedService =
+          service && oauthVariableIdOf(service) === oauthVariableId && serverUrl === storedServerUrl ? service : null;
+        const refreshToken = async (rejectedTokenHash?: string) => {
+          const refreshed = savedService
+            ? await agentVaultOauthService.refreshServiceToken({
+                serviceId: savedService.id,
+                projectId: rest.projectId,
+                variableId: variableIdToRefresh,
+                expiresWithinSeconds: 60,
+                rejectedTokenHash,
+                destination: { hostPattern: savedService.hostPattern ?? null, serverUrl: storedServerUrl }
+              })
+            : await agentVaultOauthService.refreshVariableToken({
+                variableId: variableIdToRefresh,
+                projectId: rest.projectId,
+                expiresWithinSeconds: 60,
+                rejectedTokenHash
+              });
+          if (refreshed.status === AgentVaultOauthStatus.NeedsReauthorization) {
+            throw new BadRequestError({
+              message: `The sign-in stored in the OAuth variable '${variableKey}' is no longer accepted. Authorize it again on the Variables page, then load the tools again.`
+            });
+          }
+          return refreshed.credential.value;
+        };
+        accessToken = await refreshToken();
+        refreshSavedToken = refreshToken;
+        refreshesVariableOnly = !savedService;
+      } else if (sentOauth?.authorizationId) {
         accessToken = await agentVaultOauthService.readAuthorizationAccessToken({
-          authorizationId: credential.authorizationId,
+          authorizationId: sentOauth.authorizationId,
           projectId: rest.projectId,
           serviceId: service?.id,
           ctx: rest.ctx,
@@ -2315,15 +2475,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     } catch (err) {
       // A saved token can be refused before it expires (revoked, or no expiry from the provider), so it is refreshed
       // once, as the proxy does, before the admin is asked to reauthorize.
-      if (!(err instanceof McpListError && err.isCredentialRejected) || !refreshSavedToken || !isSavedConnection)
-        throw err;
+      // With no custom header, nothing but the variable's token can have been refused, whatever else differs.
+      const blamesToken = isSavedConnection || (refreshesVariableOnly && !headerValues.length);
+      if (!(err instanceof McpListError && err.isCredentialRejected) || !refreshSavedToken || !blamesToken) throw err;
       const refreshedToken = await refreshSavedToken(hashAccessToken(credentialValue));
       if (refreshedToken === credentialValue) throw err;
       return { tools: await listWith(refreshedToken) };
     }
   };
 
-  // Deleting a service takes its links, its members' values and its child rows with it, through the cascade.
+  // Deleting a service takes its links, its members' values and its child rows with it, through the cascade. Its grants
+  // have no foreign key, so they are deleted with it, under the service's row lock that granting it takes.
   const deleteService = async ({ serviceId, ...rest }: TDeleteServiceDTO) => {
     await requireServiceWrite(rest);
 
@@ -2331,84 +2493,110 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     if (!service) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
 
     // Read before the delete, since CASCADE takes these rows with the service.
-    const [{ customHeaders, substitutions, variableReferences }, bundlesByService] = await Promise.all([
-      loadTransformations([service.id]),
+    const [{ customHeaders, substitutions, variableReferences, oauthVariables }, bundlesByService] = await Promise.all([
+      loadTransformations([service]),
       agentVaultServiceDAL.findBundlesForServices([service.id], null)
     ]);
-    const deleted = await agentVaultServiceDAL.deleteById(service.id);
+    const deleted = await agentVaultServiceDAL.transaction(async (tx) => {
+      const locked = await agentVaultServiceDAL.lockByIdInProject({ id: service.id, projectId: rest.projectId }, tx);
+      if (!locked) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
+      await membershipDAL.delete(agentVaultGrantScope(rest.projectId, ResourceType.AgentVaultService, service.id), tx);
+      return agentVaultServiceDAL.deleteById(service.id, tx);
+    });
     return {
       service: {
-        ...projectService(deleted as TAgentVaultCatalogService, customHeaders, substitutions, variableReferences),
+        ...projectService(
+          deleted as TAgentVaultCatalogService,
+          customHeaders,
+          substitutions,
+          variableReferences,
+          oauthVariables
+        ),
         accessBundles: bundlesByService.get(service.id) ?? []
       }
     };
   };
 
-  // The services the caller can see, each with the bundles they reach it through and their own setup status. A member
-  // sees a service only while a bundle they reach holds it.
+  // The services the caller can see, each with the bundles they reach it through, whether they hold a grant on it, and
+  // their own setup status. A member sees a service only while they hold a grant on it or a bundle that holds it.
+  // personalValues describe the owner's values: the caller's, or the user a session on their behalf would be for.
   const $viewServices = async (
-    { projectId, ctx }: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] },
+    {
+      projectId,
+      ctx,
+      owner = ownerOrNullOf(ctx),
+      isOnBehalfOf = false
+    }: {
+      projectId: string;
+      ctx: TGetAccessBundleDTO["ctx"];
+      owner?: ReturnType<typeof ownerOrNullOf>;
+      isOnBehalfOf?: boolean;
+    },
     services: TAgentVaultCatalogService[],
-    accessBundleIds: string[] | null,
-    canReadVariables: boolean
+    // grantedIds marks the services the reader holds a grant on; a response without the reader's reach leaves it out.
+    { reach, grantedIds }: { reach: TAgentVaultServiceReach; grantedIds?: string[] },
+    visibility: ReturnType<typeof serviceVisibilityOf>
   ) => {
     const serviceIds = services.map((service) => service.id);
-    const owner = ownerOrNullOf(ctx);
     const [transformations, bundlesByService, statuses] = await Promise.all([
-      loadTransformations(serviceIds, undefined, { withVariableReferences: canReadVariables }),
-      agentVaultServiceDAL.findBundlesForServices(serviceIds, accessBundleIds),
+      loadTransformations(services, undefined, { withVariableReferences: visibility.canReadVariables }),
+      agentVaultServiceDAL.findBundlesForServices(serviceIds, reach.accessBundleIds),
       owner && serviceIds.length
         ? agentVaultPersonalValueService.findStatusesForOwner({
             projectId,
             owner,
-            accessBundleIds,
-            includeUnlinked: true
+            accessBundleIds: reach.accessBundleIds,
+            grantedServiceIds: reach.grantedServiceIds,
+            includeUnlinked: true,
+            withVariableReferences: !isOnBehalfOf
           })
         : []
     ]);
     return services.map((service) => ({
       ...viewService(service, transformations, {
-        canReadVariables,
+        ...visibility,
         status: statuses.find((entry) => entry.serviceId === service.id)
       }),
-      accessBundles: bundlesByService.get(service.id) ?? []
+      accessBundles: bundlesByService.get(service.id) ?? [],
+      ...(grantedIds && { isGranted: grantedIds.includes(service.id) })
     }));
   };
 
   const $readServicesAccess = async (dto: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] }) => {
-    const { permission, accessBundleIds, grantedAccessBundleIds } = await getAgentVaultGrantedReachability(
-      { permissionService, membershipDAL },
-      dto
-    );
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Read,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
-    return {
-      accessBundleIds,
-      grantedAccessBundleIds,
-      canReadVariables: permission.can(
-        ProjectPermissionAgentVaultAccessBundleActions.Edit,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      )
-    };
+    const reachability = await accessBundlePermissionService.getGrantedAccessBundlePermission({
+      actor: dto.ctx,
+      projectId: dto.projectId
+    });
+    reachability.permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
+    return { reachability, visibility: serviceVisibilityOf(reachability.permission) };
   };
 
   // The list a member sets up their personal values from, so it can be narrowed to what still needs them. Setup is
-  // counted over the same bundles the list is scoped to, the way the bundle list counts it.
-  const listServices = async ({ projectId, ctx, requiresSetup, granted, ...page }: TListServicesDTO) => {
-    const { accessBundleIds, grantedAccessBundleIds, canReadVariables } = await $readServicesAccess({ projectId, ctx });
-    const scopeBundleIds = granted ? grantedAccessBundleIds : accessBundleIds;
-    let serviceIds = scopeBundleIds ? await agentVaultServiceDAL.findIdsInBundles(scopeBundleIds) : null;
+  // counted over the same reach the list is scoped to, the way the bundle list counts it. On a user's behalf it lists
+  // the services a session for them could name, scoped like the bundle list's on-behalf-of mode and set up with the
+  // user's personal values. `granted` keeps to what the caller holds a grant on, the service or a bundle with it, so an
+  // admin sees what they were given rather than everything they reach.
+  const listServices = async ({ projectId, ctx, requiresSetup, granted, onBehalfOf, ...page }: TListServicesDTO) => {
+    const { reachability, visibility } = await $readServicesAccess({ projectId, ctx });
+    const { reach: scopeReach, owner } = onBehalfOf
+      ? await $onBehalfOfListScope({ projectId, ctx, onBehalfOf, callerReach: reachability })
+      : {
+          reach: granted ? heldReachOf(reachability) : reachability,
+          owner: ownerOrNullOf(ctx)
+        };
+    let serviceIds = await serviceIdsReachedThrough(agentVaultServiceDAL, scopeReach);
     let excludeServiceIds: string[] = [];
 
-    const owner = ownerOrNullOf(ctx);
     if (requiresSetup !== undefined) {
       const statuses = owner
         ? await agentVaultPersonalValueService.findStatusesForOwner({
             projectId,
             owner,
-            accessBundleIds: scopeBundleIds,
+            accessBundleIds: scopeReach.accessBundleIds,
+            grantedServiceIds: scopeReach.grantedServiceIds,
             includeUnlinked: true,
             withVariableReferences: false
           })
@@ -2426,18 +2614,42 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       excludeServiceIds,
       ...page
     });
+    const views = await $viewServices(
+      { projectId, ctx, owner, isOnBehalfOf: Boolean(onBehalfOf) },
+      services,
+      onBehalfOf
+        ? { reach: scopeReach, grantedIds: scopeReach.grantedServiceIds ?? [] }
+        : { reach: reachability, grantedIds: reachability.heldServiceIds },
+      visibility
+    );
     return {
-      services: await $viewServices({ projectId, ctx }, services, accessBundleIds, canReadVariables),
+      // Another user's values say only what is set: the variables they use and the user's OAuth connection are theirs.
+      services: onBehalfOf
+        ? views.map((view) => ({
+            ...view,
+            personalValues: view.personalValues && {
+              isConfigured: view.personalValues.isConfigured,
+              fields: view.personalValues.fields.map(({ field, isSet, updatedAt }) => ({ field, isSet, updatedAt }))
+            }
+          }))
+        : views,
       totalCount
     };
   };
 
   const getService = async ({ projectId, ctx, serviceId }: TServiceByIdDTO) => {
-    const { accessBundleIds, canReadVariables } = await $readServicesAccess({ projectId, ctx });
+    const { reachability, visibility } = await $readServicesAccess({ projectId, ctx });
     const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
-    const [view] = service ? await $viewServices({ projectId, ctx }, [service], accessBundleIds, canReadVariables) : [];
-    // A service no bundle the caller reaches holds reads like one that doesn't exist.
-    if (!view || (accessBundleIds && !view.accessBundles.length)) {
+    const [view] = service
+      ? await $viewServices(
+          { projectId, ctx },
+          [service],
+          { reach: reachability, grantedIds: reachability.heldServiceIds },
+          visibility
+        )
+      : [];
+    // A service the caller is granted neither directly nor through a bundle reads like one that doesn't exist.
+    if (!view || (reachability.accessBundleIds && !view.accessBundles.length && !view.isGranted)) {
       throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
     }
     return { service: view };
@@ -2446,10 +2658,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   // All or nothing: one service that's missing or conflicts stops the rest. Services already in the bundle are skipped.
   const addServicesToBundle = async ({ accessBundleId, serviceIds, ...rest }: TAddBundleServicesDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
     const requestedIds = [...new Set(serviceIds.map((id) => id.toLowerCase()))];
 
     const add = () =>
@@ -2509,17 +2721,19 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       }
       throw err;
     }
-    const services = result.added.length ? await $viewServices(rest, result.added, null, true) : [];
+    const services = result.added.length
+      ? await $viewServices(rest, result.added, { reach: EVERY_SERVICE }, serviceVisibilityOf(permission))
+      : [];
     return { services, skipped: result.skipped, accessBundle: { id: bundle.id, name: bundle.name } };
   };
 
   // The service stays in the project. Whoever reached it only through this bundle loses what they saved for it.
   const removeServiceFromBundle = async ({ accessBundleId, serviceId, ...rest }: TBundleServiceDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
 
     // Bundle, then service, the order every path takes them, and the service row is what a personal values save holds,
     // so a save in flight either commits first and is cleared below, or waits and then finds the link gone.
@@ -2548,20 +2762,21 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       return row;
     });
 
-    const [view] = await $viewServices(rest, [service], null, true);
+    const [view] = await $viewServices(rest, [service], { reach: EVERY_SERVICE }, serviceVisibilityOf(permission));
     return { service: view, accessBundle: { id: bundle.id, name: bundle.name } };
   };
 
   const listMembers = async ({ accessBundleId, actorType, search, limit, offset, ...rest }: TListMembersDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
     return agentVaultAccessBundleDAL.findMembers({
       projectId: rest.projectId,
-      orgId: rest.ctx.actorOrgId,
-      accessBundleId: bundle.id,
+      orgId: rest.ctx.org.id,
+      resourceType: ResourceType.AgentVaultAccessBundle,
+      resourceId: bundle.id,
       actorType,
       search,
       limit,
@@ -2581,93 +2796,34 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     ...rest
   }: TListMembersDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
     return agentVaultMemberDAL.findProductMembers({
       projectId: rest.projectId,
-      orgId: rest.ctx.actorOrgId,
-      actorTypes: actorType ? [actorType] : ALL_GRANTEE_ACTOR_TYPES,
+      orgId: rest.ctx.org.id,
+      actorTypes: actorType ? [actorType] : AGENT_VAULT_GRANTEE_ACTOR_TYPES,
       search,
       limit,
       offset,
-      excludeAccessBundleId: bundle.id
+      excludeGrantOn: { resourceType: ResourceType.AgentVaultAccessBundle, resourceId: bundle.id }
     });
   };
 
   const addMembers = async ({ accessBundleId, userIds, groupIds, machineIdentityIds, ...rest }: TAddMembersDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
-
-    const requested = new Map<string, TGrantActor>();
-    const byColumn: [TGrantActorColumn, string[]][] = [
-      ["actorUserId", userIds],
-      ["actorGroupId", groupIds],
-      ["actorIdentityId", machineIdentityIds]
-    ];
-    byColumn.forEach(([actorColumn, ids]) => {
-      ids.forEach((actorId) => {
-        const actor = { actorColumn, actorId };
-        requested.set(actorKey(actor), actor);
-      });
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
 
-    const actors = [...requested.values()];
-    await assertActorsInProject({ projectId: rest.projectId, actors });
-    const nameByKey = await resolveActorNames(actors);
-
-    // The bundle row lock serializes grants for this bundle, so reading the existing ones inside it is
-    // enough to dedupe. The unique index per actor per bundle stays as the backstop, and its violation
-    // has to be caught outside the transaction.
-    const grant = () =>
-      membershipDAL.transaction(async (tx) => {
-        const locked = await agentVaultAccessBundleDAL.lockByIdInProject(
-          { id: bundle.id, projectId: rest.projectId },
-          tx
-        );
-        if (!locked) throw new NotFoundError({ message: `Access bundle with ID '${accessBundleId}' not found` });
-
-        const existing = await membershipDAL.find(bundleScope(rest.projectId, bundle.id), { tx });
-        const alreadyGranted = new Set(
-          existing.flatMap((row) => {
-            if (row.actorUserId) return [actorKey({ actorColumn: "actorUserId", actorId: row.actorUserId })];
-            if (row.actorIdentityId)
-              return [actorKey({ actorColumn: "actorIdentityId", actorId: row.actorIdentityId })];
-            if (row.actorGroupId) return [actorKey({ actorColumn: "actorGroupId", actorId: row.actorGroupId })];
-            return [];
-          })
-        );
-
-        const skipped = actors.filter((actor) => alreadyGranted.has(actorKey(actor))).map(toActorRefFromGrant);
-        const toGrant = actors.filter((actor) => !alreadyGranted.has(actorKey(actor)));
-        if (!toGrant.length) return { created: [] as TMemberships[], skipped };
-
-        const created = await writeGrants(
-          { projectId: rest.projectId, orgId: rest.ctx.actorOrgId, accessBundleId: bundle.id, actors: toGrant },
-          tx
-        );
-        return { created, skipped };
-      });
-
-    let outcome: { created: TMemberships[]; skipped: TAgentVaultAccessBundleActorRef[] };
-    try {
-      outcome = await grant();
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new BadRequestError({ message: "That user, machine identity, or group already has this access bundle" });
-      }
-      throw err;
-    }
-
-    return {
-      members: withActorNames(outcome.created.map(toMember), nameByKey),
-      skipped: outcome.skipped,
-      accessBundleName: bundle.name
-    };
+    const outcome = await addGrants({
+      ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
+      orgId: rest.ctx.org.id,
+      actorIds: { userIds, groupIds, machineIdentityIds }
+    });
+    return { ...outcome, accessBundleName: bundle.name };
   };
 
   const revokeMembers = async ({
@@ -2678,71 +2834,22 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     ...rest
   }: TRevokeMembersDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
-
-    const requested = new Map<string, TGrantActor>();
-    const byColumn: [TGrantActorColumn, string[]][] = [
-      ["actorUserId", userIds],
-      ["actorGroupId", groupIds],
-      ["actorIdentityId", machineIdentityIds]
-    ];
-    byColumn.forEach(([actorColumn, ids]) => {
-      ids.forEach((actorId) => requested.set(actorKey({ actorColumn, actorId }), { actorColumn, actorId }));
-    });
-    const actors = [...requested.values()];
-    const nameByKey = await resolveActorNames(actors);
-
-    // The same row lock the grant path takes, so a revoke cannot race a grant or a bundle delete.
-    const outcome = await membershipDAL.transaction(async (tx) => {
-      const locked = await agentVaultAccessBundleDAL.lockByIdInProject(
-        { id: bundle.id, projectId: rest.projectId },
-        tx
-      );
-      if (!locked) throw new NotFoundError({ message: `Access bundle with ID '${accessBundleId}' not found` });
-
-      const heldByKey = new Map<string, TMemberships>();
-      await Promise.all(
-        byColumn.map(async ([actorColumn, ids]) => {
-          if (!ids.length) return;
-          const rows = await membershipDAL.find(
-            { ...bundleScope(rest.projectId, bundle.id), $in: { [actorColumn]: ids } },
-            { tx }
-          );
-          rows.forEach((row) => {
-            const actorId = row[actorColumn];
-            if (actorId) heldByKey.set(actorKey({ actorColumn, actorId }), row);
-          });
-        })
-      );
-
-      const skipped = actors.filter((actor) => !heldByKey.has(actorKey(actor))).map(toActorRefFromGrant);
-      const held = actors.filter((actor) => heldByKey.has(actorKey(actor)));
-      if (!held.length) return { removed: [] as TMemberships[], skipped };
-
-      const rows = held.map((actor) => heldByKey.get(actorKey(actor))!);
-      await membershipDAL.delete({ $in: { id: rows.map((row) => row.id) } }, tx);
-      await clearPersonalValuesAfterRevoke(
-        { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-        {
-          projectId: rest.projectId,
-          accessBundleId: bundle.id,
-          userIds: rows.flatMap((row) => (row.actorUserId ? [row.actorUserId] : [])),
-          identityIds: rows.flatMap((row) => (row.actorIdentityId ? [row.actorIdentityId] : [])),
-          groupIds: rows.flatMap((row) => (row.actorGroupId ? [row.actorGroupId] : []))
-        },
-        tx
-      );
-      return { removed: rows, skipped };
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
 
-    return {
-      members: withActorNames(outcome.removed.map(toActorRef), nameByKey),
-      skipped: outcome.skipped,
-      accessBundleName: bundle.name
-    };
+    const outcome = await revokeGrants({
+      ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
+      actorIds: { userIds, groupIds, machineIdentityIds },
+      afterRevoke: (rows, tx) =>
+        clearPersonalValuesAfterRevoke(
+          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+          { projectId: rest.projectId, accessBundleId: bundle.id, ...revokedActorIdsOf(rows) },
+          tx
+        )
+    });
+    return { ...outcome, accessBundleName: bundle.name };
   };
 
   return {

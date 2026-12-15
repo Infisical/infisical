@@ -2,12 +2,15 @@ import { createMongoAbility, MongoAbility } from "@casl/ability";
 import { vi } from "vitest";
 
 import { OrgMembershipRole } from "@app/db/schemas";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertRecipientService } from "@app/domains/platform/alerting/ce/testing/fake-alert-recipient-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { orgAdminPermissions } from "@app/ee/services/permission/org-permission";
+import { orgAdminPermissions } from "@app/domains/platform/organizations/ce/module";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import { groupServiceFactory } from "./group-service";
 
+// User adds and removes are checked in User Accounts' UserGroupMembershipService and tested there.
 // A group belongs to exactly one org. Linking it into a sub-org lends the sub-org the
 // right to use the group, never the right to change who is in it, so every membership
 // mutator has to compare groups.orgId against the actor's org. membershipGroupDAL
@@ -39,18 +42,19 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
   };
   const userDAL = { findOne: vi.fn().mockResolvedValue({ id: "user-id", username: USERNAME }) };
   const membershipDAL = { findOne: vi.fn().mockResolvedValue({ id: "identity-membership-id" }) };
+  const addMembers = vi.fn().mockResolvedValue([]);
+  const removeMembers = vi.fn().mockResolvedValue([]);
+  const groupMemberService = { within: vi.fn(() => ({ addMembers, removeMembers })) };
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, { groups: true });
 
   const service = groupServiceFactory({
-    permissionService: {
-      getOrgPermission: vi.fn().mockResolvedValue({ permission: admin }),
-      getOrgPermissionByRoles: vi.fn().mockResolvedValue([{ permission: admin }])
+    orgPermissionService: {
+      getOrgPermission: vi.fn().mockResolvedValue(Permission.fromRules({ rules: admin.rules as never })),
+      getOrgPermissionByRoles: vi
+        .fn()
+        .mockResolvedValue([{ permission: Permission.fromRules({ rules: admin.rules as never }) }])
     } as never,
     licenseService,
-    orgDAL: {
-      findById: vi.fn().mockResolvedValue({ id: ORG_ID, shouldUseNewPrivilegeSystem: false }),
-      findMembership: vi.fn().mockResolvedValue([])
-    } as never,
     groupDAL: {
       transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
     } as never,
@@ -67,28 +71,35 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
     userDAL: userDAL as never,
     userGroupMembershipDAL: userGroupMembershipDAL as never,
     identityGroupMembershipDAL: identityGroupMembershipDAL as never,
-    identityDAL: { find: vi.fn().mockResolvedValue([]) } as never,
+    identityDAL: {
+      find: vi.fn().mockResolvedValue([]),
+      transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
+    } as never,
     membershipDAL: membershipDAL as never,
     identityAccessTokenService: { bumpIdentityRevocationVersion: vi.fn() } as never,
-    projectDAL: { find: vi.fn().mockResolvedValue([]) } as never,
     projectKeyDAL: { find: vi.fn().mockResolvedValue([]), delete: vi.fn() } as never,
-    projectBotDAL: { findOne: vi.fn().mockResolvedValue(undefined) } as never,
     additionalPrivilegeDAL: { delete: vi.fn() } as never,
-    alertChannelRecipientDAL: { delete: vi.fn() } as never
+    alertRecipientService: new FakeAlertRecipientService(),
+    groupMemberService: groupMemberService as never
   } as never);
 
-  const actor = { actor: "user", actorId: "actor-id", actorAuthMethod: "email", actorOrgId: ORG_ID };
+  const actor = {
+    actor: {
+      principal: { type: "user", id: "actor-id" },
+      org: { id: ORG_ID, rootOrgId: ORG_ID, shouldUseNewPrivilegeSystem: false }
+    }
+  };
 
   return {
-    addUser: () => service.addUserToGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never),
-    removeUser: () => service.removeUserFromGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never),
     addIdentity: () => service.addMachineIdentityToGroup({ id: GROUP_ID, identityId: IDENTITY_ID, ...actor } as never),
     removeIdentity: () =>
       service.removeMachineIdentityFromGroup({ id: GROUP_ID, identityId: IDENTITY_ID, ...actor } as never),
     userDAL,
     membershipDAL,
     userGroupMembershipDAL,
-    identityGroupMembershipDAL
+    identityGroupMembershipDAL,
+    addMembers,
+    removeMembers
   };
 };
 
@@ -102,8 +113,6 @@ const expectNotBlockedByOwnership = async (fn: () => Promise<unknown>) => {
 
 describe("group membership ownership boundary", () => {
   describe.each([
-    ["addUserToGroup", (s: ReturnType<typeof createService>) => s.addUser],
-    ["removeUserFromGroup", (s: ReturnType<typeof createService>) => s.removeUser],
     ["addMachineIdentityToGroup", (s: ReturnType<typeof createService>) => s.addIdentity],
     ["removeMachineIdentityFromGroup", (s: ReturnType<typeof createService>) => s.removeIdentity]
   ])("%s", (_name, pick) => {
@@ -135,6 +144,8 @@ describe("group membership ownership boundary", () => {
       expect(svc.userGroupMembershipDAL.delete).not.toHaveBeenCalled();
       expect(svc.identityGroupMembershipDAL.insertMany).not.toHaveBeenCalled();
       expect(svc.identityGroupMembershipDAL.delete).not.toHaveBeenCalled();
+      expect(svc.addMembers).not.toHaveBeenCalled();
+      expect(svc.removeMembers).not.toHaveBeenCalled();
     });
 
     test("refuses before it resolves the subject, so ownership is checked first", async () => {
@@ -169,20 +180,19 @@ describe("group membership ownership boundary", () => {
   // cannot be used to confirm that group ids exist in an org the caller cannot reach.
   test("a group the actor's org has no membership row for is still not found", async () => {
     const service = groupServiceFactory({
-      permissionService: {
-        getOrgPermission: vi.fn().mockResolvedValue({ permission: admin })
+      orgPermissionService: {
+        getOrgPermission: vi.fn().mockResolvedValue(Permission.fromRules({ rules: admin.rules as never }))
       } as never,
       membershipGroupDAL: { getGroupById: vi.fn().mockResolvedValue(undefined) } as never
     } as never);
 
-    const actor = { actor: "user", actorId: "actor-id", actorAuthMethod: "email", actorOrgId: ORG_ID };
+    const actor = {
+      actor: {
+        principal: { type: "user", id: "actor-id" },
+        org: { id: ORG_ID, rootOrgId: ORG_ID, shouldUseNewPrivilegeSystem: false }
+      }
+    };
 
-    await expect(service.addUserToGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never)).rejects.toThrow(
-      NotFoundError
-    );
-    await expect(service.removeUserFromGroup({ id: GROUP_ID, username: USERNAME, ...actor } as never)).rejects.toThrow(
-      NotFoundError
-    );
     await expect(
       service.addMachineIdentityToGroup({ id: GROUP_ID, identityId: IDENTITY_ID, ...actor } as never)
     ).rejects.toThrow(NotFoundError);

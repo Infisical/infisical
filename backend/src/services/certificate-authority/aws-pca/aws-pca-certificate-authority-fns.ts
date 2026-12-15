@@ -1,4 +1,3 @@
-/* eslint-disable no-await-in-loop */
 import {
   ACMPCAClient,
   type ApiPassthrough,
@@ -7,6 +6,8 @@ import {
   DescribeCertificateAuthorityCommand,
   GetCertificateCommand,
   IssueCertificateCommand,
+  type IssueCertificateCommandInput,
+  RequestAlreadyProcessedException,
   RequestInProgressException,
   RevokeCertificateCommand,
   ValidityPeriodType
@@ -14,26 +15,35 @@ import {
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
-import { TableName } from "@app/db/schemas";
+import { ProjectType, TableName } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { delay } from "@app/lib/delay";
+import { BadRequestError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { OrgServiceActor } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
+import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   appendCustomExtensions,
   assertAwsPcaCustomExtensionLimit,
   TResolvedCustomExtension
 } from "@app/services/certificate-common/certificate-extension-fns";
 import { buildIdempotencyToken } from "@app/services/certificate-common/certificate-issuance-utils";
-import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  CertificateRequestCancelledError,
+  ExternalCaPendingError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -53,13 +63,22 @@ import {
   getSanOtherNameOid,
   mapSanTypeToX509Type
 } from "@app/services/certificate/certificate-types";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { getProjectKmsCertificateKeyId } from "@app/services/project/project-fns";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
-import { createDistinguishedName, extractDnParts, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import {
+  awsInstanceCredentialsMissingError,
+  awsTransientCaError,
+  awsTransientError,
+  caAppConnectionNotFoundError,
+  caNotFoundError,
+  duplicateCaNameError,
+  externalCaNotSavedError,
+  isAwsInstanceCredentialsMissing,
+  isAwsThrottlingError,
+  isAwsTransientError
+} from "../certificate-authority-errors";
+import { createDistinguishedName, extractDnParts, importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   CA_KEY_ALGORITHM_TO_SIGNING_ALGORITHM_MAP,
@@ -67,10 +86,14 @@ import {
 } from "./aws-pca-certificate-authority-enums";
 import {
   TAwsPcaCertificateAuthority,
+  TAwsPcaCertificateOrderResume,
   TCreateAwsPcaCertificateAuthorityDTO,
   TUpdateAwsPcaCertificateAuthorityDTO
 } from "./aws-pca-certificate-authority-types";
 import { resolveAwsPcaTemplateArn } from "./aws-pca-certificate-authority-validators";
+
+const AWS_PCA_ISSUANCE_WAIT_LIMIT_MS = 17 * 60_000;
+const AWS_PCA_CERTIFICATE_ARN_SEPARATOR = "/certificate/";
 
 const base64UrlToBase64 = (base64url: string): string => {
   let base64 = base64url.replace(new RE2(/-/g), "+").replace(new RE2(/_/g), "/");
@@ -187,97 +210,121 @@ type TAwsPcaCertificateAuthorityFnsDeps = {
   certificateDAL: Pick<TCertificateDALFactory, "create" | "findById" | "transaction" | "updateById">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
-  kmsService: Pick<
-    TKmsServiceFactory,
-    "encryptWithKmsKey" | "generateKmsKey" | "createCipherPairWithDataKey" | "decryptWithKmsKey"
-  >;
-  projectDAL: Pick<TProjectDALFactory, "findById" | "findOne" | "updateById" | "transaction">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
+  instanceConfigService: TInstanceConfigService;
 };
 
-/**
- * Creates an ACMPCAClient from an app connection ID by decrypting credentials
- * and resolving AWS configuration.
- */
-const createPcaClient = async ({
-  appConnectionId,
-  region,
-  appConnectionDAL,
-  kmsService
-}: {
-  appConnectionId: string;
-  region: AWSRegion;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsService: Pick<
-    TKmsServiceFactory,
-    "encryptWithKmsKey" | "generateKmsKey" | "createCipherPairWithDataKey" | "decryptWithKmsKey"
-  >;
-}) => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
-  if (!appConnection) {
-    throw new NotFoundError({ message: `App connection with ID '${appConnectionId}' not found` });
-  }
-
-  const decryptedConnection = (await decryptAppConnection(appConnection, kmsService)) as TAwsConnection;
-  const awsConfig = await getAwsConnectionConfig(decryptedConnection, region);
+const buildPcaClient = async (
+  connection: TAwsConnection,
+  region: AWSRegion,
+  instanceConfigService: TInstanceConfigService,
+  maxAttempts?: number
+) => {
+  const awsConfig = await getAwsConnectionConfig(
+    { ...connection, projectType: ProjectType.CertificateManager },
+    instanceConfigService,
+    region
+  );
 
   return new ACMPCAClient({
     sha256: CustomAWSHasher,
     useFipsEndpoint: crypto.isFipsModeEnabled(),
     credentials: awsConfig.credentials,
-    region: awsConfig.region
+    region: awsConfig.region,
+    ...(maxAttempts && { maxAttempts })
   });
 };
 
-/**
- * Polls GetCertificateCommand with exponential backoff until the certificate is ready.
- */
-const pollForCertificate = async (
-  pcaClient: ACMPCAClient,
-  certificateAuthorityArn: string,
-  certificateArn: string
-): Promise<{ certificate: string; certificateChain: string }> => {
-  const maxRetries = 10;
-  const initialDelayMs = 1000;
-
-  for (let attempt = 0; attempt < maxRetries; attempt += 1) {
-    try {
-      const result = await pcaClient.send(
-        new GetCertificateCommand({
-          CertificateAuthorityArn: certificateAuthorityArn,
-          CertificateArn: certificateArn
-        })
-      );
-
-      if (result.Certificate) {
-        return {
-          certificate: result.Certificate,
-          certificateChain: result.CertificateChain || ""
-        };
-      }
-    } catch (error) {
-      if (error instanceof RequestInProgressException) {
-        // Certificate not yet issued, wait and retry
-        const delay = initialDelayMs * 2 ** attempt;
-        await new Promise((resolve) => {
-          setTimeout(resolve, delay);
-        });
-        // eslint-disable-next-line no-continue
-        continue;
-      }
-      throw error;
-    }
-
-    // Delay between retries
-    const delay = initialDelayMs * 2 ** attempt;
-    await new Promise((resolve) => {
-      setTimeout(resolve, delay);
-    });
+const createPcaClient = async ({
+  appConnectionId,
+  region,
+  appConnectionDAL,
+  kmsDataKeyService,
+  instanceConfigService,
+  maxAttempts
+}: {
+  appConnectionId: string;
+  region: AWSRegion;
+  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  kmsDataKeyService: TKmsDataKeyService;
+  instanceConfigService: TInstanceConfigService;
+  maxAttempts?: number;
+}) => {
+  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  if (!appConnection) {
+    throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
   }
 
-  throw new BadRequestError({
-    message: `Certificate was not ready after ${maxRetries} polling attempts. The certificate ARN is ${certificateArn} — it may still be processing.`
+  const decryptedConnection = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TAwsConnection;
+  return buildPcaClient(decryptedConnection, region, instanceConfigService, maxAttempts);
+};
+
+const awsPcaIssuancePendingError = (certificateArn: string) =>
+  new ExternalCaPendingError({
+    message: `Waiting for AWS Private CA to issue the certificate (ARN: ${certificateArn})`,
+    timeoutMessage: `Certificate was not ready within ${AWS_PCA_ISSUANCE_WAIT_LIMIT_MS / 60_000} minutes. The certificate ARN is ${certificateArn}. It may still be processing.`,
+    waitLimitMs: AWS_PCA_ISSUANCE_WAIT_LIMIT_MS
   });
+
+const getIssuedCertificate = async (
+  pcaClient: ACMPCAClient,
+  certificateArn: string
+): Promise<{ certificate: string; certificateChain: string }> => {
+  try {
+    const result = await pcaClient.send(
+      new GetCertificateCommand({
+        CertificateAuthorityArn: certificateArn.slice(0, certificateArn.lastIndexOf(AWS_PCA_CERTIFICATE_ARN_SEPARATOR)),
+        CertificateArn: certificateArn
+      })
+    );
+
+    if (result.Certificate) {
+      return {
+        certificate: result.Certificate,
+        certificateChain: result.CertificateChain || ""
+      };
+    }
+  } catch (error) {
+    if (!(error instanceof RequestInProgressException) && !isAwsTransientError(error)) throw error;
+  }
+
+  throw awsPcaIssuancePendingError(certificateArn);
+};
+
+const AWS_PCA_ISSUE_ATTEMPTS = 3;
+const AWS_PCA_ISSUE_RETRY_DELAY_MS = 1_000;
+
+const issueCertificateInPlace = async ({
+  pcaClient,
+  input,
+  unconfirmedError
+}: {
+  pcaClient: ACMPCAClient;
+  input: IssueCertificateCommandInput;
+  unconfirmedError: (reason: string, error: unknown) => Error;
+}) => {
+  let isEveryAttemptThrottled = true;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      return await pcaClient.send(new IssueCertificateCommand(input));
+    } catch (error) {
+      const isTransient = isAwsTransientError(error);
+      if (!isTransient && isEveryAttemptThrottled) throw error;
+      const { code } = error as { code?: string };
+      const reason = code ?? (error as Error).name;
+      if (!isTransient) throw unconfirmedError(reason, error);
+      isEveryAttemptThrottled = isEveryAttemptThrottled && isAwsThrottlingError(error as Error);
+      if (attempt >= AWS_PCA_ISSUE_ATTEMPTS) {
+        if (isEveryAttemptThrottled) throw awsTransientCaError("AWS Private CA", error as Error);
+        throw unconfirmedError(reason, error);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await delay(AWS_PCA_ISSUE_RETRY_DELAY_MS * attempt);
+    }
+  }
 };
 
 /**
@@ -286,11 +333,16 @@ const pollForCertificate = async (
  * IssueCertificateCommand must match the CA's key type, not the leaf certificate's key type.
  */
 const describeCaForIssuance = async (pcaClient: ACMPCAClient, certificateAuthorityArn: string) => {
-  const describeResult = await pcaClient.send(
-    new DescribeCertificateAuthorityCommand({
-      CertificateAuthorityArn: certificateAuthorityArn
-    })
-  );
+  const describeResult = await pcaClient
+    .send(
+      new DescribeCertificateAuthorityCommand({
+        CertificateAuthorityArn: certificateAuthorityArn
+      })
+    )
+    .catch((error: unknown) => {
+      if (isAwsTransientError(error)) throw awsTransientCaError("AWS Private CA", error as Error);
+      throw error;
+    });
 
   const caKeyAlgorithm = describeResult.CertificateAuthority?.CertificateAuthorityConfiguration?.KeyAlgorithm;
 
@@ -308,6 +360,72 @@ const describeCaForIssuance = async (pcaClient: ACMPCAClient, certificateAuthori
   }
 
   return { signingAlgorithm, usageMode: describeResult.CertificateAuthority?.UsageMode };
+};
+
+// Setup checks the CA before saving it, so an error AWS returns (from STS AssumeRole or DescribeCertificateAuthority)
+// is the caller's configuration to fix and becomes a 400, as does a missing instance credential, except throttling and
+// AWS-side faults, which become a 500 so the caller retries. Other errors without AWS's response metadata come from
+// Infisical itself and are rethrown.
+const assertPrivateCaActiveForSetup = async ({
+  connection,
+  certificateAuthorityArn,
+  region,
+  instanceConfigService
+}: {
+  connection: TAwsConnection;
+  certificateAuthorityArn: string;
+  region: AWSRegion;
+  instanceConfigService: TInstanceConfigService;
+}) => {
+  let describeResult;
+  let pcaClient: Awaited<ReturnType<typeof buildPcaClient>> | undefined;
+  try {
+    pcaClient = await buildPcaClient(connection, region, instanceConfigService);
+    describeResult = await pcaClient.send(
+      new DescribeCertificateAuthorityCommand({
+        CertificateAuthorityArn: certificateAuthorityArn
+      })
+    );
+  } catch (error) {
+    const logMessage = `AWS Private CA setup check failed [region=${region}] [certificateAuthorityArn=${certificateAuthorityArn}]`;
+    if (isAwsInstanceCredentialsMissing(error)) {
+      logger.warn(error, logMessage);
+      throw awsInstanceCredentialsMissingError("AWS connection");
+    }
+    if (!(error instanceof Error) || !("$metadata" in error)) throw error;
+    logger.warn(error, logMessage);
+    if (isAwsTransientError(error)) throw awsTransientError(pcaClient ? "AWS Private CA" : "AWS STS", error);
+    if (error.name === "ResourceNotFoundException") {
+      throw new BadRequestError({
+        message: `AWS Private CA has no certificate authority '${certificateAuthorityArn}' in region '${region}'. Check the ARN and the region.`
+      });
+    }
+    if (
+      [
+        "AccessDenied",
+        "AccessDeniedException",
+        "UnrecognizedClientException",
+        "InvalidClientTokenId",
+        "ExpiredToken",
+        "ExpiredTokenException",
+        "NotAuthorized",
+        "SignatureDoesNotMatch"
+      ].includes(error.name)
+    ) {
+      throw new BadRequestError({
+        message: `AWS refused the AWS connection's credentials while checking certificate authority '${certificateAuthorityArn}' (${error.name}). Check that the credentials are valid, that Infisical can assume the connection's role, and that it can call acm-pca:DescribeCertificateAuthority in region '${region}'.`
+      });
+    }
+    throw new BadRequestError({
+      message: `Could not check certificate authority '${certificateAuthorityArn}' with AWS Private CA in region '${region}' (${error.name}). Check the ARN, the region and the AWS connection, then try again.`
+    });
+  }
+
+  if (describeResult.CertificateAuthority?.Status !== CertificateAuthorityStatus.ACTIVE) {
+    throw new BadRequestError({
+      message: `AWS Private CA '${certificateAuthorityArn}' is not ACTIVE (current status: ${describeResult.CertificateAuthority?.Status || "unknown"})`
+    });
+  }
 };
 
 export const castDbEntryToAwsPcaCertificateAuthority = (
@@ -338,6 +456,7 @@ export const castDbEntryToAwsPcaCertificateAuthority = (
     id: ca.id,
     type: CaType.AWS_PCA,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     configuration: {
@@ -357,28 +476,31 @@ export const AwsPcaCertificateAuthorityFns = ({
   certificateDAL,
   certificateBodyDAL,
   certificateSecretDAL,
-  kmsService,
-  projectDAL,
-  certificateProfileDAL
+  kmsDataKeyService,
+  kmsKeyService,
+  certificateProfileDAL,
+  instanceConfigService
 }: TAwsPcaCertificateAuthorityFnsDeps) => {
   const createCertificateAuthority = async ({
     name,
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
     configuration: TCreateAwsPcaCertificateAuthorityDTO["configuration"];
-    actor: OrgServiceActor;
+    actor: TActorContext;
   }) => {
     const { appConnectionId, certificateAuthorityArn, region } = configuration;
 
     const appConnection = await appConnectionDAL.findById(appConnectionId);
     if (!appConnection) {
-      throw new NotFoundError({ message: `App connection with ID '${appConnectionId}' not found` });
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
     }
 
     if (appConnection.app !== AppConnection.AWS) {
@@ -387,25 +509,19 @@ export const AwsPcaCertificateAuthorityFns = ({
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
+    const connection = (await appConnectionService.validateAppConnectionUsageById(
       appConnection.app as AppConnection,
       { connectionId: appConnectionId, projectId },
       actor
-    );
+    )) as TAwsConnection;
 
     // Verify the CA exists and is ACTIVE in AWS
-    const pcaClient = await createPcaClient({ appConnectionId, region, appConnectionDAL, kmsService });
-    const describeResult = await pcaClient.send(
-      new DescribeCertificateAuthorityCommand({
-        CertificateAuthorityArn: certificateAuthorityArn
-      })
-    );
-
-    if (describeResult.CertificateAuthority?.Status !== CertificateAuthorityStatus.ACTIVE) {
-      throw new BadRequestError({
-        message: `AWS Private CA '${certificateAuthorityArn}' is not ACTIVE (current status: ${describeResult.CertificateAuthority?.Status || "unknown"})`
-      });
-    }
+    await assertPrivateCaActiveForSetup({
+      connection,
+      certificateAuthorityArn,
+      region,
+      instanceConfigService
+    });
 
     const caEntity = await certificateAuthorityDAL.transaction(async (tx) => {
       try {
@@ -413,6 +529,7 @@ export const AwsPcaCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -436,16 +553,14 @@ export const AwsPcaCertificateAuthorityFns = ({
       } catch (error) {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any
         if ((error as any)?.error?.code === "23505") {
-          throw new BadRequestError({
-            message: "Certificate authority with the same name already exists in your project"
-          });
+          throw duplicateCaNameError(name);
         }
         throw error;
       }
     });
 
     if (!caEntity.externalCa?.id) {
-      throw new BadRequestError({ message: "Failed to create external certificate authority" });
+      throw externalCaNotSavedError(name);
     }
 
     return castDbEntryToAwsPcaCertificateAuthority(caEntity);
@@ -456,53 +571,54 @@ export const AwsPcaCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration: TUpdateAwsPcaCertificateAuthorityDTO["configuration"];
-    actor: OrgServiceActor;
+    actor: TActorContext;
     name?: string;
   }) => {
+    // Validated before the transaction since the decrypt goes through KMS Core and the describe call hits AWS.
+    if (configuration) {
+      const { appConnectionId, certificateAuthorityArn, region } = configuration;
+
+      const appConnection = await appConnectionDAL.findById(appConnectionId);
+      if (!appConnection) {
+        throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
+      }
+
+      if (appConnection.app !== AppConnection.AWS) {
+        throw new BadRequestError({
+          message: `App connection with ID '${appConnectionId}' is not an AWS connection`
+        });
+      }
+
+      const ca = await certificateAuthorityDAL.findById(id);
+      if (!ca) {
+        throw caNotFoundError(id);
+      }
+
+      const connection = (await appConnectionService.validateAppConnectionUsageById(
+        appConnection.app as AppConnection,
+        { connectionId: appConnectionId, projectId: ca.projectId },
+        actor
+      )) as TAwsConnection;
+
+      // Verify the new CA exists and is ACTIVE in AWS
+      await assertPrivateCaActiveForSetup({
+        connection,
+        certificateAuthorityArn,
+        region,
+        instanceConfigService
+      });
+    }
+
     const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {
       if (configuration) {
         const { appConnectionId, certificateAuthorityArn, region } = configuration;
-
-        const appConnection = await appConnectionDAL.findById(appConnectionId);
-        if (!appConnection) {
-          throw new NotFoundError({ message: `App connection with ID '${appConnectionId}' not found` });
-        }
-
-        if (appConnection.app !== AppConnection.AWS) {
-          throw new BadRequestError({
-            message: `App connection with ID '${appConnectionId}' is not an AWS connection`
-          });
-        }
-
-        const ca = await certificateAuthorityDAL.findById(id);
-        if (!ca) {
-          throw new NotFoundError({ message: `Could not find Certificate Authority with ID "${id}"` });
-        }
-
-        await appConnectionService.validateAppConnectionUsageById(
-          appConnection.app as AppConnection,
-          { connectionId: appConnectionId, projectId: ca.projectId },
-          actor
-        );
-
-        // Verify the new CA exists and is ACTIVE in AWS
-        const pcaClient = await createPcaClient({ appConnectionId, region, appConnectionDAL, kmsService });
-        const describeResult = await pcaClient.send(
-          new DescribeCertificateAuthorityCommand({
-            CertificateAuthorityArn: certificateAuthorityArn
-          })
-        );
-
-        if (describeResult.CertificateAuthority?.Status !== CertificateAuthorityStatus.ACTIVE) {
-          throw new BadRequestError({
-            message: `AWS Private CA '${certificateAuthorityArn}' is not ACTIVE (current status: ${describeResult.CertificateAuthority?.Status || "unknown"})`
-          });
-        }
 
         await externalCertificateAuthorityDAL.update(
           {
@@ -520,12 +636,13 @@ export const AwsPcaCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );
@@ -583,12 +700,14 @@ export const AwsPcaCertificateAuthorityFns = ({
     locality,
     basicConstraints,
     customExtensions,
-    isCancelled
+    isCancelled,
+    resume,
+    onSubmitted
   }: {
     caId: string;
     profileId?: string;
     // Must be stable across retries so AWS dedupes instead of issuing twice. Expires after 5 min.
-    idempotencyKey?: string;
+    idempotencyKey: string;
     commonName: string;
     altNames?: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
     keyUsages?: CertKeyUsage[];
@@ -609,6 +728,8 @@ export const AwsPcaCertificateAuthorityFns = ({
     basicConstraints?: { isCA: boolean; pathLength?: number | null } | null;
     customExtensions?: TResolvedCustomExtension[];
     isCancelled?: () => Promise<boolean>;
+    resume?: TAwsPcaCertificateOrderResume;
+    onSubmitted?: (submission: TAwsPcaCertificateOrderResume) => Promise<void>;
   }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.AWS_PCA) {
@@ -622,37 +743,43 @@ export const AwsPcaCertificateAuthorityFns = ({
 
     const { appConnectionId, certificateAuthorityArn, region } = awsPcaCa.configuration;
 
-    const certificateManagerKmsId = await getProjectKmsCertificateKeyId({
-      projectId: ca.projectId,
-      projectDAL,
-      kmsService
-    });
+    if (
+      resume?.certificateArn &&
+      !resume.certificateArn.startsWith(`${certificateAuthorityArn}${AWS_PCA_CERTIFICATE_ARN_SEPARATOR}`)
+    ) {
+      throw new BadRequestError({
+        message: `This certificate authority now points to a different AWS Private CA than the one the certificate ${resume.certificateArn} was requested from. Revoke it there if it was issued, then request the certificate again.`
+      });
+    }
 
-    const kmsEncryptor = await kmsService.encryptWithKmsKey({
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
+
+    const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({
       kmsId: certificateManagerKmsId
     });
 
-    const pcaClient = await createPcaClient({ appConnectionId, region, appConnectionDAL, kmsService });
+    const pcaClient = await createPcaClient({
+      appConnectionId,
+      region,
+      appConnectionDAL,
+      kmsDataKeyService,
+      instanceConfigService,
+      maxAttempts: 1
+    }).catch((error: unknown) => {
+      if (!isAwsTransientError(error)) throw error;
+      if (resume?.certificateArn) throw awsPcaIssuancePendingError(resume.certificateArn);
+      throw awsTransientCaError("AWS STS", error as Error);
+    });
 
-    // Get signing algorithm from the CA's key type (not the leaf key type)
-    const { signingAlgorithm: awsSigningAlgorithm, usageMode } = await describeCaForIssuance(
-      pcaClient,
-      certificateAuthorityArn
-    );
+    let certificateArn = resume?.certificateArn;
+    let csrPem = csr ? ensureCsrPemFormat(csr) : "";
+    let skLeaf = csr ? undefined : resume?.privateKey;
 
-    const templateArn = resolveAwsPcaTemplateArn({ basicConstraints, usageMode });
-
-    let csrPem: string;
-    let skLeaf: string | undefined;
-
-    if (csr) {
-      // CSR provided — use it directly, no keypair generation
-      csrPem = ensureCsrPemFormat(csr);
-      skLeaf = undefined;
-    } else {
-      // No CSR — generate keypair and build CSR with full subject DN
+    if (!csr && !certificateArn) {
       const alg = keyAlgorithmToAlgCfg(keyAlgorithm);
-      const leafKeys = await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
+      const leafKeys = skLeaf
+        ? await importKeyPairFromPrivateKeyPem(skLeaf, alg)
+        : await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
       const skLeafObj = crypto.nativeCrypto.KeyObject.from(leafKeys.privateKey);
       skLeaf = skLeafObj.export({ format: "pem", type: "pkcs8" }) as string;
 
@@ -744,63 +871,89 @@ export const AwsPcaCertificateAuthorityFns = ({
       }
     };
 
-    const apiPassthroughSubject = buildAwsPcaApiPassthroughSubject({
-      csr,
-      csrPem,
-      commonName,
-      organization,
-      organizationalUnit,
-      country,
-      state,
-      locality
-    });
+    if (!certificateArn) {
+      const apiPassthroughSubject = buildAwsPcaApiPassthroughSubject({
+        csr,
+        csrPem,
+        commonName,
+        organization,
+        organizationalUnit,
+        country,
+        state,
+        locality
+      });
 
-    const apiPassthrough: ApiPassthrough = {};
-    if (Object.keys(apiPassthroughSubject).length > 0) {
-      apiPassthrough.Subject = apiPassthroughSubject;
-    }
-    if (altNames && altNames.length > 0) {
-      apiPassthrough.Extensions = {
-        SubjectAlternativeNames: altNames.map(sanToGeneralName)
-      };
-    }
-    if (customExtensions?.length) {
-      assertAwsPcaCustomExtensionLimit(customExtensions.length);
+      const apiPassthrough: ApiPassthrough = {};
+      if (Object.keys(apiPassthroughSubject).length > 0) {
+        apiPassthrough.Subject = apiPassthroughSubject;
+      }
+      if (altNames && altNames.length > 0) {
+        apiPassthrough.Extensions = {
+          SubjectAlternativeNames: altNames.map(sanToGeneralName)
+        };
+      }
+      if (customExtensions?.length) {
+        assertAwsPcaCustomExtensionLimit(customExtensions.length);
 
-      apiPassthrough.Extensions = {
-        ...apiPassthrough.Extensions,
-        CustomExtensions: customExtensions.map((extension) => ({
-          ObjectIdentifier: extension.oid,
-          Value: extension.value,
-          Critical: extension.critical
-        }))
-      };
-    }
+        apiPassthrough.Extensions = {
+          ...apiPassthrough.Extensions,
+          CustomExtensions: customExtensions.map((extension) => ({
+            ObjectIdentifier: extension.oid,
+            Value: extension.value,
+            Critical: extension.critical
+          }))
+        };
+      }
 
-    const issueResult = await pcaClient.send(
-      new IssueCertificateCommand({
-        CertificateAuthorityArn: certificateAuthorityArn,
-        Csr: Buffer.from(csrPem),
-        SigningAlgorithm: awsSigningAlgorithm,
-        TemplateArn: templateArn,
-        ...(idempotencyKey && { IdempotencyToken: buildIdempotencyToken(idempotencyKey) }),
-        ...(Object.keys(apiPassthrough).length > 0 && { ApiPassthrough: apiPassthrough }),
-        Validity: {
-          Type: ValidityPeriodType.DAYS,
-          Value: validityDays
+      // Get signing algorithm from the CA's key type (not the leaf key type)
+      const { signingAlgorithm: awsSigningAlgorithm, usageMode } = await describeCaForIssuance(
+        pcaClient,
+        certificateAuthorityArn
+      );
+
+      const templateArn = resolveAwsPcaTemplateArn({ basicConstraints, usageMode });
+
+      if (skLeaf && !resume && onSubmitted) await onSubmitted({ privateKey: skLeaf });
+
+      const issueResult = await issueCertificateInPlace({
+        pcaClient,
+        input: {
+          CertificateAuthorityArn: certificateAuthorityArn,
+          Csr: Buffer.from(csrPem),
+          SigningAlgorithm: awsSigningAlgorithm,
+          TemplateArn: templateArn,
+          IdempotencyToken: buildIdempotencyToken(idempotencyKey),
+          ...(Object.keys(apiPassthrough).length > 0 && { ApiPassthrough: apiPassthrough }),
+          Validity: {
+            Type: ValidityPeriodType.DAYS,
+            Value: validityDays
+          }
+        },
+        unconfirmedError: (reason, error) => {
+          logger.warn(error, `AWS Private CA did not confirm IssueCertificate [caId=${caId}]`);
+          return new CaOrderOutcomeUnknownError(
+            `AWS Private CA didn't confirm the certificate request (${reason}). ${commonName ? `A certificate for '${commonName}'` : "The certificate"} may have been issued in AWS Private CA: check there before requesting it again.`
+          );
         }
-      })
-    );
+      });
 
-    if (!issueResult.CertificateArn) {
-      throw new BadRequestError({ message: "AWS PCA did not return a certificate ARN" });
+      if (!issueResult.CertificateArn) {
+        throw new BadRequestError({ message: "AWS PCA did not return a certificate ARN" });
+      }
+
+      certificateArn = issueResult.CertificateArn;
+      if (onSubmitted) await onSubmitted({ certificateArn });
     }
 
-    // Poll for the certificate
-    const { certificate: certificatePem, certificateChain: certificateChainPem } = await pollForCertificate(
+    if (!skLeaf && !csrPem) {
+      throw new BadRequestError({
+        message: `The key for the AWS Private CA certificate ${certificateArn} was not saved, so it can't be completed. Request the certificate again.`
+      });
+    }
+
+    const { certificate: certificatePem, certificateChain: certificateChainPem } = await getIssuedCertificate(
       pcaClient,
-      certificateAuthorityArn,
-      issueResult.CertificateArn
+      certificateArn
     );
 
     let certObj: x509.X509Certificate;
@@ -812,6 +965,12 @@ export const AwsPcaCertificateAuthorityFns = ({
       });
     }
 
+    if (!isRequestKeyOfCertificate({ privateKeyPem: skLeaf, csrPem }, certObj)) {
+      throw new BadRequestError({
+        message: `AWS Private CA '${awsPcaCa.name}' returned a certificate for ${certificateArn} whose public key doesn't match this request's key. Request the certificate again.`
+      });
+    }
+
     const { cipherTextBlob: encryptedCertificate } = await kmsEncryptor({
       plainText: Buffer.from(new Uint8Array(certObj.rawData))
     });
@@ -819,6 +978,10 @@ export const AwsPcaCertificateAuthorityFns = ({
     const { cipherTextBlob: encryptedCertificateChain } = await kmsEncryptor({
       plainText: Buffer.from(certificateChainPem)
     });
+
+    const encryptedPrivateKey = skLeaf
+      ? (await kmsEncryptor({ plainText: Buffer.from(skLeaf) })).cipherTextBlob
+      : undefined;
 
     if (isCancelled && (await isCancelled())) {
       throw new CertificateRequestCancelledError();
@@ -863,11 +1026,7 @@ export const AwsPcaCertificateAuthorityFns = ({
         tx
       );
 
-      if (skLeaf) {
-        const { cipherTextBlob: encryptedPrivateKey } = await kmsEncryptor({
-          plainText: Buffer.from(skLeaf)
-        });
-
+      if (encryptedPrivateKey) {
         await certificateSecretDAL.create(
           {
             certId: cert.id,
@@ -922,19 +1081,33 @@ export const AwsPcaCertificateAuthorityFns = ({
     const awsPcaCa = castDbEntryToAwsPcaCertificateAuthority(ca);
     const { appConnectionId, certificateAuthorityArn, region } = awsPcaCa.configuration;
 
-    const pcaClient = await createPcaClient({ appConnectionId, region, appConnectionDAL, kmsService });
+    const pcaClient = await createPcaClient({
+      appConnectionId,
+      region,
+      appConnectionDAL,
+      kmsDataKeyService,
+      instanceConfigService
+    });
 
     const revocationReason = CRL_REASON_TO_REVOCATION_REASON_MAP[reason];
 
-    const revokeResult = await pcaClient.send(
-      new RevokeCertificateCommand({
-        CertificateAuthorityArn: certificateAuthorityArn,
-        CertificateSerial: serialNumber,
-        RevocationReason: revocationReason
-      })
-    );
-
-    logger.info(revokeResult, "AWS PCA RevokeCertificate result");
+    try {
+      const revokeResult = await pcaClient.send(
+        new RevokeCertificateCommand({
+          CertificateAuthorityArn: certificateAuthorityArn,
+          CertificateSerial: serialNumber,
+          RevocationReason: revocationReason
+        })
+      );
+      logger.info(revokeResult, "AWS PCA RevokeCertificate result");
+    } catch (err) {
+      if (!(err instanceof RequestAlreadyProcessedException)) throw err;
+      logger.info(
+        `AWS PCA certificate already revoked upstream, treating as success [caId=${caId}] [serialNumber=${serialNumber}]`
+      );
+      return { alreadyRevoked: true };
+    }
+    return { alreadyRevoked: false };
   };
 
   return {

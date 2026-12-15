@@ -1,12 +1,11 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TDatabricksGatewayDeps } from "@app/services/app-connection/databricks";
 import {
   databricksRequest,
   getDatabricksConnectionAccessToken
 } from "@app/services/app-connection/databricks/databricks-connection-fns";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import {
   TDatabricksDeleteSecret,
   TDatabricksListSecretKeys,
@@ -22,9 +21,9 @@ import { TSecretSyncPayload } from "../secret-sync-payload";
 
 type TDatabricksSecretSyncFactoryDeps = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  kmsDataKeyService: TKmsDataKeyService;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 const DATABRICKS_SCOPE_SECRET_LIMIT = 1000;
@@ -96,16 +95,16 @@ const deleteDatabricksSecrets = async (
   );
 
 export const databricksSyncFactory = ({
-  kmsService,
+  kmsDataKeyService,
   appConnectionDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TDatabricksSecretSyncFactoryDeps) => {
-  const deps = { gatewayV2Service };
+  const deps = { gatewayConnectionService };
 
   // resolved once so every request in a run goes through the same pool member
   const $resolveGatewayConnection = async (connection: TDatabricksSyncWithCredentials["connection"]) => {
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
@@ -127,7 +126,7 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsService, deps);
+    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService, deps);
 
     for await (const entry of Object.entries(secretMap)) {
       const [key, { value }] = entry;
@@ -188,7 +187,7 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsService, deps);
+    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService, deps);
 
     const databricksSecretKeys = await listDatabricksSecrets(
       {

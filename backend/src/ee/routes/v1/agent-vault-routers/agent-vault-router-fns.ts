@@ -1,21 +1,21 @@
 import { FastifyRequest } from "fastify";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TOauthVariableConnected } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import {
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
-  AgentVaultServiceType
+  AgentVaultServiceType,
+  AgentVaultVariableType
 } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { TAgentVaultServiceTypeFields } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
 import { pick } from "@app/lib/fn";
-import { TGenericPermission } from "@app/lib/types";
+import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
+import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const actorContext = (req: FastifyRequest): TGenericPermission => ({
-  actorId: req.permission.id,
-  actor: req.permission.type,
-  actorOrgId: req.permission.orgId,
-  actorAuthMethod: req.permission.authMethod
-});
+export const actorContext = (req: FastifyRequest): TActorContext => req.actor;
 
 // Zod validation strips keys a schema does not declare, so a body projectId on a route that reads the query is
 // recorded before validation by the preValidation hook in registerAgentVaultRouters.
@@ -49,10 +49,10 @@ export const resolveRequestedProjectId = (
     throw new BadRequestError({ message: "This route reads projectId from the request body" });
   }
 
-  return req.server.services.agentVaultProjectResolver.resolve(req.permission.orgId, projectId, {
+  return req.server.services.agentVaultProjectResolver.resolve(req.actor.orgId, projectId, {
     route: `${req.method} ${req.routeOptions.url ?? ""}`,
-    actorId: req.permission.id,
-    actorType: req.permission.type,
+    actorId: req.actor.id,
+    actorType: req.actor.type,
     userAgent: req.headers["user-agent"]
   });
 };
@@ -100,3 +100,51 @@ export const serviceTransformationNamesOf = (service: {
   customHeaderNames: service.customHeaders?.map((header) => header.name) ?? [],
   substitutionPlaceholders: service.substitutions?.map((substitution) => substitution.placeholder) ?? []
 });
+
+// The type of a variable an audit event names, and for an OAuth variable where its sign-in goes. Never a token.
+export const variableAuditFieldsOf = (variable: {
+  type: AgentVaultVariableType;
+  oauth: {
+    issuer: string | null;
+    tokenEndpoint: string | null;
+    scopes: string[];
+    connection: { issuer: string } | null;
+  } | null;
+}) => ({
+  type: variable.type,
+  ...(variable.oauth
+    ? {
+        oauthIssuer: variable.oauth.connection?.issuer ?? variable.oauth.issuer ?? undefined,
+        oauthTokenEndpoint: variable.oauth.tokenEndpoint ?? undefined,
+        oauthScopes: variable.oauth.scopes
+      }
+    : {})
+});
+
+// Every route through which an OAuth variable gets tokens records it the same way: a sign-in completing (the variable
+// routes or the dashboard's callback) and an import.
+export const recordOauthVariableConnected = async (
+  req: FastifyRequest,
+  projectId: string,
+  connected: TOauthVariableConnected
+) => {
+  await req.server.services.auditLog.createAuditLog({
+    ...req.auditLogInfo,
+    orgId: req.actor.orgId,
+    projectId,
+    event: {
+      type: EventType.AGENT_VAULT_OAUTH_VARIABLE_CONNECT,
+      metadata: {
+        variableId: connected.variableId,
+        key: connected.key,
+        method: connected.method,
+        oauthIssuer: connected.issuer,
+        oauthScopes: connected.scopes
+      }
+    }
+  });
+  emitAgentVaultTelemetry(req.server.services.telemetry, req, {
+    event: PostHogEventTypes.AgentVaultOauthVariableConnected,
+    properties: { variableId: connected.variableId, method: connected.method }
+  });
+};

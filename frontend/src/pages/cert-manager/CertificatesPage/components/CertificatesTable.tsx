@@ -65,6 +65,8 @@ import {
 } from "@app/context";
 import { useSlashFocusSearch } from "@app/hooks";
 import { useUpdateRenewalConfig } from "@app/hooks/api";
+import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
+import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
@@ -78,8 +80,13 @@ import type {
   TSystemViewFilters
 } from "@app/hooks/api/certificateInventoryViews/types";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
-import { NON_PQC_KEY_ALGORITHMS, PQC_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
-import { CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
+import {
+  certKeyAlgorithmToNameMap,
+  getEnrollmentTypeName,
+  isCompositeAlgorithm,
+  PQC_KEY_ALGORITHMS
+} from "@app/hooks/api/certificates/constants";
+import { CertKeyAlgorithm, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
 import { useListPkiApplications } from "@app/hooks/api/pkiApplications";
 import { useGetPkiApplicationPermissions } from "@app/hooks/api/pkiApplications/queries";
 import {
@@ -99,12 +106,15 @@ import {
   canRevokeAfterDeletion,
   DELETED_CERTIFICATE_NO_ACTIONS,
   getApplicationCertificateAccess,
+  getCertificateActionApproval,
+  getCertificateActionMenuState,
+  getRenewNowState,
   getCertificateDisplayStatus,
   getCertSourceLabel,
   getCertValidUntilBadgeDetails,
   isExpiringWithinOneDay,
   isManagedCertificate,
-  RENEWAL_UNAVAILABLE_NO_PROFILE
+  TCertificateActionApproval
 } from "./CertificatesTable.utils";
 import { ColumnVisibilityToggle, getDefaultVisibleColumns } from "./ColumnVisibilityToggle";
 import { certificatesToCSV, downloadCSV } from "./csvExport";
@@ -130,6 +140,8 @@ type Props = {
     data?: {
       serialNumber?: string;
       commonName?: string;
+      altNames?: string | null;
+      friendlyName?: string | null;
       certificateId?: string;
       profileId?: string;
       renewBeforeDays?: number;
@@ -142,7 +154,11 @@ type Props = {
       hasPrivateKey?: boolean;
       canRevoke?: boolean;
       isRevocableAfterDeletion?: boolean;
+      isRevocationApprovalRequired?: boolean;
+      isDeletionApprovalRequired?: boolean;
       applicationId?: string | null;
+      keyAlgorithm?: string | null;
+      signatureAlgorithm?: string | null;
     }
   ) => void;
   externalFilter?: {
@@ -165,8 +181,22 @@ const EmptyCell = () => <span className="text-muted">—</span>;
 
 const getEnrollmentMethodBadge = (enrollmentType: string | null | undefined) => {
   if (!enrollmentType) return <EmptyCell />;
-  const label = enrollmentType.toUpperCase();
-  return <Badge variant="ghost">{label}</Badge>;
+  return <Badge variant="ghost">{getEnrollmentTypeName(enrollmentType)}</Badge>;
+};
+
+const PendingActionBadge = ({
+  approval: { pendingLabel, replacesRequestReason }
+}: {
+  approval: TCertificateActionApproval;
+}) => {
+  const badge = <Badge variant="warning">{pendingLabel}</Badge>;
+  if (!replacesRequestReason) return badge;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
+      <TooltipContent className="max-w-72">{replacesRequestReason}</TooltipContent>
+    </Tooltip>
+  );
 };
 
 const SortIcon = ({
@@ -200,18 +230,13 @@ export const CertificatesTable = ({
   const [appliedSearch, setAppliedSearch] = useState(externalFilter?.search || "");
 
   const { data: appPermissionData } = useGetPkiApplicationPermissions(applicationId ?? "");
+  const actionApprovalData = useCertificateActionApprovalData(applicationId);
   const canReadAtApplication = Boolean(
     appPermissionData?.permission?.can(
       PkiApplicationResourceActions.Read,
       PkiApplicationResourceSub.Certificates
     )
   );
-  const applicationAccess = applicationId
-    ? getApplicationCertificateAccess({
-        applicationName: applicationName ?? "this application",
-        permission: appPermissionData?.permission
-      })
-    : undefined;
 
   const getFiltersForSystemViewId = (viewId: string | undefined): FilterRule[] => {
     if (viewId === "system-pqc") {
@@ -224,8 +249,8 @@ export const CertificatesTable = ({
         {
           id: "sv-non-pqc",
           field: "keyAlgorithm",
-          operator: "in",
-          value: [...NON_PQC_KEY_ALGORITHMS]
+          operator: "notIn",
+          value: [...PQC_KEY_ALGORITHMS]
         }
       ];
     }
@@ -382,6 +407,7 @@ export const CertificatesTable = ({
     includeDeleted,
     profileIds: filterSearchParams.profileIds as string[] | undefined,
     keyAlgorithm: filterSearchParams.keyAlgorithm,
+    excludeKeyAlgorithm: filterSearchParams.excludeKeyAlgorithm,
     keySizes: filterSearchParams.keySizes,
     caIds: filterSearchParams.caIds,
     enrollmentTypes: filterSearchParams.enrollmentTypes,
@@ -547,8 +573,8 @@ export const CertificatesTable = ({
           {
             id: "sv-non-pqc",
             field: "keyAlgorithm",
-            operator: "in",
-            value: [...NON_PQC_KEY_ALGORITHMS]
+            operator: "notIn",
+            value: [...PQC_KEY_ALGORITHMS]
           }
         ]);
       } else {
@@ -613,6 +639,14 @@ export const CertificatesTable = ({
             field: "keyAlgorithm",
             operator: "in",
             value: algoValue
+          });
+        }
+        if (customFilters.excludeKeyAlgorithm && customFilters.excludeKeyAlgorithm.length > 0) {
+          rules.push({
+            id: "cv-algo-exclude",
+            field: "keyAlgorithm",
+            operator: "notIn",
+            value: customFilters.excludeKeyAlgorithm
           });
         }
         if (customFilters.keySizes && customFilters.keySizes.length > 0) {
@@ -921,18 +955,47 @@ export const CertificatesTable = ({
                   const canReadCertificate =
                     permission.can(ProjectPermissionCertificateActions.Read, certSubject) ||
                     canReadAtApplication;
-                  const rowApplicationAccess = certificate.applicationId
-                    ? applicationAccess
-                    : undefined;
+                  const approvalFor = (policyType: TCertificateActionPolicyType) =>
+                    getCertificateActionApproval({
+                      policyType,
+                      certificate,
+                      pendingRequest: actionApprovalData[policyType].pending?.get(certificate.id),
+                      policyProfileNames: actionApprovalData[policyType].policyProfileNames
+                    });
+                  const revocation = approvalFor(ApprovalPolicyType.CertRevocation);
+                  const deletion = approvalFor(ApprovalPolicyType.CertDeletion);
+                  const pendingActions = [revocation, deletion].filter(
+                    (approval) => approval.isPending
+                  );
+                  const rowApplicationAccess =
+                    applicationId && certificate.applicationId
+                      ? getApplicationCertificateAccess({
+                          applicationName: applicationName ?? "this application",
+                          permission: appPermissionData?.permission,
+                          isRevocationApprovalRequired: revocation.isApprovalRequired,
+                          isDeletionApprovalRequired: deletion.isApprovalRequired
+                        })
+                      : undefined;
                   const canEditCertificate = rowApplicationAccess
                     ? rowApplicationAccess.canEdit
                     : permission.can(ProjectPermissionCertificateActions.Edit, certSubject);
                   const canRenewCertificate = rowApplicationAccess
                     ? rowApplicationAccess.canRenew
                     : canEditCertificate;
+                  const hasDeletePermission = rowApplicationAccess
+                    ? rowApplicationAccess.hasDeletePermission
+                    : permission.can(ProjectPermissionCertificateActions.Delete, certSubject);
                   const canDeleteCertificate = rowApplicationAccess
                     ? rowApplicationAccess.canDelete
-                    : permission.can(ProjectPermissionCertificateActions.Delete, certSubject);
+                    : hasDeletePermission;
+                  const hasRevokePermission = rowApplicationAccess
+                    ? rowApplicationAccess.canRevoke
+                    : hasDeletePermission;
+                  const deleteMenu = getCertificateActionMenuState({
+                    canAct: canDeleteCertificate,
+                    approval: deletion,
+                    accessBlockedReason: rowApplicationAccess?.deleteBlockedReason
+                  });
                   const certificateCaType = caCapabilityMap[certificate.caId];
                   const canRevokeCertificate =
                     Boolean(certificate.caId) &&
@@ -1004,7 +1067,16 @@ export const CertificatesTable = ({
                       )}
                       {visibleColumns.has("status") && (
                         <TableCell>
-                          <Badge variant={displayStatus.variant}>{displayStatus.label}</Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {!(
+                              pendingActions.length && displayStatus.status === CertStatus.ACTIVE
+                            ) && (
+                              <Badge variant={displayStatus.variant}>{displayStatus.label}</Badge>
+                            )}
+                            {pendingActions.map((approval) => (
+                              <PendingActionBadge key={approval.pendingLabel} approval={approval} />
+                            ))}
+                          </div>
                         </TableCell>
                       )}
                       {visibleColumns.has("health") && (
@@ -1049,7 +1121,12 @@ export const CertificatesTable = ({
                       {visibleColumns.has("algorithm") && (
                         <TableCell>
                           <span className="text-xs">
-                            {certificate.keyAlgorithm?.replace("_", "-") || <EmptyCell />}
+                            {(certificate.keyAlgorithm &&
+                            isCompositeAlgorithm(certificate.keyAlgorithm)
+                              ? certKeyAlgorithmToNameMap[
+                                  certificate.keyAlgorithm as CertKeyAlgorithm
+                                ]
+                              : certificate.keyAlgorithm?.replace("_", "-")) || <EmptyCell />}
                           </span>
                         </TableCell>
                       )}
@@ -1171,7 +1248,9 @@ export const CertificatesTable = ({
                                     e.stopPropagation();
                                     handlePopUpOpen("certificateExport", {
                                       certificateId: certificate.id,
-                                      serialNumber: certificate.serialNumber
+                                      serialNumber: certificate.serialNumber,
+                                      keyAlgorithm: certificate.keyAlgorithm,
+                                      signatureAlgorithm: certificate.signatureAlgorithm
                                     });
                                   }}
                                 >
@@ -1298,25 +1377,26 @@ export const CertificatesTable = ({
 
                                 if (!isRenewable) return null;
 
-                                const profileMissing = !certificate.profileId;
-                                if (profileMissing && !isManagedCertificate(certificate))
+                                if (!certificate.profileId && !isManagedCertificate(certificate))
                                   return null;
 
-                                const renewBlockedReason = profileMissing
-                                  ? RENEWAL_UNAVAILABLE_NO_PROFILE
-                                  : rowApplicationAccess?.renewBlockedReason;
+                                const renewNow = getRenewNowState({
+                                  certificate,
+                                  canRenew: canRenewCertificate,
+                                  permissionBlockedReason: rowApplicationAccess?.renewBlockedReason
+                                });
 
                                 return (
-                                  <BlockedActionTooltip reason={renewBlockedReason}>
+                                  <BlockedActionTooltip reason={renewNow.reason}>
                                     <DropdownMenuItem
-                                      isDisabled={!canRenewCertificate || profileMissing}
-                                      isDisabledFocusable={Boolean(renewBlockedReason)}
+                                      isDisabled={renewNow.isDisabled}
+                                      isDisabledFocusable={Boolean(renewNow.reason)}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handlePopUpOpen("renewCertificate", {
                                           certificateId: certificate.id,
                                           commonName: certificate.commonName,
-                                          canRevoke: canDeleteCertificate
+                                          canRevoke: hasDeletePermission
                                         });
                                       }}
                                     >
@@ -1343,7 +1423,8 @@ export const CertificatesTable = ({
                                         e.stopPropagation();
                                         handlePopUpOpen("managePkiSyncs", {
                                           certificateId: certificate.id,
-                                          commonName: certificate.commonName
+                                          commonName: certificate.commonName,
+                                          keyAlgorithm: certificate.keyAlgorithm
                                         });
                                       }}
                                     >
@@ -1367,21 +1448,24 @@ export const CertificatesTable = ({
                                 )}
                               {(() => {
                                 if (!canOfferRevoke) return null;
+                                const revokeMenu = getCertificateActionMenuState({
+                                  canAct: hasRevokePermission,
+                                  approval: revocation,
+                                  accessBlockedReason: rowApplicationAccess?.revokeBlockedReason
+                                });
 
                                 return (
-                                  <BlockedActionTooltip
-                                    reason={rowApplicationAccess?.revokeBlockedReason}
-                                  >
+                                  <BlockedActionTooltip reason={revokeMenu.reason}>
                                     <DropdownMenuItem
                                       variant="danger"
-                                      isDisabled={!canDeleteCertificate}
-                                      isDisabledFocusable={Boolean(
-                                        rowApplicationAccess?.revokeBlockedReason
-                                      )}
+                                      isDisabled={revokeMenu.isDisabled}
+                                      isDisabledFocusable={revokeMenu.isDisabledFocusable}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handlePopUpOpen("revokeCertificate", {
-                                          certificateId: certificate.id
+                                          certificateId: certificate.id,
+                                          isRevocationApprovalRequired:
+                                            revocation.isApprovalRequired
                                         });
                                       }}
                                     >
@@ -1392,26 +1476,26 @@ export const CertificatesTable = ({
                                 );
                               })()}
                               {!isDeleted && !(isInventoryView && certificate.applicationId) && (
-                                <BlockedActionTooltip
-                                  reason={rowApplicationAccess?.deleteBlockedReason}
-                                >
+                                <BlockedActionTooltip reason={deleteMenu.reason}>
                                   <DropdownMenuItem
                                     variant="danger"
-                                    isDisabled={!canDeleteCertificate}
-                                    isDisabledFocusable={Boolean(
-                                      rowApplicationAccess?.deleteBlockedReason
-                                    )}
+                                    isDisabled={deleteMenu.isDisabled}
+                                    isDisabledFocusable={deleteMenu.isDisabledFocusable}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handlePopUpOpen("deleteCertificate", {
                                         certificateId: certificate.id,
                                         applicationId: certificate.applicationId,
                                         commonName: certificate.commonName,
+                                        altNames: certificate.altNames,
+                                        friendlyName: certificate.friendlyName,
+                                        serialNumber: certificate.serialNumber,
                                         status: certificate.status,
                                         notAfter: certificate.notAfter,
                                         hasPrivateKey: certificate.hasPrivateKey,
                                         canRevoke: canRevokeCertificate,
-                                        isRevocableAfterDeletion
+                                        isRevocableAfterDeletion,
+                                        isDeletionApprovalRequired: deletion.isApprovalRequired
                                       });
                                     }}
                                   >

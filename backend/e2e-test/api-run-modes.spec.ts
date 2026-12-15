@@ -1,3 +1,4 @@
+import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { keyStoreFactory } from "@app/keystore/keystore";
 import { buildClickHouseFromConfig } from "@app/lib/config/clickhouse";
@@ -19,7 +20,7 @@ const API_ROUTES = [
   { method: "GET" as const, url: "/api/v4/secrets", requestUrl: "/api/v4/secrets" }
 ];
 
-const testGlobals = () => globalThis as unknown as { testServices?: unknown };
+const testGlobals = () => globalThis as unknown as { testServices?: unknown; testDomains?: unknown };
 
 describe("INFISICAL_RUN_MODES route registration", () => {
   describe("with the api run mode (the shared test server)", () => {
@@ -47,6 +48,7 @@ describe("INFISICAL_RUN_MODES route registration", () => {
     let workerQueue: ReturnType<typeof queueServiceFactory>;
     let workerRedis: ReturnType<typeof buildRedisFromConfig>;
     let sharedTestServices: unknown;
+    let sharedTestDomains: unknown;
     const originalRunModes = process.env.INFISICAL_RUN_MODES;
 
     beforeAll(async () => {
@@ -54,15 +56,15 @@ describe("INFISICAL_RUN_MODES route registration", () => {
       // the env config here rebinds only this file's copy — the running test server is untouched.
       initLogger();
       process.env.INFISICAL_RUN_MODES = `${RunMode.GeneralWorkers},${RunMode.SecretScanning}`;
-      const envConfig = await initEnvConfig(testHsmService, testKmsRootConfigDAL, testSuperAdminDAL);
+      const envConfig = await initEnvConfig(() => InstanceConfigCoreModule.readFipsSetting(testDb));
 
       workerQueue = queueServiceFactory(envConfig);
       workerRedis = buildRedisFromConfig(envConfig);
 
-      // registerRoutes publishes its own services to globalThis.testServices under NODE_ENV=test,
-      // so booting a second server hands every later spec this pod's services — which point at a
-      // different smtp mock and belong to a server this file closes.
+      // Under NODE_ENV=test registerRoutes publishes its services and domains to globalThis, so a second server would
+      // hand later specs this pod's services (a different smtp mock, on a server this file closes).
       sharedTestServices = testGlobals().testServices;
+      sharedTestDomains = testGlobals().testDomains;
 
       workerServer = await main({
         db: testDb,
@@ -71,13 +73,11 @@ describe("INFISICAL_RUN_MODES route registration", () => {
         keyStore: keyStoreFactory(envConfig, keyValueStoreDALFactory(testDb)),
         redis: workerRedis,
         clickhouse: buildClickHouseFromConfig(envConfig),
-        hsmService: testHsmService,
-        kmsRootConfigDAL: testKmsRootConfigDAL,
-        superAdminDAL: testSuperAdminDAL,
         envConfig
       });
 
       testGlobals().testServices = sharedTestServices;
+      testGlobals().testDomains = sharedTestDomains;
     });
 
     afterAll(async () => {
@@ -88,10 +88,11 @@ describe("INFISICAL_RUN_MODES route registration", () => {
       await workerQueue?.shutdown();
       await workerRedis?.quit();
       testGlobals().testServices = sharedTestServices;
+      testGlobals().testDomains = sharedTestDomains;
 
       if (originalRunModes === undefined) delete process.env.INFISICAL_RUN_MODES;
       else process.env.INFISICAL_RUN_MODES = originalRunModes;
-      await initEnvConfig(testHsmService, testKmsRootConfigDAL, testSuperAdminDAL);
+      await initEnvConfig(() => InstanceConfigCoreModule.readFipsSetting(testDb));
     });
 
     test("still serves the status endpoint so probes keep working", async () => {

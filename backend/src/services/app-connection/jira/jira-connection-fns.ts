@@ -1,31 +1,35 @@
 import { AxiosError, AxiosRequestConfig, isAxiosError } from "axios";
+import RE2 from "re2";
 
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { DiscriminativePick } from "@app/lib/types";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { JiraConnectionMethod } from "./jira-connection-enums";
 import { TJiraApproval, TJiraConnectionConfig, TJiraIssue, TJiraNamedOption, TJiraUser } from "./jira-connection-types";
 
 export const JIRA_REQUEST_TIMEOUT_MS = 15_000;
+export const JIRA_ISSUE_KEY_REGEX = new RE2("^[A-Z][A-Z0-9_]+-[1-9][0-9]*$");
 const JIRA_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const JIRA_PAGE_SIZE = 50;
 const JIRA_MAX_PAGES = 10;
 const JIRA_MAX_ERROR_DETAIL_LENGTH = 300;
 
 export type TJiraGatewayDeps = {
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "runWithPoolFailover">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   signal?: AbortSignal;
 };
 
@@ -79,11 +83,11 @@ const getJiraTlsOptions = (config: TJiraRequestConfig) => {
 export const jiraRequest = async <T>(
   config: TJiraRequestConfig,
   { path, params, headers: extraHeaders }: TJiraRequest,
-  { gatewayV2Service, gatewayPoolService, signal }: TJiraGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService, signal }: TJiraGatewayDeps = {}
 ): Promise<T> => {
   const { gatewayId: directGatewayId, gatewayPoolId } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This Jira connection uses a gateway pool, which is not supported on this operation"
     });
@@ -103,7 +107,7 @@ export const jiraRequest = async <T>(
 
   const requestThroughGateway = async (gatewayId: string) => {
     // a pinned gateway must never fall through to the direct request below
-    if (!gatewayV2Service) {
+    if (!gatewayConnectionService) {
       throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
@@ -111,7 +115,7 @@ export const jiraRequest = async <T>(
     const isHttps = url.protocol === "https:";
     const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost,
       targetPort
@@ -121,7 +125,7 @@ export const jiraRequest = async <T>(
       throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
-    const outcome = await withGatewayV2Proxy<{ data: T } | { error: AxiosError }>(
+    const outcome = await gatewayConnectionService.withProxy<{ data: T } | { error: AxiosError }>(
       async (proxyPort) => {
         const proxiedUrl = new URL(url.toString());
         proxiedUrl.host = `localhost:${proxyPort}`;
@@ -153,8 +157,8 @@ export const jiraRequest = async <T>(
     return outcome.data;
   };
 
-  if (gatewayPoolId && gatewayPoolService) {
-    const { result } = await gatewayPoolService.runWithPoolFailover(
+  if (gatewayPoolId && gatewayRoutingService) {
+    const { result } = await gatewayRoutingService.runWithPoolFailover(
       { poolId: gatewayPoolId, gatewayId: directGatewayId },
       requestThroughGateway
     );
@@ -177,7 +181,13 @@ export const jiraRequest = async <T>(
 export const isJiraNotFoundError = (error: unknown) => isAxiosError(error) && error.response?.status === 404;
 
 export const getJiraErrorMessage = (error: unknown) => {
-  if (error instanceof BadRequestError || error instanceof NotFoundError) return error.message;
+  if (
+    error instanceof BadRequestError ||
+    error instanceof RuleViolationError ||
+    error instanceof NotFoundError ||
+    error instanceof EntityNotFoundError
+  )
+    return error.message;
 
   if (isAxiosError(error)) {
     if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
@@ -218,7 +228,7 @@ const logJiraError = (error: unknown, action: string) => {
 
 export const validateJiraConnectionCredentials = async (
   config: TJiraConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   let myself: TJiraUser | undefined;
 
@@ -226,15 +236,15 @@ export const validateJiraConnectionCredentials = async (
     myself = await jiraRequest<TJiraUser>(
       config,
       { path: `${getJiraRestApiPath(config)}/myself` },
-      { gatewayV2Service }
+      { gatewayConnectionService }
     );
   } catch (error) {
-    if (error instanceof NotFoundError) throw error;
+    if (error instanceof NotFoundError || error instanceof EntityNotFoundError) throw error;
 
     logJiraError(error, "validate-credentials");
 
     // A failure past the gateway arrives as a bare message, such as "socket hang up"
-    if (error instanceof BadRequestError) {
+    if (error instanceof BadRequestError || error instanceof RuleViolationError) {
       throw new BadRequestError({
         message: `Unable to validate connection: ${config.gatewayId ? "couldn't reach Jira through the gateway: " : ""}${error.message}`
       });
@@ -430,6 +440,32 @@ export const findJiraUsersByEmail = async (
   );
 
   return Array.isArray(users) ? users : [];
+};
+
+export const searchJiraIssues = async (
+  config: TJiraRequestConfig,
+  { jql, fields, maxResults }: { jql: string; fields: string[]; maxResults: number },
+  deps: TJiraGatewayDeps
+): Promise<{ issues: TJiraIssue[]; hasMore: boolean }> => {
+  if (isJiraCloud(config)) {
+    const data = await jiraRequest<{ issues?: TJiraIssue[]; isLast?: boolean; nextPageToken?: string }>(
+      config,
+      { path: "/rest/api/3/search/jql", params: { jql, maxResults, fields: fields.join(",") } },
+      deps
+    );
+    if (!Array.isArray(data?.issues))
+      throw new BadRequestError({ message: "Jira returned an unexpected search response" });
+    return { issues: data.issues, hasMore: Boolean(data.nextPageToken) && data.isLast !== true };
+  }
+
+  const data = await jiraRequest<{ issues?: TJiraIssue[]; total?: number }>(
+    config,
+    { path: "/rest/api/2/search", params: { jql, maxResults, fields: fields.join(",") } },
+    deps
+  );
+  if (!Array.isArray(data?.issues))
+    throw new BadRequestError({ message: "Jira returned an unexpected search response" });
+  return { issues: data.issues, hasMore: (data.total ?? 0) > data.issues.length };
 };
 
 // Jira Service Management approvals, which only an approver can decide, unlike an issue's status

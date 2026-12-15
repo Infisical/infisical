@@ -1,21 +1,22 @@
 /* eslint-disable no-console */
 import { Knex } from "knex";
-import { createTransport } from "nodemailer";
 
-import { formatSmtpConfig, getConfig } from "@app/lib/config/env";
+import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
+import { getConfig } from "@app/lib/config/env";
 import { buildRedisFromConfig } from "@app/lib/config/redis";
 import { logger } from "@app/lib/logger";
-import { getServerCfg } from "@app/services/super-admin/super-admin-service";
+import { TSmtpService } from "@app/services/smtp/smtp-service";
 
 type BootstrapOpt = {
   db: Knex;
+  smtp: Pick<TSmtpService, "verify">;
 };
 
-const bootstrapCb = async () => {
+const bootstrapCb = async (db: Knex) => {
   const appCfg = getConfig();
-  const serverCfg = await getServerCfg();
+  const initialized = await InstanceConfigCoreModule.readInitialized(db);
   const baseUrl = appCfg.SITE_URL || `http://localhost:${appCfg.PORT}`;
-  if (!serverCfg.initialized) {
+  if (!initialized) {
     console.info(`Welcome to Infisical
 
 Create your Infisical administrator account at:
@@ -33,26 +34,21 @@ ${baseUrl}
   }
 };
 
-export const bootstrapCheck = async ({ db }: BootstrapOpt) => {
+export const bootstrapCheck = async ({ db, smtp }: BootstrapOpt) => {
   const appCfg = getConfig();
   if (appCfg.isDevelopmentMode) {
     console.log("Development mode. Skipping initial check");
-    return bootstrapCb;
+    return () => bootstrapCb(db);
   }
 
   console.info("Checking configurations...");
   console.info("Testing smtp connection");
 
-  const smtpCfg = formatSmtpConfig();
-  await createTransport(smtpCfg)
-    .verify()
-    .then(async () => {
-      console.info(`SMTP - Verified connection to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT}`);
-    })
-    .catch((err: Error) => {
-      console.error(`SMTP - Failed to connect to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT} - ${err.message}`);
-      logger.error(err);
-    });
+  if (await smtp.verify()) {
+    console.info(`SMTP - Verified connection to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT}`);
+  } else {
+    console.error(`SMTP - Failed to connect to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT}`);
+  }
 
   console.log("Testing Postgres connection");
   await db
@@ -78,5 +74,5 @@ export const bootstrapCheck = async ({ db }: BootstrapOpt) => {
     redis.disconnect();
   }
 
-  return bootstrapCb;
+  return () => bootstrapCb(db);
 };

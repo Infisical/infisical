@@ -2,10 +2,10 @@ import { z } from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { SanitizedAcmeCertificateAuthoritySchema } from "@app/services/certificate-authority/acme/acme-certificate-authority-schemas";
 import { ADCSCertificateAuthoritySchema } from "@app/services/certificate-authority/adcs/adcs-certificate-authority-schemas";
 import { AwsAcmPublicCaCertificateAuthoritySchema } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-schemas";
@@ -16,6 +16,7 @@ import { DigiCertCertificateAuthoritySchema } from "@app/services/certificate-au
 import { GoDaddyCertificateAuthoritySchema } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-schemas";
 import { InternalCertificateAuthoritySchema } from "@app/services/certificate-authority/internal/internal-certificate-authority-schemas";
 import { VenafiTppCertificateAuthoritySchema } from "@app/services/certificate-authority/venafi-tpp/venafi-tpp-certificate-authority-schemas";
+import { ZeroSslCertificateAuthoritySchema } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-schemas";
 
 const CertificateAuthoritySchema = z.discriminatedUnion("type", [
   InternalCertificateAuthoritySchema,
@@ -25,6 +26,7 @@ const CertificateAuthoritySchema = z.discriminatedUnion("type", [
   AwsPcaCertificateAuthoritySchema,
   DigiCertCertificateAuthoritySchema,
   GoDaddyCertificateAuthoritySchema,
+  ZeroSslCertificateAuthoritySchema,
   AwsAcmPublicCaCertificateAuthoritySchema,
   VenafiTppCertificateAuthoritySchema
 ]);
@@ -58,7 +60,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.INTERNAL
         },
-        req.permission
+        req.actor
       );
 
       const acmeCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -66,7 +68,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.ACME
         },
-        req.permission
+        req.actor
       );
 
       const azureAdCsCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -74,7 +76,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.AZURE_AD_CS
         },
-        req.permission
+        req.actor
       );
 
       const adcsCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -82,7 +84,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.ADCS
         },
-        req.permission
+        req.actor
       );
 
       const awsPcaCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -90,7 +92,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.AWS_PCA
         },
-        req.permission
+        req.actor
       );
 
       const digicertCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -98,7 +100,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.DIGICERT
         },
-        req.permission
+        req.actor
       );
 
       const awsAcmPublicCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -106,7 +108,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.AWS_ACM_PUBLIC_CA
         },
-        req.permission
+        req.actor
       );
 
       const venafiTppCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -114,7 +116,7 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.VENAFI_TPP
         },
-        req.permission
+        req.actor
       );
 
       const godaddyCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
@@ -122,7 +124,15 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           projectId,
           type: CaType.GODADDY
         },
-        req.permission
+        req.actor
+      );
+
+      const zerosslCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+        {
+          projectId,
+          type: CaType.ZEROSSL
+        },
+        req.actor
       );
 
       await server.services.auditLog.createAuditLog({
@@ -140,7 +150,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
               ...(digicertCas ?? []).map((ca) => ca.id),
               ...(awsAcmPublicCas ?? []).map((ca) => ca.id),
               ...(venafiTppCas ?? []).map((ca) => ca.id),
-              ...(godaddyCas ?? []).map((ca) => ca.id)
+              ...(godaddyCas ?? []).map((ca) => ca.id),
+              ...(zerosslCas ?? []).map((ca) => ca.id)
             ]
           }
         }
@@ -156,7 +167,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           ...(digicertCas ?? []),
           ...(awsAcmPublicCas ?? []),
           ...(venafiTppCas ?? []),
-          ...(godaddyCas ?? [])
+          ...(godaddyCas ?? []),
+          ...(zerosslCas ?? [])
         ]
       };
     }

@@ -2,6 +2,7 @@ import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { TCertificates } from "@app/db/schemas";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { derivePublicKeyFromSecret, getPqcCrypto, isPqcCryptoKey } from "@app/lib/crypto/pqc";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
@@ -13,7 +14,7 @@ import { TCertificateAuthorityWithAssociatedCa } from "@app/services/certificate
 import { CaCapability, CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import {
   createDistinguishedName,
-  keyAlgorithmToAlgCfg
+  importKeyPairFromPrivateKeyPem
 } from "@app/services/certificate-authority/certificate-authority-fns";
 import { caSupportsCapability } from "@app/services/certificate-authority/certificate-authority-maps";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
@@ -22,7 +23,9 @@ import {
   CertKeyAlgorithm,
   CertSignatureAlgorithm,
   CertStatus,
-  mapSanTypeToX509Type
+  mapLegacyAltNameType,
+  TAltNameType,
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 
 import { CertExtendedKeyUsageType, CertKeyUsageType } from "../certificate-common/certificate-constants";
@@ -259,7 +262,7 @@ export const assertCsrRenewalAttributes = (
     );
     throw new BadRequestError({
       message: isStoredCsr
-        ? `Reusing this key pair renews from the signing request Infisical holds for it, which sets ${rejected.join(", ")}. To change them, renew with a new CSR or a new key pair. Only ${settable.join(", ")} can be set when reusing the key pair.`
+        ? `Reusing this key pair renews from the signing request Infisical holds for it and the certificate's current names, which set ${rejected.join(", ")}. To change them, renew with a new CSR or a new key pair. Only ${settable.join(", ")} can be set when reusing the key pair.`
         : `The CSR is the source of truth for ${rejected.join(", ")}. Update the CSR instead, or renew without one. Only ${settable.join(", ")} can be set alongside a CSR.`
     });
   }
@@ -397,6 +400,22 @@ export const resolveRenewalSubject = (
     domainComponents: splitStoredList(source.domainComponents)
   };
 };
+
+const CURRENT_SAN_TYPES = Object.values(CertSubjectAlternativeNameType) as string[];
+
+export const withIssuedRenewalNames = (
+  csrRequest: TCertificateRequest,
+  issued: { commonName: string | null; altNames?: { type: CertSubjectAlternativeNameType; value: string }[] | null }
+): TCertificateRequest => ({
+  ...csrRequest,
+  commonName: csrRequest.commonName || issued.commonName || undefined,
+  subjectAlternativeNames: issued.altNames?.length
+    ? issued.altNames.map(({ type, value }) => ({
+        type: CURRENT_SAN_TYPES.includes(type) ? type : mapLegacyAltNameType(type as unknown as TAltNameType),
+        value
+      }))
+    : csrRequest.subjectAlternativeNames
+});
 
 export const resolveRenewalAltNames = (
   requested: { exists: boolean; altNames: { type: CertSubjectAlternativeNameType; value: string }[] | null },
@@ -646,28 +665,7 @@ export const importKeyPairFromPem = async ({
       return { privateKey, publicKey };
     }
 
-    const privateKeyObject = crypto.nativeCrypto.createPrivateKey({
-      key: privateKeyPem,
-      format: "pem",
-      type: "pkcs8"
-    });
-    const publicKeyObject = crypto.nativeCrypto.createPublicKey(privateKeyObject);
-
-    const privateKey = await cryptoEngine.subtle.importKey(
-      "pkcs8",
-      privateKeyObject.export({ format: "der", type: "pkcs8" }),
-      algorithm,
-      true,
-      ["sign"]
-    );
-    const publicKey = await cryptoEngine.subtle.importKey(
-      "spki",
-      publicKeyObject.export({ format: "der", type: "spki" }),
-      algorithm,
-      true,
-      ["verify"]
-    );
-    return { privateKey, publicKey };
+    return await importKeyPairFromPrivateKeyPem(privateKeyPem, algorithm);
   } catch (err) {
     logger.error(err, `Failed to import a stored ${keyAlgorithm} private key for renewal`);
     throw new BadRequestError({
@@ -688,10 +686,7 @@ export const buildCsrFromExistingKey = async ({
   const algorithm = keyAlgorithmToAlgCfg(keyAlgorithm);
   const { privateKey, publicKey } = await importKeyPairFromPem({ privateKeyPem, keyAlgorithm });
 
-  const altNames = (certificateRequest.subjectAlternativeNames ?? []).map((san) => ({
-    type: mapSanTypeToX509Type(san.type),
-    value: san.value
-  }));
+  const altNames = toAltNameMappings(certificateRequest.subjectAlternativeNames ?? []);
 
   const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({
     name: buildRenewalDistinguishedName(certificateRequest),
@@ -728,30 +723,38 @@ export const validateRenewalEligibility = (
 
   const now = new Date();
   if (certificate.notAfter <= now) {
-    errors.push("Certificate is already expired");
+    errors.push("Certificate has already expired. Issue a new certificate instead");
   }
 
   if (certificate.revokedAt) {
-    errors.push("Certificate is revoked and cannot be renewed");
+    errors.push("Certificate is revoked and cannot be renewed. Issue a new certificate instead");
   }
 
   const caType = (ca.externalCa?.type as CaType) ?? CaType.INTERNAL;
   const isImportedCertificate = certificate.pkiSubscriberId != null && !certificate.profileId;
 
   if (!caSupportsCapability(caType, CaCapability.RENEW_CERTIFICATES)) {
-    errors.push(`CA type ${String(caType)} does not support renewal`);
+    errors.push(
+      `Certificate authority type '${String(caType)}' does not support renewal. Issue a new certificate instead`
+    );
   }
 
   if (isImportedCertificate) {
-    errors.push("Externally imported certificates cannot be renewed");
+    errors.push(
+      "Externally imported certificates cannot be renewed. Issue a new certificate through a certificate profile instead"
+    );
   }
 
   if (ca.status !== CaStatus.ACTIVE) {
-    errors.push(`Certificate Authority is ${ca.status}, must be ${CaStatus.ACTIVE}`);
+    errors.push(
+      ca.status === CaStatus.PENDING_CERTIFICATE && caType === CaType.INTERNAL
+        ? "The issuing certificate authority is pending-certificate. Generate its CA certificate (a root CA) or install a signed one (an intermediate CA) before renewing"
+        : `The issuing certificate authority is ${ca.status}. Enable it before renewing`
+    );
   }
 
   if (certificate.renewedByCertificateId) {
-    errors.push("Certificate has already been renewed");
+    errors.push("Certificate has already been renewed. Renew the certificate that replaced it instead");
   }
 
   const certificateTtlInDays = requestedTtl
@@ -764,7 +767,7 @@ export const validateRenewalEligibility = (
 
     if (proposedCertExpiryDate > caExpiryDate) {
       errors.push(
-        `New certificate would expire (${proposedCertExpiryDate.toISOString()}) after its issuing CA (${caExpiryDate.toISOString()})`
+        `New certificate would expire (${proposedCertExpiryDate.toISOString()}) after its issuing CA (${caExpiryDate.toISOString()}). Request a shorter TTL or renew the CA first`
       );
     }
   }

@@ -1,30 +1,38 @@
 import { AxiosError, isAxiosError } from "axios";
 import { Job } from "bullmq";
 import { randomUUID } from "crypto";
+import { Knex } from "knex";
 
-import { ProjectMembershipRole, SecretType } from "@app/db/schemas";
+import { SecretType } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  SecretsChatNotificationType,
+  TSecretsChatNotificationService
+} from "@app/domains/secrets-manager/secrets/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
+import { BadRequestError } from "@app/lib/errors";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import {
   highCardinalityMeter,
   recordSecretSyncOutcomeMetric,
   recordSecretSyncStatusChangeMetric
 } from "@app/lib/telemetry/metrics";
-import { triggerWorkflowIntegrationNotification } from "@app/lib/workflow-integrations/trigger-notification";
-import { TriggerFeature } from "@app/lib/workflow-integrations/types";
+import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { SecretNameSchema } from "@app/server/lib/schemas";
 import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { ActorType } from "@app/services/auth/auth-type";
-import { TEventEmitter } from "@app/services/event-outbox/event-outbox-types";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
+import { findProjectAdminUserIds } from "@app/services/membership/org-access-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
@@ -44,6 +52,7 @@ import {
   SecretSyncInitialSyncBehavior
 } from "@app/services/secret-sync/secret-sync-enums";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
+import { emitSecretSyncFailed, SECRET_SYNC_RESOURCE_TYPE } from "@app/services/secret-sync/secret-sync-events";
 import { enterpriseSyncCheck, parseSyncErrorMessage, SecretSyncFns } from "@app/services/secret-sync/secret-sync-fns";
 import { SECRET_SYNC_DAILY_RETRY_DESTINATIONS, SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import { buildSyncPayload, getAncestorPaths } from "@app/services/secret-sync/secret-sync-recursive-fns";
@@ -62,11 +71,15 @@ import {
   TSecretSyncRemoveSecretsDTO,
   TSecretSyncSyncSecretsDTO,
   TSecretSyncWithCredentials,
+  TExtendSyncLockForWait,
   TSendSecretSyncFailedNotificationsJobDTO,
   TSyncSecretsResult
 } from "@app/services/secret-sync/secret-sync-types";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
-import { expandSecretReferencesFactory } from "@app/services/secret-v2-bridge/secret-reference-fns";
+import {
+  assertSecretReferencesWithinLimit,
+  expandSecretReferencesFactory
+} from "@app/services/secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
@@ -74,18 +87,16 @@ import { TSecretDALFactory } from "@app/services/secret/secret-dal";
 import { createManySecretsRawFnFactory, updateManySecretsRawFnFactory } from "@app/services/secret/secret-fns";
 import { TSecretVersionDALFactory } from "@app/services/secret/secret-version-dal";
 import { TSecretVersionTagDALFactory } from "@app/services/secret/secret-version-tag-dal";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
-import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
-import { TProjectMicrosoftTeamsConfigDALFactory } from "../microsoft-teams/project-microsoft-teams-config-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
-import { TProjectSlackConfigDALFactory } from "../slack/project-slack-config-dal";
+
+const ORPHAN_REAP_BATCH_SIZE = 500;
+const MAX_ORPHAN_REAP_BATCHES = 20;
 
 const DEFAULT_SECRET_SYNC_RETRY_CONFIG = {
   attempts: 5,
@@ -97,10 +108,11 @@ export type TSecretSyncQueueFactory = ReturnType<typeof secretSyncQueueFactory>;
 type TSecretSyncQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   cronJob: TCronJobFactory;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
+  instanceConfigService: TInstanceConfigService;
   folderDAL: TSecretFolderDALFactory;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
   secretV2BridgeDAL: Pick<
@@ -110,6 +122,7 @@ type TSecretSyncQueueFactoryDep = {
     | "find"
     | "insertMany"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"
@@ -118,12 +131,19 @@ type TSecretSyncQueueFactoryDep = {
   secretImportDAL: Pick<TSecretImportDALFactory, "findByFolderIds" | "findByIds">;
   secretSyncDAL: Pick<
     TSecretSyncDALFactory,
-    "findById" | "find" | "findConnectionId" | "updateById" | "deleteById" | "update" | "updateAndReturnIds"
+    | "findById"
+    | "find"
+    | "findConnectionId"
+    | "findExistingIds"
+    | "updateById"
+    | "deleteById"
+    | "update"
+    | "updateAndReturnIds"
+    | "transaction"
   >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
   projectDAL: TProjectDALFactory;
-  smtpService: Pick<TSmtpService, "sendMail">;
   projectBotDAL: TProjectBotDALFactory;
   secretDAL: TSecretDALFactory;
   secretVersionDAL: TSecretVersionDALFactory;
@@ -135,16 +155,16 @@ type TSecretSyncQueueFactoryDep = {
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within" | "listResourceIds" | "deleteAlertsForDeletedResources">;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
-  projectSlackConfigDAL: Pick<TProjectSlackConfigDALFactory, "getIntegrationDetailsByProject">;
-  projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
-  microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  secretsChatNotificationService: TSecretsChatNotificationService;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
-  orgDAL: Pick<TOrgDALFactory, "findOrgById">;
+  orgDAL: Pick<TOrgDALFactory, "findOrgById" | "findMembership" | "findActorsWithActiveOrgAccess">;
+  userDAL: Pick<TUserDALFactory, "find">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
@@ -156,6 +176,7 @@ const JITTER_MS = 10 * 1000;
 const REQUEUE_MS = 30 * 1000;
 const REQUEUE_LIMIT = 120;
 const CONNECTION_CONCURRENCY_LIMIT = 5;
+const SECRET_SYNC_LOCK_DURATION_MS = 5 * 60 * 1000;
 const CONNECTION_CONCURRENCY_TTL_SECONDS = (REQUEUE_MS * REQUEUE_LIMIT) / 1000 / 2;
 
 const getRequeueDelay = (failureCount?: number) => {
@@ -167,9 +188,10 @@ const getRequeueDelay = (failureCount?: number) => {
 export const secretSyncQueueFactory = ({
   queueService,
   cronJob,
-  kmsService,
+  kmsDataKeyService,
   appConnectionDAL,
   gitHubAppDAL,
+  instanceConfigService,
   keyStore,
   folderDAL,
   projectEnvDAL,
@@ -179,7 +201,6 @@ export const secretSyncQueueFactory = ({
   auditLogService,
   projectMembershipDAL,
   projectDAL,
-  smtpService,
   projectBotDAL,
   secretDAL,
   secretVersionDAL,
@@ -191,16 +212,16 @@ export const secretSyncQueueFactory = ({
   resourceMetadataDAL,
   folderCommitService,
   eventEmitter,
+  alertLifecycleService,
   licenseService,
-  gatewayV2Service,
-  gatewayPoolService,
-  notificationService,
-  projectSlackConfigDAL,
-  projectMicrosoftTeamsConfigDAL,
-  microsoftTeamsService,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  inAppNotificationService,
+  secretsChatNotificationService,
   telemetryService,
   projectFolderGrantDAL,
   orgDAL,
+  userDAL,
   oidcIssuerService
 }: TSecretSyncQueueFactoryDep) => {
   const appCfg = getConfig();
@@ -228,7 +249,7 @@ export const secretSyncQueueFactory = ({
     secretTagDAL,
     secretVersionTagDAL,
     folderDAL,
-    kmsService,
+    kmsDataKeyService,
     secretVersionV2BridgeDAL,
     secretV2BridgeDAL,
     secretVersionTagV2BridgeDAL,
@@ -246,7 +267,7 @@ export const secretSyncQueueFactory = ({
     secretTagDAL,
     secretVersionTagDAL,
     folderDAL,
-    kmsService,
+    kmsDataKeyService,
     secretVersionV2BridgeDAL,
     secretV2BridgeDAL,
     secretVersionTagV2BridgeDAL,
@@ -278,7 +299,8 @@ export const secretSyncQueueFactory = ({
 
   const $getInfisicalSecrets = async (
     secretSync: TSecretSyncRaw | TSecretSyncWithCredentials,
-    includeImports = true
+    includeImports = true,
+    keepUnexpandableSecretsByName = false
   ) => {
     const { projectId, folderId, environment, folder } = secretSync;
 
@@ -289,7 +311,7 @@ export const secretSyncQueueFactory = ({
         shouldRetry: false
       });
 
-    const { decryptor: secretManagerDecryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor: secretManagerDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
       projectId
     });
@@ -308,7 +330,7 @@ export const secretSyncQueueFactory = ({
       orgDAL,
       projectFolderGrantDAL,
       projectDAL,
-      kmsService
+      kmsDataKeyService
     });
 
     return buildSyncPayload(
@@ -319,7 +341,8 @@ export const secretSyncQueueFactory = ({
         sourceFolderId: folderId,
         syncOptions: secretSync.syncOptions as TSecretSync["syncOptions"],
         includeAllSubFolders: secretSync.includeAllSubFolders,
-        includeImports
+        includeImports,
+        keepUnexpandableSecretsByName
       },
       {
         folderDAL,
@@ -332,7 +355,7 @@ export const secretSyncQueueFactory = ({
           projectFolderGrantDAL,
           actorOrgId,
           orgDAL,
-          kmsService
+          kmsDataKeyService
         }
       }
     );
@@ -370,9 +393,33 @@ export const secretSyncQueueFactory = ({
       jobId: randomUUID()
     });
 
-  const $queueSendSecretSyncFailedNotifications = async (payload: TQueueSendSecretSyncActionFailedNotificationsDTO) => {
-    if (!appCfg.isSmtpConfigured) return;
+  // Runs in the transaction that marks the sync failed, so the failure and its alert event commit together.
+  const $emitSecretSyncFailed = (
+    secretSync: Pick<
+      TSecretSyncRaw,
+      "id" | "projectId" | "connection" | "lastSyncMessage" | "lastImportMessage" | "lastRemoveMessage"
+    >,
+    action: SecretSyncAction,
+    tx: Knex
+  ) =>
+    emitSecretSyncFailed(
+      eventEmitter,
+      {
+        orgId: secretSync.connection.orgId,
+        projectId: secretSync.projectId,
+        syncId: secretSync.id,
+        action,
+        failureMessage: {
+          [SecretSyncAction.SyncSecrets]: secretSync.lastSyncMessage,
+          [SecretSyncAction.ImportSecrets]: secretSync.lastImportMessage,
+          [SecretSyncAction.RemoveSecrets]: secretSync.lastRemoveMessage
+        }[action],
+        attemptedAt: new Date()
+      },
+      tx
+    );
 
+  const $queueSendSecretSyncFailedNotifications = async (payload: TQueueSendSecretSyncActionFailedNotificationsDTO) => {
     await queueService.queue(
       QueueName.AppConnectionSecretSync,
       QueueJobs.SecretSyncSendActionFailedNotifications,
@@ -394,7 +441,7 @@ export const secretSyncQueueFactory = ({
   const $importSecrets = async (
     secretSync: TSecretSyncWithCredentials,
     importBehavior: SecretSyncImportBehavior
-  ): Promise<TSecretMap> => {
+  ): Promise<{ createdSecretKeys: string[]; updatedSecretKeys: string[]; skippedSecretKeys: string[] }> => {
     const {
       projectId,
       environment,
@@ -418,13 +465,15 @@ export const secretSyncQueueFactory = ({
     const importedSecrets = await SecretSyncFns.getSecrets(secretSync, {
       appConnectionDAL,
       gitHubAppDAL,
-      kmsService,
-      gatewayV2Service,
-      gatewayPoolService,
+      instanceConfigService,
+      kmsDataKeyService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       oidcIssuerService
     });
 
-    if (!Object.keys(importedSecrets).length) return {};
+    if (!Object.keys(importedSecrets).length)
+      return { createdSecretKeys: [], updatedSecretKeys: [], skippedSecretKeys: [] };
 
     let invalidNameCount = 0;
     let errorMessage = "";
@@ -444,8 +493,6 @@ export const secretSyncQueueFactory = ({
       });
     }
 
-    const importedSecretMap: TSecretMap = {};
-
     // Import behavior is never combined with including subfolders, so this payload always covers
     // exactly one folder. Comparison is against raw keys as returned by the destination
     // (already schema-stripped), so entries come from `secrets` rather than the schema-applying flatten().
@@ -459,6 +506,7 @@ export const secretSyncQueueFactory = ({
 
     const secretsToCreate: Parameters<typeof $createManySecretsRawFn>[0]["secrets"] = [];
     const secretsToUpdate: Parameters<typeof $updateManySecretsRawFn>[0]["secrets"] = [];
+    const emptyValueSecretKeys: string[] = [];
 
     Object.entries(importedSecrets).forEach(([key, secretData]) => {
       const { value, comment = "", skipMultilineEncoding } = secretData;
@@ -475,42 +523,86 @@ export const secretSyncQueueFactory = ({
 
       if (Object.hasOwn(secretMap, importKey)) {
         // Only update secrets if the source value is not empty
-        if (value && value !== secretMap[importKey].value) {
-          secretsToUpdate.push(secret);
-          if (importBehavior === SecretSyncImportBehavior.PrioritizeDestination)
-            importedSecretMap[importKey] = secretData;
+        if (value !== secretMap[importKey].value) {
+          if (value) secretsToUpdate.push(secret);
+          else emptyValueSecretKeys.push(importKey);
         }
       } else {
         secretsToCreate.push(secret);
-        importedSecretMap[importKey] = secretData;
       }
     });
 
-    if (secretsToCreate.length) {
-      await $createManySecretsRawFn({
-        projectId,
-        path: folder.path,
-        environment: environment.slug,
-        secrets: secretsToCreate
-      });
+    const secretsToWrite =
+      importBehavior === SecretSyncImportBehavior.PrioritizeDestination
+        ? [...secretsToCreate, ...secretsToUpdate]
+        : secretsToCreate;
+    try {
+      assertSecretReferencesWithinLimit(
+        secretsToWrite.map(({ secretName, secretValue }) => ({
+          secretKey: secretName,
+          secretValue
+        }))
+      );
+    } catch (error) {
+      if (error instanceof BadRequestError) {
+        throw new SecretSyncError({ message: `Nothing was imported: ${error.message}`, shouldRetry: false });
+      }
+      throw error;
     }
 
-    if (importBehavior === SecretSyncImportBehavior.PrioritizeDestination && secretsToUpdate.length) {
-      await $updateManySecretsRawFn({
-        projectId,
-        path: folder.path,
-        environment: environment.slug,
-        secrets: secretsToUpdate
-      });
+    const isPrioritizeDestination = importBehavior === SecretSyncImportBehavior.PrioritizeDestination;
+    const secretsToOverwrite = isPrioritizeDestination ? secretsToUpdate : [];
+    const secretsToSkip = isPrioritizeDestination ? [] : secretsToUpdate;
+
+    let hasCreatedSecrets = false;
+    try {
+      if (secretsToCreate.length) {
+        await $createManySecretsRawFn({
+          projectId,
+          path: folder.path,
+          environment: environment.slug,
+          secrets: secretsToCreate
+        });
+        hasCreatedSecrets = true;
+      }
+
+      if (secretsToOverwrite.length) {
+        await $updateManySecretsRawFn({
+          projectId,
+          path: folder.path,
+          environment: environment.slug,
+          secrets: secretsToOverwrite
+        });
+      }
+    } catch (error) {
+      if (hasCreatedSecrets) await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+      // The destination holds the same secrets on every attempt, so a size limit refusal would only repeat.
+      if (error instanceof BadRequestError && error.name === "ResourceLimitExceeded") {
+        throw new SecretSyncError({
+          message: hasCreatedSecrets
+            ? `New secrets were imported, but existing ones were not overwritten: ${error.message}`
+            : `Nothing was imported: ${error.message}`,
+          shouldRetry: false
+        });
+      }
+      throw error;
     }
 
-    if (secretsToUpdate.length || secretsToCreate.length)
+    if (secretsToOverwrite.length || secretsToCreate.length)
       await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
 
-    return importedSecretMap;
+    return {
+      createdSecretKeys: secretsToCreate.map((secret) => secret.secretName),
+      updatedSecretKeys: secretsToOverwrite.map((secret) => secret.secretName),
+      skippedSecretKeys: [...secretsToSkip.map((secret) => secret.secretName), ...emptyValueSecretKeys]
+    };
   };
 
-  const $handleSyncSecretsJob = async (job: TSecretSyncSyncSecretsDTO, secretSync: TSecretSyncRaw) => {
+  const $handleSyncSecretsJob = async (
+    job: TSecretSyncSyncSecretsDTO,
+    secretSync: TSecretSyncRaw,
+    extendLockForWait: TExtendSyncLockForWait
+  ) => {
     const {
       data: { syncId, auditLogInfo }
     } = job;
@@ -547,7 +639,7 @@ export const secretSyncQueueFactory = ({
       const credentials = await decryptAppConnectionCredentials({
         orgId,
         encryptedCredentials,
-        kmsService,
+        kmsDataKeyService,
         projectId
       });
 
@@ -582,11 +674,13 @@ export const secretSyncQueueFactory = ({
       const result = await SecretSyncFns.syncSecrets(secretSyncWithCredentials, payload, {
         appConnectionDAL,
         gitHubAppDAL,
-        kmsService,
-        gatewayV2Service,
-        gatewayPoolService,
+        instanceConfigService,
+        kmsDataKeyService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         oidcIssuerService,
-        keyStore
+        keyStore,
+        extendLockForWait
       });
 
       syncResult = result ?? undefined;
@@ -683,17 +777,21 @@ export const secretSyncQueueFactory = ({
           });
         }
 
-        const updatedSecretSync = await secretSyncDAL.updateById(
-          secretSync.id,
-          {
-            syncStatus,
-            lastSyncJobId: job.id,
-            lastSyncMessage: syncMessage,
-            lastSyncedAt: isSynced ? ranAt : undefined,
-            lastSyncResult: syncStatus
-          },
-          { includeFolderPath: false }
-        );
+        const updatedSecretSync = await secretSyncDAL.transaction(async (tx) => {
+          const sync = await secretSyncDAL.updateById(
+            secretSync.id,
+            {
+              syncStatus,
+              lastSyncJobId: job.id,
+              lastSyncMessage: syncMessage,
+              lastSyncedAt: isSynced ? ranAt : undefined,
+              lastSyncResult: syncStatus
+            },
+            { includeFolderPath: false, tx }
+          );
+          if (!isSynced) await $emitSecretSyncFailed(sync, SecretSyncAction.SyncSecrets, tx);
+          return sync;
+        });
 
         if (!isSynced) {
           void telemetryService
@@ -734,6 +832,7 @@ export const secretSyncQueueFactory = ({
 
     let isSuccess = false;
     let importMessage: string | null = null;
+    let importResult: Awaited<ReturnType<typeof $importSecrets>> | undefined;
     const isFinalAttempt = job.attemptsStarted === job.opts.attempts;
 
     try {
@@ -744,11 +843,11 @@ export const secretSyncQueueFactory = ({
       const credentials = await decryptAppConnectionCredentials({
         orgId,
         encryptedCredentials,
-        kmsService,
+        kmsDataKeyService,
         projectId
       });
 
-      await $importSecrets(
+      importResult = await $importSecrets(
         {
           ...secretSync,
           connection: {
@@ -812,24 +911,37 @@ export const secretSyncQueueFactory = ({
             connectionId: secretSync.connectionId,
             jobRanAt: ranAt,
             jobId: job.id!,
+            environment: secretSync.environment?.slug ?? null,
+            environmentName: secretSync.environment?.name ?? null,
+            secretPath: secretSync.folder?.path ?? null,
             importStatus,
             importMessage,
-            importBehavior
+            importBehavior,
+            importedSecretCount: importResult
+              ? importResult.createdSecretKeys.length + importResult.updatedSecretKeys.length
+              : undefined,
+            createdSecretKeys: importResult?.createdSecretKeys,
+            updatedSecretKeys: importResult?.updatedSecretKeys,
+            skippedSecretKeys: importResult?.skippedSecretKeys
           }
         }
       });
 
       if (isSuccess || isFinalAttempt) {
-        const updatedSecretSync = await secretSyncDAL.updateById(
-          secretSync.id,
-          {
-            importStatus,
-            lastImportJobId: job.id,
-            lastImportMessage: importMessage,
-            lastImportedAt: isSuccess ? ranAt : undefined
-          },
-          { includeFolderPath: false }
-        );
+        const updatedSecretSync = await secretSyncDAL.transaction(async (tx) => {
+          const sync = await secretSyncDAL.updateById(
+            secretSync.id,
+            {
+              importStatus,
+              lastImportJobId: job.id,
+              lastImportMessage: importMessage,
+              lastImportedAt: isSuccess ? ranAt : undefined
+            },
+            { includeFolderPath: false, tx }
+          );
+          if (!isSuccess) await $emitSecretSyncFailed(sync, SecretSyncAction.ImportSecrets, tx);
+          return sync;
+        });
 
         if (!isSuccess) {
           await $queueSendSecretSyncFailedNotifications({
@@ -844,7 +956,11 @@ export const secretSyncQueueFactory = ({
     logger.info("SecretSync Import Job with ID %s Completed", job.id);
   };
 
-  const $handleRemoveSecretsJob = async (job: TSecretSyncRemoveSecretsDTO, secretSync: TSecretSyncRaw) => {
+  const $handleRemoveSecretsJob = async (
+    job: TSecretSyncRemoveSecretsDTO,
+    secretSync: TSecretSyncRaw,
+    extendLockForWait: TExtendSyncLockForWait
+  ) => {
     const {
       data: { syncId, auditLogInfo, deleteSyncOnComplete }
     } = job;
@@ -880,11 +996,12 @@ export const secretSyncQueueFactory = ({
       const credentials = await decryptAppConnectionCredentials({
         orgId,
         encryptedCredentials,
-        kmsService,
+        kmsDataKeyService,
         projectId
       });
 
-      const payload = await $getInfisicalSecrets(secretSync, true);
+      // Removal only needs names, so a secret that can't be expanded is still removed rather than blocking cleanup.
+      const payload = await $getInfisicalSecrets(secretSync, true, true);
 
       await SecretSyncFns.removeSecrets(
         {
@@ -896,14 +1013,16 @@ export const secretSyncQueueFactory = ({
         } as TSecretSyncWithCredentials,
         // We don't care about duplicates when removing secrets: a duplicate name still maps to
         // the same destination key we're deleting either way.
-        payload.dedupeConflicts(),
+        payload.tolerateConflicts(),
         {
           appConnectionDAL,
           gitHubAppDAL,
-          kmsService,
-          gatewayV2Service,
-          gatewayPoolService,
-          oidcIssuerService
+          instanceConfigService,
+          kmsDataKeyService,
+          gatewayConnectionService,
+          gatewayRoutingService,
+          oidcIssuerService,
+          extendLockForWait
         }
       );
 
@@ -968,18 +1087,28 @@ export const secretSyncQueueFactory = ({
 
       if (isSuccess || isFinalAttempt) {
         if (isSuccess && deleteSyncOnComplete) {
-          await secretSyncDAL.deleteById(secretSync.id);
+          await secretSyncDAL.transaction(async (tx) => {
+            await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResources({
+              resourceType: SECRET_SYNC_RESOURCE_TYPE,
+              resourceIds: [secretSync.id]
+            });
+            await secretSyncDAL.deleteById(secretSync.id, tx);
+          });
         } else {
-          const updatedSecretSync = await secretSyncDAL.updateById(
-            secretSync.id,
-            {
-              removeStatus,
-              lastRemoveJobId: job.id,
-              lastRemoveMessage: removeMessage,
-              lastRemovedAt: isSuccess ? ranAt : undefined
-            },
-            { includeFolderPath: false }
-          );
+          const updatedSecretSync = await secretSyncDAL.transaction(async (tx) => {
+            const sync = await secretSyncDAL.updateById(
+              secretSync.id,
+              {
+                removeStatus,
+                lastRemoveJobId: job.id,
+                lastRemoveMessage: removeMessage,
+                lastRemovedAt: isSuccess ? ranAt : undefined
+              },
+              { includeFolderPath: false, tx }
+            );
+            if (!isSuccess) await $emitSecretSyncFailed(sync, SecretSyncAction.RemoveSecrets, tx);
+            return sync;
+          });
 
           if (!isSuccess) {
             await $queueSendSecretSyncFailedNotifications({
@@ -1003,20 +1132,27 @@ export const secretSyncQueueFactory = ({
     const { projectId, destination, name, folder, lastSyncMessage, lastRemoveMessage, lastImportMessage, environment } =
       secretSync;
 
-    const projectMembers = await projectMembershipDAL.findAllProjectMembers(projectId);
+    // findById hides projects pending deletion, whose syncs can still fail; skip rather than throw so the job
+    // doesn't retry until its attempts run out.
     const project = await projectDAL.findById(projectId);
+    if (!project) {
+      logger.info(
+        `SecretSync: project ${projectId} not found, skipping failed notifications [syncId=${secretSync.id}] [action=${action}]`
+      );
+      return;
+    }
 
-    let projectAdmins = projectMembers.filter((member) =>
-      member.roles.some((role) => role.role === ProjectMembershipRole.Admin)
+    const adminUserIds = await findProjectAdminUserIds(
+      { projectMembershipDAL, orgDAL, userDAL },
+      { orgId: project.orgId, projectId }
     );
 
     const triggeredByUserId =
       auditLogInfo && auditLogInfo.actor.type === ActorType.USER && auditLogInfo.actor.metadata.userId;
 
     // only notify triggering user if triggered by admin
-    if (triggeredByUserId && projectAdmins.map((admin) => admin.userId).includes(triggeredByUserId)) {
-      projectAdmins = projectAdmins.filter((admin) => admin.userId === triggeredByUserId);
-    }
+    const recipientUserIds =
+      triggeredByUserId && adminUserIds.has(triggeredByUserId) ? [triggeredByUserId] : [...adminUserIds];
 
     const syncDestination = SECRET_SYNC_NAME_MAP[destination as SecretSync];
 
@@ -1046,57 +1182,33 @@ export const secretSyncQueueFactory = ({
     const syncPath = `${baseProjectPath}/integrations/secret-syncs/${destination}/${secretSync.id}`;
 
     const notifications = [
-      triggerWorkflowIntegrationNotification({
-        input: {
-          notification: {
-            type: TriggerFeature.SECRET_SYNC_ERROR,
-            payload: {
-              syncName: name,
-              syncDestination,
-              failureMessage: failureMessage || "An unknown error occurred",
-              syncUrl: `${appCfg.SITE_URL}${syncPath}`,
-              syncActionLabel: actionLabel,
-              environment: environment?.name || "-",
-              secretPath: folder?.path || "-",
-              projectName: project.name,
-              projectPath: overviewPath
-            }
-          },
-          projectId
-        },
-        dependencies: {
-          projectDAL,
-          projectSlackConfigDAL,
-          kmsService,
-          microsoftTeamsService,
-          projectMicrosoftTeamsConfigDAL
+      secretsChatNotificationService.notify({
+        projectId,
+        notification: {
+          type: SecretsChatNotificationType.SecretSyncError,
+          payload: {
+            syncName: name,
+            syncDestination,
+            failureMessage: failureMessage || "An unknown error occurred",
+            syncUrl: `${appCfg.SITE_URL}${syncPath}`,
+            syncActionLabel: actionLabel,
+            environment: environment?.name || "-",
+            secretPath: folder?.path || "-",
+            projectName: project.name,
+            projectPath: overviewPath
+          }
         }
       }),
-      notificationService.createUserNotifications(
-        projectAdmins.map((admin) => ({
-          userId: admin.userId,
+      inAppNotificationService.createUserNotifications(
+        recipientUserIds.map((userId) => ({
+          userId,
           orgId: project.orgId,
           type: NotificationType.SECRET_SYNC_FAILED,
           title: `Secret Sync Failed to ${actionLabel} Secrets`,
           body: `Your **${syncDestination}** sync **${name}** failed to complete${failureMessage ? `: \`${failureMessage}\`` : ""}`,
           link: syncPath
         }))
-      ),
-      smtpService.sendMail({
-        recipients: projectAdmins.map((member) => member.user.email!).filter(Boolean),
-        template: SmtpTemplates.SecretSyncFailed,
-        subjectLine: `Secret Sync Failed to ${actionLabel} Secrets`,
-        substitutions: {
-          syncName: name,
-          syncDestination,
-          content: `Your ${syncDestination} Sync named "${name}" failed while attempting to ${action.toLowerCase()} secrets.`,
-          failureMessage,
-          secretPath: folder?.path,
-          environment: environment?.name,
-          projectName: project.name,
-          syncUrl: `${appCfg.SITE_URL}${syncPath}`
-        }
-      })
+      )
     ];
 
     await Promise.allSettled(notifications);
@@ -1171,11 +1283,19 @@ export const secretSyncQueueFactory = ({
           return;
         }
 
-        const secretSync = await secretSyncDAL.updateById(syncId, {
-          syncStatus: SecretSyncStatus.Failed,
-          lastSyncMessage:
-            "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
-          lastSyncJobId: job.id
+        const secretSync = await secretSyncDAL.transaction(async (tx) => {
+          const sync = await secretSyncDAL.updateById(
+            syncId,
+            {
+              syncStatus: SecretSyncStatus.Failed,
+              lastSyncMessage:
+                "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
+              lastSyncJobId: job.id
+            },
+            { tx }
+          );
+          await $emitSecretSyncFailed(sync, SecretSyncAction.SyncSecrets, tx);
+          return sync;
         });
 
         recordSecretSyncOutcomeMetric({
@@ -1195,11 +1315,19 @@ export const secretSyncQueueFactory = ({
       }
       // Scott: the two cases below are unlikely to happen as we check the lock at the API level but including this as a fallback
       case QueueJobs.SecretSyncImportSecrets: {
-        const secretSync = await secretSyncDAL.updateById(syncId, {
-          importStatus: SecretSyncStatus.Failed,
-          lastImportMessage:
-            "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
-          lastImportJobId: job.id
+        const secretSync = await secretSyncDAL.transaction(async (tx) => {
+          const sync = await secretSyncDAL.updateById(
+            syncId,
+            {
+              importStatus: SecretSyncStatus.Failed,
+              lastImportMessage:
+                "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
+              lastImportJobId: job.id
+            },
+            { tx }
+          );
+          await $emitSecretSyncFailed(sync, SecretSyncAction.ImportSecrets, tx);
+          return sync;
         });
 
         recordSecretSyncOutcomeMetric({
@@ -1218,11 +1346,19 @@ export const secretSyncQueueFactory = ({
         break;
       }
       case QueueJobs.SecretSyncRemoveSecrets: {
-        const secretSync = await secretSyncDAL.updateById(syncId, {
-          removeStatus: SecretSyncStatus.Failed,
-          lastRemoveMessage:
-            "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
-          lastRemoveJobId: job.id
+        const secretSync = await secretSyncDAL.transaction(async (tx) => {
+          const sync = await secretSyncDAL.updateById(
+            syncId,
+            {
+              removeStatus: SecretSyncStatus.Failed,
+              lastRemoveMessage:
+                "Failed to run job. This typically happens when a sync is already in progress. Please try again.",
+              lastRemoveJobId: job.id
+            },
+            { tx }
+          );
+          await $emitSecretSyncFailed(sync, SecretSyncAction.RemoveSecrets, tx);
+          return sync;
         });
 
         recordSecretSyncOutcomeMetric({
@@ -1267,6 +1403,37 @@ export const secretSyncQueueFactory = ({
     );
   };
 
+  // Deleting a sync reaps its alerts inline. This covers syncs removed by a project cascade, which no sync
+  // code sees and which nothing cascades to because alerts.resourceId has no foreign key.
+  const $reapOrphanedSyncAlerts = async () => {
+    let afterResourceId: string | undefined;
+    let reapedBatches = 0;
+    while (reapedBatches < MAX_ORPHAN_REAP_BATCHES) {
+      // eslint-disable-next-line no-await-in-loop -- each page is read after the previous one is reaped
+      const resourceIds = await alertLifecycleService.listResourceIds({
+        resourceType: SECRET_SYNC_RESOURCE_TYPE,
+        afterResourceId,
+        limit: ORPHAN_REAP_BATCH_SIZE
+      });
+      if (resourceIds.length === 0) return;
+
+      // eslint-disable-next-line no-await-in-loop -- see above
+      const existingSyncIds = new Set(await secretSyncDAL.findExistingIds(resourceIds.filter(isUuidV4)));
+      const orphanedSyncIds = resourceIds.filter((resourceId) => !existingSyncIds.has(resourceId.toLowerCase()));
+      if (orphanedSyncIds.length) {
+        // eslint-disable-next-line no-await-in-loop -- see above
+        await alertLifecycleService.deleteAlertsForDeletedResources({
+          resourceType: SECRET_SYNC_RESOURCE_TYPE,
+          resourceIds: orphanedSyncIds
+        });
+        reapedBatches += 1;
+      }
+      if (resourceIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      afterResourceId = resourceIds[resourceIds.length - 1];
+    }
+    logger.warn(`Stopped reaping orphaned secret sync alerts after ${MAX_ORPHAN_REAP_BATCHES} batches`);
+  };
+
   queueService.start(QueueName.AppConnectionSecretSync, async (job) => {
     if (job.name === QueueJobs.SecretSyncSendActionFailedNotifications) {
       await $sendSecretSyncFailedNotifications(job as TSendSecretSyncFailedNotificationsJobDTO);
@@ -1275,6 +1442,11 @@ export const secretSyncQueueFactory = ({
 
     if (job.name === QueueJobs.DailySecretSyncRetry) {
       await $handleDailySecretSyncRetry();
+      try {
+        await $reapOrphanedSyncAlerts();
+      } catch (error) {
+        logger.error(error, "SecretSync: failed to reap orphaned secret sync alerts");
+      }
       return;
     }
 
@@ -1298,7 +1470,7 @@ export const secretSyncQueueFactory = ({
         [KeyStorePrefixes.SecretSyncLock(syncId)],
         // scott: not sure on this duration; syncs can take excessive amounts of time so we need to keep it locked,
         // but should always release below...
-        5 * 60 * 1000
+        SECRET_SYNC_LOCK_DURATION_MS
       );
     } catch (e) {
       logger.info(`SecretSync Failed to acquire lock [syncId=${syncId}] [job=${job.name}]`);
@@ -1307,6 +1479,16 @@ export const secretSyncQueueFactory = ({
 
       return;
     }
+
+    // Waiting out a destination's rate limit can outlast the lock, letting another run of this sync write to the
+    // destination at the same time, so a destination extends the lock before each wait. redlock returns a new lock on
+    // extend, which the release below has to use.
+    const extendLockForWait: TExtendSyncLockForWait = async (waitMs) => {
+      if (!lock.extend) return;
+
+      // redlock only takes whole milliseconds
+      lock = await lock.extend(Math.ceil(waitMs + SECRET_SYNC_LOCK_DURATION_MS));
+    };
 
     let admittedConnectionSlot = false;
 
@@ -1344,14 +1526,14 @@ export const secretSyncQueueFactory = ({
 
       switch (job.name) {
         case QueueJobs.SecretSyncSyncSecrets: {
-          await $handleSyncSecretsJob(job as TSecretSyncSyncSecretsDTO, secretSync);
+          await $handleSyncSecretsJob(job as TSecretSyncSyncSecretsDTO, secretSync, extendLockForWait);
           break;
         }
         case QueueJobs.SecretSyncImportSecrets:
           await $handleImportSecretsJob(job as TSecretSyncImportSecretsDTO, secretSync);
           break;
         case QueueJobs.SecretSyncRemoveSecrets:
-          await $handleRemoveSecretsJob(job as TSecretSyncRemoveSecretsDTO, secretSync);
+          await $handleRemoveSecretsJob(job as TSecretSyncRemoveSecretsDTO, secretSync, extendLockForWait);
           break;
         default:
           // eslint-disable-next-line @typescript-eslint/restrict-template-expressions

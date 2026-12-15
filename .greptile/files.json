@@ -2,11 +2,11 @@
   "files": [
     {
       "path": "DESIGN.md",
-      "description": "Frontend design system (v3): color tokens, typography, component inventory (Button, Card, Table, Sheet, Dialog, Badge, etc.), layout principles, voice/tone for UI copy. Reference for all frontend/UI changes."
+      "description": "Legacy v3 design system (frontend/src/components/v3): color tokens, typography, component inventory, layout principles, voice and tone for UI copy. v3 is legacy during the move to v4, so v3 UI only needs the parity changes that keep it in step with v4. v4 pages under frontend/src/pages/v4 use Cipher (@infisical/cipher) and the v4 rules in frontend/AGENTS.md instead."
     },
     {
       "path": "frontend/AGENTS.md",
-      "description": "Frontend conventions that complement DESIGN.md: always use components/v3; navigable table rows, cards, and command items are real links (linked + RowLink), never onClick navigation; Dialog/Sheet/AlertDialog own dismissal, focus return, and pending state, with actions in DialogFooter/SheetFooter; mutation errors are toasted globally, so no second error createNotification; useDiscardChangesGuard instead of window.confirm; one PageTitle per screen; @deprecated lifecycle for shared components; react-hook-form with Zod. Reference for all frontend/ changes."
+      "description": "Frontend conventions. v4 pages under frontend/src/pages/v4 use Cipher (@infisical/cipher) and the v4 rules in this file (Cipher usage, import fences, v4 lint and design lint, readiness). v3 (components/v3, DESIGN.md) is legacy and only needs parity changes. Shared rules: navigable table rows, cards, and command items are real links, never onClick navigation; dialogs and sheets own dismissal, focus return, and pending state; mutation errors are toasted globally, so no second error notification; useDiscardChangesGuard instead of window.confirm; one PageTitle per screen; @deprecated lifecycle for shared components. Reference for all frontend/ changes."
     },
     {
       "path": "docs/STYLE_GUIDE.md",

@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { ApprovalPoliciesSchema, TableName, TApprovalPolicies } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
+import { canonicalizeSecretPathPattern } from "@app/lib/fn";
 import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 
 import { ApprovalPolicyType, ApproverType } from "./approval-policy-enums";
@@ -124,10 +125,11 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
   const findByProjectId = async (
     policyType: ApprovalPolicyType,
     projectId: string,
-    options?: { scopeType?: string | null; scopeId?: string | null }
+    options?: { scopeType?: string | null; scopeId?: string | null },
+    tx?: Knex
   ) => {
     try {
-      const dbInstance = db.replicaNode();
+      const dbInstance = tx || db.replicaNode();
       const baseQuery = dbInstance(TableName.ApprovalPolicies)
         .where({ type: policyType, projectId })
         .orderBy("id", "asc");
@@ -570,31 +572,58 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deleteUserBypassersInProjects = async (
-    args: { projectIds: string[]; userIds: string[]; scopeTypes: string[] },
+  // Selected in the query (pending deletion included): org exit can't bind a large org's project ids.
+  const orgProjectIds = (conn: Knex, orgIds: string[]) =>
+    conn(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id");
+
+  const deleteUserStepApproversInOrgs = async (
+    args: { orgIds: string[]; userIds: string[]; scopeTypes: string[] },
     tx?: Knex
   ): Promise<void> => {
     try {
-      if (!args.projectIds.length || !args.userIds.length || !args.scopeTypes.length) return;
-
+      if (!args.orgIds.length || !args.userIds.length || !args.scopeTypes.length) return;
       const conn = tx || db;
+      const stepIds = conn(TableName.ApprovalPolicies)
+        .whereIn(`${TableName.ApprovalPolicies}.projectId`, orgProjectIds(conn, args.orgIds))
+        .whereIn(`${TableName.ApprovalPolicies}.scopeType`, args.scopeTypes)
+        .innerJoin(
+          TableName.ApprovalPolicySteps,
+          `${TableName.ApprovalPolicySteps}.policyId`,
+          `${TableName.ApprovalPolicies}.id`
+        )
+        .select(`${TableName.ApprovalPolicySteps}.id`);
+      await conn(TableName.ApprovalPolicyStepApprovers)
+        .whereIn("policyStepId", stepIds)
+        .whereIn("userId", args.userIds)
+        .delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user step approvers in orgs" });
+    }
+  };
 
+  const deleteUserBypassersInOrgs = async (
+    args: { orgIds: string[]; userIds: string[]; scopeTypes: string[] },
+    tx?: Knex
+  ): Promise<void> => {
+    try {
+      if (!args.orgIds.length || !args.userIds.length || !args.scopeTypes.length) return;
+      const conn = tx || db;
       const policyIds = conn(TableName.ApprovalPolicies)
-        .whereIn("projectId", args.projectIds)
+        .whereIn("projectId", orgProjectIds(conn, args.orgIds))
         .whereIn("scopeType", args.scopeTypes)
         .select("id");
-
       await conn(TableName.ApprovalPolicyBypassers)
         .whereIn("policyId", policyIds)
         .whereIn("userId", args.userIds)
         .delete();
     } catch (error) {
-      throw new DatabaseError({ error, name: "Delete user bypassers in projects" });
+      throw new DatabaseError({ error, name: "Delete user bypassers in orgs" });
     }
   };
 
   return {
     ...orm,
+    primaryNode: () => db.primaryNode(),
     findByIdForUpdate,
     findByIdForShare,
     findStepsByPolicyId,
@@ -608,7 +637,8 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     deleteStepApproversBySubject,
     deleteBypassersBySubject,
     deleteUserStepApproversInProjects,
-    deleteUserBypassersInProjects
+    deleteUserStepApproversInOrgs,
+    deleteUserBypassersInOrgs
   };
 };
 
@@ -686,17 +716,19 @@ export const approvalPolicySecretEnvironmentDALFactory = (db: TDbClient) => {
         })
         .where(`${TableName.ApprovalPolicies}.type`, ApprovalPolicyType.SecretChange)
         .whereIn(`${TableName.ApprovalPolicySecretEnvironment}.envId`, envIds)
-        .where(`${TableName.ApprovalPolicySecretEnvironment}.secretPath`, secretPath)
         .where((qb) => {
           if (excludePolicyId) void qb.whereNot(`${TableName.ApprovalPolicies}.id`, excludePolicyId);
         })
         .select(selectAllTableCols(TableName.ApprovalPolicies))
+        .select(db.ref("secretPath").withSchema(TableName.ApprovalPolicySecretEnvironment).as("policySecretPath"))
         .select(db.ref("name").withSchema(TableName.Environment).as("envName"))
         .select(db.ref("slug").withSchema(TableName.Environment).as("envSlug"))
         .select(db.ref("id").withSchema(TableName.Environment).as("environmentId"));
 
+      // Compared in code because a policy stored as "prod" governs the same folder as "/prod".
+      const canonicalSecretPath = canonicalizeSecretPathPattern(secretPath);
       const formattedDocs = sqlNestRelationships({
-        data: docs,
+        data: docs.filter((doc) => canonicalizeSecretPathPattern(doc.policySecretPath) === canonicalSecretPath),
         key: "id",
         parentMapper: (data) => ApprovalPoliciesSchema.parse(data),
         childrenMapper: [
@@ -746,11 +778,26 @@ export const approvalPolicySecretEnvironmentDALFactory = (db: TDbClient) => {
     }
   };
 
+  // A policy has one row per environment and secret path, so this counts distinct policies, not rows.
+  const countPoliciesByEnvIds = async (envIds: string[], tx?: Knex): Promise<Record<string, number>> => {
+    try {
+      const rows = (await (tx || db.replicaNode())(TableName.ApprovalPolicySecretEnvironment)
+        .whereIn("envId", envIds)
+        .groupBy("envId")
+        .select("envId")
+        .countDistinct({ count: "policyId" })) as { envId: string; count: string | number }[];
+      return Object.fromEntries(rows.map((row) => [row.envId, Number(row.count)]));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count approval policies by environment" });
+    }
+  };
+
   return {
     ...orm,
     findPolicyByEnvIdsAndSecretPath,
     findSecretChangePolicyByEnvIdsAndSecretPath,
     findPolicyByEnvId,
-    findByPolicyIdForUpdate
+    findByPolicyIdForUpdate,
+    countPoliciesByEnvIds
   };
 };

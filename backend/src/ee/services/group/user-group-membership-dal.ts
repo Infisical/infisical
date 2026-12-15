@@ -84,8 +84,8 @@ export const userGroupMembershipDALFactory = (db: TDbClient) => {
    * through a group membership, i.e. they belong to a group that is itself
    * a member of the project.
    *
-   * Note: this intentionally does NOT filter on `isPending`. The permission engine
-   * (`permission-dal.getPermission`) grants project access purely by group membership
+   * Note: this intentionally does NOT filter on `isPending`. Access Control's grant store
+   * (`GrantStore.findActorGrants`) grants project access purely by group membership
    * without considering `isPending`, and the flag is no longer cleared for accepted
    * users (the un-pend transition was removed with the signup-flow simplification).
    * Filtering it here would diverge from what actually grants access.
@@ -166,68 +166,17 @@ export const userGroupMembershipDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deletePendingUserGroupMembershipsByUserIds = async (userIds: string[], tx?: Knex) => {
+  const findGroupMembershipsByUserIdInOrg = async (userId: string, orgId: string, tx?: Knex) => {
     try {
-      const members = await (tx || db)(TableName.UserGroupMembership)
-        .whereIn(`${TableName.UserGroupMembership}.userId`, userIds)
-        .where(`${TableName.UserGroupMembership}.isPending`, true)
-        .join(TableName.Groups, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-        .join(TableName.Users, `${TableName.UserGroupMembership}.userId`, `${TableName.Users}.id`);
-
-      await userGroupMembershipOrm.delete(
-        {
-          $in: {
-            userId: userIds
-          }
-        },
-        tx
-      );
-
-      return members.map(({ userId, username, groupId, orgId, name, slug }) => ({
-        user: {
-          id: userId,
-          username
-        },
-        group: {
-          id: groupId,
-          orgId,
-          name,
-          slug,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        }
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete pending user group memberships by user ids" });
-    }
-  };
-
-  const deleteByUserIdsInGroupsOwnedByOrgs = async (
-    { userIds, orgIds }: { userIds: string[]; orgIds: string[] },
-    tx: Knex
-  ) => {
-    try {
-      await tx(TableName.UserGroupMembership)
-        .whereIn("userId", userIds)
-        .whereIn("groupId", tx(TableName.Groups).whereIn("orgId", orgIds).select("id"))
-        .delete();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete user group memberships in groups owned by orgs" });
-    }
-  };
-
-  const findGroupMembershipsByUserIdInOrg = async (userId: string, orgId: string) => {
-    try {
+      const dbInstance = tx || db.replicaNode();
       // Group visible in org = has Membership with scopeOrgId = orgId (native or inherited)
-      const groupIdsVisibleInOrg = db
-        .replicaNode()(TableName.Membership)
+      const groupIdsVisibleInOrg = dbInstance(TableName.Membership)
         .where(`${TableName.Membership}.scope`, AccessScope.Organization)
         .where(`${TableName.Membership}.scopeOrgId`, orgId)
         .whereNotNull(`${TableName.Membership}.actorGroupId`)
         .select(`${TableName.Membership}.actorGroupId`);
 
-      const docs = await db
-        .replicaNode()(TableName.UserGroupMembership)
+      const docs = await dbInstance(TableName.UserGroupMembership)
         .join(TableName.Groups, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
         .join(TableName.Membership, `${TableName.UserGroupMembership}.userId`, `${TableName.Membership}.actorUserId`)
         .join(TableName.Users, `${TableName.UserGroupMembership}.userId`, `${TableName.Users}.id`)
@@ -251,48 +200,12 @@ export const userGroupMembershipDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findGroupMembershipsByGroupIdInOrg = async (groupId: string, orgId: string, tx?: Knex) => {
-    try {
-      const queryDb = tx || db.replicaNode();
-
-      // Group visible in org = has Membership with scopeOrgId = orgId (native or inherited)
-      const groupIdsVisibleInOrg = queryDb(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .whereNotNull(`${TableName.Membership}.actorGroupId`)
-        .select(`${TableName.Membership}.actorGroupId`);
-
-      const docs = await queryDb(TableName.UserGroupMembership)
-        .join(TableName.Groups, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-        .join(TableName.Membership, `${TableName.UserGroupMembership}.userId`, `${TableName.Membership}.actorUserId`)
-        .join(TableName.Users, `${TableName.UserGroupMembership}.userId`, `${TableName.Users}.id`)
-        .where(`${TableName.UserGroupMembership}.groupId`, groupId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .whereIn(`${TableName.UserGroupMembership}.groupId`, groupIdsVisibleInOrg)
-        .select(
-          db.ref("id").withSchema(TableName.UserGroupMembership),
-          db.ref("groupId").withSchema(TableName.UserGroupMembership),
-          db.ref("name").withSchema(TableName.Groups).as("groupName"),
-          db.ref("id").withSchema(TableName.Membership).as("orgMembershipId"),
-          db.ref("firstName").withSchema(TableName.Users).as("firstName"),
-          db.ref("lastName").withSchema(TableName.Users).as("lastName")
-        );
-      return docs;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find group memberships by group id in org" });
-    }
-  };
-
   return {
     ...userGroupMembershipOrm,
     filterProjectsByUserMembership,
     findUserGroupMembershipsInProject,
     findUserGroupMembershipsInProjectByUserIds,
     findGroupMembersNotInProject,
-    deletePendingUserGroupMembershipsByUserIds,
-    deleteByUserIdsInGroupsOwnedByOrgs,
-    findGroupMembershipsByUserIdInOrg,
-    findGroupMembershipsByGroupIdInOrg
+    findGroupMembershipsByUserIdInOrg
   };
 };

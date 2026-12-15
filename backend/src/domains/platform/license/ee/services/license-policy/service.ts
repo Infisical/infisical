@@ -79,9 +79,10 @@ export class LicensePolicyService implements TLicensePolicyService {
     return !this.isCloud && this.licenseKeyConfig.isValid && this.licenseKeyConfig.type === LicenseType.Online;
   }
 
-  // Nothing to invalidate first: the License Server answers live.
-  async refreshInstanceEntitlements(): Promise<InstanceEntitlements | null> {
+  // The License Server answers live; only the token is cached, and renewToken drops it.
+  async refreshInstanceEntitlements(opts: { renewToken?: boolean } = {}): Promise<InstanceEntitlements | null> {
     if (!this.hasOnlineLicense()) return null;
+    if (opts.renewToken) this.licenseServerEntitlements.renewInstanceToken();
     return this.readOnlineLicense();
   }
 
@@ -89,7 +90,7 @@ export class LicensePolicyService implements TLicensePolicyService {
     return isOfflineLicenseKey(this.licenseKeyConfig);
   }
 
-  // Cloud: a root org's plan. Throws when the License Server cannot be read, so the domain serves the fallback.
+  // Cloud: a root org's plan. Throws when the License Server cannot be read, so the domain serves the free plan.
   async fetchPlan(rootOrg: TEntitlementOrg): Promise<Plan> {
     const entitlements = await this.licenseServerEntitlements.getEntitlements(rootOrg);
     if (!entitlements) {
@@ -99,7 +100,7 @@ export class LicensePolicyService implements TLicensePolicyService {
   }
 
   // eslint-disable-next-line class-methods-use-this
-  fallbackPlan(): Plan {
+  freePlan(): Plan {
     return Plan.restore(cloudPlanFeatures(null));
   }
 

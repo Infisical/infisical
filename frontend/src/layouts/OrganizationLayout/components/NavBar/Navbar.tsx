@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
-import { faExclamationTriangle } from "@fortawesome/free-solid-svg-icons";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowLeftRight,
   Book,
   Check,
   ChevronLeft,
@@ -20,7 +19,6 @@ import {
   Plus,
   Settings,
   Sun,
-  TriangleAlertIcon,
   User,
   UserPlus,
   Users
@@ -48,7 +46,6 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DropdownMenu,
@@ -69,6 +66,7 @@ import {
 } from "@app/components/v3";
 import { SidebarTrigger } from "@app/components/v3/generic/Sidebar";
 import { type Theme, useTheme } from "@app/components/v3/platform/ThemeProvider";
+import { useSwitchToNewUi, useV4Rollout } from "@app/components/v4-rollout";
 import { envConfig } from "@app/config/env";
 import {
   OrgPermissionMemberActions,
@@ -81,12 +79,10 @@ import {
 } from "@app/context";
 import { OrgPermissionSubOrgActions } from "@app/context/OrgPermissionContext/types";
 import { isInfisicalCloud } from "@app/helpers/platform";
-import { getOrgScopedProductFromPath, isAgentVaultProjectPath } from "@app/helpers/project";
-import { useToggle } from "@app/hooks";
+import { useActiveProduct, useToggle } from "@app/hooks";
 import { subOrganizationsQuery, useGetOrganizations, useLogoutUser } from "@app/hooks/api";
 import { authKeys, fetchAuthToken, selectOrganization } from "@app/hooks/api/auth/queries";
 import { MfaMethod } from "@app/hooks/api/auth/types";
-import { ProjectType } from "@app/hooks/api/projects/types";
 import { getAuthToken } from "@app/hooks/api/reactQuery";
 import { Organization } from "@app/hooks/api/types";
 import { AuthMethod } from "@app/hooks/api/users/types";
@@ -154,10 +150,12 @@ export const Navbar = () => {
   const { currentOrg, isSubOrganization } = useOrganization();
   const { permission } = useOrgPermission();
   const { config: serverConfig } = useServerConfig();
+  const switchToNewUi = useSwitchToNewUi("account-menu");
+  const switchToNewUiFromTopBar = useSwitchToNewUi("top-bar");
+  const { isExposed: isV4SwitchExposed } = useV4Rollout();
 
   const [showAdminsModal, setShowAdminsModal] = useState(false);
   const [showSubOrgForm, setShowSubOrgForm] = useState(false);
-  const [showCardDeclinedModal, setShowCardDeclinedModal] = useState(false);
 
   const subOrgQuery = subOrganizationsQuery.list({ isAccessible: true });
   const { data: subOrganizations = [] } = useQuery({
@@ -172,11 +170,6 @@ export const Navbar = () => {
   const showSubOrgs =
     Boolean(subscription.subOrganization) && (subOrganizations.length > 0 || canCreateSubOrg);
 
-  const isCardDeclined = Boolean(subscription?.cardDeclined);
-  const isCardDeclinedMoreThan30Days = Boolean(
-    isCardDeclined && subscription?.cardDeclinedDays && subscription?.cardDeclinedDays >= 30
-  );
-
   const { data: orgs } = useGetOrganizations();
   const navigate = useNavigate();
   const [requiredMfaMethod, setRequiredMfaMethod] = useState(MfaMethod.EMAIL);
@@ -186,9 +179,7 @@ export const Navbar = () => {
   const [isOrgSelectOpen, setIsOrgSelectOpen] = useState(false);
 
   const location = useLocation();
-  const isBillingPage = location.pathname === `/organizations/${currentOrg.id}/billing`;
-
-  const isModalIntrusive = Boolean(!isBillingPage && isCardDeclinedMoreThan30Days);
+  const activeProduct = useActiveProduct();
 
   const rootOrg = isSubOrganization
     ? orgs?.find((org) => org.id === currentOrg.rootOrgId) || currentOrg
@@ -196,29 +187,14 @@ export const Navbar = () => {
 
   const otherOrgs = orgs?.filter((org) => org.id !== rootOrg.id) ?? [];
 
-  useEffect(() => {
-    if (isModalIntrusive) {
-      setShowCardDeclinedModal(true);
-      sessionStorage.setItem("paymentFailed", "true");
-      return;
-    }
-
-    if (isCardDeclined && !sessionStorage.getItem("paymentFailed")) {
-      sessionStorage.setItem("paymentFailed", "true");
-      setShowCardDeclinedModal(true);
-    }
-  }, [subscription, isBillingPage, isModalIntrusive]);
-
   const handleOrgSelection = async ({
     organizationId,
     navigateTo,
-    isSubOrganization: targetIsSubOrganization = false,
-    onSuccess
+    isSubOrganization: targetIsSubOrganization = false
   }: {
     organizationId?: string;
     navigateTo?: string;
     isSubOrganization?: boolean;
-    onSuccess?: () => void | Promise<void>;
   }) => {
     if (!organizationId) return;
 
@@ -236,8 +212,7 @@ export const Navbar = () => {
         await handleOrgSelection({
           organizationId,
           navigateTo,
-          isSubOrganization: targetIsSubOrganization,
-          onSuccess
+          isSubOrganization: targetIsSubOrganization
         });
       });
       return;
@@ -257,33 +232,6 @@ export const Navbar = () => {
       switchFrom: location,
       isSubOrganization: targetIsSubOrganization
     });
-
-    if (onSuccess) {
-      await onSuccess();
-    }
-  };
-
-  const handleNavigateToRootOrgBilling = async () => {
-    const navigateToBilling = () => {
-      navigate({
-        to: "/organizations/$orgId/billing",
-        params: { orgId: rootOrg.id }
-      });
-    };
-
-    const onSuccess = () => {
-      setShowCardDeclinedModal(false);
-    };
-
-    if (isSubOrganization) {
-      await handleOrgSelection({
-        organizationId: rootOrg.id,
-        navigateTo: "/organizations/$orgId/billing",
-        onSuccess
-      });
-    } else {
-      await navigateToBilling();
-    }
   };
 
   const handleNavigateToAdminConsole = async () => {
@@ -336,13 +284,7 @@ export const Navbar = () => {
 
   const isServerAdminPanel = location.pathname.startsWith("/admin");
 
-  const orgScopedProduct = getOrgScopedProductFromPath(location.pathname);
-  const isPamScope = orgScopedProduct === ProjectType.PAM;
-  const isAgentVaultScope = isAgentVaultProjectPath(location.pathname);
-  const isProjectScope =
-    Boolean(orgScopedProduct) ||
-    (location.pathname.startsWith(`/organizations/${currentOrg.id}/projects`) &&
-      location.pathname !== `/organizations/${currentOrg.id}/projects`);
+  const isProjectScope = Boolean(activeProduct);
 
   const handleOrgNav = async (org: Organization) => {
     if (currentOrg?.id === org.id) return;
@@ -355,6 +297,8 @@ export const Navbar = () => {
       if (org.orgAuthMethod === AuthMethod.OIDC) {
         // orgSlug, not domain: the domain param is a verified email-domain lookup and 403s on a slug
         window.open(`/api/v1/sso/oidc/login?orgSlug=${org.slug}`);
+      } else if (org.orgAuthMethod === AuthMethod.LDAP) {
+        window.open(`/login/ldap?organizationSlug=${encodeURIComponent(org.slug)}`);
       } else {
         window.open(`/api/v1/sso/redirect/saml2/organizations/${org.slug}`);
       }
@@ -377,13 +321,7 @@ export const Navbar = () => {
       className={twMerge(
         "z-10 flex min-h-12 items-center border-b border-border-soft bg-gradient-to-br to-transparent in-data-[theme=light]:bg-none",
         isServerAdminPanel && "from-admin/5",
-        !isServerAdminPanel && isPamScope && "from-product-pam/5",
-        !isServerAdminPanel && isAgentVaultScope && "from-product-av/5",
-        !isServerAdminPanel &&
-          isProjectScope &&
-          !isPamScope &&
-          !isAgentVaultScope &&
-          "from-project/5",
+        !isServerAdminPanel && isProjectScope && "from-project/5",
         !isServerAdminPanel && !isProjectScope && isSubOrganization && "from-sub-org/5",
         !isServerAdminPanel && !isProjectScope && !isSubOrganization && "from-org/5"
       )}
@@ -456,22 +394,6 @@ export const Navbar = () => {
                       </Badge>
                     )}
                   </Link>
-                  {subscription.cardDeclined && !isProjectScope && !isSubOrganization && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <div className="flex items-center">
-                          <TriangleAlertIcon className="size-3.5 animate-pulse cursor-help text-warning" />
-                        </div>
-                      </TooltipTrigger>
-                      <TooltipContent className="max-w-xs">
-                        Your payment could not be processed
-                        {subscription.cardDeclinedReason
-                          ? `: ${subscription.cardDeclinedReason}`
-                          : ""}
-                        . Please update your payment method to continue enjoying premium features.
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
                 </div>
                 <NavbarSwitcherTrigger aria-label="switch-org" />
                 <NavbarSwitcherContent className="w-96">
@@ -628,6 +550,16 @@ export const Navbar = () => {
       </div>
 
       <VersionBadge />
+      {isV4SwitchExposed && (
+        <Button
+          variant="outline"
+          size="xs"
+          className="mt-px mr-2 hidden md:inline-flex"
+          onClick={switchToNewUiFromTopBar}
+        >
+          Switch to New UI
+        </Button>
+      )}
       {!location.pathname.startsWith("/admin") && user.superAdmin && (
         <Button variant="outline" size="xs" className="mt-px mr-2" asChild>
           <Link to="/admin" onClick={handleNavigateToAdminConsole}>
@@ -820,6 +752,10 @@ export const Navbar = () => {
               </a>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={switchToNewUi}>
+              <ArrowLeftRight />
+              Switch to New UI
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={handleCopyToken}>
               <Clipboard />
               Copy Token
@@ -842,36 +778,6 @@ export const Navbar = () => {
         </DropdownMenu>
       </ButtonGroup>
 
-      <Dialog
-        open={showCardDeclinedModal}
-        onOpenChange={(isOpen) => {
-          if (!isModalIntrusive) setShowCardDeclinedModal(isOpen);
-        }}
-      >
-        <DialogContent showCloseButton={!isModalIntrusive}>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <FontAwesomeIcon icon={faExclamationTriangle} className="text-lg text-warning" />
-              Your payment could not be processed.
-            </DialogTitle>
-            <DialogDescription>
-              We were unable to process your last payment
-              {subscription.cardDeclinedReason ? `: ${subscription.cardDeclinedReason}` : ""}.
-              Please update your payment information to continue using premium features.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            {!isModalIntrusive && (
-              <Button variant="outline" onClick={() => setShowCardDeclinedModal(false)}>
-                Dismiss
-              </Button>
-            )}
-            <Button variant="org" onClick={handleNavigateToRootOrgBilling}>
-              Update Payment Method
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       <NewSubOrganizationModal
         isOpen={showSubOrgForm}
         onOpenChange={setShowSubOrgForm}

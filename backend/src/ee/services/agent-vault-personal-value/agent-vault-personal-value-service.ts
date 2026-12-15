@@ -1,19 +1,16 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
 import { TAgentVaultPersonalValueReferencesInsert } from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
-import { ActorType } from "@app/services/auth/auth-type";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 
 import { TAgentVaultProjectScoped } from "../agent-vault-access-bundle/agent-vault-access-bundle-types";
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
@@ -33,7 +30,6 @@ import {
   TAgentVaultMemberProvidedField
 } from "../agent-vault/agent-vault-enums";
 import { ownerColumns, ownerOf, TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
-import { getAgentVaultGrantedReachability } from "../agent-vault/agent-vault-permission";
 import { getServiceServerUrl } from "../agent-vault/agent-vault-service-type-fns";
 import {
   findStoredVariableIds,
@@ -67,9 +63,8 @@ type TAgentVaultPersonalValueServiceFactoryDep = {
     TAgentVaultOauthServiceFactory,
     "claimAuthorization" | "buildCredentialFromAuthorization"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
-  membershipDAL: Pick<TMembershipDALFactory, "findResourceMembershipsForActor">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getGrantedAccessBundlePermission">;
+  kmsDataKeyService: TKmsDataKeyService;
 };
 
 export type TAgentVaultPersonalValueServiceFactory = ReturnType<typeof agentVaultPersonalValueServiceFactory>;
@@ -99,22 +94,21 @@ export const agentVaultPersonalValueServiceFactory = ({
   agentVaultVariableDAL,
   agentVaultServiceDAL,
   agentVaultOauthService,
-  permissionService,
-  membershipDAL,
-  kmsService
+  accessBundlePermissionService,
+  kmsDataKeyService
 }: TAgentVaultPersonalValueServiceFactoryDep) => {
   const getProjectCipher = (projectId: string) =>
-    kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+    kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
   const resolveCaller = async ({ projectId, ctx }: TAgentVaultProjectScoped) => {
-    const reachability = await getAgentVaultGrantedReachability(
-      { permissionService, membershipDAL },
-      { projectId, ctx }
-    );
-    ForbiddenError.from(reachability.permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Read,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    const reachability = await accessBundlePermissionService.getGrantedAccessBundlePermission({
+      actor: ctx,
+      projectId
+    });
+    reachability.permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
     return { ...reachability, owner: ownerOf(ctx) };
   };
 
@@ -166,6 +160,7 @@ export const agentVaultPersonalValueServiceFactory = ({
       projectId: string;
       owner: TAgentVaultOwner;
       accessBundleIds: string[] | null;
+      grantedServiceIds?: string[];
       serviceId?: string;
       includeUnlinked?: boolean;
       withVariableReferences?: boolean;
@@ -187,20 +182,25 @@ export const agentVaultPersonalValueServiceFactory = ({
   };
 
   /**
-   * The caller's status for every service in these bundles that takes values from members. No permission check: the
-   * access bundle service calls it for bundles it has already resolved the caller's reach to. Without variable
-   * references, each field's list is empty. `includeUnlinked` adds the services no bundle holds, for a caller who
-   * reaches every service (null `accessBundleIds`).
+   * The caller's status for every service in these bundles, and each of `grantedServiceIds`, that takes values from
+   * members. No permission check: the access bundle service calls it for a reach it has already resolved for the caller.
+   * Without variable references, each field's list is empty. `includeUnlinked` adds the services no bundle holds, for a
+   * caller who reaches every service (null `accessBundleIds`).
    */
-  const findStatusesForOwner = (args: {
+  const findStatusesForOwner = ({
+    grantedServiceIds,
+    ...args
+  }: {
     projectId: string;
     owner: TAgentVaultOwner;
     accessBundleIds: string[] | null;
+    grantedServiceIds?: string[] | null;
     includeUnlinked?: boolean;
     withVariableReferences?: boolean;
-  }) => loadServices(args);
+  }) => loadServices({ ...args, grantedServiceIds: grantedServiceIds ?? [] });
 
-  // A service outside the caller's reach, through every bundle it is in, reads exactly like one that does not exist.
+  // A service the caller is granted neither directly nor through any bundle it is in reads exactly like one that does
+  // not exist.
   const findReachableService = async (dto: TPersonalValuesByServiceDTO) => {
     const caller = await resolveCaller(dto);
     const service = await agentVaultServiceDAL.findByIdInProject({ id: dto.serviceId, projectId: dto.projectId });
@@ -212,29 +212,33 @@ export const agentVaultPersonalValueServiceFactory = ({
     const reachingBundleIds = caller.accessBundleIds
       ? bundleIds.filter((id) => caller.accessBundleIds!.includes(id))
       : bundleIds;
-    if (!service || (caller.accessBundleIds && !reachingBundleIds.length)) {
+    const isGranted = Boolean(service && caller.grantedServiceIds?.includes(service.id));
+    if (!service || (caller.accessBundleIds && !reachingBundleIds.length && !isGranted)) {
       throw new NotFoundError({ message: `Service with ID '${dto.serviceId}' not found` });
     }
     return { ...caller, service, reachingBundleIds };
   };
 
-  // Under the service lock, after the reach check: the caller's grants on the bundles the service is in, or for an
-  // admin without one, their admin role rows. A revoke, a removal, a demotion or taking the service out of a bundle
-  // clears what the caller saved for services they lose, so none of those can land between the reach check and the
-  // write and leave values behind. The bundles are read again here, under the lock that taking the service out of a
-  // bundle also takes: the list read before the transaction can still name a bundle that has since let it go.
+  // Under the service lock, after the reach check: the caller's grants on the service and on the bundles it is in, or
+  // for a caller without one whose role reaches every bundle, those role rows. A revoke, a removal, a demotion or taking
+  // the service out of a bundle clears what the caller saved for services they lose, so none of those can land between
+  // the reach check and the write and leave values behind. The bundles are read again here, under the lock that taking
+  // the service out of a bundle also takes: the list read before the transaction can still name a bundle that has since
+  // let it go.
   const lockReach = async (
     {
       projectId,
       callerAccessBundleIds,
+      callerGrantedServiceIds,
       owner,
-      isAdmin,
+      reachesEveryBundle,
       serviceId
     }: {
       projectId: string;
       callerAccessBundleIds: string[] | null;
+      callerGrantedServiceIds: string[] | null;
       owner: TAgentVaultOwner;
-      isAdmin: boolean;
+      reachesEveryBundle: boolean;
       serviceId: string;
     },
     tx: Knex
@@ -243,14 +247,16 @@ export const agentVaultPersonalValueServiceFactory = ({
       (await agentVaultServiceDAL.findBundlesForServices([serviceId], null, tx)).get(serviceId) ?? []
     ).map((bundle) => bundle.id);
     const accessBundleIds = callerAccessBundleIds ? linked.filter((id) => callerAccessBundleIds.includes(id)) : linked;
-    const grants = accessBundleIds.length
-      ? await agentVaultPersonalValueDAL.lockGrantsForOwner({ projectId, accessBundleIds, owner }, tx)
-      : [];
-    const adminRoles =
-      !grants.length && isAdmin
-        ? await agentVaultPersonalValueDAL.lockAdminRolesForOwner({ projectId, owner }, tx)
+    const serviceIds = !callerGrantedServiceIds || callerGrantedServiceIds.includes(serviceId) ? [serviceId] : [];
+    const grants = await agentVaultPersonalValueDAL.lockGrantsForOwner(
+      { projectId, accessBundleIds, serviceIds, owner },
+      tx
+    );
+    const reachingRoles =
+      !grants.length && reachesEveryBundle
+        ? await agentVaultPersonalValueDAL.lockRolesReachingEveryBundleForOwner({ projectId, owner }, tx)
         : [];
-    if (!grants.length && !adminRoles.length) {
+    if (!grants.length && !reachingRoles.length) {
       throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
     }
   };
@@ -261,7 +267,7 @@ export const agentVaultPersonalValueServiceFactory = ({
    * is single use and only its creator can do it, so a link sent to someone else can't attach their account.
    */
   const connectOauth = async ({ authorizationId, credentialType, ...dto }: TConnectPersonalOauthDTO) => {
-    const { owner, service, isAdmin, accessBundleIds } = await findReachableService(dto);
+    const { owner, service, reachesEveryBundle, accessBundleIds, grantedServiceIds } = await findReachableService(dto);
     if (credentialType && credentialType !== service.credentialType) {
       throw new ConflictError({ message: SERVICE_CHANGED_DURING_SAVE_MESSAGE });
     }
@@ -270,7 +276,7 @@ export const agentVaultPersonalValueServiceFactory = ({
         message: `The service '${service.name}' doesn't leave its OAuth sign-in to members, so there is no account of your own to connect.`
       });
     }
-    if (dto.ctx.actor !== ActorType.USER) {
+    if (dto.ctx.principal.type !== ActorType.USER) {
       throw new BadRequestError({
         message:
           "Only a user can connect an OAuth account, because it needs a browser sign-in. To use this service from a machine identity, start the session on behalf of a user who has connected their account."
@@ -306,9 +312,10 @@ export const agentVaultPersonalValueServiceFactory = ({
           {
             projectId: dto.projectId,
             callerAccessBundleIds: accessBundleIds,
+            callerGrantedServiceIds: grantedServiceIds,
             owner,
-            isAdmin,
-            serviceId: dto.serviceId
+            reachesEveryBundle,
+            serviceId: service.id
           },
           tx
         );
@@ -363,7 +370,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   const setPersonalValues = async (input: TSetPersonalValuesDTO) => {
     const { values, credentialType, ...dto } = input;
 
-    const { owner, service, isAdmin, accessBundleIds } = await findReachableService(dto);
+    const { owner, service, reachesEveryBundle, accessBundleIds, grantedServiceIds } = await findReachableService(dto);
     if (credentialType && credentialType !== service.credentialType) {
       throw new ConflictError({ message: SERVICE_CHANGED_DURING_SAVE_MESSAGE });
     }
@@ -402,7 +409,7 @@ export const agentVaultPersonalValueServiceFactory = ({
       const unknown = findVariableKeys(value).find((key) => !idOfKey.has(key));
       if (unknown) {
         throw new BadRequestError({
-          message: `Your ${name(field)} uses ${toVariableReference(unknown)}, but you have no personal variable named '${unknown}'. Add it as a personal variable, or correct the name.`
+          message: `Your ${name(field)} uses ${toVariableReference(unknown)}, but you have no personal variable named '${unknown}'. Correct the name, or enter the value itself.`
         });
       }
     });
@@ -442,9 +449,10 @@ export const agentVaultPersonalValueServiceFactory = ({
           {
             projectId: dto.projectId,
             callerAccessBundleIds: accessBundleIds,
+            callerGrantedServiceIds: grantedServiceIds,
             owner,
-            isAdmin,
-            serviceId: dto.serviceId
+            reachesEveryBundle,
+            serviceId: service.id
           },
           tx
         );

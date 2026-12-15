@@ -99,7 +99,7 @@ describe("signingService ED25519", () => {
 });
 
 describe("signingService rejects ED25519 on other key types", () => {
-  it.each([AsymmetricKeyAlgorithm.RSA_4096, AsymmetricKeyAlgorithm.ECC_NIST_P256])(
+  it.each([AsymmetricKeyAlgorithm.RSA_2048, AsymmetricKeyAlgorithm.RSA_4096, AsymmetricKeyAlgorithm.ECC_NIST_P256])(
     "%s key cannot sign with ED25519",
     async (keyAlgorithm) => {
       const service = signingService(keyAlgorithm);
@@ -115,11 +115,34 @@ describe("getSigningAlgorithmsForKeyAlgorithm", () => {
   it("maps each key family to its signing algorithms", () => {
     expect(getSigningAlgorithmsForKeyAlgorithm(AsymmetricKeyAlgorithm.ED25519)).toEqual([SigningAlgorithm.ED25519]);
     expect(getSigningAlgorithmsForKeyAlgorithm(AsymmetricKeyAlgorithm.ML_DSA_65)).toEqual([SigningAlgorithm.ML_DSA_65]);
+    expect(getSigningAlgorithmsForKeyAlgorithm(AsymmetricKeyAlgorithm.RSA_2048)).toEqual(
+      Object.values(SigningAlgorithm).filter((a) => a.startsWith("RSASSA"))
+    );
     expect(getSigningAlgorithmsForKeyAlgorithm(AsymmetricKeyAlgorithm.RSA_4096)).toEqual(
       Object.values(SigningAlgorithm).filter((a) => a.startsWith("RSASSA"))
     );
     expect(getSigningAlgorithmsForKeyAlgorithm(AsymmetricKeyAlgorithm.ECC_NIST_P384)).toEqual(
       Object.values(SigningAlgorithm).filter((a) => a.startsWith("ECDSA"))
     );
+  });
+});
+
+describe("signingService RSA_2048", () => {
+  const service = signingService(AsymmetricKeyAlgorithm.RSA_2048);
+
+  it("signs a SHA-256 digest so the message it was taken from verifies", async () => {
+    const privateKey = await service.generateAsymmetricPrivateKey();
+    const publicKey = await service.getPublicKeyFromPrivateKey(privateKey);
+    const digest = crypto.nativeCrypto.createHash("sha256").update(data).digest();
+
+    const signature = await service.sign(digest, privateKey, SigningAlgorithm.RSASSA_PKCS1_V1_5_SHA_256, true);
+
+    expect(signature.length).toBe(256);
+    await expect(
+      service.verify(data, signature, publicKey, SigningAlgorithm.RSASSA_PKCS1_V1_5_SHA_256, false)
+    ).resolves.toBe(true);
+    await expect(
+      service.verify(digest, signature, publicKey, SigningAlgorithm.RSASSA_PKCS1_V1_5_SHA_256, true)
+    ).resolves.toBe(true);
   });
 });

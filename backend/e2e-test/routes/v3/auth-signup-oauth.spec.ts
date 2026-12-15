@@ -5,15 +5,15 @@ import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { AuthMethod, AuthTokenType, ProviderAuthResult } from "@app/services/auth/auth-type";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
+import { ProviderAuthResult, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 import { TTestSmtpService } from "../../mocks/smtp";
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 const smtp = () => (globalThis as unknown as { testSmtp: TTestSmtpService }).testSmtp;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const getServices = () => (globalThis as any).testServices;
+const getDomains = () => (globalThis as any).testDomains;
 
 const findEmailTo = (recipient: string) =>
   smtp()
@@ -30,7 +30,7 @@ const oauthLogin = (opts: {
   authMethod?: AuthMethod;
   providerUserId?: string;
 }) =>
-  getServices().login.oauth2Login({
+  getDomains().userFederation.socialSignInService.signIn({
     email: opts.email,
     firstName: "OAuth",
     lastName: "Test",

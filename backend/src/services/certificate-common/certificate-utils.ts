@@ -1,9 +1,15 @@
 import RE2 from "re2";
 
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
+import { crypto } from "@app/lib/crypto/cryptography";
+import {
+  COMPOSITE_COMBINATIONS,
+  CompositeClassicalAlgorithm,
+  isCompositeAlgorithm,
+  isPqcAlgorithm
+} from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { matchesNormalizedPattern } from "@app/services/certificate-policy/certificate-policy-fns";
+import { matchesNormalizedPattern, matchesSanRuleValue } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TSubjectRule } from "@app/services/certificate-policy/certificate-policy-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -40,6 +46,116 @@ export const validatePqcLicense = async ({
     });
   }
 };
+
+const SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES = new Set<CertKeyUsageType>([
+  CertKeyUsageType.KEY_ENCIPHERMENT,
+  CertKeyUsageType.DATA_ENCIPHERMENT,
+  CertKeyUsageType.KEY_AGREEMENT,
+  CertKeyUsageType.ENCIPHER_ONLY,
+  CertKeyUsageType.DECIPHER_ONLY
+]);
+
+const RSA_ONLY_KEY_USAGES = new Set<CertKeyUsageType>([
+  CertKeyUsageType.KEY_ENCIPHERMENT,
+  CertKeyUsageType.DATA_ENCIPHERMENT
+]);
+
+export const assertSignatureOnlyKeyUsages = (
+  keyAlgorithm: string | null | undefined,
+  keyUsages: string[] | undefined
+) => {
+  if (!keyAlgorithm || !isPqcAlgorithm(keyAlgorithm)) return;
+  const requested = (keyUsages ?? []).filter((usage) =>
+    SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage))
+  );
+  if (requested.length > 0) {
+    const rsaUsages = requested.filter((usage) => RSA_ONLY_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage)));
+    const ecdsaUsages = requested.filter((usage) => !RSA_ONLY_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage)));
+    let advice = "Request an ECDSA key, or remove those key usages.";
+    if (!ecdsaUsages.length) advice = "Request an RSA key, or remove those key usages.";
+    else if (rsaUsages.length)
+      advice = `No single key type allows all of them: ${rsaUsages.join(", ")} need an RSA key and ${ecdsaUsages.join(", ")} need an ECDSA key. Remove the ones you don't need.`;
+    throw new BadRequestError({
+      message: `Key usages ${requested.join(", ")} aren't valid for a ${keyAlgorithm} key, because post-quantum and composite keys can only sign. ${advice}`
+    });
+  }
+};
+
+export const assertPolicyKeyUsagesIssuable = (
+  keyAlgorithms: string[] | null | undefined,
+  requiredKeyUsages: string[] | null | undefined
+) => {
+  if (!keyAlgorithms?.length || !keyAlgorithms.every((keyAlgorithm) => isPqcAlgorithm(keyAlgorithm))) return;
+  const required = (requiredKeyUsages ?? []).filter((usage) =>
+    SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage))
+  );
+  if (required.length > 0) {
+    const usages =
+      required.length > 1 ? `${required.slice(0, -1).join(", ")} and ${required[required.length - 1]}` : required[0];
+    throw new BadRequestError({
+      message: `${usages} can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Make ${required.length > 1 ? "these usages" : "this usage"} optional, or allow an RSA or ECDSA key algorithm.`
+    });
+  }
+};
+
+export const assertCompositeAlgorithmAvailable = (algorithm: string | null | undefined) => {
+  if (
+    isCompositeAlgorithm(algorithm) &&
+    COMPOSITE_COMBINATIONS[algorithm].classical === CompositeClassicalAlgorithm.Ed25519 &&
+    crypto.isFipsModeEnabled()
+  ) {
+    throw new BadRequestError({
+      message: `${algorithm} is not available because this instance runs in FIPS mode, which does not allow Ed25519. Choose a composite algorithm that uses ECDSA or RSA.`
+    });
+  }
+};
+
+export const assertCaCanIssueKeyAlgorithm = ({
+  caName,
+  caKeyAlgorithm,
+  keyAlgorithm,
+  hideCaName
+}: {
+  caName?: string;
+  caKeyAlgorithm: string | null | undefined;
+  keyAlgorithm: string | null | undefined;
+  hideCaName?: boolean;
+}) => {
+  if (isCompositeAlgorithm(keyAlgorithm) && !isCompositeAlgorithm(caKeyAlgorithm)) {
+    const caLabel =
+      hideCaName || !caName ? "this profile's certificate authority" : `certificate authority '${caName}'`;
+    throw new BadRequestError({
+      message: `Only a composite certificate authority can issue ${keyAlgorithm} keys, and ${caLabel} ${caKeyAlgorithm ? `uses ${caKeyAlgorithm}` : "is not one"}. Use a composite certificate authority or a different key algorithm.`
+    });
+  }
+};
+
+export const assertKeyIssuable = ({
+  caName,
+  caKeyAlgorithm,
+  keyAlgorithm,
+  keyUsages,
+  hideCaName,
+  isSelfSigned
+}: {
+  caName?: string;
+  caKeyAlgorithm?: string | null;
+  keyAlgorithm: string | null | undefined;
+  keyUsages?: string[];
+  hideCaName?: boolean;
+  isSelfSigned?: boolean;
+}) => {
+  const effectiveKeyAlgorithm =
+    keyAlgorithm || (caKeyAlgorithm && isPqcAlgorithm(caKeyAlgorithm) ? caKeyAlgorithm : undefined);
+  assertCompositeAlgorithmAvailable(effectiveKeyAlgorithm);
+  assertSignatureOnlyKeyUsages(effectiveKeyAlgorithm, keyUsages);
+  if (!isSelfSigned) {
+    assertCaCanIssueKeyAlgorithm({ caName, caKeyAlgorithm, keyAlgorithm: effectiveKeyAlgorithm, hideCaName });
+  }
+};
+
+export const findCompositeCaSignatureAlgorithm = (caKeyAlgorithm: string | null | undefined) =>
+  isCompositeAlgorithm(caKeyAlgorithm) ? COMPOSITE_COMBINATIONS[caKeyAlgorithm].signatureAlgorithm : undefined;
 
 // Call with the request as it will actually be signed. A PQC algorithm or wildcard that only appears
 // in a CSR or a profile default is invisible until applyProfileDefaults has run.
@@ -188,17 +304,8 @@ export const buildCertificateSubjectFromTemplate = (
   return subject;
 };
 
-const validateValueAgainstPatterns = (value: string, patterns: string[]): boolean => {
-  if (!patterns || patterns.length === 0) {
-    return false;
-  }
-
-  const normalizedValue = value.toLowerCase();
-  return patterns.some((pattern) => matchesNormalizedPattern(normalizedValue, pattern.toLowerCase()));
-};
-
 export const buildSubjectAlternativeNamesFromTemplate = (
-  request: { subjectAlternativeNames?: Array<{ type: string; value: string }> },
+  request: { commonName?: string | null; subjectAlternativeNames?: Array<{ type: string; value: string }> },
   templateSans?: Array<{
     type: string;
     allowed?: string[];
@@ -217,21 +324,31 @@ export const buildSubjectAlternativeNamesFromTemplate = (
   const allowedSans: string[] = [];
 
   request.subjectAlternativeNames.forEach((san) => {
-    const templateSan = templateSans.find((template) => template.type === san.type);
+    const sanRule = templateSans.find((rule) => rule.type === san.type);
 
-    if (!templateSan) {
+    if (!sanRule) {
       allowedSans.push(san.value);
       return;
     }
 
-    if (templateSan.denied && validateValueAgainstPatterns(san.value, templateSan.denied)) {
+    const matchesAny = (ruleValues?: string[]) =>
+      Boolean(
+        ruleValues?.some((ruleValue) =>
+          matchesSanRuleValue({
+            sanType: san.type,
+            sanValue: san.value,
+            ruleValue,
+            commonName: request.commonName,
+            matchesPattern: (value, pattern) => matchesNormalizedPattern(value.toLowerCase(), pattern.toLowerCase())
+          })
+        )
+      );
+
+    if (matchesAny(sanRule.denied)) {
       throw new BadRequestError({ message: `SAN value '${san.value}' is explicitly denied for type '${san.type}'` });
     }
 
-    const isRequired = templateSan.required && validateValueAgainstPatterns(san.value, templateSan.required);
-    const isAllowed = templateSan.allowed && validateValueAgainstPatterns(san.value, templateSan.allowed);
-
-    if (isRequired || isAllowed || (!templateSan.allowed && !templateSan.required)) {
+    if (matchesAny(sanRule.required) || matchesAny(sanRule.allowed) || (!sanRule.allowed && !sanRule.required)) {
       allowedSans.push(san.value);
     } else {
       throw new BadRequestError({ message: `SAN value '${san.value}' is not allowed for type '${san.type}'` });

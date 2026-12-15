@@ -38,6 +38,11 @@ func (service) Scope(r *http.Request) (string, bool) {
 	if org := orgFromPath(r.URL.Path); org != "" {
 		return org, true
 	}
+	// Every cloud instance polls this on a timer, so it stays out of "instance", where a
+	// self-hosted suite checks that nothing was sent on the shared fake.
+	if r.URL.Path == "/v1/cloud/blocklist" {
+		return "cloud-blocklist", true
+	}
 	return "instance", true
 }
 
@@ -64,6 +69,9 @@ type State struct {
 
 	// License key exchanges.
 	Logins int `json:"logins"`
+
+	// What the billing endpoints answer and what the instance asked them to change.
+	Billing BillingState `json:"billing"`
 }
 
 type EntitlementFetch struct {
@@ -121,6 +129,10 @@ func (o *Org) routes() *http.ServeMux {
 	}
 	mux.HandleFunc("GET /v1/organizations/{orgId}/entitlements", entitlements)
 	mux.HandleFunc("GET /v1/entitlements", entitlements)
+
+	mux.HandleFunc("GET /v1/cloud/blocklist", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"entries": []any{}, "request_id": "fake"})
+	})
 
 	// Without this, every deleted tenant keeps retrying through the outbox all run.
 	mux.HandleFunc("DELETE /v1/organizations/{orgId}", func(w http.ResponseWriter, _ *http.Request) {
@@ -180,7 +192,10 @@ func (o *Org) routes() *http.ServeMux {
 		writeJSON(w, http.StatusOK, map[string]any{"token": issueToken(key, time.Now().Add(time.Hour))})
 	})
 
-	// Nothing asserts on these, but unanswered they'd fail requests and spam the logs.
+	o.billingRoutes(mux)
+
+	// Self-hosted reads these without an org. Nothing asserts on them, but unanswered they'd
+	// fail requests and spam the logs.
 	for _, p := range []string{"GET /v1/products", "GET /v1/subscription"} {
 		mux.HandleFunc(p, func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{})
@@ -205,15 +220,40 @@ func (o *Org) Snapshot() ([]byte, error) {
 	return json.Marshal(o.state)
 }
 
-// Seed replaces the plan instead of merging, otherwise you couldn't test a downgrade.
+// Seed replaces the plan instead of merging, otherwise you couldn't test a downgrade. A
+// BillingSeed fragment sets only the billing fields it carries and leaves the plan alone.
 func (o *Org) Seed(raw []byte) error {
-	var p Plan
-	if err := json.Unmarshal(raw, &p); err != nil {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
 		return err
 	}
+	_, isBilling := keys["billing"]
+
+	var billing BillingSeed
+	if isBilling {
+		if err := json.Unmarshal(raw, &billing); err != nil {
+			return err
+		}
+	}
+	var p Plan
+	_, hasSlug := keys["Slug"]
+	_, hasFeatures := keys["Features"]
+	_, hasProducts := keys["Products"]
+	isPlan := hasSlug || hasFeatures || hasProducts || !isBilling
+	if isPlan {
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return err
+		}
+	}
+
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.state.Plan = p
+	if isPlan {
+		o.state.Plan = p
+	}
+	if isBilling {
+		o.state.Billing.merge(billing.Billing)
+	}
 	return nil
 }
 

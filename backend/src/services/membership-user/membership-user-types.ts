@@ -1,31 +1,23 @@
 import { AccessScopeData, TemporaryPermissionMode } from "@app/db/schemas";
-import { OrgServiceActor } from "@app/lib/types";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 
-export interface TMembershipUserScopeFactory {
-  onCreateMembershipUserGuard: (
-    arg: TCreateMembershipUserDTO,
-    newMembers: { id: string; email?: string | null }[]
-  ) => Promise<void>;
+// No scope has write guards here: project writes are decided by Projects (projectMembershipService), org updates and
+// removals by Organizations, and org invitations by Org Management (InvitationService).
+export interface TMembershipUserScopeReadFactory {
+  onListMembershipUserGuard: (arg: TListMembershipUserDTO) => Promise<void>;
+  onGetMembershipUserByUserIdGuard: (arg: TGetMembershipUserByUserIdDTO) => Promise<void>;
+}
+
+export interface TProjectMembershipUserScopeFactory extends TMembershipUserScopeReadFactory {
+  getScopeDatabaseFields: (scope: AccessScopeData) => { scopeOrgId: string; scopeProjectId: string };
   onCreateMembershipComplete: (
     arg: TCreateMembershipUserDTO,
     newMembers: { id: string; email?: string | null }[]
   ) => Promise<{ signUpTokens: { email: string; link: string }[] }>;
-
-  onUpdateMembershipUserGuard: (arg: TUpdateMembershipUserDTO) => Promise<void>;
-  onDeleteMembershipUserGuard: (arg: TDeleteMembershipUserDTO) => Promise<void>;
-
-  onListMembershipUserGuard: (arg: TListMembershipUserDTO) => Promise<void>;
-  onGetMembershipUserByUserIdGuard: (arg: TGetMembershipUserByUserIdDTO) => Promise<void>;
-  getScopeField: (scope: AccessScopeData) => { key: "orgId" | "projectId"; value: string };
-  getScopeDatabaseFields: (scope: AccessScopeData) => {
-    scopeOrgId: string;
-    scopeProjectId?: string | null;
-  };
-  isCustomRole: (role: string) => boolean;
 }
 
 export type TCreateMembershipUserDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   data: {
     usernames: string[];
@@ -36,14 +28,11 @@ export type TCreateMembershipUserDTO = {
       temporaryRange?: string;
       temporaryAccessStartTime?: string;
     }[];
-    // Org scope only: users already grantable in the org count as members, so a project invite doesn't turn
-    // a group-only user into a direct org member.
-    skipUsersWithOrgAccess?: boolean;
   };
 };
 
 export type TUpdateMembershipUserDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   selector: {
     userId: string;
@@ -62,7 +51,7 @@ export type TUpdateMembershipUserDTO = {
 };
 
 export type TListMembershipUserDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   data: {
     limit?: number;
@@ -73,7 +62,7 @@ export type TListMembershipUserDTO = {
 };
 
 export type TDeleteMembershipUserDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   selector: {
     userId: string;
@@ -81,14 +70,9 @@ export type TDeleteMembershipUserDTO = {
 };
 
 export type TGetMembershipUserByUserIdDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   selector: {
     userId: string;
   };
-};
-
-export type TListAvailableUsersDTO = {
-  permission: OrgServiceActor;
-  scopeData: AccessScopeData;
 };

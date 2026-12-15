@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { PreviewBadge } from "@app/components/agent-vault/PreviewBadge";
 import { createNotification } from "@app/components/notifications";
 import { CertManagerNotConfiguredModal } from "@app/components/projects/CertManagerNotConfiguredModal";
 import { CertManagerSelectInstanceModal } from "@app/components/projects/CertManagerSelectInstanceModal";
@@ -244,8 +243,8 @@ export const ProjectCategoryOverview = () => {
         ];
       case ProjectType.AgentVault:
         return [
-          { label: "access bundles", value: productStats.agentVault.accessBundlesCount },
           { label: "services", value: productStats.agentVault.servicesCount },
+          { label: "skills", value: productStats.agentVault.skillsCount },
           { label: "projects", value: productStats.agentVault.projectsCount }
         ];
       default:
@@ -541,7 +540,6 @@ export const ProjectCategoryOverview = () => {
                       ) : (
                         <span className={titleClassName}>{getProjectTitle(type)}</span>
                       )}
-                      <PreviewBadge type={type} />
                     </CardTitle>
                     <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-accent">
                       {getProjectDescription(type)}

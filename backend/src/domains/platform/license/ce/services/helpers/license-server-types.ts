@@ -24,7 +24,7 @@ const entitlementProductSchema = z
   })
   .passthrough();
 
-export const trialPaymentFailedNoticeSchema = z.object({
+const trialPaymentFailedNoticeSchema = z.object({
   type: z.literal("trial_payment_failed"),
   product_key: z.string(),
   trial_plan_key: z.string().nullish(),
@@ -32,6 +32,18 @@ export const trialPaymentFailedNoticeSchema = z.object({
   next_attempt_at: z.string().datetime({ offset: true }).nullish(),
   cause: z.string().nullish()
 });
+
+// A renewal Stripe could not collect. It carries no payment link: every member of the org reads the plan.
+const subscriptionPaymentFailedNoticeSchema = z.object({
+  type: z.literal("subscription_payment_failed"),
+  cause: z.string().nullish(),
+  since: z.string().datetime({ offset: true }).nullish()
+});
+
+export const planNoticeSchema = z.discriminatedUnion("type", [
+  trialPaymentFailedNoticeSchema,
+  subscriptionPaymentFailedNoticeSchema
+]);
 
 // `features` and `products` are load-bearing; passthrough tolerates the rest of the payload so
 // cloud/self-hosted version skew doesn't break reads. Notices stay unknown here and are validated one
@@ -642,4 +654,36 @@ export type TLicenseServerBilling = {
   cancelTrial: (orgId: string, payload: TCancelTrialPayload) => Promise<TTrialCancelResult>;
   confirmTrialPayment: (orgId: string, payload: TConfirmTrialPaymentPayload) => Promise<TConfirmTrialPaymentResult>;
   getTrials: (orgId: string) => Promise<TTrialsResponse>;
+};
+
+export enum BlocklistEntryType {
+  OrgId = "org_id",
+  UserId = "user_id",
+  Email = "email",
+  EmailDomain = "email_domain"
+}
+
+export const blocklistEntrySchema = z.object({
+  id: z.string(),
+  type: z.nativeEnum(BlocklistEntryType),
+  value: z.string().trim().toLowerCase().min(1),
+  message: z.string().nullish(),
+  expires_at: z.string().datetime({ offset: true }).nullish()
+});
+
+// Entries are parsed one at a time by the client, so a new entry type or one malformed row can't drop the whole list.
+// entries has no default: a reply without it must fail the refresh, which keeps the last list, rather than lift every block.
+export const blocklistResponseSchema = z.object({ entries: z.array(z.unknown()) }).passthrough();
+
+export type TBlocklistEntry = {
+  id: string;
+  type: BlocklistEntryType;
+  value: string;
+  message: string | null;
+  expiresAt: Date | null;
+};
+
+export type TLicenseServerBlocklist = {
+  // Null when the instance has no cloud connection to the License Server.
+  getBlocklist: () => Promise<TBlocklistEntry[] | null>;
 };

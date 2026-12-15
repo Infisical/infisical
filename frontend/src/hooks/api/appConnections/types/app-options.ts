@@ -315,6 +315,10 @@ export type TDevinConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Devin;
 };
 
+export type TSentinelOneConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.SentinelOne;
+};
+
 export type TOnaConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Ona;
 };
@@ -325,6 +329,10 @@ export type TDigiCertConnectionOption = TAppConnectionOptionBase & {
 
 export type TGoDaddyConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GoDaddy;
+};
+
+export type TZeroSslConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.ZeroSSL;
 };
 
 export type TTravisCIConnectionOption = TAppConnectionOptionBase & {
@@ -347,8 +355,8 @@ export type TF5BigIpConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.F5BigIp;
 };
 
-export type THpeIloConnectionOption = TAppConnectionOptionBase & {
-  app: AppConnection.HpeIloRedFish;
+export type TRedfishConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Redfish;
 };
 
 export type TConvexConnectionOption = TAppConnectionOptionBase & {
@@ -391,6 +399,10 @@ export type TS3CompatibleConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.S3Compatible;
 };
 
+export type TAzureBlobStorageConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.AzureBlobStorage;
+};
+
 export type TJiraConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Jira;
 };
@@ -399,8 +411,32 @@ export type TClickHouseConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.ClickHouse;
 };
 
+export type TIncidentIoConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.IncidentIo;
+};
+
+export type TLinearConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Linear;
+};
+
 export type TJenkinsConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Jenkins;
+};
+
+export type TCoolifyConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Coolify;
+};
+
+export type TBuildkiteConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Buildkite;
+};
+
+export type TRfc2136ConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Rfc2136;
+};
+
+export type TKubernetesConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Kubernetes;
 };
 
 export type TAppConnectionOption =
@@ -476,15 +512,17 @@ export type TAppConnectionOption =
   | TAnthropicConnectionOption
   | TOvhConnectionOption
   | TDevinConnectionOption
+  | TSentinelOneConnectionOption
   | TOnaConnectionOption
   | TDigiCertConnectionOption
   | TGoDaddyConnectionOption
+  | TZeroSslConnectionOption
   | TTravisCIConnectionOption
   | TSalesforceConnectionOption
   | TSnowflakeConnectionOption
   | TDatadogConnectionOption
   | TF5BigIpConnectionOption
-  | THpeIloConnectionOption
+  | TRedfishConnectionOption
   | TConvexConnectionOption
   | TTriggerDevConnectionOption
   | TRundeckConnectionOption
@@ -498,9 +536,16 @@ export type TAppConnectionOption =
   | TDaytonaConnectionOption
   | TServiceNowConnectionOption
   | TS3CompatibleConnectionOption
+  | TAzureBlobStorageConnectionOption
   | TJiraConnectionOption
   | TClickHouseConnectionOption
-  | TJenkinsConnectionOption;
+  | TIncidentIoConnectionOption
+  | TLinearConnectionOption
+  | TJenkinsConnectionOption
+  | TCoolifyConnectionOption
+  | TBuildkiteConnectionOption
+  | TRfc2136ConnectionOption
+  | TKubernetesConnectionOption;
 
 export type TAppConnectionOptionMap = {
   [AppConnection.AWS]: TAwsConnectionOption;
@@ -575,15 +620,17 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Anthropic]: TAnthropicConnectionOption;
   [AppConnection.OVH]: TOvhConnectionOption;
   [AppConnection.Devin]: TDevinConnectionOption;
+  [AppConnection.SentinelOne]: TSentinelOneConnectionOption;
   [AppConnection.Ona]: TOnaConnectionOption;
   [AppConnection.DigiCert]: TDigiCertConnectionOption;
   [AppConnection.GoDaddy]: TGoDaddyConnectionOption;
+  [AppConnection.ZeroSSL]: TZeroSslConnectionOption;
   [AppConnection.TravisCI]: TTravisCIConnectionOption;
   [AppConnection.Salesforce]: TSalesforceConnectionOption;
   [AppConnection.Snowflake]: TSnowflakeConnectionOption;
   [AppConnection.Datadog]: TDatadogConnectionOption;
   [AppConnection.F5BigIp]: TF5BigIpConnectionOption;
-  [AppConnection.HpeIloRedFish]: THpeIloConnectionOption;
+  [AppConnection.Redfish]: TRedfishConnectionOption;
   [AppConnection.Convex]: TConvexConnectionOption;
   [AppConnection.TriggerDev]: TTriggerDevConnectionOption;
   [AppConnection.Rundeck]: TRundeckConnectionOption;
@@ -597,7 +644,14 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Daytona]: TDaytonaConnectionOption;
   [AppConnection.ServiceNow]: TServiceNowConnectionOption;
   [AppConnection.S3Compatible]: TS3CompatibleConnectionOption;
+  [AppConnection.AzureBlobStorage]: TAzureBlobStorageConnectionOption;
   [AppConnection.Jira]: TJiraConnectionOption;
   [AppConnection.ClickHouse]: TClickHouseConnectionOption;
+  [AppConnection.IncidentIo]: TIncidentIoConnectionOption;
+  [AppConnection.Linear]: TLinearConnectionOption;
   [AppConnection.Jenkins]: TJenkinsConnectionOption;
+  [AppConnection.Coolify]: TCoolifyConnectionOption;
+  [AppConnection.Buildkite]: TBuildkiteConnectionOption;
+  [AppConnection.Rfc2136]: TRfc2136ConnectionOption;
+  [AppConnection.Kubernetes]: TKubernetesConnectionOption;
 };

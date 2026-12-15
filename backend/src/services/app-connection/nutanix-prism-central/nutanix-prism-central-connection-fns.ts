@@ -2,11 +2,10 @@ import { AxiosRequestConfig } from "axios";
 import crypto from "crypto";
 import https from "https";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -61,17 +60,19 @@ export const executeNutanixOperationWithGateway = async <T>(
     credentials: TNutanixPrismCentralConnectionConfig["credentials"];
     method: NutanixPrismCentralConnectionMethod;
   },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (makeRequest: TNutanixMakeRequest) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials, method } = config;
   const { hostname, port: credPort } = credentials;
   const port = credPort ?? NUTANIX_DEFAULT_PORT;
 
-  if (gatewayId && gatewayV2Service) {
+  if (gatewayId && gatewayConnectionService) {
     await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -81,7 +82,7 @@ export const executeNutanixOperationWithGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = new https.Agent({
           ...getTlsServerNameOptions(hostname),
@@ -140,7 +141,7 @@ export const executeNutanixOperationWithGateway = async <T>(
 
 export const validateNutanixPrismCentralConnectionCredentials = async (
   config: TNutanixPrismCentralConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials } = config;
   const { hostname, port: credPort } = credentials;
@@ -150,7 +151,7 @@ export const validateNutanixPrismCentralConnectionCredentials = async (
   try {
     await executeNutanixOperationWithGateway(
       { gatewayId: config.gatewayId, credentials, method: config.method },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         await makeRequest({
           method: "GET",
@@ -160,7 +161,7 @@ export const validateNutanixPrismCentralConnectionCredentials = async (
       }
     );
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
     throw new BadRequestError({
       message: `Unable to validate Nutanix Prism Central connection: ${error instanceof Error ? error.message : "verify credentials and that Prism Central is reachable"}`
     });
@@ -178,7 +179,7 @@ type TNutanixClusterResponse = {
 
 export const listNutanixClusters = async (
   config: TNutanixPrismCentralConnectionConfig,
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<{ id: string; name: string }[]> => {
   const { credentials } = config;
   const { hostname, port: credPort } = credentials;
@@ -188,7 +189,7 @@ export const listNutanixClusters = async (
   try {
     return await executeNutanixOperationWithGateway(
       { gatewayId: config.gatewayId, credentials, method: config.method },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         const { data: body } = await makeRequest<TNutanixClusterResponse>({
           method: "GET",
@@ -207,7 +208,7 @@ export const listNutanixClusters = async (
       }
     );
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
     throw new BadRequestError({
       message: `Failed to fetch Nutanix clusters: ${error instanceof Error ? error.message : "verify credentials and that Prism Central is reachable"}`
     });

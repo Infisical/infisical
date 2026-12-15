@@ -3,8 +3,40 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 export enum ApprovalPolicyType {
   PamAccess = "pam-access",
   CertRequest = "cert-request",
-  CertCodeSigning = "cert-code-signing"
+  CertRevocation = "cert-revocation",
+  CertDeletion = "cert-deletion",
+  CertCodeSigning = "cert-code-signing",
+  SecretChange = "secret-change"
 }
+
+export const APPLICATION_POLICY_TYPES = [
+  ApprovalPolicyType.CertRequest,
+  ApprovalPolicyType.CertRevocation,
+  ApprovalPolicyType.CertDeletion
+] as const;
+
+export type TApplicationPolicyType = (typeof APPLICATION_POLICY_TYPES)[number];
+
+export const isApplicationPolicyType = (type: ApprovalPolicyType): type is TApplicationPolicyType =>
+  (APPLICATION_POLICY_TYPES as readonly ApprovalPolicyType[]).includes(type);
+
+export const APPLICATION_POLICY_TYPE_LABELS: Record<TApplicationPolicyType, string> = {
+  [ApprovalPolicyType.CertRequest]: "Issuance",
+  [ApprovalPolicyType.CertRevocation]: "Revocation",
+  [ApprovalPolicyType.CertDeletion]: "Deletion"
+};
+
+export const CERTIFICATE_ACTION_POLICY_TYPES = [
+  ApprovalPolicyType.CertRevocation,
+  ApprovalPolicyType.CertDeletion
+] as const;
+
+export type TCertificateActionPolicyType = (typeof CERTIFICATE_ACTION_POLICY_TYPES)[number];
+
+export const isCertificateActionPolicyType = (
+  type: ApprovalPolicyType
+): type is TCertificateActionPolicyType =>
+  (CERTIFICATE_ACTION_POLICY_TYPES as readonly ApprovalPolicyType[]).includes(type);
 
 export enum ApprovalPolicyScope {
   Project = "project",
@@ -53,7 +85,15 @@ export type CertRequestPolicyConditions = {
   profileNames: string[];
 }[];
 
-export type CertRequestPolicyConstraints = Record<string, never>;
+export enum CertRequestPolicyOperation {
+  Issuance = "issuance",
+  Renewal = "renewal"
+}
+
+// Policies created before Renewal policies existed store no operation, and are Issuance policies.
+export type CertRequestPolicyConstraints = {
+  operation?: CertRequestPolicyOperation;
+};
 
 export type CodeSigningPolicyConditions = Record<string, never>[];
 
@@ -65,6 +105,15 @@ export type CodeSigningPolicyConstraints = {
 // Conditions on the requester's own account in a service carry this subject and no input
 export const AUTO_APPROVAL_REQUESTER_SUBJECT = "requester";
 
+// The check on the requester's own Infisical user and groups, which carries the requester subject and no connection
+export const AUTO_APPROVAL_REQUESTER_CONSTRAINT = "is-one-of";
+
+export const AUTO_APPROVAL_AI_SUBJECT = "ai";
+export const AUTO_APPROVAL_AI_CONSTRAINT = "approves";
+
+export const AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT = "device-posture";
+export const AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT = "passes";
+
 export enum AutoApprovalConstraintValue {
   None = "none",
   One = "one",
@@ -74,10 +123,12 @@ export enum AutoApprovalConstraintValue {
 export type TAutoApprovalInput = { connectionId: string; subject: string };
 
 export type TAutoApprovalCondition = {
-  connectionId: string;
+  connectionId: string | null;
   subject: string;
   constraint: string;
   values: string[];
+  prompt?: string | null;
+  contextConnectionIds?: string[];
 };
 
 export type TAutoApprovalConfig = {
@@ -87,7 +138,15 @@ export type TAutoApprovalConfig = {
 
 export type TAutoApprovalConfigResponse = {
   inputs: (TAutoApprovalInput & { id: string })[];
-  rules: { id: string; name: string; conditions: (TAutoApprovalCondition & { id: string })[] }[];
+  rules: {
+    id: string;
+    name: string;
+    conditions: (TAutoApprovalCondition & {
+      id: string;
+      prompt: string | null;
+      contextConnectionIds: string[];
+    })[];
+  }[];
 };
 
 export type TAutoApprovalCatalogConstraint = {
@@ -95,6 +154,7 @@ export type TAutoApprovalCatalogConstraint = {
   label: string;
   value: AutoApprovalConstraintValue;
   hasOptions: boolean;
+  requires?: { constraint: string; name: string; reason: string }[];
 };
 
 export type TAutoApprovalCatalogSubject = {
@@ -124,6 +184,20 @@ export type TAutoApprovalInputDetails = {
 
 export type TAutoApprovalInputValue = { connectionId: string; subject: string; value: string };
 
+export type TAutoApprovalAiOutcome = {
+  model: string;
+  approve: boolean;
+  reason: string;
+  error: string | null;
+  toolCalls: {
+    tool: string;
+    connectionName: string | null;
+    input: unknown;
+    summary: string | null;
+    error: string | null;
+  }[];
+};
+
 export type TAutoApprovalOutcome = {
   approvedAt: string | null;
   approvedByRuleId: string | null;
@@ -132,13 +206,34 @@ export type TAutoApprovalOutcome = {
     id: string;
     name: string;
     passed: boolean;
-    conditions: { id: string; description: string; passed: boolean; reason: string | null }[];
+    conditions: {
+      id: string;
+      description: string;
+      passed: boolean;
+      reason: string | null;
+      ai?: TAutoApprovalAiOutcome | null;
+    }[];
   }[];
+};
+
+export type TAutoApprovalAiContextConnection = {
+  id: string;
+  name: string;
+  app: string;
+  tools: { name: string; description: string }[];
 };
 
 export type TAutoApprovalCatalog = {
   // Apps a connection can be created for to use in rules
   apps: AppConnection[];
+  // Apps that add a request form field, and apps whose rules check the requester
+  fieldApps: AppConnection[];
+  requesterApps: AppConnection[];
+  ai: {
+    model: string | null;
+    contextApps: AppConnection[];
+    contextConnections: TAutoApprovalAiContextConnection[];
+  };
   connections: TAutoApprovalCatalogConnection[];
 };
 
@@ -154,12 +249,14 @@ export type TListAutoApprovalOptionsDTO = TGetAutoApprovalCatalogDTO & {
   constraint: string;
   search?: string;
   siblings?: Record<string, string[]>;
+  selected?: string[];
 };
 
 export type TApprovalPolicy = {
   id: string;
   projectId: string;
   name: string;
+  isActive?: boolean | null;
   maxRequestTtl?: string | null;
   type: ApprovalPolicyType;
   conditions: {

@@ -15,6 +15,7 @@ export const mockSmtpServer = (): TTestSmtpService => {
     verify: async () => {
       return true;
     },
+    useOAuthAccessTokens: () => {},
     getEmails: () => storage,
     getLastEmail: () => storage[storage.length - 1],
     clear: () => {

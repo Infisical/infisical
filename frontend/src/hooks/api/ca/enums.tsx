@@ -7,7 +7,8 @@ export enum CaType {
   DIGICERT = "digicert",
   AWS_ACM_PUBLIC_CA = "aws-acm-public-ca",
   VENAFI_TPP = "venafi-tpp",
-  GODADDY = "godaddy"
+  GODADDY = "godaddy",
+  ZEROSSL = "zerossl"
 }
 
 export enum InternalCaType {
@@ -32,7 +33,8 @@ export enum AcmeDnsProvider {
   AzureDNS = "azure-dns",
   PowerDns = "powerdns",
   GcpCloudDns = "gcp-cloud-dns",
-  UltraDNS = "ultradns"
+  UltraDNS = "ultradns",
+  Rfc2136 = "rfc2136"
 }
 
 export enum CaRenewalStatus {

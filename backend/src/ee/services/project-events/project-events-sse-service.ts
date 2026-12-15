@@ -1,16 +1,14 @@
 import { Readable } from "node:stream";
 
-import { ForbiddenError, subject } from "@casl/ability";
 import { nanoid } from "nanoid";
 import picomatch from "picomatch";
 
 import { ProjectType } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
-  ProjectPermissionSecretEventActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import { ProjectPermissionSecretEventActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, RateLimitError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -31,6 +29,7 @@ const HEARTBEAT_INTERVAL = 60 * 1000; // 60 seconds
 const PING_INTERVAL = 15 * 1000; // 15 seconds
 const MAX_CONNECTIONS_PER_PROJECT = 100;
 const CONNECTION_TTL_SECONDS = KeyStoreTtls.ProjectSSEConnectionTtlSeconds;
+const CONNECTION_CAP_MESSAGE = `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`;
 
 // Map mutation type to permission action
 const MutationTypeToAction: Record<ProjectEvents, ProjectPermissionSecretEventActions> = {
@@ -74,7 +73,8 @@ export const getSSEHeaders = () =>
 
 type TProjectEventsSSEServiceFactoryDep = {
   projectEventsService: TProjectEventsService;
-  permissionService: TPermissionServiceFactory;
+  secretsPermissionService: TSecretsPermissionService;
+  actorContextService: TActorContextService;
   licenseService: TLicenseService;
   keyStore: TKeyStoreFactory;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find">;
@@ -82,7 +82,8 @@ type TProjectEventsSSEServiceFactoryDep = {
 
 export const projectEventsSSEServiceFactory = ({
   projectEventsService,
-  permissionService,
+  secretsPermissionService,
+  actorContextService,
   licenseService,
   keyStore,
   projectEnvDAL
@@ -99,55 +100,45 @@ export const projectEventsSSEServiceFactory = ({
   >();
 
   // Connection management functions for rate limiting
-  const $registerConnection = async (projectId: string, connectionId: string): Promise<void> => {
-    const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-    const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-    await keyStore.setItemWithExpiry(key, CONNECTION_TTL_SECONDS, "1");
-    await keyStore.listPush(set, connectionId);
-  };
+  const $claimConnection = (projectId: string, connectionId: string) =>
+    keyStore.claimSortedSetSlot(
+      KeyStorePrefixes.ProjectSSEConnectionSlots(projectId),
+      connectionId,
+      MAX_CONNECTIONS_PER_PROJECT,
+      CONNECTION_TTL_SECONDS
+    );
 
-  const $refreshConnection = async (projectId: string, connectionId: string): Promise<void> => {
-    const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-    await keyStore.setItemWithExpiry(key, CONNECTION_TTL_SECONDS, "1");
+  // Claims again instead of just bumping the expiry, so a stream whose slot got lost (key expired during a Redis
+  // outage, evicted) gets counted again, or closed if the project filled up meanwhile.
+  const $renewConnection = async (connectionId: string): Promise<void> => {
+    const entry = clients.get(connectionId);
+    if (!entry) return;
+    try {
+      if (!(await $claimConnection(entry.opts.projectId, connectionId))) {
+        entry.send({ type: "error", data: { message: CONNECTION_CAP_MESSAGE } });
+        entry.client.close();
+      }
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to renew SSE connection slot [projectId=${entry.opts.projectId}] [connectionId=${connectionId}]`
+      );
+    }
   };
 
   const $removeConnection = async (projectId: string, connectionId: string): Promise<void> => {
     try {
-      const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-      const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-      await keyStore.listRemove(set, 0, connectionId);
-      await keyStore.deleteItem(key);
+      await keyStore.releaseSortedSetSlot(KeyStorePrefixes.ProjectSSEConnectionSlots(projectId), connectionId);
     } catch (error) {
       logger.error(error, "Failed to remove SSE connection from keystore");
     }
   };
 
-  const getActiveConnectionsCountFromKeyStore = async (projectId: string): Promise<number> => {
-    const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-    const connections = await keyStore.listRange(set, 0, -1);
-
-    if (connections.length === 0) {
-      return 0;
-    }
-
-    // Check which connections are alive (have valid TTL keys)
-    const keys = connections.map((c) => KeyStorePrefixes.ProjectSSEConnection(projectId, c));
-    const values = await keyStore.getItems(keys);
-
-    // Clean up stale connections (crashed servers - expired TTL keys)
-    const staleConnections = connections.filter((_, i) => values[i] === null);
-    for await (const staleConnection of staleConnections) {
-      await keyStore.listRemove(set, 0, staleConnection);
-    }
-
-    return connections.length - staleConnections.length;
-  };
-
   // Heartbeat interval to keep connections alive
   const heartbeatInterval = setInterval(() => {
-    for (const [clientId, { client, opts }] of clients) {
+    for (const [clientId, { client }] of clients) {
       if (!client.stream.closed) {
-        void $refreshConnection(opts.projectId, clientId);
+        void $renewConnection(clientId);
       }
     }
   }, HEARTBEAT_INTERVAL);
@@ -163,15 +154,9 @@ export const projectEventsSSEServiceFactory = ({
   /**
    * Fetch fresh permission from permission service
    */
-  const fetchPermission = async (opts: TSSESubscribeOpts): Promise<TSSEPermissionCache> => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor: opts.actor,
-      actorId: opts.actorId,
-      projectId: opts.projectId,
-      actorAuthMethod: opts.actorAuthMethod,
-      actorOrgId: opts.actorOrgId,
-      actionProjectType: opts.actionProjectType
-    });
+  const fetchPermission = async (actor: TActorContext, projectId: string): Promise<TSSEPermissionCache> => {
+    // Any project type is accepted. In Secret Manager projects folder grants apply, like every other secret check.
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
 
     return {
       permission,
@@ -201,25 +186,18 @@ export const projectEventsSSEServiceFactory = ({
         secretPath: reg.conditions?.secretPath ?? "/"
       };
 
-      ForbiddenError.from(permissionCache.permission).throwUnlessCan(
-        // @ts-expect-error - permissionSubject is narrowed by getBusEventToSubject but TS doesn't infer it
-        action,
-        subject(permissionSubject, subjectFields)
-      );
+      permissionCache.permission.assert({ action, subject: permissionSubject, fields: subjectFields });
 
       // When no environmentSlug is specified, verify the user has the action
       // access in ALL project environments to check the SSE events
       if (!reg.conditions?.environmentSlug) {
         const secretPath = reg.conditions?.secretPath ?? "/";
         for (const env of projectEnvironments) {
-          ForbiddenError.from(permissionCache.permission).throwUnlessCan(
-            // @ts-expect-error - permissionSubject is narrowed by getBusEventToSubject but TS doesn't infer it
+          permissionCache.permission.assert({
             action,
-            subject(permissionSubject, {
-              environment: env.slug,
-              secretPath
-            })
-          );
+            subject: permissionSubject,
+            fields: { environment: env.slug, secretPath }
+          });
         }
       }
     }
@@ -234,7 +212,13 @@ export const projectEventsSSEServiceFactory = ({
     if (!entry) return;
 
     try {
-      const newPermissionCache = await fetchPermission(entry.opts);
+      // Fresh context per refresh since the domains cache a permission for as long as its context lives. Also rechecks
+      // the org's sign-in policy, so a session it no longer allows loses the stream.
+      const actor = await actorContextService.forSession({
+        principal: entry.opts.actor.principal,
+        orgId: entry.opts.actor.org.id
+      });
+      const newPermissionCache = await fetchPermission(actor, entry.opts.projectId);
 
       // Re-validate registered permissions with refreshed permissions
       await validateRegisteredPermissions(newPermissionCache, entry.opts.register, entry.opts.projectId);
@@ -292,10 +276,11 @@ export const projectEventsSSEServiceFactory = ({
         secretPath: payload.secretPath
       };
 
-      return permissionCache.permission.can(
+      return permissionCache.permission.can({
         action,
-        subject(ProjectPermissionSub.SecretEventSubscriptions, subjectFields)
-      );
+        subject: ProjectPermissionSub.SecretEventSubscriptions,
+        fields: subjectFields
+      });
     });
   };
 
@@ -307,38 +292,20 @@ export const projectEventsSSEServiceFactory = ({
     const id = `sse-${nanoid()}`;
 
     // Fetch initial permission (throws if not authorized)
-    const permissionCache = await fetchPermission(opts);
+    const permissionCache = await fetchPermission(opts.actor, opts.projectId);
 
     // Validate user has permission for all registered events (throws ForbiddenError if not)
     await validateRegisteredPermissions(permissionCache, opts.register, opts.projectId);
 
-    const plan = await licenseService.getPlan(opts.actorOrgId);
+    const plan = await licenseService.getPlan(opts.actor.org.id);
     if (!plan.has(PlanFeature.EventSubscriptions)) {
       throw new BadRequestError({
         message: "Event subscriptions are not available on your current plan. Please upgrade to access this feature."
       });
     }
 
-    const lock = await keyStore
-      .acquireLock([KeyStorePrefixes.ProjectSSEConnectionsLockoutKey(opts.projectId)], 5000, {
-        retryCount: -1,
-        retryDelay: 200,
-        retryJitter: 50
-      })
-      .catch(() => null);
-    try {
-      // Rate limit check
-      const activeCount = await getActiveConnectionsCountFromKeyStore(opts.projectId);
-      if (activeCount >= MAX_CONNECTIONS_PER_PROJECT) {
-        throw new RateLimitError({
-          message: `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`
-        });
-      }
-
-      // Register connection in keystore
-      await $registerConnection(opts.projectId, id);
-    } finally {
-      await lock?.release();
+    if (!(await $claimConnection(opts.projectId, id))) {
+      throw new RateLimitError({ message: CONNECTION_CAP_MESSAGE });
     }
 
     // Create the readable stream
@@ -408,7 +375,7 @@ export const projectEventsSSEServiceFactory = ({
       id,
       stream,
       projectId: opts.projectId,
-      actorId: opts.actorId,
+      actorId: opts.actor.principal.id,
       ping,
       close,
       unsubscribe

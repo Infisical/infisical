@@ -1,16 +1,23 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { createSerialNumber, keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { exportPqcKeyToPem, getPqcCrypto, isPqcAlgorithm, isPqcCryptoKey } from "@app/lib/crypto/pqc";
+import {
+  exportPqcKeyToPem,
+  getPqcCrypto,
+  isCompositeAlgorithm,
+  isPqcAlgorithm,
+  isPqcCryptoKey,
+  ML_DSA_PROFILES
+} from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { TCertificateAuthorityWithAssociatedCa } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import {
   createDistinguishedName,
-  createSerialNumber,
-  keyAlgorithmToAlgCfg,
+  keyAlgorithmToDefaultSignatureAlgorithm,
   signatureAlgorithmToAlgCfg
 } from "@app/services/certificate-authority/certificate-authority-fns";
 import { TSubjectRule } from "@app/services/certificate-policy/certificate-policy-types";
@@ -29,11 +36,13 @@ import {
 } from "./certificate-constants";
 import { appendCustomExtensions, TResolvedCustomExtension } from "./certificate-extension-fns";
 import {
+  assertKeyIssuable,
   bufferToString,
   buildCertificateSubjectFromTemplate,
   buildSubjectAlternativeNamesFromTemplate,
   convertExtendedKeyUsageArrayToLegacy,
-  convertKeyUsageArrayToLegacy
+  convertKeyUsageArrayToLegacy,
+  findCompositeCaSignatureAlgorithm
 } from "./certificate-utils";
 
 export const parseTtlToDays = (ttl: string): number => {
@@ -181,7 +190,7 @@ export const isSignatureAlgorithmCompatibleWithCaKey = (
   signatureAlgorithm: string,
   caKeyAlgorithm: string
 ): boolean => {
-  if (signatureAlgorithm.startsWith("ML-DSA") || signatureAlgorithm.startsWith("SLH-DSA")) {
+  if (isPqcAlgorithm(signatureAlgorithm)) {
     return signatureAlgorithm === caKeyAlgorithm;
   }
 
@@ -196,6 +205,65 @@ export const isSignatureAlgorithmCompatibleWithCaKey = (
   }
 
   return false;
+};
+
+export const assertCaKeyCanSignWithAlgorithm = (caKeyAlg: string, signatureAlgorithm: string) => {
+  if (isSignatureAlgorithmCompatibleWithCaKey(signatureAlgorithm, caKeyAlg)) return;
+
+  if (isPqcAlgorithm(caKeyAlg)) {
+    throw new BadRequestError({
+      message: `Requested signature algorithm ${signatureAlgorithm} does not match CA key algorithm ${caKeyAlg}. PQC CAs require an exact algorithm match.`
+    });
+  }
+
+  let caSupports = "unknown";
+  if (caKeyAlg.startsWith("RSA")) caSupports = "RSA";
+  else if (caKeyAlg.startsWith("EC")) caSupports = "ECDSA";
+
+  throw new BadRequestError({
+    message: `Requested signature algorithm ${signatureAlgorithm} is not compatible with CA key algorithm ${caKeyAlg}. CA can only sign with ${caSupports}-based signature algorithms.`
+  });
+};
+
+// Its own class so ACME can tell this profile misconfiguration from a fault in the client's CSR.
+export class ProfileDefaultSignatureAlgorithmError extends BadRequestError {}
+
+export const assertProfileDefaultSignatureAlgorithmCompatibleWithCaKey = (
+  signatureAlgorithm: string,
+  caKeyAlgorithm: string
+) => {
+  if (!isSignatureAlgorithmCompatibleWithCaKey(signatureAlgorithm, caKeyAlgorithm)) {
+    throw new ProfileDefaultSignatureAlgorithmError({
+      message: `The certificate profile's default signature algorithm '${signatureAlgorithm}' is not compatible with the certificate authority's ${caKeyAlgorithm} key. Change the profile's default signature algorithm or remove it.`
+    });
+  }
+};
+
+/**
+ * Picks the algorithm an internal CA signs a CSR request with. The CSR's own signature only proves the
+ * requester holds the key, so it is used only when nothing else decides and the CA key can produce it.
+ */
+export const resolveCsrSigningAlgorithm = ({
+  caKeyAlgorithm,
+  requiredSignatureAlgorithm,
+  profileDefaultSignatureAlgorithm,
+  csrSignatureAlgorithm
+}: {
+  caKeyAlgorithm: CertKeyAlgorithm;
+  requiredSignatureAlgorithm?: CertSignatureAlgorithm;
+  profileDefaultSignatureAlgorithm?: CertSignatureAlgorithm;
+  csrSignatureAlgorithm: CertSignatureAlgorithm;
+}): CertSignatureAlgorithm => {
+  if (requiredSignatureAlgorithm) return requiredSignatureAlgorithm;
+
+  if (profileDefaultSignatureAlgorithm) {
+    assertProfileDefaultSignatureAlgorithmCompatibleWithCaKey(profileDefaultSignatureAlgorithm, caKeyAlgorithm);
+    return profileDefaultSignatureAlgorithm;
+  }
+
+  if (isSignatureAlgorithmCompatibleWithCaKey(csrSignatureAlgorithm, caKeyAlgorithm)) return csrSignatureAlgorithm;
+
+  return keyAlgorithmToDefaultSignatureAlgorithm(caKeyAlgorithm);
 };
 
 /**
@@ -230,6 +298,39 @@ export const validateAlgorithmCompatibility = (
   }
 };
 
+export const isSelfSignedSignatureAllowed = (signatureAlgorithm: string, keyAlgorithm: string) =>
+  signatureAlgorithm === keyAlgorithm || (!isPqcAlgorithm(signatureAlgorithm) && !isCompositeAlgorithm(keyAlgorithm));
+
+export const assertSelfSignedSignatureMatchesKey = (
+  signatureAlgorithm: string | null | undefined,
+  keyAlgorithm: string | null | undefined
+) => {
+  if (!signatureAlgorithm || !keyAlgorithm || isSelfSignedSignatureAllowed(signatureAlgorithm, keyAlgorithm)) return;
+  throw new BadRequestError({
+    message: `A self-signed certificate is signed with its own ${keyAlgorithm} key, which can't produce a ${signatureAlgorithm} signature. Choose a signature algorithm for a ${keyAlgorithm} key, or leave it empty.`
+  });
+};
+
+const SIGNATURE_MATCHED_KEY_ALGORITHMS = new Set<string>(ML_DSA_PROFILES.map(({ algorithm }) => algorithm));
+
+export const findSignatureMatchedKeyAlgorithm = (signatureAlgorithm: string | null | undefined) =>
+  signatureAlgorithm &&
+  (SIGNATURE_MATCHED_KEY_ALGORITHMS.has(signatureAlgorithm) || isCompositeAlgorithm(signatureAlgorithm))
+    ? (signatureAlgorithm as CertKeyAlgorithm)
+    : undefined;
+
+export const resolveIssuedKeyAlgorithm = ({
+  keyAlgorithm,
+  signatureAlgorithm,
+  isSelfSigned
+}: {
+  keyAlgorithm?: string | null;
+  signatureAlgorithm?: string | null;
+  isSelfSigned: boolean;
+}) =>
+  (keyAlgorithm as CertKeyAlgorithm | null | undefined) ||
+  (isSelfSigned ? findSignatureMatchedKeyAlgorithm(signatureAlgorithm) : undefined);
+
 /**
  * Gets the effective algorithms with fallbacks
  */
@@ -237,11 +338,20 @@ export const getEffectiveAlgorithms = (
   requestSignatureAlgorithm?: CertSignatureAlgorithm,
   requestKeyAlgorithm?: CertKeyAlgorithm,
   originalSignatureAlgorithm?: CertSignatureAlgorithm,
-  originalKeyAlgorithm?: CertKeyAlgorithm
+  originalKeyAlgorithm?: CertKeyAlgorithm,
+  { isSelfSigned = false }: { isSelfSigned?: boolean } = {}
 ): { signatureAlgorithm: CertSignatureAlgorithm; keyAlgorithm: CertKeyAlgorithm } => {
+  const givenSignatureAlgorithm = requestSignatureAlgorithm || originalSignatureAlgorithm;
+  const keyAlgorithm =
+    resolveIssuedKeyAlgorithm({
+      keyAlgorithm: requestKeyAlgorithm || originalKeyAlgorithm,
+      signatureAlgorithm: givenSignatureAlgorithm,
+      isSelfSigned
+    }) || CertKeyAlgorithm.RSA_2048;
   return {
-    signatureAlgorithm: requestSignatureAlgorithm || originalSignatureAlgorithm || CertSignatureAlgorithm.RSA_SHA256,
-    keyAlgorithm: requestKeyAlgorithm || originalKeyAlgorithm || CertKeyAlgorithm.RSA_2048
+    signatureAlgorithm:
+      givenSignatureAlgorithm || findCompositeCaSignatureAlgorithm(keyAlgorithm) || CertSignatureAlgorithm.RSA_SHA256,
+    keyAlgorithm
   };
 };
 
@@ -364,23 +474,16 @@ export const generateSelfSignedCertificate = async ({
 }): Promise<TSelfSignedCertificateResult> => {
   const certificateSubject = buildCertificateSubjectFromTemplate(certificateRequest, policy?.subject);
   const subjectAlternativeNames = buildSubjectAlternativeNamesFromTemplate(
-    { subjectAlternativeNames: certificateRequest.altNames },
+    { commonName: certificateRequest.commonName, subjectAlternativeNames: certificateRequest.altNames },
     policy?.sans
   );
 
-  if (isPqcAlgorithm(effectiveKeyAlgorithm) && certificateRequest.keyUsages?.length) {
-    const invalidForPqc = [
-      CertKeyUsageType.KEY_ENCIPHERMENT,
-      CertKeyUsageType.KEY_AGREEMENT,
-      CertKeyUsageType.DATA_ENCIPHERMENT
-    ];
-    const requested = certificateRequest.keyUsages.filter((ku) => invalidForPqc.includes(ku));
-    if (requested.length > 0) {
-      throw new BadRequestError({
-        message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-      });
-    }
-  }
+  assertKeyIssuable({
+    keyAlgorithm: effectiveKeyAlgorithm,
+    keyUsages: certificateRequest.keyUsages,
+    isSelfSigned: true
+  });
+  assertSelfSignedSignatureMatchesKey(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
 
   const keyGenAlg = keyAlgorithmToAlgCfg(effectiveKeyAlgorithm);
   const keyGenCrypto = isPqcAlgorithm(effectiveKeyAlgorithm) ? getPqcCrypto() : crypto.nativeCrypto;

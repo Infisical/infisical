@@ -11,15 +11,14 @@ import {
   RESOURCE_SCOPE,
   TableName,
   TMemberships,
-  TMembershipsInsert,
   TMembershipsUpdate,
   TOrganizations,
-  TOrganizationsInsert,
   TUserEncryptionKeys
 } from "@app/db/schemas";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
-import { groupBy, sanitizeSqlLikeString, unique } from "@app/lib/fn";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
 import {
   buildFindFilter,
   ormify,
@@ -29,19 +28,12 @@ import {
   TFindOpt,
   withTransaction
 } from "@app/lib/knex";
-import { applyScimComparison, generateKnexQueryFromScim, TScimAttributeResolver } from "@app/lib/knex/scim";
-import { OrderByDirection } from "@app/lib/types";
-
-import { ActorType } from "../auth/auth-type";
-import { OrgAuthMethod, TOrgWithSubOrgs } from "./org-types";
 
 export type TOrgDALFactory = ReturnType<typeof orgDALFactory>;
 
 interface CountResult {
   count: string;
 }
-
-const SCIM_USER_ALIAS = "scim_user_alias";
 
 type TOrgAccessActors = {
   userIds: Set<string>;
@@ -181,304 +173,18 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const listSubOrganizations = async (dto: {
-    actorId: string;
-    actorType: ActorType;
-    orgId: string;
-    isAccessible?: boolean;
-    search?: string;
-    orderBy?: string;
-    orderDirection?: OrderByDirection;
-    limit?: number;
-    offset?: number;
-  }) => {
-    try {
-      const conn = db.replicaNode();
-      const orderBy = dto.orderBy ?? "name";
-      const orderDirection = dto.orderDirection ?? "asc";
-
-      const buildBaseQuery = () => {
-        if (dto.isAccessible) {
-          const subOrgIdsSubquery = conn(TableName.Organization)
-            .where(`${TableName.Organization}.rootOrgId`, dto.orgId)
-            .select(db.ref("id").withSchema(TableName.Organization));
-
-          const userGroupIdsSubquery = conn(TableName.Groups)
-            .join(TableName.UserGroupMembership, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-            .where(`${TableName.UserGroupMembership}.userId`, dto.actorId)
-            .select(db.ref("id").withSchema(TableName.Groups));
-
-          const identityGroupIdsSubquery = conn(TableName.Groups)
-            .join(
-              TableName.IdentityGroupMembership,
-              `${TableName.IdentityGroupMembership}.groupId`,
-              `${TableName.Groups}.id`
-            )
-            .where(`${TableName.IdentityGroupMembership}.identityId`, dto.actorId)
-            .select(db.ref("id").withSchema(TableName.Groups));
-
-          const accessibleSubOrgIdsSubquery = conn(TableName.Membership)
-            .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-            .whereIn(`${TableName.Membership}.scopeOrgId`, subOrgIdsSubquery)
-            .andWhere((qb) => {
-              if (dto.actorType === ActorType.USER) {
-                void qb
-                  .where(`${TableName.Membership}.actorUserId`, dto.actorId)
-                  .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIdsSubquery);
-              } else {
-                void qb
-                  .where(`${TableName.Membership}.actorIdentityId`, dto.actorId)
-                  .orWhereIn(`${TableName.Membership}.actorGroupId`, identityGroupIdsSubquery);
-              }
-            })
-            .select(db.ref("scopeOrgId").withSchema(TableName.Membership));
-
-          return conn(TableName.Organization)
-            .where(`${TableName.Organization}.rootOrgId`, dto.orgId)
-            .whereIn(`${TableName.Organization}.id`, accessibleSubOrgIdsSubquery);
-        }
-
-        return conn(TableName.Organization).where(`${TableName.Organization}.rootOrgId`, dto.orgId);
-      };
-
-      const baseQuery = buildBaseQuery();
-      if (dto.search)
-        void baseQuery.whereILike(`${TableName.Organization}.name`, `%${sanitizeSqlLikeString(dto.search)}%`);
-
-      const [totalResult, orgs] = await Promise.all([
-        baseQuery.clone().count({ count: "*" }).first(),
-        baseQuery
-          .clone()
-          .select(selectAllTableCols(TableName.Organization))
-          .orderBy(`${TableName.Organization}.${orderBy}`, orderDirection)
-          .limit(dto.limit ?? 25)
-          .offset(dto.offset ?? 0)
-      ]);
-
-      return { orgs, totalCount: Number(totalResult?.count ?? 0) };
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List sub organization" });
-    }
-  };
-
-  /**
-   * Returns all root orgs the actor can see (has membership, direct or via group),
-   * each with its sub-organizations. Basic org fields and suborg id/name/slug only.
-   */
-  const listOrganizationsWithSubOrgs = async (dto: { actorId: string }): Promise<TOrgWithSubOrgs[]> => {
-    try {
-      const conn = db.replicaNode();
-
-      // Query 1: Get root orgs the user has direct membership in (full org info)
-      const rootOrgs = (await conn(TableName.Organization)
-        .join(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.scopeOrgId`, "=", db.ref("id").withSchema(TableName.Organization))
-            .andOn(`${TableName.Membership}.scope`, db.raw("?", [AccessScope.Organization]))
-            .andOn(`${TableName.Membership}.actorUserId`, db.raw("?", [dto.actorId]));
-        })
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .select(
-          selectAllTableCols(TableName.Organization),
-          db.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"),
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )) as (TOrganizations & { orgAuthMethod: string; userJoinedAt: Date | null })[];
-
-      if (rootOrgs.length === 0) return [];
-
-      const rootOrgIds = rootOrgs.map((o) => o.id);
-
-      // Query 2: Get sub-orgs under those root orgs that the user can access (direct or via group)
-      const userGroupIdsSubquery = conn(TableName.Groups)
-        .join(TableName.UserGroupMembership, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-        .where(`${TableName.UserGroupMembership}.userId`, dto.actorId)
-        .select(db.ref("id").withSchema(TableName.Groups));
-
-      const subOrgs = await conn(TableName.Organization)
-        .join(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.scopeOrgId`, "=", db.ref("id").withSchema(TableName.Organization))
-            .andOn(`${TableName.Membership}.scope`, db.raw("?", [AccessScope.Organization]));
-        })
-        .whereIn(`${TableName.Organization}.rootOrgId`, rootOrgIds)
-        .andWhere((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, dto.actorId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIdsSubquery);
-        })
-        .select(
-          db.ref("id").withSchema(TableName.Organization),
-          db.ref("name").withSchema(TableName.Organization),
-          db.ref("slug").withSchema(TableName.Organization),
-          db.ref("rootOrgId").withSchema(TableName.Organization),
-          db.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt")
-        );
-
-      const uniqueSubOrgs = unique(subOrgs, (s) => s.id);
-      const subOrgsByRootId = groupBy(uniqueSubOrgs, (s) => s.rootOrgId as string);
-
-      return rootOrgs.map((org) => ({
-        ...org,
-        userJoinedAt: org.userJoinedAt ?? null,
-        subOrganizations: (subOrgsByRootId[org.id] ?? []).map((s) => ({
-          id: s.id,
-          name: s.name,
-          slug: s.slug,
-          userJoinedAt: s.userJoinedAt ?? null
-        }))
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List organizations with sub orgs" });
-    }
-  };
-
   const findOrgById = async (orgId: string) => {
     try {
       const org = (await db
         .replicaNode()(TableName.Organization)
         .where({ [`${TableName.Organization}.id` as "id"]: orgId })
         .whereNull(`${TableName.Organization}.rootOrgId`)
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
         .select(selectAllTableCols(TableName.Organization))
-        .select(
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )
-        .first()) as TOrganizations & { orgAuthMethod?: string };
+        .first()) as TOrganizations;
 
       return org;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find org by id" });
-    }
-  };
-
-  const findOrgBySlug = async (orgSlug: string) => {
-    try {
-      const org = (await db
-        .replicaNode()(TableName.Organization)
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .where({ [`${TableName.Organization}.slug` as "slug"]: orgSlug })
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .select(selectAllTableCols(TableName.Organization))
-        .select(
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )
-        .first()) as TOrganizations & { orgAuthMethod?: string };
-
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find org by slug" });
-    }
-  };
-
-  // special query
-  const findAllOrgsByUserId = async (
-    userId: string
-  ): Promise<
-    (TOrganizations & { orgAuthMethod: string; userRole: string; userStatus: string; userJoinedAt: Date })[]
-  > => {
-    try {
-      const org = (await db
-        .replicaNode()(TableName.Membership)
-        .where(`${TableName.Membership}.actorUserId`, userId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
-        .join(TableName.Organization, `${TableName.Membership}.scopeOrgId`, `${TableName.Organization}.id`)
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .select(selectAllTableCols(TableName.Organization))
-        .select(db.ref("role").withSchema(TableName.MembershipRole).as("userRole"))
-        .select(db.ref("status").withSchema(TableName.Membership).as("userStatus"))
-        .select(db.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"))
-        .select(
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )) as (TOrganizations & {
-        orgAuthMethod: string;
-        userRole: string;
-        userStatus: string;
-        userJoinedAt: Date;
-      })[];
-
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find all org by user id" });
     }
   };
 
@@ -559,47 +265,6 @@ export const orgDALFactory = (db: TDbClient) => {
       await tx(TableName.Groups).whereIn("orgId", orgIds).orderBy("id").forUpdate().select("id");
     } catch (error) {
       throw new DatabaseError({ error, name: "Lock org tree access for deletion" });
-    }
-  };
-
-  // Membership is required so a removed or deactivated creator is not locked out everywhere. A second
-  // account with admin can therefore free the slot; accepted, since that costs an invite cycle per org.
-  // Takes the transaction, not an optional one, so the read cannot hit a replica and defeat the lock.
-  const countJoinedRootOrgsCreatedByUserId = async (userId: string, tx: Knex) => {
-    try {
-      const count = await tx(TableName.Organization)
-        .where(`${TableName.Organization}.createdByUserId`, userId)
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .whereExists((qb) => {
-          void qb
-            .select(tx.raw("1"))
-            .from(TableName.Membership)
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
-            .where(`${TableName.Membership}.isActive`, true)
-            .whereRaw(`"${TableName.Membership}"."scopeOrgId" = "${TableName.Organization}"."id"`);
-        })
-        .count("*", { as: "count" })
-        .first();
-
-      return Number((count as unknown as CountResult)?.count ?? 0);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Count joined root orgs created by user id" });
-    }
-  };
-
-  const findOrgByProjectId = async (projectId: string): Promise<TOrganizations> => {
-    try {
-      const [org] = await db
-        .replicaNode()(TableName.Project)
-        .where({ [`${TableName.Project}.id` as "id"]: projectId })
-        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
-        .select(selectAllTableCols(TableName.Organization));
-
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find org by project id" });
     }
   };
 
@@ -861,30 +526,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const create = async (dto: TOrganizationsInsert, tx?: Knex) => {
-    try {
-      // An org created by this code has carried the org-scoped secret value digest on every secret
-      // it will ever write, so it is complete by construction and needs no backfill. The column
-      // defaults to false so that an org created by an older replica mid-deploy, whose writes carry
-      // no digest, is not wrongly marked complete.
-      const [organization] = await (tx || db)(TableName.Organization)
-        .insert({ orgWideSecretValueTrackingEnabled: true, ...dto })
-        .returning("*");
-      return organization;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create organization" });
-    }
-  };
-
-  const deleteById = async (orgId: string, tx?: Knex) => {
-    try {
-      const [org] = await (tx || db)(TableName.Organization).where({ id: orgId }).delete().returning("*");
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Update organization" });
-    }
-  };
-
   const updateById = async (orgId: string, data: Partial<TOrganizations>, tx?: Knex) => {
     try {
       const [org] = await (tx || db)(TableName.Organization)
@@ -900,67 +541,12 @@ export const orgDALFactory = (db: TDbClient) => {
   // MEMBERSHIP OPERATIONS
   // --------------------
 
-  const createMembership = async (data: TMembershipsInsert, tx?: Knex) => {
-    try {
-      const [membership] = await (tx || db)(TableName.Membership).insert(data).returning("*");
-      return membership;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create org membership" });
-    }
-  };
-
-  const bulkCreateMemberships = async (data: TMembershipsInsert[], tx?: Knex) => {
-    try {
-      const memberships = await (tx || db)(TableName.Membership).insert(data).returning("*");
-      return memberships;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create org memberships" });
-    }
-  };
-
-  const updateMembershipById = async (id: string, data: TMembershipsUpdate, tx?: Knex) => {
-    try {
-      const [membership] = await (tx || db)(TableName.Membership).where({ id }).update(data).returning("*");
-      return membership;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Update org membership" });
-    }
-  };
-
   const updateMembership = async (filter: Partial<TMemberships>, data: TMembershipsUpdate, tx?: Knex) => {
     try {
       const membership = await (tx || db)(TableName.Membership).where(filter).update(data).returning("*");
       return membership;
     } catch (error) {
       throw new DatabaseError({ error, name: "Update org memberships" });
-    }
-  };
-
-  const deleteMembershipById = async (id: string, orgId: string, tx?: Knex) => {
-    try {
-      const [membership] = await (tx || db)(TableName.Membership)
-        .where({ id, scopeOrgId: orgId, scope: AccessScope.Organization })
-        .delete()
-        .returning("*");
-      return membership;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete org membership" });
-    }
-  };
-
-  const deleteMembershipsById = async (ids: string[], orgId: string, tx?: Knex) => {
-    try {
-      const memberships = await (tx || db)(TableName.Membership)
-        .where({
-          scopeOrgId: orgId,
-          scope: AccessScope.Organization
-        })
-        .whereIn("id", ids)
-        .delete()
-        .returning("*");
-      return memberships;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete org memberships" });
     }
   };
 
@@ -1064,38 +650,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findActiveEffectiveOrgMembershipsByUserId = async (userId: string, tx?: Knex): Promise<TMemberships[]> => {
-    try {
-      const conn = tx ?? db.replicaNode();
-
-      const userGroupIdsSubquery = conn(TableName.UserGroupMembership)
-        .where(`${TableName.UserGroupMembership}.userId`, userId)
-        .select(db.ref("groupId").withSchema(TableName.UserGroupMembership));
-
-      const rows = await conn(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.Membership}.isActive`, true)
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIdsSubquery);
-        })
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
-            .orWhereNull(`${TableName.Membership}.status`);
-        })
-        .select(selectAllTableCols(TableName.Membership));
-      return rows as TMemberships[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find active effective org memberships by user id" });
-    }
-  };
-
-  /**
-   * Returns the first effective org membership for an actor (user or identity): direct or via group.
-   * Use for access checks and to get a single membership id/role. For all memberships use findEffectiveOrgMemberships.
-   */
   const findEffectiveOrgMembership = async (dto: {
     actorType: ActorType;
     actorId: string;
@@ -1137,174 +691,6 @@ export const orgDALFactory = (db: TDbClient) => {
       return list[0] ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find effective org membership" });
-    }
-  };
-
-  const $buildScimMembershipQuery = (
-    orgId: string,
-    scimFilter: string | undefined,
-    orgAuthMethod: string | undefined,
-    { tx, membershipId }: { tx?: Knex; membershipId?: string } = {}
-  ) => {
-    const conn = tx || db.replicaNode();
-    // Determine alias type from org auth method (default to saml for backwards compatibility)
-    const aliasType = orgAuthMethod === OrgAuthMethod.OIDC ? OrgAuthMethod.OIDC : OrgAuthMethod.SAML;
-
-    const resolveColumn = (attrPath: string) => {
-      switch (attrPath) {
-        case "id":
-          return `${TableName.Membership}.id`;
-        case "active":
-          return `${TableName.Membership}.isActive`;
-        case "name.givenName":
-          return `${TableName.Users}.firstName`;
-        case "name.familyName":
-          return `${TableName.Users}.lastName`;
-        case "email.value":
-          return `${TableName.Users}.email`;
-        default:
-          return null;
-      }
-    };
-
-    const resolveFilterAttribute: TScimAttributeResolver = (attrPath) => {
-      if (attrPath !== "userName") return resolveColumn(attrPath);
-      return (qb, op, value) => {
-        const matchingAliases = conn(TableName.UserAliases)
-          .select(conn.raw("1"))
-          .whereRaw("?? = ??", [`${TableName.UserAliases}.userId`, `${TableName.Membership}.actorUserId`])
-          .where(`${TableName.UserAliases}.orgId`, orgId)
-          .where(`${TableName.UserAliases}.aliasType`, aliasType);
-        if (op === "ne") {
-          applyScimComparison(matchingAliases, `${TableName.UserAliases}.externalId`, "eq", value);
-          void qb.whereNotExists(matchingAliases);
-        } else {
-          applyScimComparison(matchingAliases, `${TableName.UserAliases}.externalId`, op, value);
-          void qb.whereExists(matchingAliases);
-        }
-      };
-    };
-
-    const resolveDisplayAttribute: TScimAttributeResolver = (attrPath) =>
-      attrPath === "userName" ? `${SCIM_USER_ALIAS}.externalId` : resolveColumn(attrPath);
-
-    const query = conn(TableName.Membership)
-      .where(`${TableName.Membership}.scopeOrgId`, orgId)
-      .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-      .whereNotNull(`${TableName.Membership}.actorUserId`)
-      .where((qb) => {
-        if (membershipId) {
-          void qb.where(`${TableName.Membership}.id`, membershipId);
-        }
-        if (scimFilter) {
-          void generateKnexQueryFromScim(qb, scimFilter, resolveFilterAttribute);
-        }
-      })
-      .join(TableName.Users, `${TableName.Users}.id`, `${TableName.Membership}.actorUserId`)
-      .join(TableName.Organization, `${TableName.Organization}.id`, `${TableName.Membership}.scopeOrgId`)
-      .whereNull(`${TableName.Organization}.rootOrgId`)
-      .leftJoin(`${TableName.UserAliases} as ${SCIM_USER_ALIAS}`, function joinScimUserAlias() {
-        this.on(`${SCIM_USER_ALIAS}.userId`, "=", `${TableName.Membership}.actorUserId`)
-          .andOn(`${SCIM_USER_ALIAS}.orgId`, "=", conn.raw("?", [orgId]))
-          .andOn(`${SCIM_USER_ALIAS}.aliasType`, "=", conn.raw("?", [aliasType]));
-      })
-      .where({ isGhost: false });
-
-    const aliasRowMatchesFilter = scimFilter
-      ? conn
-          .queryBuilder()
-          .select(conn.raw("1"))
-          .where((qb) => {
-            void generateKnexQueryFromScim(qb, scimFilter, resolveDisplayAttribute);
-          })
-      : undefined;
-
-    return { query, aliasRowMatchesFilter };
-  };
-
-  const findMembershipWithScimFilter = async (
-    orgId: string,
-    scimFilter: string | undefined,
-    orgAuthMethod: string | undefined,
-    { offset, limit, sort, tx, membershipId }: TFindOpt<TMemberships> & { membershipId?: string } = {}
-  ): Promise<
-    (TMemberships & {
-      email: string | null;
-      isEmailVerified: boolean | null;
-      username: string;
-      firstName: string | null;
-      lastName: string | null;
-      scimEnabled: boolean | null;
-      defaultMembershipRole: string;
-      externalId: string | null;
-    })[]
-  > => {
-    try {
-      const conn = tx || db.replicaNode();
-      const { query: memberships, aliasRowMatchesFilter } = $buildScimMembershipQuery(
-        orgId,
-        scimFilter,
-        orgAuthMethod,
-        {
-          tx,
-          membershipId
-        }
-      );
-
-      const dedupedMemberships = memberships
-        .distinctOn(`${TableName.Membership}.id`)
-        .select(
-          selectAllTableCols(TableName.Membership),
-          db.ref("email").withSchema(TableName.Users),
-          db.ref("isEmailVerified").withSchema(TableName.Users),
-          db.ref("username").withSchema(TableName.Users),
-          db.ref("firstName").withSchema(TableName.Users),
-          db.ref("lastName").withSchema(TableName.Users),
-          db.ref("scimEnabled").withSchema(TableName.Organization),
-          db.ref("defaultMembershipRole").withSchema(TableName.Organization),
-          db.ref("externalId").withSchema(SCIM_USER_ALIAS)
-        )
-        .orderBy(`${TableName.Membership}.id`);
-
-      if (aliasRowMatchesFilter) {
-        void dedupedMemberships.orderByRaw("CASE WHEN EXISTS (?) THEN 0 ELSE 1 END", [aliasRowMatchesFilter]);
-      }
-
-      void dedupedMemberships.orderBy(`${SCIM_USER_ALIAS}.createdAt`, "desc", "last").as("scim_membership");
-
-      const query = conn.select("*").from(dedupedMemberships);
-
-      if (sort) {
-        void query.orderBy(sort.map(([column, order, nulls]) => ({ column: column as string, order, nulls })));
-      } else {
-        void query.orderBy("id");
-      }
-      if (limit) void query.limit(limit);
-      if (offset) void query.offset(offset);
-
-      const res = await query;
-
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-      return res;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find membership with scim filter" });
-    }
-  };
-
-  const countMembershipWithScimFilter = async (
-    orgId: string,
-    scimFilter: string | undefined,
-    orgAuthMethod: string | undefined,
-    tx?: Knex
-  ): Promise<number> => {
-    try {
-      const doc = await $buildScimMembershipQuery(orgId, scimFilter, orgAuthMethod, { tx })
-        .query.countDistinct(`${TableName.Membership}.id as count`)
-        .first();
-
-      return Number(doc?.count ?? 0);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Count membership with scim filter" });
     }
   };
 
@@ -1542,40 +928,23 @@ export const orgDALFactory = (db: TDbClient) => {
 
   return withTransaction(db, {
     ...orgOrm,
-    findOrgByProjectId,
     findAllOrgMembers,
     findAllOrgGroupUserAccess,
     countAllOrgMembers,
     countSecretManagerProjectMembers,
-    listSubOrganizations,
-    listOrganizationsWithSubOrgs,
     findOrgById,
-    findOrgBySlug,
-    findAllOrgsByUserId,
     findOrgsWhereUserIsLastMember,
     lockOrgTreeAccessForDeletion,
-    countJoinedRootOrgsCreatedByUserId,
     findOrganizationsByFilter,
     findOrgMembersByUsername,
     findOrgMembersByRole,
-    create,
     updateById,
-    deleteById,
     findMembership,
     findEffectiveOrgMembership,
-    findEffectiveOrgMemberships,
-    findActiveEffectiveOrgMembershipsByUserId,
     findActorsWithOrgAccess,
     findActorsWithActiveOrgAccess,
     findOrphanedProjectActors,
     lockActorsForOrgAccess,
-    findMembershipWithScimFilter,
-    countMembershipWithScimFilter,
-    createMembership,
-    bulkCreateMemberships,
-    updateMembershipById,
-    deleteMembershipById,
-    deleteMembershipsById,
     updateMembership,
     findIdentityOrganization,
     findRootOrgDetails,
