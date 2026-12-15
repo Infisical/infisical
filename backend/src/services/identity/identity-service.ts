@@ -207,6 +207,20 @@ export const identityServiceFactory = ({
     const permission = await orgPermissionService.getOrgPermission({ actor, orgId: identityOrgMembership.scopeOrgId });
     permission.assert({ action: OrgPermissionIdentityActions.Edit, subject: OrgPermissionSubjects.Identity });
 
+    let targetPermissionsPromise: ReturnType<typeof orgPermissionService.getOrgPermissionByRoles> | undefined;
+    const getTargetPermissions = () => {
+      targetPermissionsPromise ??= membershipRoleDAL
+        .findRolesByMembershipIds([identityOrgMembership.id])
+        .then((roles) =>
+          orgPermissionService.getOrgPermissionByRoles({
+            orgId: actor.org.id,
+            roles: Membership.boundedSlugsOf(roles),
+            ignoreUnresolvedRoles: true
+          })
+        );
+      return targetPermissionsPromise;
+    };
+
     let customRole: { id: string } | undefined;
     if (role) {
       const [rolePermissionDetails] = await orgPermissionService.getOrgPermissionByRoles({
@@ -223,19 +237,10 @@ export const identityServiceFactory = ({
               "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles."
           });
       }
-      const targetRoles = Membership.boundedSlugsOf(
-        await membershipRoleDAL.findRolesByMembershipIds([identityOrgMembership.id])
-      );
-      const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
-        orgId: actor.org.id,
-        roles: targetRoles,
-        ignoreUnresolvedRoles: true
-      });
-
       permission.assertOutranks({
         actions: OrgPermissionIdentityActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Identity,
-        held: targetPermissions,
+        held: await getTargetPermissions(),
         message: "Failed to change the roles of a more privileged identity"
       });
 
@@ -271,15 +276,10 @@ export const identityServiceFactory = ({
     const isDisabledChanged = isDisabled !== undefined && isDisabled !== identityDetails.isDisabled;
 
     if (isDisabledChanged) {
-      const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
-        orgId: actor.org.id,
-        roles: Membership.boundedSlugsOf(await membershipRoleDAL.findRolesByMembershipIds([identityOrgMembership.id])),
-        ignoreUnresolvedRoles: true
-      });
       permission.assertOutranks({
         actions: OrgPermissionIdentityActions.Edit,
         subject: OrgPermissionSubjects.Identity,
-        held: targetPermissions,
+        held: await getTargetPermissions(),
         message: "Failed to disable or enable a more privileged identity"
       });
     }

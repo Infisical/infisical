@@ -8,7 +8,7 @@ import {
 import { InternalServerError } from "@app/lib/errors";
 import { TMembershipIdentityDALFactory } from "@app/services/membership-identity/membership-identity-dal";
 
-import { TIdentityV2Factory } from "../identity-types";
+import { TDeleteIdentityV2DTO, TIdentityV2Factory, TUpdateIdentityV2DTO } from "../identity-types";
 
 type TOrgIdentityFactoryDep = {
   orgPermissionService: TOrgPermissionService;
@@ -36,9 +36,11 @@ export const newOrgIdentityFactory = ({
     permission.assert({ action: OrgPermissionIdentityActions.Edit, subject: OrgPermissionSubjects.Identity });
   };
 
-  const onSetIdentityDisabledGuard: TIdentityV2Factory["onSetIdentityDisabledGuard"] = async (dto) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
-
+  const assertActorOutranksIdentity = async (
+    dto: TUpdateIdentityV2DTO | TDeleteIdentityV2DTO,
+    permission: Awaited<ReturnType<TOrgPermissionService["getOrgPermission"]>>,
+    { action, message }: { action: OrgPermissionIdentityActions; message: string }
+  ) => {
     const targetMembership = await membershipIdentityDAL.getIdentityById({
       scopeData: dto.scopeData,
       identityId: dto.selector.identityId
@@ -51,9 +53,17 @@ export const newOrgIdentityFactory = ({
     });
 
     permission.assertOutranks({
-      actions: OrgPermissionIdentityActions.Edit,
+      actions: action,
       subject: OrgPermissionSubjects.Identity,
       held: targetPermissions,
+      message
+    });
+  };
+
+  const onSetIdentityDisabledGuard: TIdentityV2Factory["onSetIdentityDisabledGuard"] = async (dto) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
+    await assertActorOutranksIdentity(dto, permission, {
+      action: OrgPermissionIdentityActions.Edit,
       message: "Failed to disable or enable a more privileged identity"
     });
   };
@@ -61,22 +71,8 @@ export const newOrgIdentityFactory = ({
   const onDeleteIdentityGuard: TIdentityV2Factory["onDeleteIdentityGuard"] = async (dto) => {
     const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
     permission.assert({ action: OrgPermissionIdentityActions.Delete, subject: OrgPermissionSubjects.Identity });
-
-    const targetMembership = await membershipIdentityDAL.getIdentityById({
-      scopeData: dto.scopeData,
-      identityId: dto.selector.identityId
-    });
-    const targetRoles = targetMembership ? Membership.boundedSlugsOf(targetMembership.roles) : [];
-    const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
-      orgId: dto.actor.org.id,
-      roles: targetRoles,
-      ignoreUnresolvedRoles: true
-    });
-
-    permission.assertOutranks({
-      actions: OrgPermissionIdentityActions.Delete,
-      subject: OrgPermissionSubjects.Identity,
-      held: targetPermissions,
+    await assertActorOutranksIdentity(dto, permission, {
+      action: OrgPermissionIdentityActions.Delete,
       message: "Failed to remove a more privileged identity from the organization"
     });
   };

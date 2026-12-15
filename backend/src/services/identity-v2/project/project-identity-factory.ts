@@ -9,7 +9,7 @@ import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/
 import { InternalServerError } from "@app/lib/errors";
 import { TMembershipIdentityDALFactory } from "@app/services/membership-identity/membership-identity-dal";
 
-import { TIdentityV2Factory } from "../identity-types";
+import { TDeleteIdentityV2DTO, TIdentityV2Factory, TUpdateIdentityV2DTO } from "../identity-types";
 
 type TProjectIdentityFactoryDep = {
   projectPermissionService: TProjectPermissionService;
@@ -51,29 +51,39 @@ export const newProjectIdentityFactory = ({
     });
   };
 
-  const onSetIdentityDisabledGuard: TIdentityV2Factory["onSetIdentityDisabledGuard"] = async (dto) => {
-    const scope = getScopeField(dto.scopeData);
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId: scope.value
-    });
-
+  const assertActorOutranksIdentity = async (
+    dto: TUpdateIdentityV2DTO | TDeleteIdentityV2DTO,
+    permission: Awaited<ReturnType<TSecretsPermissionService["getProjectPermissionWithFolderGrants"]>>,
+    { action, message }: { action: ProjectPermissionIdentityActions; message: string }
+  ) => {
     const targetMembership = await membershipIdentityDAL.getIdentityById({
       scopeData: dto.scopeData,
       identityId: dto.selector.identityId
     });
     const targetRoles = targetMembership ? Membership.boundedSlugsOf(targetMembership.roles) : [];
     const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
-      projectId: scope.value,
+      projectId: getScopeField(dto.scopeData).value,
       roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
 
     permission.assertOutranks({
-      actions: ProjectPermissionIdentityActions.Edit,
+      actions: action,
       subject: ProjectPermissionSub.Identity,
       fields: { identityId: dto.selector.identityId },
       held: targetPermissions,
+      message
+    });
+  };
+
+  const onSetIdentityDisabledGuard: TIdentityV2Factory["onSetIdentityDisabledGuard"] = async (dto) => {
+    const scope = getScopeField(dto.scopeData);
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
+    });
+    await assertActorOutranksIdentity(dto, permission, {
+      action: ProjectPermissionIdentityActions.Edit,
       message: "Failed to disable or enable a more privileged identity"
     });
   };
@@ -89,23 +99,8 @@ export const newProjectIdentityFactory = ({
       subject: ProjectPermissionSub.Identity,
       fields: { identityId: dto.selector.identityId }
     });
-
-    const targetMembership = await membershipIdentityDAL.getIdentityById({
-      scopeData: dto.scopeData,
-      identityId: dto.selector.identityId
-    });
-    const targetRoles = targetMembership ? Membership.boundedSlugsOf(targetMembership.roles) : [];
-    const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
-      projectId: scope.value,
-      roles: targetRoles,
-      ignoreUnresolvedRoles: true
-    });
-
-    permission.assertOutranks({
-      actions: ProjectPermissionIdentityActions.Delete,
-      subject: ProjectPermissionSub.Identity,
-      fields: { identityId: dto.selector.identityId },
-      held: targetPermissions,
+    await assertActorOutranksIdentity(dto, permission, {
+      action: ProjectPermissionIdentityActions.Delete,
       message: "Failed to remove a more privileged identity from the project"
     });
   };

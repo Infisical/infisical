@@ -61,7 +61,13 @@ export const registerIdentityOrgRouter = async (server: FastifyZodProvider) => {
                 permissions: true,
                 description: true
               }).optional(),
-              identity: IdentitiesSchema.pick({ name: true, id: true, orgId: true }).extend({
+              identity: IdentitiesSchema.pick({
+                name: true,
+                id: true,
+                orgId: true,
+                hasDeleteProtection: true,
+                isDisabled: true
+              }).extend({
                 authMethods: z.array(z.string())
               })
             })

@@ -112,8 +112,9 @@ While a machine identity is disabled:
 After you enable the identity, it can log in again. Access tokens that Infisical issued before you disabled the identity work again, unless they expired or you [revoked](#revoke-access-tokens) them.
 
 <Note>
-  If Infisical's cache (Redis) is briefly unavailable when you disable an identity, Infisical can
-  keep accepting its access tokens for up to 12 minutes.
+  If Infisical's cache (Redis) is briefly unavailable when you disable or enable an identity, the
+  change can take up to 12 minutes to reach its access tokens. Until then, Infisical keeps accepting
+  the tokens of an identity you disabled and keeps rejecting the tokens of one you enabled.
 </Note>
 
 ## Revoke access tokens

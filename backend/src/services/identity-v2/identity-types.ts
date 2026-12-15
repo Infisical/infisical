@@ -5,8 +5,8 @@ import { OrderByDirection, TActorInput } from "@app/lib/types";
 export interface TIdentityV2Factory {
   onCreateIdentityGuard: (arg: TCreateIdentityV2DTO) => Promise<void>;
   onUpdateIdentityGuard: (arg: TUpdateIdentityV2DTO) => Promise<void>;
-  // Run when an update changes isDisabled: the actor must out-rank the identity, as for a delete, so a weaker
-  // actor can neither cut off a more privileged identity nor re-enable one an admin disabled.
+  // Run when an update changes isDisabled. On the legacy privilege system the actor must out-rank the identity,
+  // as for a delete. On the new one this adds nothing to the Edit check in onUpdateIdentityGuard.
   onSetIdentityDisabledGuard: (arg: TUpdateIdentityV2DTO) => Promise<void>;
   onDeleteIdentityGuard: (arg: TDeleteIdentityV2DTO) => Promise<void>;
   onListIdentityGuard: (arg: TListIdentityV2DTO) => Promise<(arg: { identityId: string }) => boolean>;
