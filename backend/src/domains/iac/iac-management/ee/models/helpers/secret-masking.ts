@@ -8,15 +8,14 @@ export const maskSecretsInText = (text: string, secrets: string[], replacement: 
 
 // For text that holds values in quoted, escaped form: a resource address (`aws_x.y["a\"b"]`), or a JSON value already
 // turned into text. A secret with a quote, backslash or newline appears there only escaped, so its escaped form is
-// masked as well as its plain one.
-export const maskSecretsInEscapedText = (text: string, secrets: string[], replacement: string): string => {
+// masked as well as its plain one. The forms are built once and the returned function is reused for every field, since
+// a summary or review masks tens of thousands of them against the same secrets.
+export const createEscapedTextMasker = (secrets: string[], replacement: string): ((text: string) => string) => {
+  if (secrets.length === 0) return (text) => text;
   const forms = new Set(secrets);
   for (const secret of secrets) forms.add(JSON.stringify(secret).slice(1, -1));
-  return maskSecretsInText(
-    text,
-    [...forms].sort((a, b) => b.length - a.length),
-    replacement
-  );
+  const ordered = [...forms].sort((a, b) => b.length - a.length);
+  return (text) => maskSecretsInText(text, ordered, replacement);
 };
 
 // Replaces every occurrence of a sensitive value inside a decoded JSON value with `replacement`. It runs on the parsed
@@ -33,7 +32,8 @@ export const maskSecretsInValue = (value: unknown, secrets: string[], replacemen
   }
   if (Array.isArray(value)) return value.map((item) => maskSecretsInValue(item, secrets, replacement));
   if (value && typeof value === "object") {
-    const masked: Record<string, unknown> = {};
+    // No prototype, so a `__proto__` key in the document stays an entry instead of setting the object's prototype.
+    const masked = Object.create(null) as Record<string, unknown>;
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       let maskedKey = maskSecretsInText(key, secrets, replacement);
       // Two keys masked to the same text would otherwise drop one of the entries from what a reviewer sees.

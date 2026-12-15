@@ -260,6 +260,17 @@ describe("IacPlanDocument", () => {
     expect(resource.previous_address).toBe(`aws_s3_bucket.a["${IAC_REDACTED_VALUE}"]`);
   });
 
+  test("should keep a __proto__ map entry while masking", () => {
+    const after = JSON.parse('{"__proto__": {"owner": "team-4829"}, "name": "b"}') as Record<string, unknown>;
+    const [resource] = plan({
+      resource_changes: [{ address: "aws_s3_bucket.b", change: { actions: ["create"], before: null, after } }]
+    }).review(["team-4829"]).resourceChanges;
+
+    expect(JSON.parse(JSON.stringify(resource.change.after))).toEqual(
+      JSON.parse(`{"__proto__": {"owner": "${IAC_REDACTED_VALUE}"}, "name": "b"}`)
+    );
+  });
+
   test("should count only the objects and arrays outside strings", () => {
     const text = "[".repeat(200_000);
     const raw = Buffer.from(JSON.stringify({ output_changes: { banner: { actions: ["create"], after: text } } }));
