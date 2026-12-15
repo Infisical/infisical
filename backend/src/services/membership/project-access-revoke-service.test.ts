@@ -1,4 +1,5 @@
 import { AccessScope, RESOURCE_SCOPE } from "@app/db/schemas";
+import { FakeAlertRecipientService } from "@app/domains/platform/alerting/ce/testing/fake-alert-recipient-service";
 
 import { projectAccessRevokeServiceFactory } from "./project-access-revoke-service";
 
@@ -55,7 +56,7 @@ const build = (opts?: { projectRows?: TRow[]; resourceRows?: TRow[] }) => {
         )
       )
     },
-    alertChannelRecipientDAL: { pruneOutOfScopeRecipients: vi.fn().mockResolvedValue(0) },
+    alertRecipientService: new FakeAlertRecipientService(),
     pamSessionDAL: { findLiveByOrgAndUserIds: vi.fn(), update: vi.fn() },
     gatewayConnectionService: { getPAMConnectionDetails: vi.fn(), withProxy: vi.fn() }
   };
@@ -103,7 +104,8 @@ describe("projectAccessRevokeService", () => {
       tx
     );
     expect(deps.projectKeyDAL.deleteForReceiversInOrgs).toHaveBeenCalledWith({ receiverIds: [USER_ID], orgIds }, tx);
-    expect(deps.alertChannelRecipientDAL.pruneOutOfScopeRecipients).toHaveBeenCalledWith({ userIds: [USER_ID] }, tx);
+    expect(deps.alertRecipientService.pruned).toMatchObject([{ userIds: [USER_ID] }]);
+    expect(deps.alertRecipientService.pruned[0].transaction).not.toBeNull();
     expect(terminatePamSessionsForUsers).toHaveBeenCalledWith(
       expect.objectContaining({ orgIds, userIds: [USER_ID], tx })
     );
@@ -136,7 +138,7 @@ describe("projectAccessRevokeService", () => {
       identityIds: [IDENTITY_ID]
     });
     expect(deps.projectKeyDAL.deleteForReceiversInOrgs).not.toHaveBeenCalled();
-    expect(deps.alertChannelRecipientDAL.pruneOutOfScopeRecipients).not.toHaveBeenCalled();
+    expect(deps.alertRecipientService.pruned).toHaveLength(0);
     expect(revoked).toEqual([
       {
         orgId: ORG_ID,
@@ -186,6 +188,7 @@ describe("projectAccessRevokeService", () => {
       { receiverIds: [USER_ID], orgIds: [ORG_ID] },
       tx
     );
-    expect(deps.alertChannelRecipientDAL.pruneOutOfScopeRecipients).toHaveBeenCalledWith({ userIds: [USER_ID] }, tx);
+    expect(deps.alertRecipientService.pruned).toMatchObject([{ userIds: [USER_ID] }]);
+    expect(deps.alertRecipientService.pruned[0].transaction).not.toBeNull();
   });
 });

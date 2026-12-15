@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { AccessScope, ProjectType } from "@app/db/schemas";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
@@ -28,8 +29,15 @@ const IDENTITY_ID = "identity-1";
 const RESOURCE_TYPE = "identity.authentication";
 
 // A sentinel so a test can prove a call joined the service's transaction rather than
-// checking out its own connection.
-const TX = { sentinel: "tx" } as unknown as Knex;
+// checking out its own connection. sealKnexTransaction only accepts a Knex transaction, which carries executionPromise.
+const TX = { sentinel: "tx", executionPromise: Promise.resolve() } as unknown as Knex;
+
+const expectAlertsReapedIn = (alertLifecycleService: FakeAlertLifecycleService) => {
+  expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(1);
+  const [deletion] = alertLifecycleService.deletedForDeletedResource;
+  expect(deletion).toMatchObject({ resourceType: RESOURCE_TYPE, resourceId: IDENTITY_ID });
+  expect(deletion.transaction).not.toBeNull();
+};
 
 const buildDto = (): TDeleteIdentityV2DTO =>
   ({
@@ -46,7 +54,7 @@ const createService = ({
   projectType,
   tx = TX
 }: { existingIdentity?: Record<string, unknown> | null; projectType?: ProjectType; tx?: Knex } = {}) => {
-  const deleteAlertsForDeletedResource = vi.fn().mockResolvedValue(0);
+  const alertLifecycleService = new FakeAlertLifecycleService();
   const licenseService = new FakeLicenseService();
 
   const identityDAL = {
@@ -98,10 +106,10 @@ const createService = ({
       findById: vi.fn().mockResolvedValue(projectType ? { id: PROJECT_ID, type: projectType } : undefined)
     } as never,
     roleDAL: { find: vi.fn() } as never,
-    alertService: { deleteAlertsForDeletedResource } as never
+    alertLifecycleService
   });
 
-  return { service, identityDAL, deleteAlertsForDeletedResource };
+  return { service, identityDAL, alertLifecycleService };
 };
 
 describe("deleteIdentity alert cleanup", () => {
@@ -111,33 +119,26 @@ describe("deleteIdentity alert cleanup", () => {
   });
 
   test("reaps the identity's alerts in every org, in the same transaction as the row delete", async () => {
-    const { service, identityDAL, deleteAlertsForDeletedResource } = createService();
+    const { service, identityDAL, alertLifecycleService } = createService();
 
     await service.deleteIdentity(buildDto());
 
     // alerts.resourceId has no FK, and the identity can have been watched from a child org it was
     // invited into, so the reap must not be filtered by the actor's org.
-    expect(deleteAlertsForDeletedResource).toHaveBeenCalledTimes(1);
-    expect(deleteAlertsForDeletedResource).toHaveBeenCalledWith(
-      { resourceType: RESOURCE_TYPE, resourceId: IDENTITY_ID },
-      TX
-    );
+    expectAlertsReapedIn(alertLifecycleService);
     // Same tx as the row delete: the alerts come back if the delete rolls back.
     expect(identityDAL.deleteById).toHaveBeenCalledWith(IDENTITY_ID, TX);
   });
 
   test("reaps the alerts of a project scoped identity too", async () => {
-    const { service, deleteAlertsForDeletedResource } = createService();
+    const { service, alertLifecycleService } = createService();
 
     await service.deleteIdentity({
       ...buildDto(),
       scopeData: { scope: AccessScope.Project, orgId: ORG_ID, projectId: PROJECT_ID }
     });
 
-    expect(deleteAlertsForDeletedResource).toHaveBeenCalledWith(
-      { resourceType: RESOURCE_TYPE, resourceId: IDENTITY_ID },
-      TX
-    );
+    expectAlertsReapedIn(alertLifecycleService);
   });
 
   test.each([ProjectType.CertificateManager, ProjectType.PAM, ProjectType.AgentVault])(
@@ -149,7 +150,7 @@ describe("deleteIdentity alert cleanup", () => {
         vi.fn(() => query),
         { raw: vi.fn().mockResolvedValue(undefined) }
       ) as unknown as Knex;
-      const { service, identityDAL, deleteAlertsForDeletedResource } = createService({ projectType, tx });
+      const { service, identityDAL, alertLifecycleService } = createService({ projectType, tx });
       await expect(
         service.deleteIdentity({
           ...buildDto(),
@@ -157,13 +158,13 @@ describe("deleteIdentity alert cleanup", () => {
         })
       ).rejects.toThrow("must keep at least one admin");
       expect(identityDAL.deleteById).not.toHaveBeenCalled();
-      expect(deleteAlertsForDeletedResource).not.toHaveBeenCalled();
+      expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
       expect(query.toSQL().bindings).toContain("identity-membership");
     }
   );
 
   test("delete protection stops the delete before anything is reaped", async () => {
-    const { service, deleteAlertsForDeletedResource } = createService({
+    const { service, alertLifecycleService } = createService({
       existingIdentity: { id: IDENTITY_ID, name: "ident", hasDeleteProtection: true }
     });
 
@@ -171,15 +172,15 @@ describe("deleteIdentity alert cleanup", () => {
       "Cannot delete identity while delete protection is enabled"
     );
 
-    expect(deleteAlertsForDeletedResource).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
   });
 
   test("an identity outside the actor's org is not found, and nothing is reaped", async () => {
-    const { service, deleteAlertsForDeletedResource } = createService({ existingIdentity: null });
+    const { service, alertLifecycleService } = createService({ existingIdentity: null });
 
     await expect(service.deleteIdentity(buildDto())).rejects.toThrow(`Identity with id ${IDENTITY_ID} not found`);
 
-    expect(deleteAlertsForDeletedResource).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
   });
 });
 
@@ -193,12 +194,12 @@ describe("instance admin identities are protected on the v2 surface", () => {
   });
 
   test("delete is refused for a non instance admin actor, and nothing is reaped", async () => {
-    const { service, identityDAL, deleteAlertsForDeletedResource } = createService();
+    const { service, identityDAL, alertLifecycleService } = createService();
 
     await expect(service.deleteIdentity(buildDto())).rejects.toThrow(INSTANCE_ADMIN_ERROR);
 
     expect(identityDAL.deleteById).not.toHaveBeenCalled();
-    expect(deleteAlertsForDeletedResource).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
   });
 
   test("update is refused for a non instance admin actor", async () => {
@@ -229,12 +230,12 @@ describe("instance admin identities are protected on the v2 surface", () => {
   });
 
   test("an out-of-scope instance admin identity is not found, not refused as privileged", async () => {
-    const { service, identityDAL, deleteAlertsForDeletedResource } = createService({ existingIdentity: null });
+    const { service, identityDAL, alertLifecycleService } = createService({ existingIdentity: null });
 
     await expect(service.deleteIdentity(buildDto())).rejects.toThrow(`Identity with id ${IDENTITY_ID} not found`);
 
     expect(identityDAL.deleteById).not.toHaveBeenCalled();
-    expect(deleteAlertsForDeletedResource).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
   });
 
   test("an out-of-scope instance admin identity is not found on update either", async () => {

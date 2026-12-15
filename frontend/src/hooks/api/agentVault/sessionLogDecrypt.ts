@@ -67,6 +67,16 @@ const SessionLogRecordsSchema = z.array(
     service: z.string().nullable(),
     accessBundle: z.string().nullable(),
     serviceType: z.string().nullish(),
+    via: z.string().max(64).optional().catch(undefined),
+    client: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        host: z.string().nullable(),
+        key: z.string().nullable()
+      })
+      .optional()
+      .catch(undefined),
     // A malformed detail drops only the detail. Failing the parse would hide the whole chunk.
     mcp: z
       .object({

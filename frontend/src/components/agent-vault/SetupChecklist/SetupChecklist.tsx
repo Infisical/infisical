@@ -23,18 +23,31 @@ type Props = {
 export const SetupChecklist = ({ progress }: Props) => {
   const openStep = useOpenAgentVaultSetupStep(progress);
 
-  const { hasProxy, hasConnectedProxy, newestBundle, hasService, hasSession, completedCount } =
-    progress;
+  const {
+    hasProxy,
+    hasMcpGateway,
+    hasConnectedProxyOrMcpGateway,
+    newestBundle,
+    hasService,
+    hasSession,
+    completedCount
+  } = progress;
+
+  let proxyStepDescription =
+    "Use a proxy for agents, or an MCP gateway for apps like Claude and ChatGPT.";
+  if (!hasConnectedProxyOrMcpGateway && hasProxy)
+    proxyStepDescription =
+      "Waiting for your proxy to connect. Start it with its proxy token where agent traffic leaves your network.";
+  else if (!hasConnectedProxyOrMcpGateway && hasMcpGateway)
+    proxyStepDescription =
+      "Waiting for your MCP gateway to connect. Start it with its MCP gateway token.";
 
   const steps: Step[] = [
     {
       step: AgentVaultSetupStep.Proxy,
-      title: "Set Up a Proxy",
-      description:
-        hasProxy && !hasConnectedProxy
-          ? "Waiting for your proxy to connect. Start it with its proxy token where agent traffic leaves your network."
-          : "Agents send requests through a proxy, which attaches the credentials.",
-      isComplete: hasConnectedProxy
+      title: "Set Up a Proxy or MCP Gateway",
+      description: proxyStepDescription,
+      isComplete: hasConnectedProxyOrMcpGateway
     },
     {
       step: AgentVaultSetupStep.AccessBundle,

@@ -24,6 +24,7 @@ import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-pro
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { isOrphanedSession, isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
 import { TAgentVaultSessionStatsDALFactory } from "../agent-vault-session/agent-vault-session-stats-dal";
+import { AgentVaultProxyType, AgentVaultSessionSource } from "../agent-vault/agent-vault-enums";
 import { TAgentVaultSessionLogConfigDALFactory } from "./agent-vault-session-log-config-dal";
 import {
   AGENT_VAULT_SESSION_LOG_CHUNK_ID_TIME_TOLERANCE_MS,
@@ -182,6 +183,11 @@ export const agentVaultSessionLogServiceFactory = ({
 
     const session = await agentVaultSessionDAL.findOne({ id: sessionId, projectId: proxy.projectId });
     if (!session) throw sessionNotFound();
+    // An MCP gateway only ever carries apps' sessions and a proxy only agents', so any other pairing is a session this
+    // caller never served.
+    const servesSource =
+      proxy.type === AgentVaultProxyType.McpGateway ? AgentVaultSessionSource.App : AgentVaultSessionSource.Token;
+    if (session.source !== servesSource) throw sessionNotFound();
 
     const now = new Date();
     // Deleting the owner nulls it through the FK, which fires the update trigger, so updatedAt is when it happened.

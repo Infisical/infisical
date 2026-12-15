@@ -178,7 +178,7 @@ Run the agent in the foreground, as [infisical agent](/cli/reference#agent) does
   command="agent-vault"
 >
 
-Run [Agent Vault](/documentation/platform/agent-vault/overview), which lets AI agents call services such as LLM providers, GitHub, and Slack without holding the credentials. A proxy adds the real credential to each request the agent sends. Run the proxy with [infisical agent-vault proxy](/cli/reference#agent-vault-proxy), usually where agent traffic leaves your network, and launch agents through it with [infisical agent-vault run](/cli/reference#agent-vault-run). Create and revoke sessions on their own with [infisical agent-vault sessions create](/cli/reference#agent-vault-sessions-create) and [infisical agent-vault sessions revoke](/cli/reference#agent-vault-sessions-revoke). Upload skills for those agents with [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push), and list, download, and delete them with the other [infisical agent-vault skills](/cli/reference#agent-vault-skills) commands. Reach database and SSH services from an agent with [infisical agent-vault connect](/cli/reference#agent-vault-connect).
+Run [Agent Vault](/documentation/platform/agent-vault/overview), which lets AI agents call services such as LLM providers, GitHub, and Slack without holding the credentials. A proxy adds the real credential to each request the agent sends. Run the proxy with [infisical agent-vault proxy](/cli/reference#agent-vault-proxy), usually where agent traffic leaves your network, and launch agents through it with [infisical agent-vault run](/cli/reference#agent-vault-run). For apps that you don't run, such as Claude and ChatGPT, run an MCP gateway with [infisical agent-vault mcp-gateway](/cli/reference#agent-vault-mcp-gateway). Create and revoke sessions on their own with [infisical agent-vault sessions create](/cli/reference#agent-vault-sessions-create) and [infisical agent-vault sessions revoke](/cli/reference#agent-vault-sessions-revoke). Upload skills for those agents with [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push), and list, download, and delete them with the other [infisical agent-vault skills](/cli/reference#agent-vault-skills) commands. Reach database and SSH services from an agent with [infisical agent-vault connect](/cli/reference#agent-vault-connect).
 
 `av` is an alias, so `infisical av run` works wherever `infisical agent-vault run` does.
 
@@ -220,6 +220,35 @@ Start the proxy with its proxy token. You can run the proxy on as many machines 
 To accept SOCKS5 connections from sandbox providers such as E2B, pass `--socks5-port` and `--socks5-tls-name`. Learn more about [the SOCKS5 port](/documentation/platform/agent-vault/socks5).
 
 You set the proxy's traffic policy, exceptions, and poll interval in Infisical, not with flags.
+
+</CLICommand>
+
+<CLICommand
+  id="agent-vault-mcp-gateway"
+  command="agent-vault mcp-gateway"
+  usage="[flags]"
+  flags={[
+    { name: "--data-dir", value: "<string>", type: "string", description: "The directory where the MCP gateway keeps a cache of its settings, if the directory is writable. The MCP gateway starts from the cache if it can't reach Infisical. Defaults to `~/.infisical/agent-vault-mcp-gateway`, or `/etc/infisical/agent-vault-mcp-gateway` when run as root. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_DATA_DIR`." },
+    { name: "--listen-host", value: "<string>", type: "string", description: "The host name or IP address the MCP gateway listens on, such as `127.0.0.1`, without a port. Defaults to all interfaces. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_LISTEN_HOST`." },
+    { name: "--log-file", value: "<string>", type: "string", description: "A file to also write logs to, as JSON lines. The file is appended to." },
+    { name: "--log-format", value: "<string>", type: "string", default: "console", description: "The format of the logs written to stderr: `console` or `json`." },
+    { name: "--mcp-gateway-token", value: "<string>", type: "string", description: "The MCP gateway's token, which Infisical shows once when you create the MCP gateway or rotate its token. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN`, which keeps it off the command line." },
+    { name: "--port", value: "<int>", type: "int", default: "17324", description: "The port that apps connect to, on the address `--listen-host` sets. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_PORT`." },
+    { name: "--tls-cert", value: "<string>", type: "string", description: "A certificate for the public URL's host, to serve TLS with, as PEM text, PEM encoded as base64, or the path to a PEM file. Required unless you pass `--tls-enabled=false`. Pass it with `--tls-key`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_CERT`." },
+    { name: "--tls-enabled", type: "bool", default: "true", description: "Serves TLS on the port. Pass `--tls-enabled=false` to serve plain HTTP behind a TLS terminator, such as a reverse proxy or a tunnel. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_ENABLED`." },
+    { name: "--tls-key", value: "<string>", type: "string", description: "The private key for `--tls-cert`, in the same formats. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY`, which keeps the key off the command line." },
+  ]}
+  examples={[
+    { title: "Start an MCP gateway behind a TLS terminator", code: "INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> infisical agent-vault mcp-gateway --tls-enabled=false" },
+    { title: "Serve TLS with your own certificate", code: "INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY=./mcp-key.pem infisical agent-vault mcp-gateway --port=443 --tls-cert=./mcp.pem" },
+  ]}
+>
+
+Run an Agent Vault [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) in the foreground. Apps that you don't run, such as Claude and ChatGPT, connect to it as an MCP server, and each member signs in to Infisical from the app. The MCP gateway attaches each MCP service's credential, so the app never holds it.
+
+Start the MCP gateway with its token. Each time it starts, it loads its settings from Infisical. If it can't reach Infisical, it retries for 60 seconds, then starts from the cache in `--data-dir` if there is one, or exits.
+
+You set the MCP gateway's public URL and poll interval in Infisical, not with flags.
 
 </CLICommand>
 
