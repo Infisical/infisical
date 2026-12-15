@@ -8,6 +8,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 
+import { PageTitle } from "@app/components/PageTitle";
 import type { AdminIntegrationsConfig } from "@app/hooks/api/admin/types";
 
 import { failed, toast } from "../../access/toast";
@@ -214,6 +215,7 @@ export const IntegrationsPage = () => {
   if (error) throw error;
   return (
     <Stack gap={24}>
+      <PageTitle title="Integrations" />
       <PageHeader
         title="Integrations"
         description="Instance-wide credentials for workflow integrations."

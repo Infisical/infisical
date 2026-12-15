@@ -21,6 +21,7 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
   ProjectPermissionSub
@@ -430,7 +431,7 @@ const IntegrationDetails = ({
   );
 };
 
-export const IntegrationDetailsByIDPage = () => {
+const IntegrationDetailsByIDPageContent = () => {
   const { integrationId } = useParams({ from: route });
   const { orgId, projectId } = useProjectScope();
   const go = useGo();
@@ -469,3 +470,10 @@ export const IntegrationDetailsByIDPage = () => {
     );
   return <IntegrationDetails integration={integration} orgId={orgId} projectId={projectId} />;
 };
+
+export const IntegrationDetailsByIDPage = () => (
+  <>
+    <PageTitle title="Integration details" />
+    <IntegrationDetailsByIDPageContent />
+  </>
+);

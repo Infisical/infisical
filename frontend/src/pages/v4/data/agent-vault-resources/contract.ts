@@ -6,12 +6,14 @@ import type {
   useCreateAgentVaultOauthAuthorization,
   useCreateAgentVaultAccessBundle,
   useCreateAgentVaultHook,
+  useCreateAgentVaultMcpGateway,
   useCreateAgentVaultProxy,
   useCreateAgentVaultService,
   useCreateAgentVaultSkill,
   useCreateAgentVaultVariable,
   useDeleteAgentVaultAccessBundle,
   useDeleteAgentVaultHook,
+  useDeleteAgentVaultMcpGateway,
   useDeleteAgentVaultPersonalValues,
   useDeleteAgentVaultProxy,
   useDeleteAgentVaultService,
@@ -23,11 +25,14 @@ import type {
   useRestoreAgentVaultSkillVersion,
   useRevealAgentVaultVariableValue,
   useRevokeAgentVaultGrants,
+  useRevokeAgentVaultMcpGatewayAccess,
   useRevokeAgentVaultProxyAccess,
+  useRotateAgentVaultMcpGatewayToken,
   useRotateAgentVaultProxyToken,
   useSetAgentVaultPersonalValues,
   useUpdateAgentVaultAccessBundle,
   useUpdateAgentVaultHook,
+  useUpdateAgentVaultMcpGateway,
   useUpdateAgentVaultProxy,
   useUpdateAgentVaultService,
   useUpdateAgentVaultSkill,
@@ -38,12 +43,14 @@ import type {
   useGetAgentVaultAccessBundle,
   useGetAgentVaultHook,
   useGetAgentVaultOauthAuthorization,
+  useGetAgentVaultService,
   useGetAgentVaultSkill,
   useGetAgentVaultSkillVersion,
   useListAgentVaultAccessBundles,
   useListAgentVaultHooks,
   useListAgentVaultAccessBundleSkills,
   useListAllAgentVaultServicesRequiringSetup,
+  useListAgentVaultMcpGateways,
   useListAgentVaultProxies,
   useListAgentVaultServices,
   useListAgentVaultSkills,
@@ -94,6 +101,7 @@ export type AgentVaultResourcesAdapter = {
   useRevokeGrants: ProjectMutationOf<typeof useRevokeAgentVaultGrants>;
 
   useServices: QueryOf<typeof useListAgentVaultServices>;
+  useService: QueryOf<typeof useGetAgentVaultService>;
   useHooks: QueryOf<typeof useListAgentVaultHooks>;
   useHook: QueryOf<typeof useGetAgentVaultHook>;
   useCreateHook: ProjectMutationOf<typeof useCreateAgentVaultHook>;
@@ -145,4 +153,11 @@ export type AgentVaultResourcesAdapter = {
   useRotateProxyToken: ProjectMutationOf<typeof useRotateAgentVaultProxyToken>;
   useRevokeProxyAccess: ProjectMutationOf<typeof useRevokeAgentVaultProxyAccess>;
   useProxyCa: V4Mutation<string, TAgentVaultProxyCa>;
+
+  useMcpGateways: QueryOf<typeof useListAgentVaultMcpGateways>;
+  useCreateMcpGateway: ProjectMutationOf<typeof useCreateAgentVaultMcpGateway>;
+  useUpdateMcpGateway: ProjectMutationOf<typeof useUpdateAgentVaultMcpGateway>;
+  useDeleteMcpGateway: ProjectMutationOf<typeof useDeleteAgentVaultMcpGateway>;
+  useRotateMcpGatewayToken: ProjectMutationOf<typeof useRotateAgentVaultMcpGatewayToken>;
+  useRevokeMcpGatewayAccess: ProjectMutationOf<typeof useRevokeAgentVaultMcpGatewayAccess>;
 };

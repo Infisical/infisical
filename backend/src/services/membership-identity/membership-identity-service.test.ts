@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { AccessScope, ProjectType } from "@app/db/schemas";
 import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
 
 import { membershipIdentityServiceFactory } from "./membership-identity-service";
@@ -48,7 +49,8 @@ const createService = ({
   const bumpIdentityRevocationVersion = vi.fn().mockResolvedValue(undefined);
   const insertOrgMembershipRevocationMarker = vi.fn().mockResolvedValue(undefined);
   const removeOrgMembershipRevocationMarkers = vi.fn().mockResolvedValue(undefined);
-  const deleteAlertsForResource = vi.fn().mockResolvedValue(0);
+  const alertLifecycleService = new FakeAlertLifecycleService();
+  const alertTransaction = vi.spyOn(alertLifecycleService, "within");
   const lockActorsForOrgAccess = vi.fn().mockResolvedValue(undefined);
   const membershipWrites = {
     lockOrgAccess: vi.fn().mockResolvedValue(undefined),
@@ -171,7 +173,7 @@ const createService = ({
       sortedSetRangeByScore: vi.fn().mockResolvedValue([]),
       incrementSeededWithExpiry: vi.fn().mockResolvedValue(1)
     } as never,
-    alertService: { deleteAlertsForResource } as never,
+    alertLifecycleService,
     identityAccessTokenService: {
       insertOrgMembershipRevocationMarker,
       removeOrgMembershipRevocationMarkers,
@@ -187,7 +189,8 @@ const createService = ({
     bumpIdentityRevocationVersion,
     insertOrgMembershipRevocationMarker,
     removeOrgMembershipRevocationMarkers,
-    deleteAlertsForResource,
+    alertLifecycleService,
+    alertTransaction,
     lockActorsForOrgAccess,
     revokeActorsInOrgs,
     createAuditLog,
@@ -267,29 +270,27 @@ describe("deleteMembership alert cleanup", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("removing an org membership reaps the identity's alerts across the whole org", async () => {
-    const { service, membershipWrites, deleteAlertsForResource } = createService();
+    const { service, membershipWrites, alertLifecycleService, alertTransaction } = createService();
 
     await service.deleteMembership(buildDto());
 
     // No projectId: the identity leaves the org entirely, so its project-scoped alerts here go too.
-    expect(deleteAlertsForResource).toHaveBeenCalledTimes(1);
-    expect(deleteAlertsForResource).toHaveBeenCalledWith(
-      {
-        orgId: SUB_ORG_ID,
-        resourceType: "identity.authentication",
-        resourceId: IDENTITY_ID
-      },
-      expect.anything()
-    );
+    expect(alertLifecycleService.deletedForResource).toHaveLength(1);
+    expect(alertLifecycleService.deletedForResource[0]).toMatchObject({
+      orgId: SUB_ORG_ID,
+      resourceType: "identity.authentication",
+      resourceId: IDENTITY_ID
+    });
+    expect(alertLifecycleService.deletedForResource[0].projectId).toBeUndefined();
     // Reaped at the end of the transaction: the write locks it takes on the org-wide alerts table
     // must not be held across the membership work that precedes it.
-    expect(deleteAlertsForResource.mock.invocationCallOrder[0]).toBeGreaterThan(
+    expect(alertTransaction.mock.invocationCallOrder[0]).toBeGreaterThan(
       membershipWrites.removeMembers.mock.invocationCallOrder[0]
     );
   });
 
   test("removing a project membership reaps only that project's alerts", async () => {
-    const { service, deleteAlertsForResource } = createService();
+    const { service, alertLifecycleService } = createService();
 
     await service.deleteMembership({
       ...buildDto(),
@@ -297,16 +298,13 @@ describe("deleteMembership alert cleanup", () => {
     });
 
     // The identity still exists in the org, so its org-scoped alert must survive.
-    expect(deleteAlertsForResource).toHaveBeenCalledTimes(1);
-    expect(deleteAlertsForResource).toHaveBeenCalledWith(
-      {
-        orgId: SUB_ORG_ID,
-        projectId: PROJECT_ID,
-        resourceType: "identity.authentication",
-        resourceId: IDENTITY_ID
-      },
-      expect.anything()
-    );
+    expect(alertLifecycleService.deletedForResource).toHaveLength(1);
+    expect(alertLifecycleService.deletedForResource[0]).toMatchObject({
+      orgId: SUB_ORG_ID,
+      projectId: PROJECT_ID,
+      resourceType: "identity.authentication",
+      resourceId: IDENTITY_ID
+    });
   });
 });
 

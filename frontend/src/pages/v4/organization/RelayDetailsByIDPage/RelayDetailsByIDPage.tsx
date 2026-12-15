@@ -34,6 +34,7 @@ import { useParams } from "@tanstack/react-router";
 import { format, formatDistanceToNow } from "date-fns";
 import { BanIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionSubjects,
   OrgRelayPermissionActions
@@ -342,7 +343,7 @@ const AuthenticationCard = ({
   );
 };
 
-export const RelayDetailsByIDPage = () => {
+const RelayDetailsByIDPageContent = () => {
   const scope = useOrgPageScope();
   const { relayId } = useParams({
     from: v4Path("/organizations/$orgId/networking/relays/$relayId")
@@ -508,3 +509,10 @@ export const RelayDetailsByIDPage = () => {
     </Stack>
   );
 };
+
+export const RelayDetailsByIDPage = () => (
+  <>
+    <PageTitle title="Relay" />
+    <RelayDetailsByIDPageContent />
+  </>
+);
