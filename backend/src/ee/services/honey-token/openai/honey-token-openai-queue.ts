@@ -1,5 +1,3 @@
-import { AxiosError } from "axios";
-
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
@@ -14,7 +12,8 @@ import {
   getOpenAIErrorMessage,
   getOpenAIProjectApiKey,
   listOpenAIProjectApiKeys,
-  lockDownOpenAIProject
+  lockDownOpenAIProject,
+  OpenAIRequestError
 } from "./honey-token-openai-fns";
 import {
   checkOpenAIHoneyTokenProject,
@@ -166,7 +165,7 @@ export const honeyTokenOpenAIQueueFactory = ({
       await honeyTokenDAL
         .setLastCheckError(
           honeyTokenIds.filter((id) => !finishedHoneyTokenIds.has(id)),
-          error instanceof AxiosError
+          error instanceof OpenAIRequestError
             ? `Infisical could not check this honey token in OpenAI: ${getOpenAIErrorMessage(error)}`
             : UNEXPECTED_CHECK_FAILURE_REASON
         )

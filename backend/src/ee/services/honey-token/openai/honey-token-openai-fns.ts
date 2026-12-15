@@ -29,16 +29,43 @@ const RATE_LIMIT_UPDATE_CONCURRENCY = 5;
 
 type TOpenAIErrorBody = { error?: { message?: string; code?: string | null } };
 
-const getErrorBody = (error: unknown): TOpenAIErrorBody["error"] | undefined => {
-  if (error instanceof AxiosError) {
+// An Axios error carries its request, and with it the admin API key in the Authorization header, and loggers print
+// errors whole. Every call below goes through $openai, so only the status and OpenAI's own error leave this module.
+export class OpenAIRequestError extends Error {
+  status?: number;
+
+  body?: TOpenAIErrorBody["error"];
+
+  constructor(error: AxiosError) {
     const data = error.response?.data as TOpenAIErrorBody | undefined;
-    if (data && typeof data === "object" && data.error) return data.error;
+    const body = data && typeof data === "object" ? data.error : undefined;
+    super(body?.message || error.message);
+    this.name = "OpenAIRequestError";
+    this.status = error.response?.status;
+    this.body = body;
   }
-  return undefined;
+}
+
+const $safely = async <T>(call: () => Promise<T>) => {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof AxiosError) throw new OpenAIRequestError(error);
+    throw error;
+  }
 };
 
+const $openai = {
+  get: <T>(...args: Parameters<typeof request.get>) => $safely(() => request.get<T>(...args)),
+  post: <T>(...args: Parameters<typeof request.post>) => $safely(() => request.post<T>(...args)),
+  delete: (...args: Parameters<typeof request.delete>) => $safely(() => request.delete(...args))
+};
+
+const getErrorBody = (error: unknown): TOpenAIErrorBody["error"] | undefined =>
+  error instanceof OpenAIRequestError ? error.body : undefined;
+
 export const getOpenAIErrorStatus = (error: unknown) =>
-  error instanceof AxiosError ? error.response?.status : undefined;
+  error instanceof OpenAIRequestError ? error.status : undefined;
 
 export const isOpenAIProjectArchivedError = (error: unknown) => getErrorBody(error)?.code === "project_archived";
 
@@ -71,7 +98,7 @@ const $listAll = async <T>(adminApiKey: string, url: string, label: string) => {
 
   for (let page = 0; page < MAX_PAGES; page += 1) {
     // eslint-disable-next-line no-await-in-loop
-    const { data } = await request.get<TOpenAIList<T>>(url, {
+    const { data } = await $openai.get<TOpenAIList<T>>(url, {
       ...$requestOptions(adminApiKey),
       params: { limit: MAX_PAGE_SIZE, ...(after ? { after } : {}) }
     });
@@ -86,7 +113,7 @@ const $listAll = async <T>(adminApiKey: string, url: string, label: string) => {
 };
 
 export const getOpenAIProject = async (adminApiKey: string, projectId: string) => {
-  const { data } = await request.get<TOpenAIProject>($projectUrl(projectId), $requestOptions(adminApiKey));
+  const { data } = await $openai.get<TOpenAIProject>($projectUrl(projectId), $requestOptions(adminApiKey));
   return data;
 };
 
@@ -106,7 +133,7 @@ export const listOpenAIHoneyTokenProjects = async (adminApiKey: string) =>
     .map((project) => ({ id: project.id, name: project.name as string }));
 
 export const createOpenAIProject = async (adminApiKey: string, name: string) => {
-  const { data } = await request.post<TOpenAIProject>(
+  const { data } = await $openai.post<TOpenAIProject>(
     `${OPENAI_API_BASE_URL}/organization/projects`,
     { name },
     $requestOptions(adminApiKey)
@@ -138,7 +165,7 @@ export const lockDownOpenAIProject = async (adminApiKey: string, projectId: stri
       batch.map(async (rateLimit) => {
         const body = Object.fromEntries($nonZeroLimitFields(rateLimit).map(([field]) => [field, 0]));
         try {
-          await request.post(`${$projectUrl(projectId)}/rate_limits/${encodeURIComponent(rateLimit.id)}`, body, {
+          await $openai.post(`${$projectUrl(projectId)}/rate_limits/${encodeURIComponent(rateLimit.id)}`, body, {
             ...$requestOptions(adminApiKey)
           });
         } catch (error) {
@@ -160,7 +187,7 @@ export const createOpenAIHoneyTokenServiceAccount = async (
   projectId: string
 ): Promise<TOpenAIHoneyTokenDecryptedCredentials> => {
   try {
-    const { data } = await request.post<TOpenAIServiceAccountCreateResponse>(
+    const { data } = await $openai.post<TOpenAIServiceAccountCreateResponse>(
       `${$projectUrl(projectId)}/service_accounts`,
       {
         name: `${OPENAI_HONEY_TOKEN_SERVICE_ACCOUNT_PREFIX}${crypto.randomBytes(8).toString("hex")}`,
@@ -189,7 +216,7 @@ export const deleteOpenAIHoneyTokenServiceAccount = async (
   serviceAccountId: string
 ) => {
   try {
-    await request.delete(`${$projectUrl(projectId)}/service_accounts/${encodeURIComponent(serviceAccountId)}`, {
+    await $openai.delete(`${$projectUrl(projectId)}/service_accounts/${encodeURIComponent(serviceAccountId)}`, {
       ...$requestOptions(adminApiKey)
     });
   } catch (error) {
@@ -223,7 +250,7 @@ export const findOpenAIProjectKeysNotFromHoneyTokens = (apiKeys: TOpenAIProjectA
 // it is confirmed here before it is treated as gone.
 export const getOpenAIProjectApiKey = async (adminApiKey: string, projectId: string, keyId: string) => {
   try {
-    const { data } = await request.get<TOpenAIProjectApiKey>(
+    const { data } = await $openai.get<TOpenAIProjectApiKey>(
       `${$projectUrl(projectId)}/api_keys/${encodeURIComponent(keyId)}`,
       $requestOptions(adminApiKey)
     );

@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { QueueJobs, QueueName } from "@app/queue";
 
 import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "../honey-token-enums";
+import { OpenAIRequestError } from "./honey-token-openai-fns";
 import { honeyTokenOpenAIQueueFactory } from "./honey-token-openai-queue";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -173,7 +174,7 @@ describe("OpenAI honey token poll", () => {
   });
 
   test("a poll that fails records why on its tokens before failing the job", async () => {
-    listOpenAIProjectApiKeys.mockRejectedValue(new AxiosError("timeout of 30000ms exceeded"));
+    listOpenAIProjectApiKeys.mockRejectedValue(new OpenAIRequestError(new AxiosError("timeout of 30000ms exceeded")));
     const harness = buildQueue([honeyToken("tok-a", "key_a")]);
 
     await expect(harness.poll()).rejects.toThrow("timeout");

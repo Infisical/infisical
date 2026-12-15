@@ -13,18 +13,27 @@ import { OpenAIHoneyTokenCreateConfigSchema } from "@app/ee/services/honey-token
 import { HONEY_TOKENS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { slugSchema } from "@app/server/lib/schemas";
+import { SECRET_NAME_MAX_LENGTH, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const CreateHoneyTokenBaseSchema = z.object({
-  projectId: z.string().trim(),
+  projectId: z.string().trim().max(36),
   name: slugSchema({ field: "name" }),
   description: z.string().trim().max(256).nullish(),
-  secretsMapping: z.record(z.string(), z.string().min(1)),
-  environment: z.string().trim(),
-  secretPath: z.string().trim().min(1)
+  secretsMapping: z.record(
+    z.string().max(64),
+    z
+      .string()
+      .min(1)
+      .refine(
+        (secretName) => [...secretName].length <= SECRET_NAME_MAX_LENGTH,
+        `Secret name must be ${SECRET_NAME_MAX_LENGTH} or fewer characters`
+      )
+  ),
+  environment: z.string().trim().max(64),
+  secretPath: z.string().trim().min(1).max(1000)
 });
 
 const HoneyTokenResponseSchema = HoneyTokensSchema.pick({

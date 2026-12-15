@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { QueueJobs, QueueName } from "@app/queue";
 
 import { HoneyTokenManagedBy } from "../honey-token-enums";
+import { OpenAIRequestError } from "./honey-token-openai-fns";
 import { honeyTokenOpenAIProviderHooksFactory } from "./honey-token-openai-service";
 import { OpenAIHoneyTokenCreateConfigSchema } from "./honey-token-openai-types";
 
@@ -139,13 +140,15 @@ describe("OpenAI honey token create", () => {
 
   test("refuses an archived project before creating a key", async () => {
     listOpenAIProjectApiKeys.mockRejectedValue(
-      new AxiosError("archived", "400", undefined, undefined, {
-        status: 400,
-        statusText: "",
-        headers: {},
-        config: { headers: new AxiosHeaders() },
-        data: { error: { message: "Project is archived", code: "project_archived" } }
-      })
+      new OpenAIRequestError(
+        new AxiosError("archived", "400", undefined, undefined, {
+          status: 400,
+          statusText: "",
+          headers: {},
+          config: { headers: new AxiosHeaders() },
+          data: { error: { message: "Project is archived", code: "project_archived" } }
+        })
+      )
     );
 
     await expect(hooks.createCredentials(target, config)).rejects.toThrow("is archived");

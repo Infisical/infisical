@@ -7,10 +7,12 @@ import {
   createOpenAIHoneyTokenServiceAccount,
   createOpenAIProject,
   deleteOpenAIHoneyTokenServiceAccount,
+  getOpenAIProject,
   getOpenAIProjectApiKey,
   listOpenAIHoneyTokenProjects,
   listOpenAIProjectApiKeys,
   lockDownOpenAIProject,
+  OpenAIRequestError,
   toOpenAIHoneyTokenProjectName
 } from "./honey-token-openai-fns";
 
@@ -98,7 +100,20 @@ describe("lockDownOpenAIProject", () => {
     });
     post.mockRejectedValueOnce(openAIError(403, undefined, "insufficient permissions"));
 
-    await expect(lockDownOpenAIProject(ADMIN_KEY, PROJECT_ID)).rejects.toBeInstanceOf(AxiosError);
+    await expect(lockDownOpenAIProject(ADMIN_KEY, PROJECT_ID)).rejects.toBeInstanceOf(OpenAIRequestError);
+  });
+});
+
+describe("OpenAI request errors", () => {
+  test("keep the status and OpenAI's message but not the request, which carries the admin API key", async () => {
+    get.mockRejectedValueOnce(openAIError(401, "invalid_api_key", "Incorrect API key provided"));
+
+    const error = (await getOpenAIProject(ADMIN_KEY, PROJECT_ID).catch((err: unknown) => err)) as OpenAIRequestError;
+
+    expect(error).toBeInstanceOf(OpenAIRequestError);
+    expect(error.status).toBe(401);
+    expect(error.message).toBe("Incorrect API key provided");
+    expect(JSON.stringify({ ...error, stack: error.stack })).not.toContain(ADMIN_KEY);
   });
 });
 
