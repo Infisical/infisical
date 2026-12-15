@@ -4,17 +4,18 @@ import { ApiDocsTags, UNIVERSAL_AUTH } from "@app/lib/api-docs";
 import { writeLimit } from "@app/server/config/rateLimiter";
 
 import { TAccessTokenService } from "../services/dependencies";
-import { readClientCertificateHeader } from "./client-certificate-header";
+import { readClientCertificateHeader, TClientCertificateHeaderKeys } from "./client-certificate-header";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 
 export type TIdentityAccessTokenRouterServices = {
   accessTokenService: Pick<TAccessTokenService, "renew" | "revoke">;
+  clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
 };
 
 // Mounted at /api/v1/auth beside the legacy auth routers.
 export const registerIdentityAccessTokenRouter = async (
   server: FastifyZodProvider,
-  { accessTokenService }: TIdentityAccessTokenRouterServices
+  { accessTokenService, clientCertificateHeaderKeys }: TIdentityAccessTokenRouterServices
 ) => {
   server.route({
     url: "/token/renew",
@@ -37,7 +38,7 @@ export const registerIdentityAccessTokenRouter = async (
     handler: async (req) => {
       const { accessToken, expiresIn, accessTokenMaxTTL } = await accessTokenService.renew({
         accessToken: req.body.accessToken,
-        clientCertificate: readClientCertificateHeader(req.headers)
+        clientCertificate: readClientCertificateHeader(req.headers, clientCertificateHeaderKeys)
       });
       return {
         accessToken,

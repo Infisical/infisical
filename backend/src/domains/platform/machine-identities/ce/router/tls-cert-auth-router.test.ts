@@ -15,8 +15,7 @@ const CERT_HEADER = "x-identity-tls-cert-auth-client-cert";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({
-    OTEL_TELEMETRY_COLLECTION_ENABLED: false,
-    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY: "x-identity-tls-cert-auth-client-cert"
+    OTEL_TELEMETRY_COLLECTION_ENABLED: false
   }),
   getOriginalConfig: () => ({})
 }));
@@ -35,7 +34,8 @@ const buildServer = async (login: () => Promise<unknown>) => {
     auditLogRecorderService: { record: vi.fn() },
     actorContextService: { system: vi.fn().mockResolvedValue(SYSTEM_CONTEXT) },
     telemetry: { record: vi.fn() },
-    loginTelemetry: { recordLogin: vi.fn() }
+    loginTelemetry: { recordLogin: vi.fn() },
+    clientCertificateHeaderKeys: { leafHeaderKey: CERT_HEADER }
   };
   await app.register(registerTlsCertAuthRouter as never, { prefix: "/api/v1/auth", ...deps });
   await app.ready();

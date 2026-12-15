@@ -9,6 +9,7 @@ import type { TActorOrg } from "@app/domains/lib/actor-context";
 import {
   readClientCertificateHeader,
   type TAccessTokenService,
+  type TClientCertificateHeaderKeys,
   type TIdentityAccessTokenJwtPayload
 } from "@app/domains/platform/machine-identities/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
@@ -253,6 +254,7 @@ export const injectIdentity = fp(
       sessionService: TSessionService;
       scimService: Pick<TScimService, "checkToken">;
       accessTokenService: Pick<TAccessTokenService, "validate">;
+      clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
     }
   ) => {
     server.decorateRequest("auth");
@@ -427,7 +429,7 @@ export const injectIdentity = fp(
           const identity = await opt.accessTokenService.validate({
             token,
             ipAddress: req.realIp,
-            clientCertificate: readClientCertificateHeader(req.headers)
+            clientCertificate: readClientCertificateHeader(req.headers, opt.clientCertificateHeaderKeys)
           });
           const isInstanceAdmin = await server.services.instanceConfigService.isInstanceAdminIdentity(
             identity.identityId

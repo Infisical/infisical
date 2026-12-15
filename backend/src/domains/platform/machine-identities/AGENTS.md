@@ -22,7 +22,9 @@ identity delete, because their transaction also runs legacy project access revoc
   mapped. A refused lockout lock is `RateLimitedError` "Failed to acquire lock: rate limit exceeded" (429).
 - **Config comes through `TMachineIdentitiesConfig`** (`AUTH_SECRET`, `MAX_MACHINE_IDENTITY_TOKEN_AGE`,
   `LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT`, `OTEL_TELEMETRY_COLLECTION_ENABLED`, `SALT_ROUNDS`,
-  `SITE_URL`), never `getConfig()`.
+  `SITE_URL`, and the TLS client certificate header keys `IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY` and
+  `IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY`, which callers outside the domain read from
+  `clientCertificateHeaderKeys`), never `getConfig()`.
 - **The identity credential alert** (`ce/services/alert-provider/provider.ts`, expiring UA client secrets and Token
   Auth tokens, and auth method changes) is `MachineIdentitiesModule.alertProvider`, registered in `createDomains`. Its
   scans read through `CredentialAlertStore`; users, projects and memberships come from their owners' services.

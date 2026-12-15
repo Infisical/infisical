@@ -21,6 +21,7 @@ import type {
   TTokenAuthService,
   TUniversalAuthService
 } from "../services/dependencies";
+import { TClientCertificateHeaderKeys } from "./client-certificate-header";
 
 // Login telemetry is keyed by the identity (`identity-<id>`), not the request's actor. Fire and forget.
 export type TIdentityLoginTelemetry = {
@@ -43,6 +44,7 @@ export type TMachineIdentitiesRouterDeps = {
   oidcAuthService: TOidcAuthService;
   spiffeAuthService: TSpiffeAuthService;
   tlsCertAuthService: TTlsCertAuthService;
+  clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
   ldapAuthService: TLdapAuthService;
   auditLogRecorderService: TAuditLogRecorderService;
   // Login routes have no request actor: their audits are recorded on a system context for the identity's org.

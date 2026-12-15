@@ -123,7 +123,7 @@ export const registerTlsCertAuthRouter = async (server: FastifyZodProvider, deps
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
-        const clientCertificate = readClientCertificateHeader(req.headers);
+        const clientCertificate = readClientCertificateHeader(req.headers, deps.clientCertificateHeaderKeys);
         if (!clientCertificate) {
           throw new RuleViolationError({ message: "Missing TLS certificate in header" });
         }

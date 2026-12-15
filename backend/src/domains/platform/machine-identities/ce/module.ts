@@ -49,6 +49,7 @@ import { RevocationCache } from "./data-access/revocation-cache";
 import { SpiffeKidMissCache } from "./data-access/spiffe-kid-miss-cache";
 import { TokenUsesCache } from "./data-access/token-uses-cache";
 import { TrustedIpCache } from "./data-access/trusted-ip-cache";
+import { TClientCertificateHeaderKeys } from "./router/client-certificate-header";
 import { AccessTokenService } from "./services/access-tokens/service";
 import { IdentityCredentialAlertProvider } from "./services/alert-provider/provider";
 import { AliCloudAuthService } from "./services/alicloud-auth/service";
@@ -125,7 +126,7 @@ export { registerOciAuthRouter } from "./router/oci-auth-router";
 export { registerJwtAuthRouter } from "./router/jwt-auth-router";
 export { registerKubernetesAuthRouter } from "./router/kubernetes-auth-router";
 export { registerOidcAuthRouter } from "./router/oidc-auth-router";
-export { readClientCertificateHeader } from "./router/client-certificate-header";
+export { readClientCertificateHeader, type TClientCertificateHeaderKeys } from "./router/client-certificate-header";
 export {
   registerIdentityAccessTokenRouter,
   type TIdentityAccessTokenRouterServices
@@ -205,6 +206,8 @@ export type TMachineIdentitiesConfig = {
   siteUrl?: string;
   // Kubernetes Auth logs each login on Infisical Cloud.
   isCloud: boolean;
+  // Where TLS Certificate Auth reads the client certificate a TLS-terminating proxy forwards.
+  clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
 };
 
 // Every auth method's store reads its own trusted IPs for token validation.
@@ -317,7 +320,10 @@ export class MachineIdentitiesModule {
 
   readonly accessTokenService: TAccessTokenService;
 
+  readonly clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
+
   constructor(private readonly deps: TMachineIdentitiesDeps) {
+    this.clientCertificateHeaderKeys = deps.config.clientCertificateHeaderKeys;
     const connection = poolStoreConnection(deps.db);
     this.stores = buildStores(connection);
     this.transactionRunner = new TransactionRunner<TMachineIdentitiesStores>(deps.db, (trx, locks) => ({

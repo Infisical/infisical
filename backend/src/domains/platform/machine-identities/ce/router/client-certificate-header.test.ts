@@ -7,17 +7,10 @@ import { readClientCertificateHeader } from "./client-certificate-header";
 const CERT_HEADER = "x-identity-tls-cert-auth-client-cert";
 const CHAIN_HEADER = "x-identity-tls-cert-auth-client-cert-chain";
 
-const configState = vi.hoisted(() => ({
-  leafHeaderKey: "x-identity-tls-cert-auth-client-cert",
-  chainHeaderKey: undefined as string | undefined
-}));
-
-vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({
-    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY: configState.leafHeaderKey,
-    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: configState.chainHeaderKey
-  })
-}));
+const configState: { leafHeaderKey: string; chainHeaderKey?: string } = {
+  leafHeaderKey: CERT_HEADER,
+  chainHeaderKey: undefined
+};
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -47,7 +40,7 @@ describe("readClientCertificateHeader", () => {
     const headers = {};
 
     // Action
-    const result = readClientCertificateHeader(headers);
+    const result = readClientCertificateHeader(headers, configState);
 
     // Assert
     expect(result).toBeUndefined();
@@ -58,7 +51,7 @@ describe("readClientCertificateHeader", () => {
     const urlEncoded = encodeURIComponent(`-----BEGIN CERTIFICATE-----\n${LEAF_BASE64}\n-----END CERTIFICATE-----`);
 
     // Action
-    const result = readClientCertificateHeader({ [CERT_HEADER]: urlEncoded });
+    const result = readClientCertificateHeader({ [CERT_HEADER]: urlEncoded }, configState);
 
     // Assert
     expect(result).toBe(urlEncoded);
@@ -69,7 +62,7 @@ describe("readClientCertificateHeader", () => {
     const headers = { [CERT_HEADER]: `:${LEAF_BASE64}:` };
 
     // Action
-    const result = readClientCertificateHeader(headers);
+    const result = readClientCertificateHeader(headers, configState);
 
     // Assert
     expect(splitPemChain(result ?? "").map((pem) => derOfPem(pem))).toEqual([Buffer.from(LEAF_BASE64, "base64")]);
@@ -84,7 +77,7 @@ describe("readClientCertificateHeader", () => {
     };
 
     // Action
-    const result = readClientCertificateHeader(headers);
+    const result = readClientCertificateHeader(headers, configState);
 
     // Assert
     expect(splitPemChain(result ?? "").map((pem) => derOfPem(pem))).toEqual([
@@ -101,7 +94,7 @@ describe("readClientCertificateHeader", () => {
     const headers = { [CERT_HEADER]: `:${LEAF_BASE64}:`, [CHAIN_HEADER]: `:${INTERMEDIATE_BASE64}:` };
 
     // Action
-    const result = readClientCertificateHeader(headers);
+    const result = readClientCertificateHeader(headers, configState);
 
     // Assert
     expect(splitPemChain(result ?? "")).toHaveLength(2);
@@ -112,7 +105,7 @@ describe("readClientCertificateHeader", () => {
     const headers = { [CERT_HEADER]: `:${LEAF_BASE64}:`, [CHAIN_HEADER]: `:${INTERMEDIATE_BASE64}:` };
 
     // Action
-    const result = readClientCertificateHeader(headers);
+    const result = readClientCertificateHeader(headers, configState);
 
     // Assert
     expect(splitPemChain(result ?? "")).toHaveLength(1);
@@ -124,7 +117,7 @@ describe("readClientCertificateHeader", () => {
     const headers = { [CERT_HEADER]: `:${LEAF_BASE64}:`, [CHAIN_HEADER]: "" };
 
     // Action
-    const result = readClientCertificateHeader(headers);
+    const result = readClientCertificateHeader(headers, configState);
 
     // Assert
     expect(splitPemChain(result ?? "")).toHaveLength(1);
@@ -140,7 +133,7 @@ describe("readClientCertificateHeader", () => {
     const headers = chain === undefined ? { [CERT_HEADER]: leaf } : { [CERT_HEADER]: leaf, [CHAIN_HEADER]: chain };
 
     // Action
-    const result = readClientCertificateHeader(headers);
+    const result = readClientCertificateHeader(headers, configState);
 
     // Assert
     expect(result).toBe(leaf);
@@ -151,7 +144,7 @@ describe("readClientCertificateHeader", () => {
     const cnf = AccessTokenClaims.certificateConfirmation(Buffer.from(LEAF_BASE64, "base64"));
 
     // Action
-    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: `:${LEAF_BASE64}:` });
+    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: `:${LEAF_BASE64}:` }, configState);
 
     // Assert
     expect(() =>
@@ -164,7 +157,7 @@ describe("readClientCertificateHeader", () => {
     const cnf = AccessTokenClaims.certificateConfirmation(Buffer.from(LEAF_BASE64, "base64"));
 
     // Action
-    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: ":not base64!:" });
+    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: ":not base64!:" }, configState);
 
     // Assert
     expect(() =>

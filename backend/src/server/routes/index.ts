@@ -4621,7 +4621,8 @@ export const registerRoutes = async (
     shouldForwardWritesToPrimaryInstance,
     sessionService,
     scimService: domains.userFederationEe.scimService,
-    accessTokenService
+    accessTokenService,
+    clientCertificateHeaderKeys: domains.machineIdentities.clientCertificateHeaderKeys
   });
   await server.register(injectAssumePrivilege);
   await server.register(injectActorContext);

@@ -111,6 +111,8 @@ export type TDomainDeps = {
     | "SECRETS_ACTIVATION_ORG_MAX_MEMBERS"
     | "MAX_MACHINE_IDENTITY_TOKEN_AGE"
     | "LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT"
+    | "IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY"
+    | "IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -559,7 +561,11 @@ export const createDomains = async (deps: TDomainDeps) => {
       isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED,
       saltRounds: deps.envConfig.SALT_ROUNDS,
       siteUrl: deps.envConfig.SITE_URL,
-      isCloud: deps.envConfig.isCloud
+      isCloud: deps.envConfig.isCloud,
+      clientCertificateHeaderKeys: {
+        leafHeaderKey: deps.envConfig.IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY,
+        chainHeaderKey: deps.envConfig.IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY
+      }
     }
   });
   alerting.registerProvider(machineIdentities.alertProvider);

@@ -47,6 +47,7 @@ export const buildMachineIdentitiesRouterDeps = (
     oidcAuthService: domains.machineIdentities.oidcAuthService,
     spiffeAuthService: domains.machineIdentities.spiffeAuthService,
     tlsCertAuthService: domains.machineIdentities.tlsCertAuthService,
+    clientCertificateHeaderKeys: domains.machineIdentities.clientCertificateHeaderKeys,
     ldapAuthService: domains.machineIdentities.ldapAuthService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     actorContextService,

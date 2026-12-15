@@ -25,7 +25,8 @@ const buildServer = async (renew: () => Promise<never>) => {
   await app.register(fastifyErrHandler);
   await app.register(registerIdentityAccessTokenRouter as never, {
     prefix: "/api/v1/auth",
-    accessTokenService: { renew: vi.fn().mockImplementation(renew), revoke: vi.fn() }
+    accessTokenService: { renew: vi.fn().mockImplementation(renew), revoke: vi.fn() },
+    clientCertificateHeaderKeys: {}
   });
   await app.ready();
   return app;

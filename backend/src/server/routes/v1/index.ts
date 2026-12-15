@@ -151,7 +151,8 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await authRouter.register(registerKubernetesAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerGcpAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerIdentityAccessTokenRouter, {
-        accessTokenService: domains.machineIdentities.accessTokenService
+        accessTokenService: domains.machineIdentities.accessTokenService,
+        clientCertificateHeaderKeys: domains.machineIdentities.clientCertificateHeaderKeys
       });
       await authRouter.register(registerAliCloudAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerAwsAuthRouter, machineIdentitiesRouterDeps);
