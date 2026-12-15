@@ -31,6 +31,7 @@ import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
+import { isInfisicalCloud } from "@app/helpers/platform";
 import { SsoMfaTrust } from "@app/hooks/api/organization/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
@@ -72,7 +73,7 @@ const upgradeDescriptions: Record<string, string> = {
   "Admin SSO Bypass": "Allow organization admins to sign in without single sign-on."
 };
 
-type SettingKey = EnforceAuthType | "bypass" | "mfaTrust";
+type SettingKey = EnforceAuthType | "bypass" | "mfaTrust" | "trustSsoEmails";
 
 const SettingRow = ({
   id,
@@ -336,6 +337,14 @@ export const EnforcementSection = ({
     });
   };
 
+  const handleTrustSsoEmailsToggle = async (value: boolean) => {
+    if (!currentOrg?.id) return;
+    await runSetting("trustSsoEmails", async () => {
+      await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, trustSsoEmails: value });
+      saved(`Successfully ${value ? "enabled" : "disabled"} skipping email verification`);
+    });
+  };
+
   const restricted = canEditSso ? undefined : RESTRICTED;
   const isAuthEnforced = currentOrg?.authEnforced ?? false;
   const isGoogleOAuthEnforced = currentOrg?.googleSsoAuthEnforced ?? false;
@@ -456,6 +465,17 @@ export const EnforcementSection = ({
             disabledReason={restricted}
             onChange={handleMfaTrustToggle}
           />
+          {!isInfisicalCloud() && (
+            <SettingRow
+              id="trust-sso-emails"
+              title="Skip email verification"
+              description="Members signing in through SAML or OIDC for the first time aren't sent a verification code. Turn this on only if your identity provider verifies every email address it sends."
+              checked={currentOrg?.trustSsoEmails ?? false}
+              pending={pendingKey === "trustSsoEmails"}
+              disabledReason={restricted}
+              onChange={handleTrustSsoEmailsToggle}
+            />
+          )}
         </FieldGroup>
       </Card>
 

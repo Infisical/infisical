@@ -454,6 +454,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsService,
     orgUserMembershipService: organizations.orgUserMembershipService,
     membershipService: accessControl.membershipService,
+    smtpHealth: deps.mailer,
     isCloud: deps.envConfig.isCloud
   });
   // User Federation EE syncs SSO group memberships through it.

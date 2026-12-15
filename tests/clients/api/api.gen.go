@@ -53825,6 +53825,9 @@ type UpdateOrganizationSsoSettingsJSONBody struct {
 
 	// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 	SsoMfaTrust *UpdateOrganizationSsoSettingsJSONBodySsoMfaTrust `json:"ssoMfaTrust,omitempty"`
+
+	// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+	TrustSsoEmails *bool `json:"trustSsoEmails,omitempty"`
 }
 
 // UpdateOrganizationSsoSettingsJSONBodySsoMfaTrust defines parameters for UpdateOrganizationSsoSettings.
@@ -63982,6 +63985,9 @@ type OidcCallbackParams struct {
 
 // UpdateOidcConfigJSONBody defines parameters for UpdateOidcConfig.
 type UpdateOidcConfigJSONBody struct {
+	// AdditionalScopes Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again.
+	AdditionalScopes *[]string `json:"additionalScopes,omitempty"`
+
 	// AllowedEmailDomains A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com). Example: 'example.com, *.acme.com'
 	AllowedEmailDomains *string `json:"allowedEmailDomains,omitempty"`
 
@@ -63999,6 +64005,9 @@ type UpdateOidcConfigJSONBody struct {
 
 	// DiscoveryURL The URL of the OIDC discovery endpoint.
 	DiscoveryURL *string `json:"discoveryURL,omitempty"`
+
+	// GroupsClaimName The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.
+	GroupsClaimName *string `json:"groupsClaimName,omitempty"`
 
 	// IsActive Whether to enable or disable this OIDC configuration.
 	IsActive *bool `json:"isActive,omitempty"`
@@ -64036,6 +64045,9 @@ type UpdateOidcConfigJSONBodyJwtSignatureAlgorithm string
 
 // CreateOidcConfigJSONBody defines parameters for CreateOidcConfig.
 type CreateOidcConfigJSONBody struct {
+	// AdditionalScopes Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again.
+	AdditionalScopes *[]string `json:"additionalScopes,omitempty"`
+
 	// AllowedEmailDomains A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com).
 	AllowedEmailDomains *string `json:"allowedEmailDomains,omitempty"`
 
@@ -64053,6 +64065,9 @@ type CreateOidcConfigJSONBody struct {
 
 	// DiscoveryURL The URL of the OIDC discovery endpoint.
 	DiscoveryURL *string `json:"discoveryURL,omitempty"`
+
+	// GroupsClaimName The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.
+	GroupsClaimName *string `json:"groupsClaimName,omitempty"`
 
 	// IsActive Whether to enable or disable this OIDC configuration.
 	IsActive bool `json:"isActive"`
@@ -110201,6 +110216,7 @@ type ListAdminOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                        string              `json:"slug"`
 			SsoMfaTrust                 *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails              *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                   time.Time           `json:"updatedAt"`
 			UserTokenExpiration         *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organizations"`
@@ -110264,6 +110280,7 @@ type DeleteAdminOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -131839,6 +131856,7 @@ type ListOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserJoinedAt                          time.Time           `json:"userJoinedAt"`
 			UserRole                              string              `json:"userRole"`
@@ -131966,6 +131984,7 @@ type ListAccessibleOrganizationsWithSubOrgsResponse struct {
 				Slug         string             `json:"slug"`
 				UserJoinedAt *time.Time         `json:"userJoinedAt,omitempty"`
 			} `json:"subOrganizations"`
+			TrustSsoEmails      *bool      `json:"trustSsoEmails,omitempty"`
 			UpdatedAt           time.Time  `json:"updatedAt"`
 			UserJoinedAt        *time.Time `json:"userJoinedAt,omitempty"`
 			UserTokenExpiration *string    `json:"userTokenExpiration,omitempty"`
@@ -132451,6 +132470,9 @@ type GetOrganizationSsoSettingsResponse struct {
 
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust GetOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
+
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
 }
@@ -132481,6 +132503,9 @@ type UpdateOrganizationSsoSettingsResponse struct {
 
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust UpdateOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
+
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
 }
@@ -132536,6 +132561,7 @@ type GetOrganizationByIdResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -132588,6 +132614,7 @@ type UpdateOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -146593,10 +146620,12 @@ func (c *ClientWithResponses) OidcCallbackWithResponse(ctx context.Context, para
 type DeleteOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -146622,12 +146651,14 @@ func (c *ClientWithResponses) DeleteOidcConfigWithResponse(ctx context.Context, 
 type GetOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ClientId               string             `json:"clientId"`
 		ClientSecret           string             `json:"clientSecret"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -146653,10 +146684,12 @@ func (c *ClientWithResponses) GetOidcConfigWithResponse(ctx context.Context, req
 type UpdateOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -146688,10 +146721,12 @@ func (c *ClientWithResponses) UpdateOidcConfigWithBodyWithResponse(ctx context.C
 type CreateOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -148535,6 +148570,7 @@ type CreateOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -148591,6 +148627,7 @@ type UpgradePrivilegeSystemResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -148689,6 +148726,7 @@ type DeleteOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -151099,6 +151137,7 @@ type ListUserOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organizations"`
