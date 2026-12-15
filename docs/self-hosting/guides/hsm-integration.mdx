@@ -237,7 +237,22 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
       </Step>
       <Step>
-        Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. You can also pass the variables in a `.env` file:
+        Generate an encryption key and an auth secret, and write them to a `.env` file that only you can read:
+
+        ```bash
+        touch .env && chmod 600 .env
+        echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+        echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+        ```
+
+        <Warning>
+          `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `.env` somewhere safe and outside the host: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+
+          Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+        </Warning>
+      </Step>
+      <Step>
+        Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
 
         ```bash
         docker run -p 80:8080 \
@@ -246,8 +261,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
           -e HSM_PIN="<your-hsm-device-pin>" \
           -e HSM_SLOT=<hsm-device-slot> \
           -e HSM_KEY_LABEL="<your-key-label>" \
-          -e ENCRYPTION_KEY="<>" \
-          -e AUTH_SECRET="<>" \
+          --env-file .env \
           -e DB_CONNECTION_URI="<>" \
           -e REDIS_URL="<>" \
           -e SITE_URL="<>" \
@@ -563,7 +577,22 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
       </Step>
       <Step>
-        Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set:
+        Generate an encryption key and an auth secret, and write them to a `.env` file that only you can read:
+
+        ```bash
+        touch .env && chmod 600 .env
+        echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+        echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+        ```
+
+        <Warning>
+          `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `.env` somewhere safe and outside the host: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+
+          Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+        </Warning>
+      </Step>
+      <Step>
+        Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
 
         ```bash
         docker run -p 80:8080 \
@@ -573,8 +602,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
           -e HSM_SLOT=0 \
           -e HSM_KEY_LABEL="hsm-key-label" \
           -e FORTANIX_PKCS11_CONFIG_PATH="/etc/fortanix-hsm/pkcs11.conf" \
-          -e ENCRYPTION_KEY="<>" \
-          -e AUTH_SECRET="<>" \
+          --env-file .env \
           -e DB_CONNECTION_URI="<>" \
           -e REDIS_URL="<>" \
           -e SITE_URL="<>" \
@@ -858,7 +886,22 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         Save the issuer CA certificate that signed the cluster CSR when you [initialized the cluster](https://docs.aws.amazon.com/cloudhsm/latest/userguide/initialize-cluster.html), usually `customerCA.crt`, to the host that runs Infisical. This guide saves it as `/aws-files/customerCA.crt`.
       </Step>
       <Step>
-        Run the Infisical container with the client folder and the certificate mounted, and the [HSM environment variables](#environment-variables) set. You can also pass the variables in a `.env` file:
+        Generate an encryption key and an auth secret, and write them to a `.env` file that only you can read:
+
+        ```bash
+        touch .env && chmod 600 .env
+        echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+        echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+        ```
+
+        <Warning>
+          `ENCRYPTION_KEY` and `AUTH_SECRET` protect every secret in your instance. Keep a copy of `.env` somewhere safe and outside the host: if you lose `ENCRYPTION_KEY`, you can't decrypt your data, even from a database backup. Don't commit the file to version control.
+
+          Run the command only once, before you first start Infisical. After the first start, you can only change `ENCRYPTION_KEY` by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+        </Warning>
+      </Step>
+      <Step>
+        Run the Infisical container with the client folder and the certificate mounted, and the [HSM environment variables](#environment-variables) set. The `--env-file` flag passes the encryption key and auth secret from your `.env` file:
 
         ```bash
         docker run -p 80:8080 \
@@ -868,8 +911,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
           -e HSM_PIN=CryptoUserUsername:CryptoUserPassword \
           -e HSM_SLOT=<hsm-device-slot> \
           -e HSM_KEY_LABEL=infisical-crypto-key \
-          -e ENCRYPTION_KEY="<>" \
-          -e AUTH_SECRET="<>" \
+          --env-file .env \
           -e DB_CONNECTION_URI="<>" \
           -e REDIS_URL="<>" \
           -e SITE_URL="<>" \
