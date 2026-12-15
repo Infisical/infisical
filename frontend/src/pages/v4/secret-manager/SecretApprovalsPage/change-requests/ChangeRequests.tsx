@@ -80,11 +80,15 @@ export const ChangeRequests = ({
   projectId,
   environmentName,
   hrefFor,
+  initialEnvironment,
+  initialSearch,
   onConfigurePolicies
 }: {
   projectId: string;
   environmentName: (slug: string) => string;
   hrefFor: (id: string, focusAutoApproval?: boolean) => string;
+  initialEnvironment?: string;
+  initialSearch?: string;
   onConfigurePolicies: () => void;
 }) => {
   const secrets = useV4Adapter("secrets");
@@ -92,8 +96,10 @@ export const ChangeRequests = ({
   const { user } = useV4Session();
   const { permission } = useProjectPermission(projectId);
   const [status, setStatus] = useState<"open" | "close">("open");
-  const [filters, setFilters] = useState<FilterBarFilter[]>([]);
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<FilterBarFilter[]>(
+    initialEnvironment ? [{ field: "environment", values: [initialEnvironment] }] : []
+  );
+  const [search, setSearch] = useState(initialSearch ?? "");
   const [debouncedSearch] = useDebounce(search.trim());
   const [sort, setSort] = useState<{ columnId: string; direction: "asc" | "desc" }>();
   const [page, setPage] = useState(1);

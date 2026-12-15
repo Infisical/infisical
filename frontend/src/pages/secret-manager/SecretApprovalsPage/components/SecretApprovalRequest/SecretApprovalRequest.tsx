@@ -128,10 +128,13 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   const navigate = useNavigate({
     from: ROUTE_PATHS.SecretManager.ApprovalPage.path
   });
+  const search = useSearch({
+    from: ROUTE_PATHS.SecretManager.ApprovalPage.id
+  });
 
   // filters
   const [statusFilter, setStatusFilter] = useState<"open" | "close">("open");
-  const [envFilter, setEnvFilter] = useState<string>();
+  const [envFilter, setEnvFilter] = useState<string | undefined>(search.environment);
   const [committerFilter, setCommitterFilter] = useState<string>();
   const [sort, setSort] = useState<{
     column: ChangeRequestOrderBy;
@@ -162,7 +165,8 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
     offset,
     limit
   } = usePagination("", {
-    initPerPage: getUserTablePreference("changeRequestsTable", PreferenceKey.PerPage, 20)
+    initPerPage: getUserTablePreference("changeRequestsTable", PreferenceKey.PerPage, 20),
+    initSearch: search.search
   });
 
   const handlePerPageChange = (newPerPage: number) => {
@@ -198,9 +202,6 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   const { data: secretApprovalRequestCount } = useGetSecretApprovalRequestCount({ projectId });
   const { mutateAsync: bulkAct } = useBulkActOnSecretApprovalRequests();
   const { user: userSession } = useUser();
-  const search = useSearch({
-    from: ROUTE_PATHS.SecretManager.ApprovalPage.id
-  });
 
   const { permission } = useProjectPermission();
   const { data: members, isPending: areMembersPending } = useGetWorkspaceUsers(projectId, true);

@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import { subject } from "@casl/ability";
 import { useDragOperation } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
+import { Link } from "@tanstack/react-router";
 import {
   BanIcon,
   ChevronRightIcon,
+  ClockIcon,
   FolderIcon,
   GripVerticalIcon,
   ImportIcon,
@@ -20,6 +22,9 @@ import { twMerge } from "tailwind-merge";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Badge,
   Empty,
   EmptyDescription,
@@ -42,7 +47,13 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { ProjectPermissionActions, ProjectPermissionSub, useProject } from "@app/context";
+import { ROUTE_PATHS } from "@app/const/routes";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSub,
+  useOrganization,
+  useProject
+} from "@app/context";
 import { useResyncSecretReplication } from "@app/hooks/api";
 import { ReservedFolders } from "@app/hooks/api/secretFolders/types";
 import { TSecretImport } from "@app/hooks/api/secretImports/types";
@@ -88,6 +99,7 @@ type Props = {
   searchFilter: string;
   onDelete: (secretImport: TSecretImport) => void;
   importedSecrets: ImportedSecretData[];
+  pendingRequestCount?: number;
   index: number;
   secretImport?: TSecretImport;
   isVisible?: boolean;
@@ -108,6 +120,7 @@ export const SecretImportTableRow = ({
   searchFilter,
   onDelete,
   importedSecrets,
+  pendingRequestCount = 0,
   index,
   secretImport,
   isVisible,
@@ -118,6 +131,7 @@ export const SecretImportTableRow = ({
 }: Props) => {
   const [selectedReplicationEnv, setSelectedReplicationEnv] = useState<string>("");
   const { currentProject } = useProject();
+  const { currentOrg } = useOrganization();
   const resyncSecretReplication = useResyncSecretReplication();
 
   const isSingleEnvView = environments.length === 1;
@@ -316,6 +330,30 @@ export const SecretImportTableRow = ({
   const handleRowClick = () => {
     onExpandedChange(!isExpanded);
   };
+
+  const hasPendingRequests = isSingleEnvView && pendingRequestCount > 0;
+  const pendingRequestsText =
+    pendingRequestCount === 1
+      ? "There is 1 change request pending for this import."
+      : `There are ${pendingRequestCount} change requests pending for this import.`;
+  const pendingRequestsLabel = `${pendingRequestCount} change request${pendingRequestCount === 1 ? "" : "s"} pending approval`;
+
+  const renderReviewRequestsLink = () => (
+    <Link
+      to={ROUTE_PATHS.SecretManager.ApprovalPage.path}
+      params={{ orgId: currentOrg.id, projectId: currentProject.id }}
+      search={{
+        selectedTab: "approval-requests",
+        requestId: "",
+        environment: singleEnvSlug,
+        search: secretPath === "/" ? undefined : secretPath
+      }}
+      onClick={(e) => e.stopPropagation()}
+      className="underline underline-offset-2"
+    >
+      Review requests
+    </Link>
+  );
 
   const renderLeadingIcon = () => {
     if (isSingleEnvView) {
@@ -740,6 +778,23 @@ export const SecretImportTableRow = ({
   const renderExpandedSecrets = (envSlug: string) => {
     if (isAccessRevoked) return renderRevokedContent();
 
+    if (hasPendingRequests && matchingImportedSecrets.length === 0) {
+      return (
+        <Empty className="rounded-none bg-transparent shadow-none">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ClockIcon />
+            </EmptyMedia>
+            <EmptyTitle>Waiting on approval</EmptyTitle>
+            <EmptyDescription>
+              {`${pendingRequestsText} Its secrets appear here once it's approved. `}
+              {renderReviewRequestsLink()}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      );
+    }
+
     if (filteredImportedSecrets.length === 0) {
       return (
         <Empty className="rounded-none bg-transparent shadow-none">
@@ -758,37 +813,53 @@ export const SecretImportTableRow = ({
     }
 
     return (
-      <Table className="w-full table-fixed" containerClassName="rounded-none border-0">
-        <colgroup>
-          <col className="w-10" />
-          <col className="w-[var(--name-column-width,180px)]" />
-          <col />
-        </colgroup>
-        <TableHeader className="bg-container-hover">
-          <TableRow>
-            <TableHead aria-hidden="true" className="w-10 max-w-10 min-w-10 p-0" />
-            <TableHead className={TABLE_ROW_NAME_HEADER_COLUMN_CLASS_NAME}>Name</TableHead>
-            <TableHead>Value</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {filteredImportedSecrets.map((secret) => (
-            <SecretImportSecretRow
-              key={`import-secret-${envSlug}-${secret.key}`}
-              secretKey={secret.key}
-              environment={
-                singleEnvImport?.isReplication ||
-                singleEnvImport?.importEnv?.projectId !== currentProject?.id
-                  ? singleEnvSlug
-                  : importEnvSlug
-              }
-              secretPath={getImportedSecretPath(singleEnvImport)}
-              isEmpty={secret.isEmpty}
-              isVisible={isVisible}
-            />
-          ))}
-        </TableBody>
-      </Table>
+      <>
+        {hasPendingRequests && (
+          <div className="px-3 py-3 pl-11">
+            <Alert variant="info">
+              <InfoIcon />
+              <AlertTitle>Pending approval</AlertTitle>
+              <AlertDescription>
+                <p>
+                  {`${pendingRequestsText} `}
+                  {renderReviewRequestsLink()}
+                </p>
+              </AlertDescription>
+            </Alert>
+          </div>
+        )}
+        <Table className="w-full table-fixed" containerClassName="rounded-none border-0">
+          <colgroup>
+            <col className="w-10" />
+            <col className="w-[var(--name-column-width,180px)]" />
+            <col />
+          </colgroup>
+          <TableHeader className="bg-container-hover">
+            <TableRow>
+              <TableHead aria-hidden="true" className="w-10 max-w-10 min-w-10 p-0" />
+              <TableHead className={TABLE_ROW_NAME_HEADER_COLUMN_CLASS_NAME}>Name</TableHead>
+              <TableHead>Value</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredImportedSecrets.map((secret) => (
+              <SecretImportSecretRow
+                key={`import-secret-${envSlug}-${secret.key}`}
+                secretKey={secret.key}
+                environment={
+                  singleEnvImport?.isReplication ||
+                  singleEnvImport?.importEnv?.projectId !== currentProject?.id
+                    ? singleEnvSlug
+                    : importEnvSlug
+                }
+                secretPath={getImportedSecretPath(singleEnvImport)}
+                isEmpty={secret.isEmpty}
+                isVisible={isVisible}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      </>
     );
   };
 
@@ -838,6 +909,17 @@ export const SecretImportTableRow = ({
               </Badge>
               <FolderIcon className="size-3.5 shrink-0 text-folder" />
               <span className="truncate">{importPath}</span>
+              {hasPendingRequests && (
+                <Tooltip>
+                  <TooltipTrigger>
+                    <ClockIcon
+                      aria-label={pendingRequestsLabel}
+                      className="size-3.5 shrink-0 text-info"
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent>{pendingRequestsLabel}</TooltipContent>
+                </Tooltip>
+              )}
             </div>
             {isAccessRevoked && (
               <div

@@ -210,7 +210,11 @@ import {
   useGetSecretApprovalRequests
 } from "@app/hooks/api/secretApprovalRequest";
 import { useUpdateFolderBatch } from "@app/hooks/api/secretFolders/queries";
-import { PendingAction, TUpdateFolderBatchDTO } from "@app/hooks/api/secretFolders/types";
+import {
+  PendingAction,
+  ReservedFolders,
+  TUpdateFolderBatchDTO
+} from "@app/hooks/api/secretFolders/types";
 import { TSecretImport } from "@app/hooks/api/secretImports/types";
 import {
   SecretRotation as SecretRotationV2,
@@ -859,6 +863,19 @@ const OverviewPageContent = () => {
   const isProtectedBranch = Boolean(boardPolicy);
 
   const isSingleEnvView = visibleEnvs.length === 1;
+  const pendingImportRequests = useMemo(() => {
+    const requestsByImportId = new Map<string, number>();
+    if (!singleVisibleEnv) return requestsByImportId;
+    const replicationFolderPrefix = `/${ReservedFolders.SecretReplication}`;
+    openApprovalRequests?.approvals?.forEach((request) => {
+      if (!request.isReplicated || request.environment !== singleVisibleEnv.slug) return;
+      const folderStart = request.secretPath.lastIndexOf(replicationFolderPrefix);
+      if (folderStart < 0) return;
+      const importId = request.secretPath.slice(folderStart + replicationFolderPrefix.length);
+      requestsByImportId.set(importId, (requestsByImportId.get(importId) ?? 0) + 1);
+    });
+    return requestsByImportId;
+  }, [openApprovalRequests, singleVisibleEnv]);
   const [activeTableRows, setActiveTableRows] = useState<Set<TableRowActivityId>>(new Set());
   const {
     count: unsavedEditsCount,
@@ -5066,6 +5083,7 @@ const OverviewPageContent = () => {
                                 handlePopUpOpen("deleteSecretImport", secretImport)
                               }
                               importedSecrets={importedSecretsForRows}
+                              pendingRequestCount={pendingImportRequests.get(imp.id)}
                               isVisible={isSingleEnvSecretsVisible}
                               activityId={getTableRowActivityId("secret-import", imp.id)}
                               onActivityChange={handleTableRowActivityChange}

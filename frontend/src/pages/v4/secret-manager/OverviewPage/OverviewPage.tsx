@@ -88,6 +88,7 @@ import { HoneyTokenManagedBy, HoneyTokenType } from "@app/hooks/api/honeyTokens/
 import { ProjectVersion } from "@app/hooks/api/projects/types";
 import type { TProxiedServiceCredentialInput } from "@app/hooks/api/proxiedServices/types";
 import { wasErrorReported } from "@app/hooks/api/reactQuery";
+import { ReservedFolders } from "@app/hooks/api/secretFolders/types";
 import type { SecretRotation } from "@app/hooks/api/secretRotationsV2/enums";
 import type {
   TCreateSecretRotationV2DTO,
@@ -104,9 +105,10 @@ import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import type { ScopeState } from "../../data/secrets/contract";
-import { v4Path } from "../../links";
+import { orgHref, v4Path } from "../../links";
 import { nameLabel, useProjectName } from "../../shell/resource-name";
 import { withoutDefaults } from "../search-defaults";
+import { TabSection } from "../SecretApprovalsPage/tabs";
 import { useEnsureTags, useResourceApply } from "./bridge/apply";
 import { toPendingChanges, toUnsavedPendingChanges } from "./bridge/commit";
 import { BreadthContext, useScopeSecrets } from "./bridge/scopes";
@@ -923,6 +925,25 @@ export const OverviewPage = () => {
       status: "open",
       limit: 100
     }).data?.approvals ?? [];
+  const replicationFolderPrefix = `/${ReservedFolders.SecretReplication}`;
+  const importRequests: Record<string, { count: number; href: string }> = {};
+  if (single)
+    openRequests.forEach((request) => {
+      const folderStart = request.secretPath.lastIndexOf(replicationFolderPrefix);
+      if (!request.isReplicated || folderStart < 0) return;
+      const importId = request.secretPath.slice(folderStart + replicationFolderPrefix.length);
+      importRequests[importId] = {
+        count: (importRequests[importId]?.count ?? 0) + 1,
+        href: orgHref(
+          orgId,
+          `/projects/secret-management/${projectId}/approval?${new URLSearchParams({
+            selectedTab: TabSection.SecretApprovalRequests,
+            environment: request.environment,
+            ...(path === "/" ? {} : { search: path })
+          })}`
+        )
+      };
+    });
   const inReview = [
     ...new Set(
       adapter
@@ -1362,6 +1383,7 @@ export const OverviewPage = () => {
     expanded: expandedRows,
     pending: pendingMarks(pendingHere),
     inReview,
+    importRequests,
     renamedFrom: Object.fromEntries(
       pendingHere.flatMap((change) =>
         change.type === "update" &&
