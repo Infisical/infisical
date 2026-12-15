@@ -1137,8 +1137,8 @@ export const GcpCasCertificateAuthorityFns = ({
 
     let resolvedBasicConstraints = basicConstraints;
     if (resolvedBasicConstraints === undefined && csrObj) {
-      const bcExt = csrObj.getExtension(x509.BasicConstraintsExtension);
-      if (bcExt) {
+      const bcExt = csrObj.getExtension("2.5.29.19");
+      if (bcExt instanceof x509.BasicConstraintsExtension) {
         resolvedBasicConstraints = {
           isCA: bcExt.ca,
           ...(bcExt.pathLength !== undefined && { pathLength: bcExt.pathLength })

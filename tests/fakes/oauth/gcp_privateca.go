@@ -787,11 +787,11 @@ func casDuration(s string) (time.Duration, error) {
 
 // casRequest is what a create asks to be certified.
 type casRequest struct {
-	pub      crypto.PublicKey
-	subject  pkix.Name
-	dns      []string
-	ips      []net.IP
-	emails   []string
+	pub       crypto.PublicKey
+	subject   pkix.Name
+	dns       []string
+	ips       []net.IP
+	emails    []string
 	uris      []*url.URL
 	keyUsage  *GCPKeyUsage
 	caOptions *GCPCaOptions

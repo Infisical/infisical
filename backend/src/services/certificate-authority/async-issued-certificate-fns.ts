@@ -88,10 +88,7 @@ export const applyAsyncIssuedCertificateSettings = async (
         });
         const cert = await certificateDAL.findById(issuedCertificateId, certificateDAL.primaryNode());
         if (cert && !cert.renewBeforeDays) {
-          const actualTtl =
-            cert.notBefore && cert.notAfter
-              ? certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter))
-              : ttl;
+          const actualTtl = certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter)) ?? ttl;
           const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
             { apiConfig: effectiveApiConfig },
             actualTtl,
