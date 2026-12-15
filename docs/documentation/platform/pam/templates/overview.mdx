@@ -73,7 +73,7 @@ On accounts that use **Output Masking**, Infisical blocks the output it can't re
 
 - **SSH:** File transfers (SFTP and SCP) and port forwarding
 - **PostgreSQL:** `COPY ... TO STDOUT` and replication (use `SELECT` instead of `COPY`)
-- **MongoDB:** `mapReduce` and legacy `OP_QUERY` requests other than the initial handshake
+- **MongoDB:** `mapReduce` and legacy `OP_QUERY` requests other than the initial handshake (and `getLog` requests for the server log if column masking is on)
 
 Sessions on these accounts fail to start until you update the account's Gateway to the latest version.
 
