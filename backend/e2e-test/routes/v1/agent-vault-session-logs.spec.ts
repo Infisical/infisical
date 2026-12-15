@@ -860,7 +860,7 @@ describe("Agent Vault session logs", async () => {
       const relabelled = await inject("PATCH", `/api/v1/agent-vault/sessions/${sessionId}`, { label: "afterwards" });
       expect(relabelled.statusCode).toBe(400);
       expect(relabelled.json().message).toBe(
-        "The user or machine identity that owned this session, or the user it was started on behalf of, was deleted, so its label and metadata can't be changed."
+        "This session has ended: the user or machine identity that owned it or the user it was started on behalf of was deleted, or the app it was signed in from was disconnected. Its label and metadata can't be changed."
       );
       const remetadata = await inject("PATCH", `/api/v1/agent-vault/sessions/${sessionId}`, {
         metadata: { runId: "8812" }

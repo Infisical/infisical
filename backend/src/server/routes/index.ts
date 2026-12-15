@@ -26,6 +26,9 @@ import { agentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-gran
 import { agentVaultHookDALFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-dal";
 import { agentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
 import { agentVaultLlmUsageDALFactory } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-dal";
+import { agentVaultMcpEndpointOauthResourceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-oauth-resource";
+import { agentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
+import { agentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { agentVaultMemberDALFactory } from "@app/ee/services/agent-vault-member/agent-vault-member-dal";
 import { agentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { agentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
@@ -217,6 +220,7 @@ import { trustedIpDALFactory } from "@app/ee/services/trusted-ip/trusted-ip-dal"
 import { trustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-service";
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { OauthProductResource } from "@app/lib/auth/oauth";
 import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
@@ -1708,7 +1712,8 @@ export const registerRoutes = async (
     orgDAL,
     kmsDataKeyService,
     licenseService,
-    agentVaultLlmUsageDAL
+    agentVaultLlmUsageDAL,
+    sessionService: domains.userAccounts.sessionService
   });
 
   const agentVaultDelegationService = agentVaultDelegationServiceFactory({
@@ -1828,8 +1833,37 @@ export const registerRoutes = async (
     agentVaultAccessService: domains.agentVault.agentVaultAccessService,
     resourceAuthMethodService: domains.resourceAuthEe.resourceAuthMethodService,
     resourceTokenService: domains.resourceAuthEe.resourceTokenService,
-    agentVaultOauthService
+    agentVaultOauthService,
+    oauthResourceService: domains.oauthServer.oauthResourceService,
+    sessionService: domains.userAccounts.sessionService,
+    blocklistService: domains.blocklist.blocklistService
   });
+
+  const agentVaultMcpGatewayService = agentVaultMcpGatewayServiceFactory({
+    agentVaultProxyDAL,
+    agentVaultSessionDAL,
+    projectPermissionService,
+    resourceAuthMethodService: domains.resourceAuthEe.resourceAuthMethodService,
+    resourceTokenService: domains.resourceAuthEe.resourceTokenService
+  });
+
+  const agentVaultMcpEndpointService = agentVaultMcpEndpointServiceFactory({
+    oauthResourceService: domains.oauthServer.oauthResourceService,
+    agentVaultProxyDAL,
+    agentVaultSessionDAL,
+    agentVaultResolveDAL,
+    agentVaultPersonalValueDAL,
+    accessBundlePermissionService,
+    kmsDataKeyService
+  });
+  domains.oauthServer.oauthResourceService.registerProvider(
+    OauthProductResource.AgentVaultMcp,
+    agentVaultMcpEndpointOauthResourceFactory({
+      agentVaultSessionDAL,
+      agentVaultProxyDAL,
+      membershipDAL
+    })
+  );
 
   const kmipServerService = kmipServerServiceFactory({
     orgPermissionService,
@@ -4884,6 +4918,8 @@ export const registerRoutes = async (
     agentVaultSkill: agentVaultSkillService,
     agentVaultHook: agentVaultHookService,
     agentVaultProxy: agentVaultProxyService,
+    agentVaultMcpEndpoint: agentVaultMcpEndpointService,
+    agentVaultMcpGateway: agentVaultMcpGatewayService,
     agentVaultAccessService: domains.agentVault.agentVaultAccessService,
     projectManagement: domains.projectManagement.projectManagementService,
     agentVaultUsageService: domains.agentVault.agentVaultUsageService,
