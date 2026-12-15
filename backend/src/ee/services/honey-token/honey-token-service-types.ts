@@ -13,6 +13,7 @@ import type { THoneyTokenDALFactory } from "./honey-token-dal";
 import { HoneyTokenManagedBy, HoneyTokenType } from "./honey-token-enums";
 import {
   THoneyTokenConfigByType,
+  THoneyTokenConfigType,
   THoneyTokenCreateInput,
   THoneyTokenDisplayCredentialsByType
 } from "./honey-token-provider-types";
@@ -122,13 +123,15 @@ export type THoneyTokenProviderDefinition<T extends HoneyTokenType = HoneyTokenT
   // When set, secretsMapping may only name these credential fields, so internal ones never become secrets.
   mappableCredentialFields?: string[];
   describeTrigger: (input: THoneyTokenTriggerDescription) => string;
-  configSchema?: z.ZodType<THoneyTokenConfigByType[T], z.ZodTypeDef, unknown>;
+  configSchema?: T extends THoneyTokenConfigType ? z.ZodType<THoneyTokenConfigByType[T], z.ZodTypeDef, unknown> : never;
   credentialsResponseSchema: z.ZodType<{
     type: T;
     credentials: THoneyTokenDisplayCredentialsByType[T];
   }>;
   serviceHooksFactory: (deps: THoneyTokenProviderHooksDep) => THoneyTokenProviderHooks;
   // Only providers with organization-level settings have one.
-  configProviderFactory?: (deps: THoneyTokenConfigServiceFactoryDep) => THoneyTokenConfigProvider<T>;
+  configProviderFactory?: T extends THoneyTokenConfigType
+    ? (deps: THoneyTokenConfigServiceFactoryDep) => THoneyTokenConfigProvider<T>
+    : never;
   registerRouter?: (server: FastifyZodProvider) => Promise<void>;
 };

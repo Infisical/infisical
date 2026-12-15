@@ -44,8 +44,9 @@ export type THoneyTokenListInput = {
 // Organization-level settings. OpenAI has none: each token names its connection and project.
 export type THoneyTokenConfigByType = {
   [HoneyTokenType.AWS]: TAwsHoneyTokenConfig;
-  [HoneyTokenType.OpenAI]: never;
 };
+
+export type THoneyTokenConfigType = keyof THoneyTokenConfigByType;
 
 export type THoneyTokenDisplayCredentialsByType = {
   [HoneyTokenType.AWS]: TAwsHoneyTokenCredentials;
@@ -58,5 +59,4 @@ export type THoneyTokenTestConnectionResponseByType = {
     status: string | null;
     stackName: string;
   };
-  [HoneyTokenType.OpenAI]: never;
 };

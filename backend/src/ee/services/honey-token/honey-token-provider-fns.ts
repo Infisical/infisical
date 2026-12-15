@@ -6,6 +6,7 @@ import type {
 } from "../honey-token-config/honey-token-config-types";
 import { AWS_HONEY_TOKEN_PROVIDER_DEFINITION } from "./aws/honey-token-aws-provider-definition";
 import { HoneyTokenType } from "./honey-token-enums";
+import type { THoneyTokenConfigType } from "./honey-token-provider-types";
 import {
   THoneyTokenProviderDefinition,
   THoneyTokenProviderHooks,
@@ -64,15 +65,9 @@ export const getHoneyTokenServiceHooksByType = (
     {} as Record<HoneyTokenType, THoneyTokenProviderHooks>
   );
 
+// Only AWS has organization-level settings; each OpenAI token names its own connection and project.
 export const getHoneyTokenConfigProvidersByType = (
   deps: THoneyTokenConfigServiceFactoryDep
-): { [K in HoneyTokenType]?: THoneyTokenConfigProvider<K> } =>
-  HONEY_TOKEN_PROVIDER_DEFINITIONS.reduce(
-    (acc, provider) => {
-      if (provider.configProviderFactory) {
-        acc[provider.type] = provider.configProviderFactory(deps);
-      }
-      return acc;
-    },
-    {} as { [K in HoneyTokenType]?: THoneyTokenConfigProvider<K> }
-  );
+): { [K in THoneyTokenConfigType]?: THoneyTokenConfigProvider<K> } => ({
+  [HoneyTokenType.AWS]: AWS_HONEY_TOKEN_PROVIDER_DEFINITION.configProviderFactory?.(deps)
+});

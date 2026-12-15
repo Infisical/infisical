@@ -277,6 +277,7 @@ const (
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
 	TriggerAdminCronJobParamsJobNameGroupExitCleanupSweep                         TriggerAdminCronJobParamsJobName = "group-exit-cleanup-sweep"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
+	TriggerAdminCronJobParamsJobNameHoneyTokenOpenaiPoll                          TriggerAdminCronJobParamsJobName = "honey-token-openai-poll"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
 	TriggerAdminCronJobParamsJobNameLicenseUsageFlush                             TriggerAdminCronJobParamsJobName = "license-usage-flush"
@@ -14320,15 +14321,25 @@ const (
 	ListGroupUsersParamsFilterNonMembers      ListGroupUsersParamsFilter = "nonMembers"
 )
 
-// Defines values for CreateHoneyTokenJSONBodyConfigManagedBy.
+// Defines values for CreateHoneyTokenJSONBody0ConfigManagedBy.
 const (
-	CreateHoneyTokenJSONBodyConfigManagedByInstance     CreateHoneyTokenJSONBodyConfigManagedBy = "instance"
-	CreateHoneyTokenJSONBodyConfigManagedByOrganization CreateHoneyTokenJSONBodyConfigManagedBy = "organization"
+	CreateHoneyTokenJSONBody0ConfigManagedByInstance     CreateHoneyTokenJSONBody0ConfigManagedBy = "instance"
+	CreateHoneyTokenJSONBody0ConfigManagedByOrganization CreateHoneyTokenJSONBody0ConfigManagedBy = "organization"
 )
 
-// Defines values for CreateHoneyTokenJSONBodyType.
+// Defines values for CreateHoneyTokenJSONBody0Type.
 const (
-	CreateHoneyTokenJSONBodyTypeAws CreateHoneyTokenJSONBodyType = "aws"
+	CreateHoneyTokenJSONBody0TypeAws CreateHoneyTokenJSONBody0Type = "aws"
+)
+
+// Defines values for CreateHoneyTokenJSONBody1ConfigManagedBy.
+const (
+	CreateHoneyTokenJSONBody1ConfigManagedByOrganization CreateHoneyTokenJSONBody1ConfigManagedBy = "organization"
+)
+
+// Defines values for CreateHoneyTokenJSONBody1Type.
+const (
+	CreateHoneyTokenJSONBody1TypeOpenai CreateHoneyTokenJSONBody1Type = "openai"
 )
 
 // Defines values for CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy.
@@ -51113,25 +51124,58 @@ type ListGroupUsersParamsFilter string
 
 // CreateHoneyTokenJSONBody defines parameters for CreateHoneyToken.
 type CreateHoneyTokenJSONBody struct {
-	// Config Settings that depend on the honey token's type.
-	Config *struct {
-		// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
-		ManagedBy *CreateHoneyTokenJSONBodyConfigManagedBy `json:"managedBy,omitempty"`
-	} `json:"config,omitempty"`
-	Description    *string                      `json:"description,omitempty"`
-	Environment    string                       `json:"environment"`
-	Name           string                       `json:"name"`
-	ProjectId      string                       `json:"projectId"`
-	SecretPath     string                       `json:"secretPath"`
-	SecretsMapping map[string]string            `json:"secretsMapping"`
-	Type           CreateHoneyTokenJSONBodyType `json:"type"`
+	union json.RawMessage
 }
 
-// CreateHoneyTokenJSONBodyConfigManagedBy defines parameters for CreateHoneyToken.
-type CreateHoneyTokenJSONBodyConfigManagedBy string
+// CreateHoneyTokenJSONBody0 defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0 struct {
+	// Config Settings that depend on the honey token's type.
+	Config *struct {
+		// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
+		ManagedBy *CreateHoneyTokenJSONBody0ConfigManagedBy `json:"managedBy,omitempty"`
+	} `json:"config,omitempty"`
+	Description    *string                       `json:"description,omitempty"`
+	Environment    string                        `json:"environment"`
+	Name           string                        `json:"name"`
+	ProjectId      string                        `json:"projectId"`
+	SecretPath     string                        `json:"secretPath"`
+	SecretsMapping map[string]string             `json:"secretsMapping"`
+	Type           CreateHoneyTokenJSONBody0Type `json:"type"`
+}
 
-// CreateHoneyTokenJSONBodyType defines parameters for CreateHoneyToken.
-type CreateHoneyTokenJSONBodyType string
+// CreateHoneyTokenJSONBody0ConfigManagedBy defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0ConfigManagedBy string
+
+// CreateHoneyTokenJSONBody0Type defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody0Type string
+
+// CreateHoneyTokenJSONBody1 defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1 struct {
+	// Config Settings that depend on the honey token's type.
+	Config struct {
+		// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+		ConnectionId openapi_types.UUID `json:"connectionId"`
+
+		// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
+		ManagedBy *CreateHoneyTokenJSONBody1ConfigManagedBy `json:"managedBy,omitempty"`
+
+		// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. It must be a project Infisical created with `POST /api/v1/honey-tokens/openai/projects`, since a decoy key can read everything in its project.
+		OpenaiProjectId string `json:"openaiProjectId"`
+	} `json:"config"`
+	Description    *string                       `json:"description,omitempty"`
+	Environment    string                        `json:"environment"`
+	Name           string                        `json:"name"`
+	ProjectId      string                        `json:"projectId"`
+	SecretPath     string                        `json:"secretPath"`
+	SecretsMapping map[string]string             `json:"secretsMapping"`
+	Type           CreateHoneyTokenJSONBody1Type `json:"type"`
+}
+
+// CreateHoneyTokenJSONBody1ConfigManagedBy defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1ConfigManagedBy string
+
+// CreateHoneyTokenJSONBody1Type defines parameters for CreateHoneyToken.
+type CreateHoneyTokenJSONBody1Type string
 
 // CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy defines parameters for CreateHoneyToken.
 type CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy string
@@ -92731,6 +92775,68 @@ func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Unma
 	return err
 }
 
+// AsCreateHoneyTokenJSONBody0 returns the union data inside the CreateHoneyTokenJSONBody as a CreateHoneyTokenJSONBody0
+func (t CreateHoneyTokenJSONBody) AsCreateHoneyTokenJSONBody0() (CreateHoneyTokenJSONBody0, error) {
+	var body CreateHoneyTokenJSONBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateHoneyTokenJSONBody0 overwrites any union data inside the CreateHoneyTokenJSONBody as the provided CreateHoneyTokenJSONBody0
+func (t *CreateHoneyTokenJSONBody) FromCreateHoneyTokenJSONBody0(v CreateHoneyTokenJSONBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateHoneyTokenJSONBody0 performs a merge with any union data inside the CreateHoneyTokenJSONBody, using the provided CreateHoneyTokenJSONBody0
+func (t *CreateHoneyTokenJSONBody) MergeCreateHoneyTokenJSONBody0(v CreateHoneyTokenJSONBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateHoneyTokenJSONBody1 returns the union data inside the CreateHoneyTokenJSONBody as a CreateHoneyTokenJSONBody1
+func (t CreateHoneyTokenJSONBody) AsCreateHoneyTokenJSONBody1() (CreateHoneyTokenJSONBody1, error) {
+	var body CreateHoneyTokenJSONBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateHoneyTokenJSONBody1 overwrites any union data inside the CreateHoneyTokenJSONBody as the provided CreateHoneyTokenJSONBody1
+func (t *CreateHoneyTokenJSONBody) FromCreateHoneyTokenJSONBody1(v CreateHoneyTokenJSONBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateHoneyTokenJSONBody1 performs a merge with any union data inside the CreateHoneyTokenJSONBody, using the provided CreateHoneyTokenJSONBody1
+func (t *CreateHoneyTokenJSONBody) MergeCreateHoneyTokenJSONBody1(v CreateHoneyTokenJSONBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateHoneyTokenJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateHoneyTokenJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsListIdentityAuthTemplates200JSONResponseBody0 returns the union data inside the ListIdentityAuthTemplates200JSONResponseBody_Item as a ListIdentityAuthTemplates200JSONResponseBody0
 func (t ListIdentityAuthTemplates200JSONResponseBody_Item) AsListIdentityAuthTemplates200JSONResponseBody0() (ListIdentityAuthTemplates200JSONResponseBody0, error) {
 	var body ListIdentityAuthTemplates200JSONResponseBody0
@@ -124385,8 +124491,14 @@ type ListProjectSecretsDetailsResponse struct {
 		} `json:"folders,omitempty"`
 		HoneyTokens *[]struct {
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy ListProjectSecretsDetails200JSONResponseBodyHoneyTokensConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. It must be a project Infisical created with `POST /api/v1/honey-tokens/openai/projects`, since a decoy key can read everything in its project.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`
 			Description *string   `json:"description,omitempty"`
@@ -124400,6 +124512,8 @@ type ListProjectSecretsDetailsResponse struct {
 			} `json:"folder"`
 			FolderId       openapi_types.UUID `json:"folderId"`
 			Id             openapi_types.UUID `json:"id"`
+			LastCheckError *string            `json:"lastCheckError,omitempty"`
+			LastCheckedAt  *time.Time         `json:"lastCheckedAt,omitempty"`
 			Name           string             `json:"name"`
 			ProjectId      string             `json:"projectId"`
 			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
@@ -125838,18 +125952,30 @@ type CreateHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy CreateHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. It must be a project Infisical created with `POST /api/v1/honey-tokens/openai/projects`, since a decoy key can read everything in its project.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
-			CreatedAt      time.Time          `json:"createdAt"`
-			Description    *string            `json:"description,omitempty"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string `json:"lastCheckError,omitempty"`
+
+			// LastCheckedAt When Infisical last checked the honey token's credential with its provider, or null if it never has.
+			LastCheckedAt  *time.Time  `json:"lastCheckedAt,omitempty"`
+			Name           string      `json:"name"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 		StackDeployment *struct {
 			Deployed bool    `json:"deployed"`
@@ -125922,18 +126048,30 @@ type DeleteHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy DeleteHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. It must be a project Infisical created with `POST /api/v1/honey-tokens/openai/projects`, since a decoy key can read everything in its project.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
-			CreatedAt      time.Time          `json:"createdAt"`
-			Description    *string            `json:"description,omitempty"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string `json:"lastCheckError,omitempty"`
+
+			// LastCheckedAt When Infisical last checked the honey token's credential with its provider, or null if it never has.
+			LastCheckedAt  *time.Time  `json:"lastCheckedAt,omitempty"`
+			Name           string      `json:"name"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 	}
 }
@@ -125953,8 +126091,14 @@ type GetHoneyTokenResponse struct {
 		HoneyToken struct {
 			// Config Settings that depend on the honey token's type.
 			Config struct {
-				// ManagedBy Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating.
+				// ConnectionId The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// ManagedBy Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.
 				ManagedBy GetHoneyToken200JSONResponseBodyHoneyTokenConfigManagedBy `json:"managedBy"`
+
+				// OpenaiProjectId The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. It must be a project Infisical created with `POST /api/v1/honey-tokens/openai/projects`, since a decoy key can read everything in its project.
+				OpenaiProjectId *string `json:"openaiProjectId,omitempty"`
 			} `json:"config"`
 			CreatedAt   time.Time `json:"createdAt"`
 			Description *string   `json:"description,omitempty"`
@@ -125966,15 +126110,21 @@ type GetHoneyTokenResponse struct {
 			Folder *struct {
 				Path string `json:"path"`
 			} `json:"folder"`
-			FolderId       openapi_types.UUID `json:"folderId"`
-			Id             openapi_types.UUID `json:"id"`
-			Name           string             `json:"name"`
-			OpenEvents     float32            `json:"openEvents"`
-			ProjectId      string             `json:"projectId"`
-			SecretsMapping interface{}        `json:"secretsMapping,omitempty"`
-			Status         *string            `json:"status,omitempty"`
-			Type           string             `json:"type"`
-			UpdatedAt      time.Time          `json:"updatedAt"`
+			FolderId openapi_types.UUID `json:"folderId"`
+			Id       openapi_types.UUID `json:"id"`
+
+			// LastCheckError Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded.
+			LastCheckError *string `json:"lastCheckError,omitempty"`
+
+			// LastCheckedAt When Infisical last checked the honey token's credential with its provider, or null if it never has.
+			LastCheckedAt  *time.Time  `json:"lastCheckedAt,omitempty"`
+			Name           string      `json:"name"`
+			OpenEvents     float32     `json:"openEvents"`
+			ProjectId      string      `json:"projectId"`
+			SecretsMapping interface{} `json:"secretsMapping,omitempty"`
+			Status         *string     `json:"status,omitempty"`
+			Type           string      `json:"type"`
+			UpdatedAt      time.Time   `json:"updatedAt"`
 		} `json:"honeyToken"`
 	}
 }
