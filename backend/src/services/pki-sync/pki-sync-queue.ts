@@ -45,6 +45,7 @@ import { notifyPkiSyncFailure } from "./pki-sync-failure-notification-fns";
 import { withPkiSyncFilterLock } from "./pki-sync-filter-reconcile-fns";
 import {
   getPkiSyncProviderCapabilities,
+  doesPkiSyncRunKeepLocksAlive,
   isPkiSyncSerialisedPerConnection,
   parsePkiSyncErrorMessage,
   PkiSyncFns,
@@ -89,7 +90,16 @@ type TPkiSyncQueueFactoryDep = {
   >;
   pkiSyncDAL: Pick<
     TPkiSyncDALFactory,
-    "findById" | "find" | "updateById" | "deleteById" | "update" | "findFailureNotificationRecipients" | "primaryNode"
+    | "findById"
+    | "find"
+    | "findByDestinationAndOrgId"
+    | "findWindowsCertificateStoreSyncsHoldingCertificates"
+    | "updateDestinationState"
+    | "updateById"
+    | "deleteById"
+    | "update"
+    | "findFailureNotificationRecipients"
+    | "primaryNode"
   >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -299,7 +309,10 @@ export const pkiSyncQueueFactory = ({
 
       const syncResult = await PkiSyncFns.syncCertificates(pkiSyncWithCredentials, certificateMap, {
         appConnectionDAL,
+        pkiSyncDAL,
         kmsDataKeyService,
+        certificateSecretDAL,
+        kmsKeyService,
         certificateDAL,
         certificateSyncDAL,
         gatewayConnectionService,
@@ -673,7 +686,10 @@ export const pkiSyncQueueFactory = ({
 
       await PkiSyncFns.removeCertificates(pkiSyncWithCredentials, Object.keys(certificateMap), {
         appConnectionDAL,
+        pkiSyncDAL,
         kmsDataKeyService,
+        certificateSecretDAL,
+        kmsKeyService,
         certificateSyncDAL,
         certificateDAL,
         certificateMap,
@@ -922,7 +938,7 @@ export const pkiSyncQueueFactory = ({
       return;
     }
 
-    const keepAlive = isPkiSyncSerialisedPerConnection(pkiSync.destination)
+    const keepAlive = doesPkiSyncRunKeepLocksAlive(pkiSync.destination)
       ? $keepLocksAlive(syncId, [lock, connectionLock])
       : undefined;
 

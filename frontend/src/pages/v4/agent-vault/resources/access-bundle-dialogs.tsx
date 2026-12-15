@@ -136,7 +136,11 @@ export const AccessBundleDialog = ({
             </Stack>
           </form>
           <DialogFooter>
-            <Button variant="ghost" disabled={pending} onClick={requestDiscard}>
+            <Button
+              variant="ghost"
+              disabledReason={pending ? "Wait for the save to finish" : undefined}
+              onClick={requestDiscard}
+            >
               Cancel
             </Button>
             <Button

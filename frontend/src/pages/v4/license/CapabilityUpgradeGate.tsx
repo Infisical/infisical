@@ -25,6 +25,7 @@ import { useOrgId, useOrgPermission } from "../access/permissions";
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
 import { useResolveV4Href } from "../resolveV4Href";
+import { productHue } from "./product-hue";
 import { ProductPlanSummaryList } from "./ProductPlanSummaryList";
 import { PlanFeatureList } from "./ProductUpgradeDialog";
 import { UpgradeDialogLayout } from "./UpgradeDialogLayout";
@@ -185,15 +186,17 @@ const CapabilityUpgradeDialog = ({
   return (
     <UpgradeDialogLayout
       scopeName={scopeName}
-      icon={<Icon name={scopeIcon} size={32} />}
+      icon={<Icon name={scopeIcon} size={24} />}
       title={intent.title}
       description={scopeDescription}
+      hue={productHue(intent.productKey)}
+      seed={intent.featureKey}
       onOpenChange={onOpenChange}
       onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
       footer={
         <Button
-          variant="primary"
+          variant="accent"
           className="w-full"
           onClick={
             !isInstance && !isAgentVaultSalesLed && !canReadBilling

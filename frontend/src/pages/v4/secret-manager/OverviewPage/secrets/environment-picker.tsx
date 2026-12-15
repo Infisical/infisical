@@ -163,7 +163,7 @@ export function EnvironmentPicker({
   projectId,
   environments,
   selected,
-  disabled,
+  disabledReason,
   onChange,
   onCreated,
   report
@@ -171,7 +171,7 @@ export function EnvironmentPicker({
   projectId: string;
   environments: EnvironmentOption[];
   selected: string[];
-  disabled?: boolean;
+  disabledReason?: string;
   onChange: (selected: string[]) => void;
   onCreated: () => void;
   report: (message: string, tone: "ok" | "bad") => void;
@@ -221,7 +221,7 @@ export function EnvironmentPicker({
 
             className={styles.envTrigger}
             aria-label={`Environments: ${label}`}
-            disabled={disabled}
+            disabledReason={disabledReason}
           >
             <span className={`${styles.truncate} ${styles.envTriggerLabel}`}>{label}</span>
             <span className={`${styles.truncate} ${styles.envTriggerShort}`}>{shortLabel}</span>

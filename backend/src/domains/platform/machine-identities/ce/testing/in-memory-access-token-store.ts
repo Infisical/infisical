@@ -48,12 +48,14 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
     authMethod: IdentityAuthMethod;
     offset: number;
     limit: number;
-  }): Promise<AccessToken[]> {
-    return [...this.rows.values()]
+  }): Promise<{ tokens: AccessToken[]; totalCount: number }> {
+    const matching = [...this.rows.values()]
       .filter((row) => row.identityId === identityId && row.authMethod === authMethod)
-      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-      .slice(offset, offset + limit)
-      .map((row) => AccessToken.restore({ ...row }));
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.id.localeCompare(a.id));
+    return {
+      tokens: matching.slice(offset, offset + limit).map((row) => AccessToken.restore({ ...row })),
+      totalCount: matching.length
+    };
   }
 
   async update(token: AccessToken): Promise<AccessToken | null> {

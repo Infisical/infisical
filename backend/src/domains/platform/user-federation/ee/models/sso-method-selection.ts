@@ -7,7 +7,7 @@ import { SamlConfig } from "./saml-config";
 
 export type TActiveSsoMethod = { method: SsoProvider; lastUsed: Date | null };
 
-// The order a conflict is reported in, as before.
+// The order a conflict is reported in.
 const METHOD_ORDER = [SsoProvider.Saml, SsoProvider.Oidc, SsoProvider.Ldap];
 
 // Which of an org's SSO methods are active. An org signs in through one at a time; inactive configs of other methods

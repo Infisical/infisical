@@ -476,28 +476,24 @@ function HoneyTokenDetailsSheet({
               <Inline justify="between">
                 <span>
                   {isTriggered && (
-                    <Gate reason={blocks.reset}>
-                      <Button
-                        variant="outline"
-                        disabled={Boolean(blocks.reset)}
-                        onClick={() => setConfirm("reset")}
-                      >
-                        <Icon icon={RotateCcwIcon} />
-                        Reset
-                      </Button>
-                    </Gate>
+                    <Button
+                      variant="outline"
+                      disabledReason={blocks.reset}
+                      onClick={() => setConfirm("reset")}
+                    >
+                      <Icon icon={RotateCcwIcon} />
+                      Reset
+                    </Button>
                   )}
                 </span>
-                <Gate reason={blocks.revoke}>
-                  <Button
-                    variant="destructive"
-                    disabled={Boolean(blocks.revoke)}
-                    onClick={() => setConfirm("revoke")}
-                  >
-                    <Icon icon={BanIcon} />
-                    Revoke
-                  </Button>
-                </Gate>
+                <Button
+                  variant="destructive"
+                  disabledReason={blocks.revoke}
+                  onClick={() => setConfirm("revoke")}
+                >
+                  <Icon icon={BanIcon} />
+                  Revoke
+                </Button>
               </Inline>
             </SheetFooter>
           )}

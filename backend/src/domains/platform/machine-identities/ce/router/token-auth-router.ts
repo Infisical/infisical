@@ -363,7 +363,7 @@ export const registerTokenAuthRouter = async (
       return {
         accessToken,
         tokenType: "Bearer" as const,
-        expiresIn: identityTokenAuth.accessTokenTTL,
+        expiresIn: identityAccessToken.accessTokenTTL,
         accessTokenMaxTTL: identityTokenAuth.accessTokenMaxTTL,
         tokenData: identityAccessToken
       };
@@ -391,17 +391,18 @@ export const registerTokenAuthRouter = async (
         identityId: z.string().describe(TOKEN_AUTH.GET_TOKENS.identityId)
       }),
       querystring: z.object({
-        offset: z.coerce.number().min(0).max(100).default(0).describe(TOKEN_AUTH.GET_TOKENS.offset),
+        offset: z.coerce.number().min(0).default(0).describe(TOKEN_AUTH.GET_TOKENS.offset),
         limit: z.coerce.number().min(1).max(100).default(20).describe(TOKEN_AUTH.GET_TOKENS.limit)
       }),
       response: {
         200: z.object({
-          tokens: IdentityAccessTokensSchema.array()
+          tokens: IdentityAccessTokensSchema.array(),
+          totalCount: z.number().describe(TOKEN_AUTH.GET_TOKENS.totalCount)
         })
       }
     },
     handler: async (req) => {
-      const { tokens } = await tokenAuthService.listTokens({
+      const { tokens, totalCount } = await tokenAuthService.listTokens({
         actor: req.actor,
         identityId: req.params.identityId,
         ...req.query
@@ -416,7 +417,7 @@ export const registerTokenAuthRouter = async (
         }
       });
 
-      return { tokens };
+      return { tokens, totalCount };
     }
   });
 

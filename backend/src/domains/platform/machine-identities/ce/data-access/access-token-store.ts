@@ -85,17 +85,26 @@ export class AccessTokenStore implements TAccessTokenStore {
       limit
     }: { identityId: string; authMethod: IdentityAuthMethod; offset: number; limit: number },
     options?: TReadOptions
-  ): Promise<AccessToken[]> {
-    if (!isUuidV4(identityId)) return [];
+  ): Promise<{ tokens: AccessToken[]; totalCount: number }> {
+    if (!isUuidV4(identityId)) return { tokens: [], totalCount: 0 };
     try {
-      const rows = (await this.connection
-        .reader(options)(TableName.IdentityAccessToken)
-        .where({ identityId, authMethod })
-        .orderBy("updatedAt", "desc")
-        .offset(offset)
-        .limit(limit)
-        .select(WITH_VERSION)) as TIdentityAccessTokens[];
-      return rows.map(toAccessToken);
+      const reader = this.connection.reader(options);
+      const [rows, counted] = await Promise.all([
+        reader(TableName.IdentityAccessToken)
+          .where({ identityId, authMethod })
+          // id breaks ties, so tokens that share an updatedAt cannot repeat or go missing between pages
+          .orderBy([
+            { column: "updatedAt", order: "desc" },
+            { column: "id", order: "desc" }
+          ])
+          .offset(offset)
+          .limit(limit)
+          .select(WITH_VERSION) as Promise<TIdentityAccessTokens[]>,
+        reader(TableName.IdentityAccessToken).where({ identityId, authMethod }).count("id as count").first() as Promise<
+          { count: string | number } | undefined
+        >
+      ]);
+      return { tokens: rows.map(toAccessToken), totalCount: Number(counted?.count ?? 0) };
     } catch (error) {
       throw new DatabaseError({ error, name: "ListIdentityAccessTokensForAuthMethod" });
     }

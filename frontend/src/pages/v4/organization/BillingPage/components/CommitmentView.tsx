@@ -211,13 +211,19 @@ export const CommitmentView = ({
       footer={
         <SheetFooter>
           <Inline justify="between">
-            <Button variant="ghost" icon="chev-left" onClick={onBack} disabled={pending}>
+            <Button
+              variant="ghost"
+              icon="chev-left"
+              onClick={onBack}
+              disabledReason={pending ? "Wait for the commitment to save" : undefined}
+            >
               Back to plans
             </Button>
             <Button
               onClick={handleConfirm}
-              disabled={isCalculating}
-              disabledReason={confirmReason}
+              disabledReason={
+                confirmReason || (isCalculating && "Wait for the price to calculate") || undefined
+              }
               loading={pending}
             >
               Confirm &amp; pay

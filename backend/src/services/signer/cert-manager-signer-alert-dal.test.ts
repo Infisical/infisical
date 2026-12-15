@@ -58,7 +58,7 @@ describe("cert manager signer alert DAL", () => {
     expect(queries).toHaveLength(2);
     const { sql, bindings } = queries[1];
     expect(sql).toContain('"signers"."signerNames"');
-    expect(sql).toContain('"certificates".id = ANY(?::uuid[])');
+    expect(sql).toContain('"certificates"."id" = ANY(?::uuid[])');
     expect(bindings).toEqual(expect.arrayContaining([["cert-new", "cert-stale"]]));
   });
 

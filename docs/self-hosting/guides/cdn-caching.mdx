@@ -1,35 +1,30 @@
 ---
 title: "CDN caching for static assets"
-description: "How to set up CDN caching to prevent version skew issues during deployments"
+sidebarTitle: "CDN caching"
+description: "Serve Infisical's frontend assets from a CDN to avoid errors during deployments."
 ---
 
-This guide explains a common issue with frontend asset caching during deployments and how to solve it using a CDN.
+When you deploy a new version of Infisical, users who still have the old page open can request frontend files that no longer exist. To avoid this, store the static assets of the frontend in object storage and serve them through a CDN.
 
 ## The problem: Version skew
 
 Modern frontend build tools like Vite generate content-hashed filenames for static assets (e.g., `main-abc123.js`). Each build produces unique filenames based on file contents. During deployments, this can cause a race condition:
 
-1. User loads `index.html` which references `main-abc123.js`
-2. New deployment replaces containers with a new build
-3. New containers only serve `main-xyz789.js` (new build)
-4. User's browser requests `main-abc123.js` from cached HTML
-5. Request returns **404** — the old asset no longer exists
+1. A user loads `index.html`, which references `main-abc123.js`
+2. The deployment replaces the containers with the new build
+3. The new containers only serve `main-xyz789.js`
+4. The user's browser requests `main-abc123.js` from the cached page
+5. The request fails with a 404, because the old file no longer exists
 
-This results in broken pages, failed SPA navigation, and requires users to manually refresh.
+This results in broken pages and failed navigation until the user refreshes. This is a [known limitation of Vite](https://vite.dev/guide/build#load-error-handling), the tool that builds Infisical's frontend.
 
-<Note>
-This is a documented limitation in Vite's official guidance: [Load Error Handling](https://vite.dev/guide/build#load-error-handling)
-</Note>
-
-### Current behavior
+### Workaround
 
 Infisical includes a built-in workaround that detects version mismatches and triggers a page reload. While functional, this introduces a noticeable delay for users during deployments.
 
 ## The solution: External asset storage
 
-The solution is to store static assets externally (e.g., S3, GCS, Azure Blob) and serve them through a CDN (e.g., CloudFront, Cloud CDN, Cloudflare). Assets are uploaded **before** container deployment, ensuring old versions remain available.
-
-### How it works
+The solution is to store static assets externally (such as in Amazon S3, Google Cloud Storage, or Azure Blob Storage) and serve them through a CDN (such as CloudFront, Cloud CDN, Cloudflare). Assets are uploaded before container deployment, which ensures that older versions remain available.
 
 ```mermaid
 flowchart LR
@@ -43,64 +38,60 @@ flowchart LR
     CDN -->|"/* (default)"| App
 ```
 
-The key points:
+* **Asset persistence**: Old assets remain available even after new deployments
+* **Deployment order**: Upload new assets before deploying new containers
+* **Long cache TTL**: Content-hashed files can be cached indefinitely (we recommend 30 days)
+* **Automatic cleanup**: Configure lifecycle rules to expire old assets after 30 days
 
-- **Asset persistence**: Old assets remain available even after new deployments
-- **Deployment order**: Upload new assets before deploying new containers
-- **Long cache TTL**: Content-hashed files can be cached indefinitely (we recommend 30 days)
-- **Automatic cleanup**: Configure lifecycle rules to expire old assets after 30 days
+Infisical Cloud uses CloudFront and Amazon S3, but any CDN and object storage work.
 
-At Infisical, we use **CloudFront + S3** for this purpose, but you can use any CDN and object storage combination that fits your infrastructure.
+## Export the assets
 
-## Exporting assets
-
-Infisical provides a built-in command to export frontend assets from the Docker image:
+The Infisical Docker image includes a command that exports the frontend assets. Export them as a tar archive, and extract it:
 
 ```bash
-# Export as tar archive to stdout
-docker run --rm infisical/infisical npm run --silent assets:export > assets.tar
-
-# Extract the archive
+docker run --rm infisical/infisical:<version> npm run --silent assets:export > assets.tar
 tar -xf assets.tar
-ls assets/  # Content-hashed JS/CSS files
 ```
 
-Or export directly to a mounted directory:
+Or export them to a mounted directory:
 
 ```bash
 docker run --rm -v $(pwd)/cdn-assets:/output \
-  infisical/infisical npm run --silent assets:export /output
+  infisical/infisical:<version> npm run --silent assets:export /output
 ```
 
-### What gets exported
+The command exports the `/assets` directory, which contains the JavaScript bundles, CSS files, and other static assets, each with a content hash in its name. Export the assets from the same version you deploy.
 
-The command exports the `/assets` directory containing:
+## Serve the assets from a separate domain
 
-- JavaScript bundles (e.g., `main-abc123.js`, `chunk-def456.js`)
-- CSS files (e.g., `styles-789xyz.css`)
-- Other static assets with content hashes
+In the setup on this page, the CDN serves the assets and Infisical from the same domain and routes `/assets/*` to object storage. If you serve the assets from a separate domain instead, set the `CDN_HOST` environment variable to its URL without a trailing slash:
 
-These files are safe to cache with long TTLs because their filenames change whenever the content changes.
+```bash
+CDN_HOST=https://cdn.example.com
+```
+
+Infisical then loads its assets from that domain and adds it to the page's Content Security Policy.
+
+Browsers load Infisical's JavaScript from the CDN as modules, which they fetch with CORS. Configure the CDN to return an `Access-Control-Allow-Origin` header that allows your Infisical domain, or the page doesn't load.
 
 ## Integration with your pipeline
 
-The general deployment flow should be:
+For each new version:
 
-1. **Build** your new Docker image (or pull the official Infisical image)
-2. **Export** assets using `npm run assets:export`
-3. **Upload** assets to your object storage
-4. **Deploy** the new container version
+1. Build your Docker image, or pull the Infisical image
+2. Export the assets with `npm run assets:export`
+3. Upload the assets to your object storage
+4. Deploy the new containers
+
+For example, with Amazon S3:
 
 ```bash
-# Example: Export and upload to S3
-docker run --rm infisical/infisical:$VERSION npm run --silent assets:export > assets.tar
+docker run --rm infisical/infisical:<version> npm run --silent assets:export > assets.tar
 tar -xf assets.tar
 aws s3 sync assets s3://your-bucket/assets --cache-control "public, max-age=2592000"
-
-# Then deploy your container
 ```
 
 <Warning>
-Always upload assets **before** deploying the new container. This ensures the assets referenced by the new `index.html` exist before users can access them.
+  Always upload assets before deploying the new container. This ensures the assets referenced by the new `index.html` exist before users can access them.
 </Warning>
-

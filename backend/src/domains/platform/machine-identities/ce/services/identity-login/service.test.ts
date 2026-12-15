@@ -36,7 +36,7 @@ const client = { ipAddress: "203.0.113.7", userAgent: "cli" };
 const build = () => {
   const identityStore = new InMemoryIdentityStore();
   const organizationsService = new FakeOrganizationsService();
-  organizationsService.orgRows.set(SUB_ORG_ID, { rootOrgId: ROOT_ORG_ID, parentOrgId: ROOT_ORG_ID, slug: "child" });
+  organizationsService.orgs.set(SUB_ORG_ID, { rootOrgId: ROOT_ORG_ID, parentOrgId: ROOT_ORG_ID, slug: "child" });
   organizationsService.subOrgsBySlug.set(
     ROOT_ORG_ID,
     new Map([

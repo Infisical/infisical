@@ -18,8 +18,9 @@ export const Route = createFileRoute("/v4/admin")({
   validateSearch: zodValidator(z.object({ demo: z.boolean().optional().catch(undefined) })),
   search: { middlewares: [retainSearchParams(["demo"])] },
   beforeLoad: async ({ context, location, matches, search }) => {
-    const { isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../mode");
+    const { assertDemoAvailable, isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../mode");
     if (search.demo) {
+      assertDemoAvailable();
       const { demoAdapters } = await import("../data/demo");
       return { v4Mode: "demo" as const, adapters: demoAdapters, organizationId: V4_DEMO_ORG_ID };
     }

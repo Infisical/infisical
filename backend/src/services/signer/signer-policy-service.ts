@@ -13,6 +13,7 @@ import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-grou
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { dispatchApprovalNotification } from "../approval-policy/approval-notification-fns";
 import {
@@ -87,6 +88,7 @@ type TSignerPolicyServiceFactoryDep = {
   signerPermissionService: TSignerPermissionService;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
 };
 
 export type TSignerPolicyServiceFactory = ReturnType<typeof signerPolicyServiceFactory>;
@@ -157,7 +159,8 @@ export const signerPolicyServiceFactory = ({
   machineIdentityService,
   signerPermissionService,
   inAppNotificationService,
-  smtpService
+  smtpService,
+  orgDAL
 }: TSignerPolicyServiceFactoryDep) => {
   const $assertResourcePermission = async (
     signerId: string,
@@ -639,7 +642,7 @@ export const signerPolicyServiceFactory = ({
         resource: approvalResources[ApprovalPolicyType.CertCodeSigning]!,
         approvers: requestWithSteps.steps[0]?.approvers ?? []
       },
-      { userGroupMembershipDAL, userDAL, inAppNotificationService, smtpService, chatDeliveryService }
+      { userGroupMembershipDAL, userDAL, orgDAL, inAppNotificationService, smtpService, chatDeliveryService }
     );
 
     return requestWithSteps;

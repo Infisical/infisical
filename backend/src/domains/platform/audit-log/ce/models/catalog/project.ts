@@ -63,6 +63,7 @@ export interface AddBatchProjectMemberEvent {
       userId: string;
       email: string;
     }>;
+    roles?: string[];
   };
 }
 
@@ -451,6 +452,7 @@ export interface ProjectUpdateEvent {
     secretSharing?: boolean;
     pitVersionLimit?: number;
     auditLogsRetentionDays?: number;
+    defaultMembershipRoleSlug?: string;
   };
 }
 

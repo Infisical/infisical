@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
-import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
+import type {
+  TInvitationResendService,
+  TInvitationService,
+  TInvitationVerificationService
+} from "@app/domains/platform/org-management/ce/module";
 import { auditActorFields } from "@app/ee/services/agent-vault/agent-vault-actor-name-fns";
 import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -17,7 +21,15 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerInviteOrgRouter = async (
   server: FastifyZodProvider,
-  { invitationService }: { invitationService: TInvitationService }
+  {
+    invitationService,
+    invitationResendService,
+    invitationVerificationService
+  }: {
+    invitationService: TInvitationService;
+    invitationResendService: TInvitationResendService;
+    invitationVerificationService: TInvitationVerificationService;
+  }
 ) => {
   server.route({
     url: "/signup",
@@ -37,7 +49,7 @@ export const registerInviteOrgRouter = async (
           .transform((val) => unique(val.map((el) => sanitizeEmail(el)))),
         organizationId: z.string().trim(),
         organizationRoleSlug: z.string().default(OrgMembershipRole.Member),
-        // Signup-created projects the invitees get member access to.
+        // Signup-created projects the invitees join, each with that project's default role.
         projectIds: z.string().trim().array().max(5).optional(),
         // Grants membership on the org's consolidated PAM project (PAM has no signup-created project).
         grantPamAccess: z.boolean().optional()
@@ -137,7 +149,7 @@ export const registerInviteOrgRouter = async (
               continue;
             }
 
-            const { memberships } = await server.services.membershipUser.createMembership({
+            const { memberships, roles } = await server.services.membershipUser.createMembership({
               actor: req.actor,
               scopeData: {
                 scope: AccessScope.Project,
@@ -146,7 +158,7 @@ export const registerInviteOrgRouter = async (
               },
               data: {
                 usernames: req.body.inviteeEmails,
-                roles: [{ isTemporary: false, role: ProjectMembershipRole.Member }]
+                roles: []
               }
             });
 
@@ -162,7 +174,8 @@ export const registerInviteOrgRouter = async (
                       userId: actorUserId || "",
                       membershipId: id,
                       email: ""
-                    }))
+                    })),
+                    roles: roles.map(({ role }) => role)
                   }
                 }
               });
@@ -264,7 +277,7 @@ export const registerInviteOrgRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      return invitationService.resendInvitation({
+      return invitationResendService.resendInvitation({
         orgId: req.actor.orgId,
         actor: req.actor,
         membershipId: req.body.membershipId
@@ -298,7 +311,7 @@ export const registerInviteOrgRouter = async (
       }
     },
     handler: async (req) => {
-      const { token, organizationName } = await invitationService.verifyInvitation({
+      const { token, organizationName } = await invitationVerificationService.verifyInvitation({
         orgId: req.body.organizationId,
         code: req.body.code,
         email: req.body.email

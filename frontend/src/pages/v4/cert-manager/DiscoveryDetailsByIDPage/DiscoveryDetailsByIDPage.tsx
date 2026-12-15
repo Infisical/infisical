@@ -22,7 +22,10 @@ import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { ProjectPermissionPkiDiscoveryActions } from "@app/context/ProjectPermissionContext/types";
+import {
+  ProjectPermissionPkiDiscoveryActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 import {
   PkiDiscoveryType,
   type TPkiDiscovery,
@@ -32,7 +35,7 @@ import {
 } from "@app/hooks/api/pkiDiscovery/types";
 
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -84,6 +87,18 @@ const targetItems = (discovery: TPkiDiscovery) => {
         : []),
       ["Folder depth", String(targetConfig.maxFolderDepth ?? "-")],
       ["Include trust stores and CA bundles", enabled(targetConfig.importStandaloneCaCertificates)]
+    ] as const;
+  if (discovery.discoveryType === PkiDiscoveryType.Kubernetes)
+    return [
+      ["Connections", <BadgeList wrap key="clusters" items={connections} max={3} />],
+      [
+        "Namespaces",
+        targetConfig.namespaces?.length ? (
+          <BadgeList wrap key="namespaces" items={targetConfig.namespaces} max={3} mono />
+        ) : (
+          "All namespaces"
+        )
+      ]
     ] as const;
   if (discovery.discoveryType === PkiDiscoveryType.WindowsServer)
     return [
@@ -191,6 +206,17 @@ const ScanRuns = ({
       align: "end",
       render: (scan) => scan.installationsFoundCount
     },
+    ...(discovery.discoveryType === PkiDiscoveryType.Kubernetes
+      ? [
+          {
+            id: "removed",
+            header: "Removed",
+            width: 88,
+            align: "end",
+            render: (scan) => scan.installationsRemovedCount
+          } satisfies DataTableColumn<TPkiDiscoveryScan>
+        ]
+      : []),
     {
       id: "duration",
       header: "Duration",
@@ -405,8 +431,7 @@ const DiscoveryDetail = ({
                 Copy job ID
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={Boolean(blocked(ProjectPermissionPkiDiscoveryActions.Edit))}
-                description={blocked(ProjectPermissionPkiDiscoveryActions.Edit)}
+                disabledReason={blocked(ProjectPermissionPkiDiscoveryActions.Edit)}
                 onSelect={() => setEditing(true)}
               >
                 <Icon name="pencil" />
@@ -415,8 +440,7 @@ const DiscoveryDetail = ({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(blocked(ProjectPermissionPkiDiscoveryActions.Delete))}
-                description={blocked(ProjectPermissionPkiDiscoveryActions.Delete)}
+                disabledReason={blocked(ProjectPermissionPkiDiscoveryActions.Delete)}
                 onSelect={() => setDeleting(true)}
               >
                 <Icon name="trash" />
@@ -499,7 +523,16 @@ const Page = () => {
   if (isResolving || access.isPending || isPending)
     return <Loader size="page" label="Loading discovery job" />;
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.Read))
-    return <AccessRestricted requirement="Read discovery jobs" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionPkiDiscoveryActions.Read,
+            ProjectPermissionSub.PkiDiscovery
+          )
+        ]}
+      />
+    );
   if (!discovery || !projectId)
     return (
       <EmptyState

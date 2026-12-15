@@ -149,7 +149,7 @@ describe("ScimGroupService.listGroups", () => {
     scim.seedGroup({ orgId: SCIM_SUB_ORG_ID, name: "Sub" });
     scim.organizationsService.missing.add(OTHER_ORG_ID);
     const scimOff = randomUUID();
-    scim.organizationsService.orgRows.set(scimOff, { scimEnabled: false });
+    scim.orgSsoSettingsStore.addOrg(scimOff, { scimEnabled: false });
 
     // Action
     const subOrg = await scim.scimGroupService.listGroups({ orgId: SCIM_SUB_ORG_ID, startIndex: 1, limit: 20 });

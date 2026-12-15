@@ -20,7 +20,10 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { format } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { ProjectPermissionCertificateAuthorityActions } from "@app/context/ProjectPermissionContext/types";
+import {
+  ProjectPermissionCertificateAuthorityActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 import { downloadTxtFile } from "@app/helpers/download";
 import {
   CaRenewalStatus,
@@ -32,7 +35,7 @@ import {
 import type { TCaAutoRenewalConfig, TCaSigningConfig } from "@app/hooks/api/ca/queries";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
 
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import type { CaPlan, TCaCertificateVersion } from "../../data/certificate-authorities/contract";
 import { orgHref, v4Path } from "../../links";
@@ -442,7 +445,16 @@ const CaDetailScreen = ({
       />
     );
   if (caBlock(permission, ProjectPermissionCertificateAuthorityActions.Read, ca.name))
-    return <AccessRestricted />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificateAuthorityActions.Read,
+            ProjectPermissionSub.CertificateAuthorities
+          )
+        ]}
+      />
+    );
   return <CaDetail ca={ca} orgId={orgId} plan={plan} />;
 };
 

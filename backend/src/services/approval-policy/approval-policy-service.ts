@@ -33,6 +33,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -111,6 +112,7 @@ type TApprovalPolicyServiceFactoryDep = {
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   chatDeliveryService: Pick<TChatDeliveryService, "post">;
   slackDirectMessages: NonNullable<TApprovalNotificationDeps["slackDirectMessages"]>;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -174,6 +176,7 @@ export const approvalPolicyServiceFactory = ({
   userGroupMembershipDAL,
   chatDeliveryService,
   slackDirectMessages,
+  orgDAL,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -200,6 +203,7 @@ export const approvalPolicyServiceFactory = ({
   const $notificationDeps = {
     userGroupMembershipDAL,
     userDAL,
+    orgDAL,
     inAppNotificationService,
     smtpService,
     chatDeliveryService,
@@ -220,6 +224,23 @@ export const approvalPolicyServiceFactory = ({
       { ...args, approvers: args.approvers ?? [], resource: $resource(args.request.type as ApprovalPolicyType) },
       $notificationDeps
     );
+
+  // Runs after a decision commits. The requester's notice starts first and isn't awaited, so a failed follow-up step
+  // can't lose it and a stalled queue or mail server can't hold up the step. dispatchApprovalNotification catches its
+  // own errors.
+  const $finishDecision = async ({
+    followUp,
+    ...notice
+  }: {
+    event: ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected;
+    request: TApprovalRequests;
+    actorId: string;
+    comment?: string;
+    followUp: () => Promise<void> | undefined;
+  }) => {
+    void $notify(notice);
+    await followUp();
+  };
 
   const $emitEvent = async (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }, tx: Knex) => {
     const event = resources[args.request.type as ApprovalPolicyType]?.buildEvent?.(args);
@@ -1518,6 +1539,13 @@ export const approvalPolicyServiceFactory = ({
       }
     }
 
+    await resources[policyType]?.assertCanCreatePendingRequest?.({
+      projectId,
+      requestData,
+      actor,
+      skipsApproverNotification: Boolean(skipApproverNotification)
+    });
+
     const created = await createRequestFromPolicy({
       projectId,
       organizationId: actor.orgId,
@@ -1883,10 +1911,15 @@ export const approvalPolicyServiceFactory = ({
 
     const newRequest = { ...finalRequest, steps: finalSteps };
 
-    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this
+    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
     if (updatedRequest.status === ApprovalRequestStatus.Approved) {
-      await resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor);
-      await $notify({ event: ApprovalNotificationEvent.Approved, request: finalRequest, comment });
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Approved,
+        request: updatedRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor)
+      });
     }
 
     const decorated = await $decorateRequest(newRequest, actor);
@@ -2000,8 +2033,13 @@ export const approvalPolicyServiceFactory = ({
     if (finalRequest) {
       const resource = $resource(finalRequest.type as ApprovalPolicyType);
 
-      await resource.postRejectionRoutine?.(finalRequest as TApprovalRequest);
-      await $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, comment });
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Rejected,
+        request: finalRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postRejectionRoutine?.(finalRequest as TApprovalRequest)
+      });
     }
 
     const decorated = await $decorateRequest({ ...finalRequest, steps: finalSteps }, actor);

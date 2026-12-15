@@ -10,7 +10,6 @@ import {
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 
@@ -166,7 +165,7 @@ const ImportForm = ({
       </DialogHeader>
       <Stack gap={16}>
         <Field label="Destination folder">
-          <Select
+          <Combobox
             label="Destination folder"
             placeholder="Select a folder"
             value={folderId}
@@ -176,7 +175,7 @@ const ImportForm = ({
         </Field>
         {types.map((type) => (
           <Field key={type} label={`${typeName(type)} template`}>
-            <Select
+            <Combobox
               label={`${typeName(type)} template`}
               placeholder={`Select a ${typeName(type)} template`}
               value={templateByType[type] ?? ""}

@@ -4,7 +4,7 @@ import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
+import { ProviderAuthResult } from "@app/domains/platform/user-accounts/ce/module";
 
 import { TTestSmtpService } from "../../mocks/smtp";
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";

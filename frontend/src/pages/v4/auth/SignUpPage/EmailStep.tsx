@@ -228,7 +228,11 @@ export const EmailStep = ({
               size="lg"
               className="w-full"
               loading={isPending || isCaptchaPending}
-              disabled={!isEmailValid || !isCaptchaReady}
+              disabledReason={
+                (!isEmailValid && "Enter a valid email first") ||
+                (!isCaptchaReady && "Loading the captcha") ||
+                undefined
+              }
             >
               <ProviderMark provider="email" />
               Continue with email

@@ -140,7 +140,11 @@ const AddRoleDialog = ({
             </Stack>
           </form>
           <DialogFooter>
-            <Button variant="ghost" disabled={pending} onClick={guard.requestDiscard}>
+            <Button
+              variant="ghost"
+              disabledReason={pending ? "Wait for the role to be added" : undefined}
+              onClick={guard.requestDiscard}
+            >
               Cancel
             </Button>
             <Button type="submit" form={formId} variant="primary" loading={pending}>
@@ -255,8 +259,7 @@ export const TemplateRolesCard = ({
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             variant="destructive"
-                            disabled={Boolean(reason)}
-                            description={reason || undefined}
+                            disabledReason={reason}
                             onSelect={() => setRemoving(role)}
                           >
                             <Icon name="trash" />

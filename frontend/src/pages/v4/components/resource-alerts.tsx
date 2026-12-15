@@ -70,7 +70,7 @@ import { SecretScanningScanTrigger } from "@app/hooks/api/secretScanningV2/enums
 
 import { useOrgId, useOrgPermission, useProjectPermission } from "../access/permissions";
 import { failed, readableFailure, saved } from "../access/toast";
-import { Gate, RESTRICTED } from "../access/ui";
+import { RESTRICTED } from "../access/ui";
 import { ChannelsStep, type TRecipientGroup } from "../cert-manager/SettingsPage/alert-channels";
 import { useAlertMembers } from "../cert-manager/SettingsPage/alert-members";
 import {
@@ -583,28 +583,29 @@ const ResourceAlertMenu = ({
               ))}
               {editable && canAdd && (
                 <div>
-                  <Gate allowed={canEdit}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      icon="plus"
-                      disabled={!canEdit}
-                      onClick={() => open()}
-                    >
-                      Add alert
-                    </Button>
-                  </Gate>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon="plus"
+                    disabledReason={canEdit ? undefined : RESTRICTED}
+                    onClick={() => open()}
+                  >
+                    Add alert
+                  </Button>
                 </div>
               )}
             </Stack>
           </PopoverContent>
         </Popover>
       ) : (
-        <Gate allowed={canEdit}>
-          <Button variant="outline" icon="bell" disabled={!canEdit} onClick={() => open()}>
-            Alerts
-          </Button>
-        </Gate>
+        <Button
+          variant="outline"
+          icon="bell"
+          disabledReason={canEdit ? undefined : RESTRICTED}
+          onClick={() => open()}
+        >
+          Alerts
+        </Button>
       )}
       {editable && editing && (
         <AlertSheet

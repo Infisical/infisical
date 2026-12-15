@@ -21,7 +21,8 @@ import {
   ScimClientActor,
   ServiceActor,
   UnknownUserActor,
-  UserActor
+  UserActor,
+  UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
@@ -2219,6 +2220,19 @@ export type TAgentVaultOauthVariableConnectedEvent = {
   properties: TAgentVaultEventBase & { variableId: string; method: string };
 };
 
+// Backend-owned: a machine identity's request to a variables route that succeeded. Finds the scripts that still read
+// or write variables before they are removed. operation: the route's operationId.
+export type TAgentVaultVariableApiCalledEvent = {
+  event: PostHogEventTypes.AgentVaultVariableApiCalled;
+  properties: TAgentVaultEventBase & { operation: string };
+};
+
+// Backend-owned: a text or personal variable create refused because its project has no text variables.
+export type TAgentVaultVariableCreateRefusedEvent = {
+  event: PostHogEventTypes.AgentVaultVariableCreateRefused;
+  properties: TAgentVaultEventBase & { scope: string };
+};
+
 export type TAgentVaultVariableUpdatedEvent = {
   event: PostHogEventTypes.AgentVaultVariableUpdated;
   properties: TAgentVaultEventBase & {
@@ -2296,6 +2310,28 @@ export type TAgentVaultAccessBundleMemberAddedEvent = {
 export type TAgentVaultAccessBundleMemberRemovedEvent = {
   event: PostHogEventTypes.AgentVaultAccessBundleMemberRemoved;
   properties: TAgentVaultEventBase & { accessBundleId: string; memberType: AgentVaultMemberType };
+};
+
+// A grant of one service or skill, outside an access bundle. Weighed against the bundle member events to see which
+// way teams grant access.
+export type TAgentVaultServiceMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberAdded;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultServiceMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberRemoved;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberAdded;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberRemoved;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
 };
 
 export type TAgentVaultSessionCreatedEvent = {
@@ -2435,6 +2471,8 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultVariableUpdatedEvent
   | TAgentVaultVariableDeletedEvent
   | TAgentVaultOauthVariableConnectedEvent
+  | TAgentVaultVariableApiCalledEvent
+  | TAgentVaultVariableCreateRefusedEvent
   | TAgentVaultSkillCreatedEvent
   | TAgentVaultSkillVersionPublishedEvent
   | TAgentVaultSkillDeletedEvent
@@ -2444,6 +2482,10 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultAccessBundleServiceRemovedEvent
   | TAgentVaultSkillsDeliveredEvent
   | TAgentVaultAccessBundleMemberAddedEvent
+  | TAgentVaultServiceMemberAddedEvent
+  | TAgentVaultServiceMemberRemovedEvent
+  | TAgentVaultSkillMemberAddedEvent
+  | TAgentVaultSkillMemberRemovedEvent
   | TAgentVaultAccessBundleMemberRemovedEvent
   | TAgentVaultSessionCreatedEvent
   | TAgentVaultSessionRevokedEvent
@@ -2513,6 +2555,11 @@ export type TPostHogEvent = {
     key: string;
     ttlSeconds: number;
   };
+  /**
+   * Where the action came from, copied into the event's properties as `channel`. A sender whose events all come
+   * from one surface sets it once here, so each event's property type doesn't have to declare it.
+   */
+  channel?: UserAgentType;
 } & (
   | TSecretModifiedEvent
   | TAdminInitEvent

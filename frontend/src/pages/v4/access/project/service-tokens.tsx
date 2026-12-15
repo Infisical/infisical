@@ -35,7 +35,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useProjectPermission } from "../permissions";
 import { formatDateTime } from "../roles";
 import { failed, saved } from "../toast";
-import { Gate, RESTRICTED, usePagedList } from "../ui";
+import { RESTRICTED, usePagedList } from "../ui";
 import { useProjectScope } from "./scope";
 import { ServiceTokenCreateSheet } from "./service-token-create-sheet";
 
@@ -117,8 +117,7 @@ export const ServiceTokensTab = () => {
     renderMenu: (token) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canDelete}
-        description={canDelete ? undefined : RESTRICTED}
+        disabledReason={canDelete ? undefined : RESTRICTED}
         onSelect={() => setDeleting(token)}
       >
         <Icon name="trash" />
@@ -158,16 +157,14 @@ export const ServiceTokensTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate}>
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => setCreating(true)}
-            >
-              Create token
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setCreating(true)}
+          >
+            Create token
+          </Button>
         }
       />
       <DataTable

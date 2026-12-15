@@ -6,7 +6,6 @@ import {
   durationToDays,
   expirySeverity,
   formatUtcDate,
-  humanizeDays,
   TAlertContext,
   TAlertDispatchService,
   TAlertFilters,
@@ -19,20 +18,21 @@ import {
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { toIdSet } from "@app/lib/fn";
+import { BadRequestError } from "@app/lib/errors";
 import { TCertManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
 import {
   assertCertManagerAdminAlertPermission,
   assertCertManagerAlertChannelTypesAllowed,
   assertNoAlertResource,
+  buildScopeWideExpiryPayload,
   buildPkiAlertTelemetryEvent,
   certificateDisplayName,
   expiryDedupWindowHours,
   ExpiryFieldsSchema,
   filterIdsSchema,
-  formatIds,
+  assertAddedFilterIdsExist,
   getScopeWideAlertWebhookSource,
+  withFilterNames,
   resolveCertManagerProjectId,
   splitAltNames
 } from "@app/services/certificate/cert-manager-alert-fns";
@@ -93,27 +93,14 @@ export const certManagerSignerAlertProviderFactory = ({
   const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
     `${getConfig().SITE_URL}/organizations/${alert.orgId}/cert-manager/code-signing`;
 
-  const buildPayload = (alert: TAlertContext, targets: TSignerAlertCertificate[], viewUrl: string): TAlertPayload => {
-    const { alertBefore } = alert.condition as { alertBefore: string };
-
-    return {
-      alert: {
-        id: alert.id,
-        name: alert.name,
-        orgId: alert.orgId,
-        ...(alert.projectId ? { projectId: alert.projectId } : {}),
-        resourceType: alert.resourceType,
-        condition: alertBefore,
-        viewUrl
-      },
+  const buildPayload = (alert: TAlertContext, targets: TSignerAlertCertificate[], viewUrl: string): TAlertPayload =>
+    buildScopeWideExpiryPayload({
+      alert,
+      viewUrl,
       eventKey: SignerAlertEvent.CertificateExpiry,
-      eventLabel: "Expiration",
-      webhookType: `com.infisical.${SignerAlertEvent.CertificateExpiry}`,
-      webhookSource: getScopeWideAlertWebhookSource({ alertId: alert.id }),
       resourceKind: "Signer Certificate",
-      resourceOwnerKind: "Certificate Manager",
-      severity: expirySeverity(targets.map((target) => target.notAfter)),
-      summary: `${targets.length} signer certificate${targets.length === 1 ? "" : "s"} expiring within ${humanizeDays(durationToDays(alertBefore))}`,
+      noun: { one: "signer certificate", many: "signer certificates" },
+      notAfters: targets.map((target) => target.notAfter),
       items: targets.map((certificate) => {
         const altNames = splitAltNames(certificate.altNames);
         return {
@@ -143,8 +130,7 @@ export const certManagerSignerAlertProviderFactory = ({
           }
         };
       })
-    };
-  };
+    });
 
   const assertPermission = async ({ action, projectId, resourceId, actor }: TAlertPermissionInput): Promise<void> => {
     if (!projectId) {
@@ -164,22 +150,17 @@ export const certManagerSignerAlertProviderFactory = ({
     condition: unknown;
     previousCondition?: unknown;
   }): Promise<void> => {
-    if (!input.projectId) return;
-    const { signerIds = [] } = SignerFilterSchema.parse(input.condition ?? {});
-
-    const savedSignerIds = toIdSet(parseFilters(input.previousCondition).signerIds);
-    const addedSignerIds = signerIds.filter((id) => !savedSignerIds.has(id.toLowerCase()));
-    if (!addedSignerIds.length) return;
-
-    const foundSignerIds = toIdSet(
-      await certManagerSignerAlertDAL.findProjectSignerIds(input.projectId, addedSignerIds)
-    );
-    const missingSignerIds = addedSignerIds.filter((id) => !foundSignerIds.has(id.toLowerCase()));
-    if (missingSignerIds.length) {
-      throw new NotFoundError({
-        message: `${missingSignerIds.length === 1 ? "Signer" : "Signers"} not found in Certificate Manager: ${formatIds(missingSignerIds)}`
-      });
-    }
+    const { projectId } = input;
+    if (!projectId) return;
+    const { signerIds } = SignerFilterSchema.parse(input.condition ?? {});
+    await assertAddedFilterIdsExist([
+      {
+        ids: signerIds,
+        savedIds: parseFilters(input.previousCondition).signerIds,
+        findExisting: (ids) => certManagerSignerAlertDAL.findProjectSignerIds(projectId, ids),
+        notFound: { one: "Signer", many: "Signers" }
+      }
+    ]);
   };
 
   const getFilters = async ({
@@ -192,17 +173,11 @@ export const certManagerSignerAlertProviderFactory = ({
     const filtersByAlert = alerts.map((alert) => ({ id: alert.id, ...parseFilters(alert.condition) }));
     const signerIds = [...new Set(filtersByAlert.flatMap((filters) => filters.signerIds ?? []))];
 
-    const signers = projectId ? await certManagerSignerAlertDAL.findSignerNamesByIds(projectId, signerIds) : [];
-    const nameById = new Map(signers.map((signer) => [signer.id.toLowerCase(), signer.name]));
-
-    return new Map(
-      filtersByAlert.map((filters) => [
-        filters.id,
-        {
-          signers: (filters.signerIds ?? []).map((id) => ({ id, name: nameById.get(id.toLowerCase()) ?? null }))
-        }
-      ])
+    const withNames = withFilterNames(
+      projectId ? await certManagerSignerAlertDAL.findSignerNamesByIds(projectId, signerIds) : []
     );
+
+    return new Map(filtersByAlert.map((filters) => [filters.id, { signers: withNames(filters.signerIds) }]));
   };
 
   const getTelemetryEvent = ({ action, orgId, projectId }: TAlertTelemetryInput) => {

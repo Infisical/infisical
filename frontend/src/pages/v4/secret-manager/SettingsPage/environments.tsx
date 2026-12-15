@@ -52,7 +52,7 @@ import type {
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 
@@ -258,7 +258,7 @@ const ConfirmDialogs = ({
             <Button
               variant="danger-ghost"
               size="sm"
-              disabled={pending}
+              disabledReason={pending ? "Wait for the deletion to be scheduled" : undefined}
               onClick={() => environment && onSwitch({ kind: "hard-delete", environment })}
             >
               Delete now
@@ -416,8 +416,8 @@ const PendingDeletionCard = ({
         renderMenu: (environment) => (
           <DropdownMenuItem
             variant="destructive"
-            disabled={!canDelete}
-            description={canDelete ? undefined : RESTRICTED}
+            disabledReason={canDelete ? undefined : RESTRICTED}
+
             onSelect={() => onConfirm({ kind: "hard-delete", environment })}
           >
             <Icon name="trash" />
@@ -547,8 +547,8 @@ export const EnvironmentsSettings = () => {
     renderMenu: (environment) => (
       <>
         <DropdownMenuItem
-          disabled={Boolean(editBlocked)}
-          description={editBlocked}
+          disabledReason={editBlocked}
+
           onSelect={() => openEdit(environment)}
         >
           <Icon name="pencil" />
@@ -557,8 +557,8 @@ export const EnvironmentsSettings = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
+
           onSelect={() => setConfirm({ kind: "schedule", environment })}
         >
           <Icon name="trash" />
@@ -596,7 +596,13 @@ export const EnvironmentsSettings = () => {
           </Button>
         }
       >
-        {!loading && !canRead && <AccessRestricted />}
+        {!loading && !canRead && (
+          <AccessRestricted
+            missing={[
+              projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Environments)
+            ]}
+          />
+        )}
         {(loading || canRead) &&
           (hasRows ? (
             <DataTable

@@ -94,8 +94,10 @@ export const DuplicatedSecretsCard = () => {
       );
     }
 
-    return <DuplicateGroupList groups={groups} />;
+    return null;
   };
+
+  const body = renderBody();
 
   const remainingMinutes =
     canSearchAllValues && data?.remainingTtl != null && data.remainingTtl >= 0
@@ -117,7 +119,11 @@ export const DuplicatedSecretsCard = () => {
           Secrets that share the same value, across every project in the organization
         </CardDescription>
       </CardHeader>
-      <CardContent>{renderBody()}</CardContent>
+      {body ? (
+        <CardContent>{body}</CardContent>
+      ) : (
+        <DuplicateGroupList groups={data?.groups ?? []} />
+      )}
     </Card>
   );
 };

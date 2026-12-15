@@ -6,7 +6,7 @@ import {
   OrgPermissionMachineIdentityAuthTemplateActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { getObjectFromSeconds } from "@app/helpers/datetime";
+import { describeDurationSeconds, getObjectFromSeconds } from "@app/helpers/datetime";
 import { mapTrustedIpsFromServer } from "@app/helpers/identityAuthSchemas";
 import { isValidIpOrCidr } from "@app/helpers/ip";
 import { UNIVERSAL_AUTH_DEFAULTS } from "@app/hooks/api/identities/constants";
@@ -33,11 +33,18 @@ import {
   type IdentityUniversalAuth
 } from "@app/hooks/api/identities/types";
 import { MachineIdentityAuthMethod } from "@app/hooks/api/identityAuthTemplates/types";
+import {
+  joinSeconds,
+  SECONDS_DURATION_UNIT_OPTIONS,
+  type SecondsDurationUnit,
+  splitSeconds
+} from "@app/hooks/useSecondsDuration";
 
 import { useV4Adapter } from "../../data/adapters";
 import type { V4QueryResult } from "../../data/contract";
 import { useOrgPermission } from "../permissions";
 import {
+  DurationField,
   Group,
   ListField,
   type Pair,
@@ -71,7 +78,6 @@ export type MethodSpec<C, D> = {
   certificates?(config: C): Certificate[];
 };
 
-const ttlDays = (maxTtl: number) => Math.floor(maxTtl / 86_400);
 const DEFAULT_TTL = "2592000";
 const DEFAULT_IPS = UNIVERSAL_AUTH_DEFAULTS.accessTokenTrustedIps.map((entry) => entry.ipAddress);
 const CERT_PLACEHOLDER = "-----BEGIN CERTIFICATE----- ...";
@@ -97,33 +103,46 @@ type TokenConfig = {
   accessTokenPeriod?: number;
 };
 
+// The TTL fields hold an amount in their unit; the API takes seconds.
 type TokenDraft = {
   accessTokenTTL: string;
+  accessTokenTTLUnit: SecondsDurationUnit;
   accessTokenMaxTTL: string;
+  accessTokenMaxTTLUnit: SecondsDurationUnit;
   accessTokenNumUsesLimit: string;
   accessTokenTrustedIps: string[];
 };
 
-const tokenDraft = (config?: TokenConfig): TokenDraft =>
-  config
-    ? {
-        accessTokenTTL: String(config.accessTokenTTL),
-        accessTokenMaxTTL: String(config.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: config.accessTokenNumUsesLimit
-          ? String(config.accessTokenNumUsesLimit)
-          : "",
-        accessTokenTrustedIps: ipStrings(config.accessTokenTrustedIps)
-      }
-    : {
-        accessTokenTTL: DEFAULT_TTL,
-        accessTokenMaxTTL: DEFAULT_TTL,
-        accessTokenNumUsesLimit: "",
-        accessTokenTrustedIps: DEFAULT_IPS
-      };
+const toSeconds = (amount: string, unit: SecondsDurationUnit) =>
+  Number(joinSeconds({ amount, unit }));
+const secondsLabel = (seconds: number) => describeDurationSeconds(seconds).label;
+const zeroUnitReason = (amount: string) =>
+  WHOLE.test(amount) && Number(amount) === 0 ? "The unit has no effect on a value of 0" : undefined;
+// A TTL of 0 falls back to the max TTL, or to the instance's token age limit when there is no max.
+const ttlLabel = (seconds: number, maxSeconds: number) => {
+  if (seconds > 0) return secondsLabel(seconds);
+  return maxSeconds > 0 ? "Uses max TTL" : "Instance maximum";
+};
+const maxTtlLabel = (seconds: number) => (seconds > 0 ? secondsLabel(seconds) : "No maximum");
+
+const tokenDraft = (config?: TokenConfig): TokenDraft => {
+  const ttl = splitSeconds(String(config?.accessTokenTTL ?? DEFAULT_TTL), "d");
+  const maxTtl = splitSeconds(String(config?.accessTokenMaxTTL ?? DEFAULT_TTL), "d");
+  return {
+    accessTokenTTL: ttl.amount,
+    accessTokenTTLUnit: ttl.unit,
+    accessTokenMaxTTL: maxTtl.amount,
+    accessTokenMaxTTLUnit: maxTtl.unit,
+    accessTokenNumUsesLimit: config?.accessTokenNumUsesLimit
+      ? String(config.accessTokenNumUsesLimit)
+      : "",
+    accessTokenTrustedIps: config ? ipStrings(config.accessTokenTrustedIps) : DEFAULT_IPS
+  };
+};
 
 const tokenPayload = (draft: TokenDraft) => ({
-  accessTokenTTL: Number(draft.accessTokenTTL),
-  accessTokenMaxTTL: Number(draft.accessTokenMaxTTL),
+  accessTokenTTL: toSeconds(draft.accessTokenTTL, draft.accessTokenTTLUnit),
+  accessTokenMaxTTL: toSeconds(draft.accessTokenMaxTTL, draft.accessTokenMaxTTLUnit),
   accessTokenNumUsesLimit: Number(draft.accessTokenNumUsesLimit || 0),
   accessTokenTrustedIps: draft.accessTokenTrustedIps.map((ipAddress) => ({ ipAddress }))
 });
@@ -140,17 +159,17 @@ const tokenErrors = (draft: TokenDraft, maxTtl: number, skipTtl = false): FieldE
   if (!skipTtl) {
     (
       [
-        ["accessTokenTTL", "Access token TTL"],
-        ["accessTokenMaxTTL", "Access token max TTL"]
+        ["accessTokenTTL", "accessTokenTTLUnit", "Access token TTL"],
+        ["accessTokenMaxTTL", "accessTokenMaxTTLUnit", "Access token max TTL"]
       ] as const
-    ).forEach(([key, label]) => {
+    ).forEach(([key, unitKey, label]) => {
       if (!WHOLE.test(draft[key])) errors[key] = "Enter a whole number";
-      else if (Number(draft[key]) > maxTtl)
-        errors[key] = `${label} cannot exceed ${ttlDays(maxTtl)} days`;
+      else if (toSeconds(draft[key], draft[unitKey]) > maxTtl)
+        errors[key] = `${label} cannot exceed ${secondsLabel(maxTtl)}`;
     });
-    const draftMaxTtl = Number(draft.accessTokenMaxTTL);
+    const draftMaxTtl = toSeconds(draft.accessTokenMaxTTL, draft.accessTokenMaxTTLUnit);
     if (!errors.accessTokenTTL && !errors.accessTokenMaxTTL && draftMaxTtl > 0)
-      if (Number(draft.accessTokenTTL) > draftMaxTtl)
+      if (toSeconds(draft.accessTokenTTL, draft.accessTokenTTLUnit) > draftMaxTtl)
         errors.accessTokenTTL = "Access token TTL cannot be greater than access token max TTL";
   }
   if (draft.accessTokenNumUsesLimit && !WHOLE.test(draft.accessTokenNumUsesLimit))
@@ -174,55 +193,67 @@ const TokenFields = <D extends TokenDraft>({
   hideTtl?: boolean;
   extraTokenFields?: ReactNode;
   extraIps?: ReactNode;
-}) => (
-  <>
-    <Group legend="Access tokens">
-      {!hideTtl && (
-        <div className={css.split}>
-          <TextField
-            name="accessTokenTTL"
-            label="Access token TTL (seconds)"
-            type="number"
-            placeholder={DEFAULT_TTL}
-            description={`Max: ${ttlDays(maxTtl)} days`}
-            value={draft.accessTokenTTL}
-            onChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
-          />
-          <TextField
-            name="accessTokenMaxTTL"
-            label="Access token max TTL (seconds)"
-            type="number"
-            placeholder={DEFAULT_TTL}
-            description={`Max: ${ttlDays(maxTtl)} days`}
-            value={draft.accessTokenMaxTTL}
-            onChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
-          />
-        </div>
-      )}
-      <TextField
-        name="accessTokenNumUsesLimit"
-        label="Access token max number of uses"
-        type="number"
-        optional
-        placeholder="Unlimited uses"
-        value={draft.accessTokenNumUsesLimit}
-        onChange={(accessTokenNumUsesLimit) => set({ accessTokenNumUsesLimit } as Partial<D>)}
-      />
-      {extraTokenFields}
-    </Group>
-    <Group legend="Trusted IPs">
-      {extraIps}
-      <TrustedIpsField
-        name="accessTokenTrustedIps"
-        label="Access token trusted IPs"
-        placeholder="0.0.0.0/0"
-        validate={ipTagError}
-        values={draft.accessTokenTrustedIps}
-        onChange={(accessTokenTrustedIps) => set({ accessTokenTrustedIps } as Partial<D>)}
-      />
-    </Group>
-  </>
-);
+}) => {
+  return (
+    <>
+      <Group legend="Access tokens">
+        {!hideTtl && (
+          <>
+            <DurationField
+              name="accessTokenTTL"
+              label="Access token TTL"
+              placeholder="30"
+              description={`Max: ${secondsLabel(maxTtl)}.`}
+              amount={draft.accessTokenTTL}
+              unit={draft.accessTokenTTLUnit}
+              options={SECONDS_DURATION_UNIT_OPTIONS}
+              unitDisabledReason={zeroUnitReason(draft.accessTokenTTL)}
+              onAmountChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
+              onUnitChange={(unit) =>
+                set({ accessTokenTTLUnit: unit as SecondsDurationUnit } as Partial<D>)
+              }
+            />
+            <DurationField
+              name="accessTokenMaxTTL"
+              label="Access token max TTL"
+              placeholder="30"
+              description={`Max: ${secondsLabel(maxTtl)}. 0 means no maximum: tokens can be renewed indefinitely.`}
+              amount={draft.accessTokenMaxTTL}
+              unit={draft.accessTokenMaxTTLUnit}
+              options={SECONDS_DURATION_UNIT_OPTIONS}
+              unitDisabledReason={zeroUnitReason(draft.accessTokenMaxTTL)}
+              onAmountChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
+              onUnitChange={(unit) =>
+                set({ accessTokenMaxTTLUnit: unit as SecondsDurationUnit } as Partial<D>)
+              }
+            />
+          </>
+        )}
+        <TextField
+          name="accessTokenNumUsesLimit"
+          label="Access token max number of uses"
+          type="number"
+          optional
+          placeholder="Unlimited uses"
+          value={draft.accessTokenNumUsesLimit}
+          onChange={(accessTokenNumUsesLimit) => set({ accessTokenNumUsesLimit } as Partial<D>)}
+        />
+        {extraTokenFields}
+      </Group>
+      <Group legend="Trusted IPs">
+        {extraIps}
+        <TrustedIpsField
+          name="accessTokenTrustedIps"
+          label="Access token trusted IPs"
+          placeholder="0.0.0.0/0"
+          validate={ipTagError}
+          values={draft.accessTokenTrustedIps}
+          onChange={(accessTokenTrustedIps) => set({ accessTokenTrustedIps } as Partial<D>)}
+        />
+      </Group>
+    </>
+  );
+};
 
 type LockoutConfig = {
   lockoutEnabled: boolean;
@@ -482,10 +513,13 @@ const configurationLabel = (templateId?: string | null) =>
 
 export const accessTokenItems = (config: TokenConfig): DataListItem[] => [
   ...(config.accessTokenPeriod
-    ? [["Access token period (seconds)", String(config.accessTokenPeriod)] as DataListItem]
+    ? [["Access token period", secondsLabel(config.accessTokenPeriod)] as DataListItem]
     : [
-        ["Access token TTL (seconds)", String(config.accessTokenTTL)] as DataListItem,
-        ["Access token max TTL (seconds)", String(config.accessTokenMaxTTL)] as DataListItem
+        [
+          "Access token TTL",
+          ttlLabel(config.accessTokenTTL, config.accessTokenMaxTTL)
+        ] as DataListItem,
+        ["Access token max TTL", maxTtlLabel(config.accessTokenMaxTTL)] as DataListItem
       ]),
   [
     "Access token max number of uses",
@@ -513,51 +547,68 @@ const lockoutItems = (config: LockoutConfig): DataListItem[] => [
 const define = <C, D>(spec: MethodSpec<C, D>) => spec;
 
 type UniversalDraft = TokenDraft &
-  LockoutDraft & { accessTokenPeriod: string; clientSecretTrustedIps: string[] };
+  LockoutDraft & {
+    accessTokenPeriod: string;
+    accessTokenPeriodUnit: SecondsDurationUnit;
+    clientSecretTrustedIps: string[];
+  };
+
+const periodSeconds = (draft: UniversalDraft) =>
+  toSeconds(draft.accessTokenPeriod, draft.accessTokenPeriodUnit);
 
 const universal = define<IdentityUniversalAuth, UniversalDraft>({
   useConfig: (identityId, enabled) =>
     useV4Adapter("access").useIdentityUniversalAuth(identityId, { enabled }),
-  draft: (config) => ({
-    ...tokenDraft(config),
-    ...lockoutDraft(config),
-    accessTokenPeriod: String(config?.accessTokenPeriod ?? 0),
-    clientSecretTrustedIps: config ? ipStrings(config.clientSecretTrustedIps) : DEFAULT_IPS
-  }),
+  draft: (config) => {
+    const period = splitSeconds(String(config?.accessTokenPeriod ?? 0), "d");
+    return {
+      ...tokenDraft(config),
+      ...lockoutDraft(config),
+      accessTokenPeriod: period.amount,
+      accessTokenPeriodUnit: period.unit,
+      clientSecretTrustedIps: config ? ipStrings(config.clientSecretTrustedIps) : DEFAULT_IPS
+    };
+  },
   validate: (draft, ctx) => {
-    const usesPeriod = Number(draft.accessTokenPeriod) > 0;
+    const usesPeriod = periodSeconds(draft) > 0;
     const errors = { ...tokenErrors(draft, ctx.maxTtl, usesPeriod), ...lockoutErrors(draft) };
-    if (!usesPeriod && !errors.accessTokenTTL && Number(draft.accessTokenTTL) < 1)
-      errors.accessTokenTTL = "Access token TTL must be at least 1 second";
     if (!WHOLE.test(draft.accessTokenPeriod)) errors.accessTokenPeriod = "Enter a whole number";
-    else if (Number(draft.accessTokenPeriod) > ctx.maxTtl)
-      errors.accessTokenPeriod = `Access token period cannot exceed ${ttlDays(ctx.maxTtl)} days`;
+    else if (periodSeconds(draft) > ctx.maxTtl)
+      errors.accessTokenPeriod = `Access token period cannot exceed ${secondsLabel(ctx.maxTtl)}`;
     const ips = ipErrors(draft.clientSecretTrustedIps);
     if (ips) errors.clientSecretTrustedIps = ips;
     return errors;
   },
-  payload: (draft) => ({
-    ...tokenPayload(draft),
-    ...lockoutPayload(draft),
-    accessTokenPeriod: Number(draft.accessTokenPeriod),
-    clientSecretTrustedIps: draft.clientSecretTrustedIps.map((ipAddress) => ({ ipAddress }))
-  }),
+  payload: (draft) => {
+    // A period hides TTL and Max TTL, so they are left out rather than sent unchecked
+    const { accessTokenTTL, accessTokenMaxTTL, ...token } = tokenPayload(draft);
+    return {
+      ...token,
+      ...(periodSeconds(draft) > 0 ? {} : { accessTokenTTL, accessTokenMaxTTL }),
+      ...lockoutPayload(draft),
+      accessTokenPeriod: periodSeconds(draft),
+      clientSecretTrustedIps: draft.clientSecretTrustedIps.map((ipAddress) => ({ ipAddress }))
+    };
+  },
   fields: ({ draft, set, ctx }) => (
     <>
       <TokenFields
         draft={draft}
         set={set}
         maxTtl={ctx.maxTtl}
-        hideTtl={Number(draft.accessTokenPeriod) > 0}
+        hideTtl={periodSeconds(draft) > 0}
         extraTokenFields={
-          <TextField
+          <DurationField
             name="accessTokenPeriod"
-            label="Access token period (seconds)"
-            type="number"
+            label="Access token period"
             placeholder="0"
             description="Tokens renew indefinitely each period and ignore the TTL. Set to 0 to use TTL expiration."
-            value={draft.accessTokenPeriod}
-            onChange={(accessTokenPeriod) => set({ accessTokenPeriod })}
+            amount={draft.accessTokenPeriod}
+            unit={draft.accessTokenPeriodUnit}
+            options={SECONDS_DURATION_UNIT_OPTIONS}
+            unitDisabledReason={zeroUnitReason(draft.accessTokenPeriod)}
+            onAmountChange={(accessTokenPeriod) => set({ accessTokenPeriod })}
+            onUnitChange={(unit) => set({ accessTokenPeriodUnit: unit as SecondsDurationUnit })}
           />
         }
         extraIps={

@@ -30,3 +30,49 @@ describe("incrementByWithFixedExpiry", () => {
     expect(await keyStore.incrementByWithFixedExpiry("budget", 100, 60)).toBe(103);
   });
 });
+
+describe("sorted-set slots", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("claims slots until the limit and refuses the next", async () => {
+    const keyStore = inMemoryKeyStore();
+    expect(await keyStore.claimSortedSetSlot("slots", "a", 2, 60)).toBe(true);
+    expect(await keyStore.claimSortedSetSlot("slots", "b", 2, 60)).toBe(true);
+    expect(await keyStore.claimSortedSetSlot("slots", "c", 2, 60)).toBe(false);
+  });
+
+  test("frees a slot on release", async () => {
+    const keyStore = inMemoryKeyStore();
+    await keyStore.claimSortedSetSlot("slots", "a", 1, 60);
+    await keyStore.releaseSortedSetSlot("slots", "a");
+    expect(await keyStore.claimSortedSetSlot("slots", "b", 1, 60)).toBe(true);
+  });
+
+  test("frees a slot whose holder stopped renewing it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const keyStore = inMemoryKeyStore();
+    await keyStore.claimSortedSetSlot("slots", "a", 1, 60);
+    vi.setSystemTime(Date.now() + 61 * 1000);
+    expect(await keyStore.claimSortedSetSlot("slots", "b", 1, 60)).toBe(true);
+  });
+
+  test("renews a held slot without taking another", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const keyStore = inMemoryKeyStore();
+    await keyStore.claimSortedSetSlot("slots", "a", 1, 60);
+    vi.setSystemTime(Date.now() + 50 * 1000);
+    expect(await keyStore.claimSortedSetSlot("slots", "a", 1, 60)).toBe(true);
+    vi.setSystemTime(Date.now() + 50 * 1000);
+    expect(await keyStore.claimSortedSetSlot("slots", "b", 1, 60)).toBe(false);
+  });
+
+  test("does not take back a lost slot once the others are taken", async () => {
+    const keyStore = inMemoryKeyStore();
+    await keyStore.claimSortedSetSlot("slots", "a", 1, 60);
+    await keyStore.releaseSortedSetSlot("slots", "a");
+    await keyStore.claimSortedSetSlot("slots", "b", 1, 60);
+    expect(await keyStore.claimSortedSetSlot("slots", "a", 1, 60)).toBe(false);
+  });
+});

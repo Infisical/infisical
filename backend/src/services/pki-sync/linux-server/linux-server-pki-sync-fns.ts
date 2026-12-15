@@ -28,6 +28,7 @@ import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certi
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 
+import { findProtectedDeliveredCertificates, getSyncRecordDeliveredPaths } from "../pki-sync-delivered-files-fns";
 import { PkiSyncError } from "../pki-sync-errors";
 import {
   buildFileCollisionMessage,
@@ -47,15 +48,18 @@ import {
   THealthCheckCommandResult
 } from "../pki-sync-health-check-command-fns";
 import {
+  findCertificateThumbprint,
   HOST_COMMAND_TIMEOUT_MS,
   HostCommandKind,
   renderHostCommandContext,
+  THostCommandCertificate,
   THostCommandContext,
   toPosixShellLiteral
 } from "../pki-sync-host-command-fns";
 import { describeHostFailure, resolveGatewayLabel, withReachabilityDeadline } from "../pki-sync-host-error-fns";
 import { buildPostSyncCommandPlan, runPostSyncCommand, TPostSyncCommandPlan } from "../pki-sync-post-sync-command-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
+import { LINUX_SERVER_DEFAULT_EXPORT_FORMAT } from "./linux-server-pki-sync-constants";
 import { TLinuxServerPkiSyncConfig } from "./linux-server-pki-sync-types";
 
 type TLinuxServerPkiSyncFactoryDeps = {
@@ -63,7 +67,7 @@ type TLinuxServerPkiSyncFactoryDeps = {
     TCertificateSyncDALFactory,
     "findByPkiSyncId" | "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "removeCertificates"
   >;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
   gatewayConnectionService?: Pick<
     TGatewayConnectionService,
     "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
@@ -278,13 +282,13 @@ const removeStaleTempFiles = (sftp: SFTPWrapper, dir: string): Promise<void> =>
 // Deletes files for tracked certificates that are no longer in the active set (revoked, expired, or
 // unlinked from the sync) and drops their tracking rows. Paths just (re)written this run are skipped
 // so a renewal that reuses a file name does not delete its own freshly delivered file.
-const reconcileLinuxServerRemovals = async (args: {
+export const reconcileLinuxServerRemovals = async (args: {
   sftp: SFTPWrapper;
   pkiSync: TPkiSyncWithCredentials;
   certificateMap: TCertificateMap;
   deliveredPaths: Set<string>;
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "removeCertificates">;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
 }): Promise<{ removed: number; failedRemovals: Array<{ name: string; error: string }> }> => {
   const { sftp, pkiSync, certificateMap, deliveredPaths, certificateSyncDAL, certificateDAL } = args;
   const failedRemovals: Array<{ name: string; error: string }> = [];
@@ -297,27 +301,29 @@ const reconcileLinuxServerRemovals = async (args: {
   );
   const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
 
-  const untrackCandidateIds = existingSyncRecords
-    .map((record) => record.certificateId)
-    .filter((id): id is string => Boolean(id) && !activeCertificateIds.has(id));
-  const stillActiveIds = new Set(
-    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds)).map((cert) => cert.id)
-  );
+  const { protectedCertificateIds: stillActiveIds, protectedPaths } = await findProtectedDeliveredCertificates({
+    pkiSync,
+    syncRecords: existingSyncRecords,
+    activeCertificateIds,
+    certificateDAL
+  });
 
   for (const record of existingSyncRecords) {
     if (
       !record.certificateId ||
       activeCertificateIds.has(record.certificateId) ||
-      stillActiveIds.has(record.certificateId)
+      stillActiveIds.has(record.certificateId) ||
+      (record.externalIdentifier && pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier))
     ) {
       // eslint-disable-next-line no-continue
       continue;
     }
-    const metadataFiles = (record.syncMetadata as TSyncMetadata)?.files;
-    const files = metadataFiles?.length
-      ? metadataFiles
-      : [record.externalIdentifier].filter((p): p is string => Boolean(p));
-    const filesToDelete = files.filter((filePath) => !deliveredPaths.has(filePath));
+    const filesToDelete = getSyncRecordDeliveredPaths(record).filter(
+      (filePath) =>
+        !deliveredPaths.has(filePath) &&
+        !protectedPaths.has(filePath) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(filePath)
+    );
     try {
       for (const filePath of filesToDelete) {
         await unlinkIfExists(sftp, filePath);
@@ -339,7 +345,7 @@ const reconcileLinuxServerRemovals = async (args: {
 };
 
 const resolveLinuxExportOptions = (options: TLinuxServerSyncOptions) => ({
-  format: options.exportFormat ?? PkiSyncExportFormat.Pem,
+  format: options.exportFormat ?? LINUX_SERVER_DEFAULT_EXPORT_FORMAT,
   includePrivateKey: options.includePrivateKey ?? true,
   pemCertificateExtension: options.pemCertificateExtension,
   combineCertificateChain: options.combineCertificateChain,
@@ -456,7 +462,7 @@ export const linuxServerPkiSyncFactory = ({
     // Paths confirmed on the host this run. Keeps the removal pass from deleting a file a renewal
     // just rewrote under the same name, and tells the post-sync command what landed.
     const deliveredPaths = new Set<string>();
-    const deliveredCertificates: Array<{ paths: string[]; commonName?: string }> = [];
+    const deliveredCertificates: THostCommandCertificate[] = [];
     let uploaded = 0;
     let removed = 0;
 
@@ -556,7 +562,11 @@ export const linuxServerPkiSyncFactory = ({
             }
 
             const primaryPath = writtenPaths[0];
-            deliveredCertificates.push({ paths: writtenPaths, commonName: certData.commonName ?? undefined });
+            deliveredCertificates.push({
+              paths: writtenPaths,
+              commonName: certData.commonName ?? undefined,
+              thumbprint: findCertificateThumbprint(cert)
+            });
             if (typeof certificateId === "string") {
               let record = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);
               if (!record) {

@@ -8,7 +8,9 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 
-import { AuditedSignInRefusal, TSignInAudit, TSignInService } from "../services/sign-in/service";
+import { AuditedSignInRefusal, TSignInAudit } from "../services/helpers/sign-in-audit";
+import { TOrgSelectionService } from "../services/org-selection/service";
+import { TPasswordSignInService } from "../services/password-sign-in/service";
 import { registerSignInRouter, TSignInRouterDeps } from "./sign-in-router";
 
 vi.mock("@app/server/lib/cookie", async (importOriginal) => ({
@@ -32,7 +34,7 @@ const audit = (orgId: string, type: EventType.ORG_ADMIN_BYPASS_SSO | EventType.S
     userAgent: "Mozilla/5.0"
   }) as TSignInAudit;
 
-const arrange = async (selectOrganization: TSignInService["selectOrganization"]) => {
+const arrange = async (selectOrganization: TOrgSelectionService["selectOrganization"]) => {
   const routes = new Map<string, THandler>();
   const server = {
     route: ({ method, url, handler }: { method: string; url: string; handler: THandler }) =>
@@ -40,7 +42,8 @@ const arrange = async (selectOrganization: TSignInService["selectOrganization"])
   } as unknown as FastifyZodProvider;
   const auditLogRecorderService = new FakeAuditLogRecorderService();
   await registerSignInRouter(server, {
-    signInService: { selectOrganization } as TSignInService,
+    passwordSignInService: {} as TPasswordSignInService,
+    orgSelectionService: { selectOrganization },
     auditLogRecorderService,
     actorContextService: {
       forPrincipal: async ({ principal, orgId }) => actorContext({ principal, org: actorOrg({ id: orgId }) }),

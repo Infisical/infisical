@@ -160,7 +160,7 @@ export const SessionLlmCostDetail = ({ usage }: { usage: TAgentVaultSessionLlmUs
   return (
     <HoverCard openDelay={150} closeDelay={100}>
       <HoverCardTrigger asChild>
-        <Button variant="link">
+        <Button variant="link" underline="dotted">
           {excluded > 0 ? `${cost} (${excluded.toLocaleString()} excluded)` : cost}
         </Button>
       </HoverCardTrigger>

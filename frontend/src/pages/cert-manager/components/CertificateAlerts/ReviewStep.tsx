@@ -21,7 +21,8 @@ import {
   getFilterName,
   getNoFiltersDescription,
   isExpiryEventType,
-  isSignerEventType,
+  ALERT_SUBJECT_DEFINITIONS,
+  getAlertSubject,
   TCertificateAlertForm,
   TCertificateAlertScope,
   TMemberEmails,
@@ -79,6 +80,8 @@ const describeChannel = (channel: TChannelForm, members: TMemberEmails): string 
         .join(", ");
     case AlertChannelType.Slack:
       return "Slack Incoming Webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams Incoming Webhook";
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
     default:
@@ -145,7 +148,7 @@ export const ReviewStep = ({ form, scope, members }: Props) => {
 
       {scope.kind === CertificateAlertScopeKind.CertificateManager && (
         <Section
-          title={isSignerEventType(values.eventType) ? "Signer Filters" : "Certificate Filters"}
+          title={ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersStep.title}
         >
           {filterKinds.some((kind) => values[kind]?.length) ? (
             <div className="grid grid-cols-2 gap-x-6 gap-y-4">

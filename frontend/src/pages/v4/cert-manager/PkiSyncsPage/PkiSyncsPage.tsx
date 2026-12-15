@@ -15,7 +15,7 @@ import {
 import type { PkiSync } from "@app/hooks/api/pkiSyncs/enums";
 
 import { useProjectPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, v4Path } from "../../links";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
@@ -75,7 +75,14 @@ const Syncs = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   }, [addSync, connectionId, connectionName, navigate, orgId]);
 
   if (permissionPending) return <Loader label="Loading certificate syncs" />;
-  if (!canRead) return <AccessRestricted requirement="Read certificate syncs" />;
+  if (!canRead)
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionPkiSyncActions.Read, ProjectPermissionSub.PkiSyncs)
+        ]}
+      />
+    );
 
   return (
     <PkiSyncScopeProvider

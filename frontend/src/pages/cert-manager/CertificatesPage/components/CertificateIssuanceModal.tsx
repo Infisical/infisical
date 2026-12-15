@@ -38,7 +38,8 @@ import {
   detectSanTypeFromValue,
   EXTERNAL_CA_TEMPLATE_HINT,
   isExternalTemplateCa,
-  rowErrorsOf
+  rowErrorsOf,
+  ZEROSSL_TTL_HINT
 } from "@app/helpers/certificateUtils";
 import { useGetCert } from "@app/hooks/api";
 import { CaType } from "@app/hooks/api/ca";
@@ -46,7 +47,10 @@ import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useGetCertificatePolicyById } from "@app/hooks/api/certificatePolicies";
 import { EnrollmentType, useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
-import { buildExtendedKeyUsageToggleSchema } from "@app/hooks/api/certificates/constants";
+import {
+  buildExtendedKeyUsageToggleSchema,
+  getSignatureIncompatibilityReason
+} from "@app/hooks/api/certificates/constants";
 import { CertificateRequestStatus, CertKeyUsage } from "@app/hooks/api/certificates/enums";
 import { useUnifiedCertificateIssuance } from "@app/hooks/api/certificates/mutations";
 import { useListPkiApplicationProfiles } from "@app/hooks/api/pkiApplications";
@@ -375,6 +379,7 @@ export const CertificateIssuanceModal = ({
 
   const actualSelectedProfileId = watch("profileId");
   const watchedIsCA = watch("basicConstraints.isCA") || false;
+  const watchedKeyAlgorithm = watch("keyAlgorithm");
   const actualSelectedProfile = useMemo(
     () => availableProfiles.find((p) => p.id === actualSelectedProfileId),
     [availableProfiles, actualSelectedProfileId]
@@ -388,6 +393,21 @@ export const CertificateIssuanceModal = ({
     setValue("customExtensions", []);
   }, [actualSelectedProfileId, setValue]);
 
+  const watchedSignatureAlgorithm = watch("signatureAlgorithm");
+  const profileCaKeyAlgorithm = actualSelectedProfile?.certificateAuthority?.keyAlgorithm;
+  useEffect(() => {
+    if (!watchedSignatureAlgorithm) return;
+    if (
+      getSignatureIncompatibilityReason(
+        watchedSignatureAlgorithm,
+        profileCaKeyAlgorithm,
+        watchedKeyAlgorithm
+      )
+    ) {
+      setValue("signatureAlgorithm", "");
+    }
+  }, [watchedSignatureAlgorithm, profileCaKeyAlgorithm, watchedKeyAlgorithm, setValue]);
+
   const externalCaType = actualSelectedProfile?.certificateAuthority?.externalType;
   const isAdcsProfile = isExternalTemplateCa(externalCaType);
   const caSupportsCustomExtensions = caSupportsCapability(
@@ -398,6 +418,8 @@ export const CertificateIssuanceModal = ({
 
   const isAwsPcaProfile = externalCaType === CaType.AWS_PCA;
   isAwsPcaProfileRef.current = isAwsPcaProfile;
+
+  const isZeroSslProfile = externalCaType === CaType.ZEROSSL;
 
   const digicertProductNameId =
     externalCaType === CaType.DIGICERT
@@ -842,6 +864,7 @@ export const CertificateIssuanceModal = ({
             <SubjectAltNamesField
               control={control}
               allowedSanTypes={constraints.allowedSanTypes}
+              allowsWildcards={policyData?.allowWildcardCertificates !== false}
               error={
                 (formState.errors as { subjectAltNames?: { message?: string } }).subjectAltNames
                   ?.message
@@ -861,6 +884,7 @@ export const CertificateIssuanceModal = ({
               control={control}
               className="mb-4"
               label="Time to Live (TTL)"
+              description={isZeroSslProfile ? ZEROSSL_TTL_HINT : undefined}
               hint={policy.ttlHint}
               policyError={policy.ttlError}
               revealPolicyError={policy.isRevealed("ttl")}
@@ -874,6 +898,8 @@ export const CertificateIssuanceModal = ({
                 availableSignatureAlgorithms={availableSignatureAlgorithms}
                 availableKeyAlgorithms={availableKeyAlgorithms}
                 caKeyAlgorithm={actualSelectedProfile?.certificateAuthority?.keyAlgorithm}
+                isExternalCa={actualSelectedProfile?.certificateAuthority?.isExternal}
+                requiredKeyUsages={constraints.requiredKeyUsages}
                 hideSignatureAlgorithm={isAdcsProfile}
                 signatureError={
                   (formState.errors as { signatureAlgorithm?: { message?: string } })
@@ -893,6 +919,7 @@ export const CertificateIssuanceModal = ({
                     namePrefix="keyUsages"
                     options={filteredKeyUsages}
                     requiredUsages={constraints.requiredKeyUsages}
+                    keyAlgorithm={watchedKeyAlgorithm}
                   />
                   <KeyUsageSection
                     control={control}

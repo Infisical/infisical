@@ -95,7 +95,7 @@ import {
   type TCertificateAlertScope,
   toMemberEmails
 } from "../SettingsPage/alert-model";
-import { AlertWizard } from "../SettingsPage/alert-sheet";
+import { AlertDetailsSheet, AlertWizard } from "../SettingsPage/alert-sheet";
 import { type EnrollmentMethod, EnrollmentSheet, METHOD_LABELS } from "./enrollment-sheet";
 import { APPLICATION_DOCS, appCan, formatAlertBefore } from "./shared";
 
@@ -255,7 +255,11 @@ const AttachProfilesDialog = ({
             </Field>
           </form>
           <DialogFooter>
-            <Button variant="ghost" onClick={requestDiscard} disabled={pending}>
+            <Button
+              variant="ghost"
+              onClick={requestDiscard}
+              disabledReason={pending ? "Wait for the profiles to be attached" : undefined}
+            >
               Cancel
             </Button>
             <Button
@@ -420,8 +424,7 @@ const ProfilesCard = ({
             renderMenu: (profile) => (
               <>
                 <DropdownMenuItem
-                  disabled={!canConfigure}
-                  description={canConfigure ? undefined : RESTRICTED}
+                  disabledReason={canConfigure ? undefined : RESTRICTED}
                   onSelect={() => setConfiguring({ profile })}
                 >
                   <Icon name="settings" />
@@ -430,8 +433,7 @@ const ProfilesCard = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canAttach}
-                  description={canAttach ? undefined : RESTRICTED}
+                  disabledReason={canAttach ? undefined : RESTRICTED}
                   onSelect={() => setDetaching(profile)}
                 >
                   <Icon name="trash" />
@@ -623,8 +625,7 @@ const PoliciesCard = ({
                   Copy ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
+                  disabledReason={canEdit ? undefined : RESTRICTED}
                   onSelect={() => setEditing(policy)}
                 >
                   <Icon name="pencil" />
@@ -633,8 +634,7 @@ const PoliciesCard = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(policy)}
                 >
                   <Icon name="trash" />
@@ -707,12 +707,13 @@ const AlertsCard = ({
   const hasEnterprise = settings.useHasEnterpriseAlerting(orgId).data ?? false;
   const [opened, setOpened] = useState<{ alert?: TAlert; session: number }>({ session: 0 });
   const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [viewing, setViewing] = useState<TAlert>();
   const canReadMembers = orgPermission.can(
     OrgPermissionMemberActions.Read,
     OrgPermissionSubjects.Member
   );
   const orgUsers = settings.useAlertOrgUsers(orgId, {
-    enabled: isWizardOpen && canReadMembers
+    enabled: (isWizardOpen || Boolean(viewing)) && canReadMembers
   });
   const members = toMemberEmails(orgUsers.data);
   const isMembersPending = canReadMembers && orgUsers.isPending;
@@ -744,6 +745,7 @@ const AlertsCard = ({
     setOpened((current) => ({ alert, session: current.session + 1 }));
     setIsWizardOpen(true);
   };
+  const activate = (alert: TAlert) => (canEdit ? openWizard(alert) : setViewing(alert));
 
   const toggle = async (alert: TAlert, enabled: boolean) => {
     try {
@@ -763,19 +765,16 @@ const AlertsCard = ({
       grow: true,
       text: (alert) => alert.name,
       secondary: (alert) => alert.description || undefined,
-      render: (alert) =>
-        canEdit ? (
-          <Button
-            variant="link"
-            underline="hover"
-            style={{ maxWidth: "100%" }}
-            onClick={() => openWizard(alert)}
-          >
-            <span className="truncate">{alert.name}</span>
-          </Button>
-        ) : (
-          alert.name
-        )
+      render: (alert) => (
+        <Button
+          variant="link"
+          underline="hover"
+          style={{ maxWidth: "100%" }}
+          onClick={() => activate(alert)}
+        >
+          <span className="truncate">{alert.name}</span>
+        </Button>
+      )
     },
     {
       id: "event",
@@ -858,19 +857,21 @@ const AlertsCard = ({
                   <Icon name="copy" />
                   Copy ID
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
-                  onSelect={() => openWizard(alert)}
-                >
-                  <Icon name="pencil" />
-                  Edit alert
-                </DropdownMenuItem>
+                {canEdit ? (
+                  <DropdownMenuItem onSelect={() => openWizard(alert)}>
+                    <Icon name="pencil" />
+                    Edit alert
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem onSelect={() => setViewing(alert)}>
+                    <Icon name="eye" />
+                    View details
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(alert)}
                 >
                   <Icon name="trash" />
@@ -894,6 +895,12 @@ const AlertsCard = ({
           scope={scope}
         />
       )}
+      <AlertDetailsSheet
+        alert={isMembersPending ? undefined : viewing}
+        members={members}
+        scope={scope}
+        onClose={() => setViewing(undefined)}
+      />
       <ConfirmDelete
         open={Boolean(deleting)}
         title={`Delete ${deleting?.name ?? "alert"}?`}
@@ -1078,8 +1085,7 @@ const LegacyAlertsCard = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(alert)}
                 >
                   <Icon name="trash" />

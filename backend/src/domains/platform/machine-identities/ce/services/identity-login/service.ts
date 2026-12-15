@@ -41,7 +41,7 @@ const AUTH_ATTEMPT_METHOD: Record<IdentityAuthMethod, AuthAttemptAuthMethod> = {
 
 export type TIdentityLoginServiceDeps = {
   identityStore: Pick<TIdentityStore, "findById">;
-  organizationsService: Pick<TOrganizationsService, "findOrganizationRow" | "findSubOrganizationInRootBySlug">;
+  organizationsService: Pick<TOrganizationsService, "findAnyOrganization" | "findSubOrganizationInRootBySlug">;
   membershipService: Pick<TMembershipService, "findEffectiveOrgMembership" | "recordIdentityLogin">;
   lastLoginDebounceCache: TLastLoginDebounceCache;
   accessTokenService: Pick<TAccessTokenService, "issue">;
@@ -121,15 +121,10 @@ export class IdentityLoginService implements TIdentityLoginService {
   }
 
   private async $findOrg(orgId: string): Promise<TLoginOrg | null> {
-    const row = await this.deps.organizationsService.findOrganizationRow(orgId);
-    if (!row) return null;
-    return {
-      id: row.id,
-      name: row.name,
-      slug: row.slug,
-      rootOrgId: row.rootOrgId ?? null,
-      parentOrgId: row.parentOrgId ?? null
-    };
+    const org = await this.deps.organizationsService.findAnyOrganization(orgId);
+    if (!org) return null;
+    const { id, name, slug, rootOrgId, parentOrgId } = org.toJSON();
+    return { id, name, slug, rootOrgId, parentOrgId };
   }
 
   // A sub-org identity is always scoped to its own org; a root org identity may name one of its root's sub-orgs.

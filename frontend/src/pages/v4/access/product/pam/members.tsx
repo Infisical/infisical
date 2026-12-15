@@ -41,7 +41,7 @@ import { useProjectPermission } from "../../permissions";
 import { personName } from "../../project/member-access";
 import { useProjectScope } from "../../project/scope";
 import { failed, saved } from "../../toast";
-import { Gate, Muted, RESTRICTED, RoleBadges, usePagedList } from "../../ui";
+import { Muted, RESTRICTED, RoleBadges, usePagedList } from "../../ui";
 import { ProductRemoveDialog, ProductRoleDialog, ProductRoleField } from "./product-dialogs";
 
 const SELF_REASON = "You cannot modify your own membership";
@@ -155,7 +155,7 @@ const AddMemberDialog = ({
             type="submit"
             form="add-pam-members"
             loading={pending}
-            disabled={!users.length}
+            disabledReason={users.length ? undefined : "Select at least one user first"}
           >
             {users.length > 1 ? "Add members" : "Add member"}
           </Button>
@@ -263,8 +263,7 @@ export const PamMembersTab = () => {
     renderMenu: (member) => (
       <>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
           onSelect={() => setEditing(member)}
         >
           <Icon name="pencil" />
@@ -273,8 +272,7 @@ export const PamMembersTab = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
           onSelect={() => setRemoving(member)}
         >
           <Icon icon={UserXIcon} />
@@ -315,16 +313,14 @@ export const PamMembersTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate} reason="You don't have permission to add members">
-            <Button
-              variant="accent"
-              icon="user-plus"
-              disabled={!canCreate}
-              onClick={() => setAdding(true)}
-            >
-              Add member
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="user-plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setAdding(true)}
+          >
+            Add member
+          </Button>
         }
       />
       <DataTable

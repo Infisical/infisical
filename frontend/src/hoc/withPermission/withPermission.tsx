@@ -33,12 +33,13 @@ export const withPermission = <T extends object, J extends TOrgPermission>(
     // akhilmhdh: Set as any due to casl/react ts type bug
     // REASON: casl due to its type checking can't seem to union even if union intersection is applied
     if (permission.cannot(action as any, subject as any)) {
-      const requirement = toPermissionRequirement(action, subject);
+      const requirement = toPermissionRequirement(action, subject, "org");
+      const missing = requirement ? [requirement] : [];
 
       return accessRestrictedMode === "dialog" ? (
-        <AccessRestrictedDialog className={containerClassName} requirement={requirement} />
+        <AccessRestrictedDialog className={containerClassName} missing={missing} />
       ) : (
-        <AccessRestrictedNotice className={containerClassName} />
+        <AccessRestrictedNotice className={containerClassName} missing={missing} />
       );
     }
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import {
   keepPreviousData,
   QueryClientProvider,
@@ -14,6 +14,7 @@ import {
 } from "@app/hooks/api/organization/queries";
 import { useGetUserProjects } from "@app/hooks/api/projects/queries";
 import { fetchUserDetails } from "@app/hooks/api/users/queries";
+import { analytics } from "@app/lib/analytics";
 
 import { V4PageLoader } from "../../V4PageLoader";
 import { liveQueryClient } from "../live-query-client";
@@ -40,9 +41,18 @@ export const LiveSessionProvider = ({
     queryFn: fetchOrganizations
   });
   const { data: projects = [] } = useGetUserProjects();
+  const sessionOrgId = organization?.id;
+  useEffect(() => {
+    if (sessionOrgId) analytics.captureV4DailySession({ userId: user.id, orgId: sessionOrgId });
+  }, [user.id, sessionOrgId]);
   if (!organization || !organizations) return <V4PageLoader />;
   const isSubOrganization =
     Boolean(organization.rootOrgId) && organization.id !== organization.rootOrgId;
+  const isRootMember = organizations.some((entry) => entry.id === organization.rootOrgId);
+  const rootId = isSubOrganization && isRootMember ? organization.rootOrgId! : organization.id;
+  const listed = organizations.some((entry) => entry.id === rootId)
+    ? organizations
+    : [organization, ...organizations];
   const session: V4Session = {
     user: {
       id: user.id,
@@ -50,12 +60,14 @@ export const LiveSessionProvider = ({
       name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username,
       email: user.email ?? user.username
     },
-    organization: { id: organization.id, name: organization.name, isSubOrganization },
-    organizations: organizations.map((entry) => ({
-      id: entry.id,
-      name: entry.name,
-      group: entry.id === organization.id ? "Current organization" : "Other organizations"
-    })),
+    organization: { id: organization.id, name: organization.name, isSubOrganization, rootId },
+    organizations: [...listed]
+      .sort((a, b) => Number(b.id === rootId) - Number(a.id === rootId))
+      .map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        group: entry.id === rootId ? "Current organization" : "Other organizations"
+      })),
     projects: projects.map((project) => ({
       id: project.id,
       name: project.name,

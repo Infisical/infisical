@@ -139,7 +139,7 @@ const Content = ({ projectId, onClose }: { projectId: string; onClose: () => voi
               type="submit"
               form="add-agent-vault-group"
               loading={pending}
-              disabled={!group}
+              disabledReason={group ? undefined : "Select a group first"}
             >
               Add group
             </Button>

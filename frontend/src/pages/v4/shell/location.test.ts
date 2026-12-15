@@ -1,0 +1,96 @@
+import { describe, expect, test } from "vitest";
+
+import { resolveShellLocation, withoutNavItem, withoutNavItems } from "./location";
+import { agentVaultSections } from "./navigation";
+
+const base = "/projects/agent-vault/av-1";
+const ADMIN_ROWS = [
+  "sessions",
+  "all-resources",
+  "all-access-bundles",
+  "all-services",
+  "all-skills",
+  "global-variables",
+  "hooks",
+  "proxies",
+  "access",
+  "audit",
+  "settings"
+];
+
+const rowsOf = (sections: ReturnType<typeof withoutNavItems>) =>
+  sections.map((section) => ({
+    label: section.label,
+    items: section.items.map((item) => item.id)
+  }));
+
+describe("Agent Vault sidebar", () => {
+  test("a member keeps only My resources", () => {
+    expect(rowsOf(withoutNavItems(agentVaultSections(base), ADMIN_ROWS))).toEqual([
+      {
+        label: "My resources",
+        items: ["services", "skills", "access-bundles", "personal-variables"]
+      }
+    ]);
+  });
+
+  test("All resources with one page left links to that page", () => {
+    const [, administration] = withoutNavItems(agentVaultSections(base), [
+      "all-access-bundles",
+      "all-skills"
+    ]);
+    expect(administration.items.find((item) => item.id === "all-resources")).toMatchObject({
+      path: `${base}/services`,
+      search: { selectedTab: "all" },
+      children: undefined
+    });
+  });
+
+  test("the same path picks its row by selectedTab, and the caller's own row without one", () => {
+    const at = (path: string, selectedTab?: string) =>
+      resolveShellLocation(`${base}${path}`, selectedTab, false);
+    expect(at("/services").current?.id).toBe("services");
+    expect(at("/services", "all")).toMatchObject({
+      current: { id: "all-services" },
+      group: { id: "all-resources" }
+    });
+    expect(at("/access-bundles/bundle-1", "all").current?.id).toBe("all-access-bundles");
+    expect(at("/access-bundles/bundle-1").current?.id).toBe("access-bundles");
+    expect(at("/variables").current?.id).toBe("personal-variables");
+    expect(at("/variables", "global").current?.id).toBe("global-variables");
+  });
+
+  const asMember = (path: string, selectedTab?: string) =>
+    ADMIN_ROWS.reduce(
+      (shown, itemId) => withoutNavItem(shown, itemId),
+      resolveShellLocation(`${base}${path}`, selectedTab, false)
+    );
+
+  test("a member on an Administration view of their own page gets their own row", () => {
+    expect(asMember("/services", "all")).toMatchObject({
+      current: { id: "services" },
+      group: undefined
+    });
+    expect(asMember("/access-bundles/bundle-1", "all").current?.id).toBe("access-bundles");
+    expect(asMember("/variables", "global").current?.id).toBe("personal-variables");
+  });
+
+  test("a member on an admin-only page keeps it as current, so the trail still names it", () => {
+    expect(asMember("/sessions").current?.id).toBe("sessions");
+  });
+
+  test("a member on a page in a hidden group keeps that page as current, not the first row", () => {
+    expect(asMember("/settings", "tab-project-general")).toMatchObject({
+      current: { id: "general" },
+      group: undefined
+    });
+  });
+
+  test("the row that's left in a collapsed group stays current", () => {
+    const location = ["all-access-bundles", "all-services"].reduce(
+      (shown, itemId) => withoutNavItem(shown, itemId),
+      resolveShellLocation(`${base}/skills`, "all", false)
+    );
+    expect(location).toMatchObject({ current: { id: "all-resources" }, group: undefined });
+  });
+});

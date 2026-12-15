@@ -1,12 +1,12 @@
-import { createElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { SidebarSection } from "@infisical/cipher/ui/sidebar";
 import type { LinkOptions } from "@tanstack/react-router";
 
 import type { ProjectType } from "@app/hooks/api/projects/types";
 
-import { PreviewBadge } from "../agent-vault/preview-badge";
 import type { ShellLocation } from "./location";
 import {
+  ORG_HUE,
   orgSections,
   productNavItems,
   productOf,
@@ -80,6 +80,11 @@ export const productCurrentId = (type: ProjectType, itemId: string) => {
     : `org:${product.slug}`;
 };
 
+const orgScoped = (section: SidebarSection): SidebarSection => ({
+  ...section,
+  items: section.items.map((item) => ({ ...item, scopeHue: ORG_HUE }))
+});
+
 const withProducts = (
   level: V4ShellLevel,
   linkTo: LinkTo,
@@ -87,17 +92,15 @@ const withProducts = (
 ): V4ShellLevel => ({
   ...level,
   sections: [
-    level.sections[0],
+    orgScoped(level.sections[0]),
     {
       label: "Products",
       items: productNavItems(blocked).map((product) => ({
         id: `org:${product.id}`,
         label: product.label,
         icon: product.icon,
-        badge:
-          product.id === "agent-vault"
-            ? createElement(PreviewBadge, { collapse: true })
-            : undefined,
+        hue: product.hue,
+        iconMotion: "draw",
         ...(product.children
           ? {
               children: product.children.map((page) => ({
@@ -109,7 +112,7 @@ const withProducts = (
           : { link: navLink(linkTo, { id: product.id, path: product.path }) })
       }))
     },
-    ...level.sections.slice(1)
+    ...level.sections.slice(1).map(orgScoped)
   ]
 });
 
@@ -148,7 +151,7 @@ export const shellTrail = ({
     ...nested
   ];
   if (product && at.projectId)
-    trail.push(shellLevel(linkTo, "product", product.label, productSections(product)));
+    trail.push(shellLevel(linkTo, "product", product.sidebarLabel, productSections(product)));
   if (at.projectId)
     trail.push(
       shellLevel(
@@ -162,7 +165,7 @@ export const shellTrail = ({
     );
   else if (at.level === "pki" || at.level === "scanning" || at.level === "pam")
     trail.push(
-      shellLevel(linkTo, at.level, product?.label ?? at.level, at.sections, productCounts)
+      shellLevel(linkTo, at.level, product?.sidebarLabel ?? at.level, at.sections, productCounts)
     );
   return trail;
 };

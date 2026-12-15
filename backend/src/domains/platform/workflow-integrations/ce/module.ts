@@ -29,43 +29,14 @@ import { TWorkflowIntegrationService, WorkflowIntegrationService } from "./servi
 
 export { ChatMessage } from "./models/chat-message";
 export type { TMicrosoftTeamsMessage, TSlackMessage } from "./models/chat-message";
-export {
-  ChatPostFailure,
-  SlackDirectMessageReadiness,
-  WorkflowIntegrationProvider,
-  WorkflowIntegrationStatus
-} from "./models/enums";
+export { ChatPostFailure, SlackDirectMessageReadiness, WorkflowIntegrationProvider } from "./models/enums";
 export { WorkflowIntegration } from "./models/workflow-integration";
-export type {
-  TChannelOutcome,
-  TChatDeliveryService,
-  TChatPostResult,
-  TChatUpdateResult,
-  TSlackActionResult,
-  TSlackDirectMessageInput,
-  TSlackDirectMessageResult,
-  TSlackUserLookupResult,
-  TUpdateChatMessageInput,
-  TPostChatMessageInput
-} from "./services/chat-delivery/service";
-export type {
-  TBotRequest,
-  TChatPostLimits,
-  TChatPostRefusal,
-  TPostedMessage,
-  TMicrosoftTeamsTeam,
-  TSlackChannel
-} from "./services/dependencies";
+export type { TChatDeliveryService, TChatPostResult } from "./services/chat-delivery/service";
 export type { TMicrosoftTeamsIntegrationService } from "./services/microsoft-teams-integration/service";
 export type { TSlackIntegrationService } from "./services/slack-integration/service";
-export type {
-  TSlackInteractionHandler,
-  TSlackInteractionResponse,
-  TSlackInteractionService
-} from "./services/slack-interactions/service";
+export type { TSlackInteractionHandler, TSlackInteractionResponse } from "./services/slack-interactions/service";
 export { registerWorkflowIntegrationsRouter } from "./router/workflow-integrations-router";
-export type { TWorkflowIntegrationsRouterDeps } from "./router/types";
-export type { TFindInOrgInput, TWorkflowIntegrationService } from "./services/workflow-integration/service";
+export type { TWorkflowIntegrationService } from "./services/workflow-integration/service";
 
 type TWorkflowIntegrationsStoreAccess = {
   transactionRunner: TTransactionRunner<TWorkflowIntegrationsStores>;

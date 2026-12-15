@@ -379,7 +379,15 @@ export const ApprovalPolicyList = ({ projectId, openAddPolicy, onAddPolicyOpened
         </CardHeader>
         <CardContent className="@container flex flex-col gap-4">
           {!canReadPolicies ? (
-            <AccessRestrictedNotice title="Access Restricted" />
+            <AccessRestrictedNotice
+              missing={[
+                {
+                  action: ProjectPermissionActions.Read,
+                  subject: ProjectPermissionSub.SecretApproval,
+                  scope: "project"
+                }
+              ]}
+            />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2 @4xl:flex-nowrap">

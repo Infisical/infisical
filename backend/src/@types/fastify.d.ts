@@ -22,6 +22,7 @@ import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/age
 import { TAgentVaultAccessBundleServiceFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-service";
 import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-service";
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
+import { TAgentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { TAgentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
 import { TAgentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { TAgentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
@@ -34,6 +35,7 @@ import { TAgentVaultSkillServiceFactory } from "@app/ee/services/agent-vault-ski
 import { TAgentVaultVariableServiceFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-service";
 import { TAssumePrivilegeServiceFactory } from "@app/ee/services/assume-privilege/assume-privilege-types";
 import { TAuditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
+import { TAuditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
 import { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
 import { RequestActor, TAuditLogServiceFactory, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { TAuditReportServiceFactory } from "@app/ee/services/audit-report/audit-report-service";
@@ -173,7 +175,6 @@ import { TSignerServiceFactory } from "@app/services/signer/signer-service";
 import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
 
@@ -334,6 +335,7 @@ declare module "fastify" {
     secretChangeRequest: TSecretChangeRequestServiceFactory;
     scimUserChange: TScimUserChangeServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    auditLogAiFilter: TAuditLogAiFilterServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
     auditLogSettings: TAuditLogSettingsServiceFactory;
@@ -356,6 +358,7 @@ declare module "fastify" {
     secretScanningV2ProjectResolver: TSecretScanningV2ProjectResolverFactory;
     agentVaultProjectResolver: TAgentVaultProjectResolverFactory;
     agentVaultAccessBundle: TAgentVaultAccessBundleServiceFactory;
+    agentVaultGrant: TAgentVaultGrantServiceFactory;
     agentVaultOauth: TAgentVaultOauthServiceFactory;
     agentVaultVariable: TAgentVaultVariableServiceFactory;
     agentVaultPersonalValue: TAgentVaultPersonalValueServiceFactory;
@@ -466,7 +469,6 @@ declare module "fastify" {
   }
 
   interface FastifyStore {
-    user: Pick<TUserDALFactory, "findById">;
     kmipClient: Pick<TKmipClientDALFactory, "findByProjectAndClientId">;
   }
 }

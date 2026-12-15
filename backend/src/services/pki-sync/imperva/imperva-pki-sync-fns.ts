@@ -21,6 +21,7 @@ import { CertificateSyncStatus } from "@app/services/certificate-sync/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateMap } from "@app/services/pki-sync/pki-sync-types";
 
+import { isSlotHeldByRetainedCertificate } from "../pki-sync-delivered-files-fns";
 import { PkiSyncError } from "../pki-sync-errors";
 import { resolveEffectiveSyncGatewayId } from "../pki-sync-gateway-fns";
 import { TPkiSyncWithCredentials } from "../pki-sync-types";
@@ -119,6 +120,9 @@ export const buildImpervaCertificatePayload = (cert: string, certificateChain?: 
   const chain = splitPemChain(certificateChain ?? "");
   return Buffer.from([cert.trim(), ...chain].join("\n")).toString("base64");
 };
+
+const IMPERVA_RETAINED_SLOT_REASON =
+  "The website keeps its current custom certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which Imperva doesn't support. To sync this one sooner, revoke the current certificate, then run the sync (it runs on its own when auto-sync is on).";
 
 export const impervaPkiSyncFactory = ({
   certificateSyncDAL,
@@ -293,7 +297,10 @@ export const impervaPkiSyncFactory = ({
     // Keyed on the slot rather than the certificate, so repointing the sync to another website
     // still clears the slot the certificate used to occupy on the old one.
     const orphanedRecords = existingSyncRecords.filter(
-      (record: TCertificateSyncs) => record.externalIdentifier && !occupiedSlots.has(record.externalIdentifier)
+      (record: TCertificateSyncs) =>
+        record.externalIdentifier &&
+        !occupiedSlots.has(record.externalIdentifier) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier)
     );
 
     const ownedByOtherSync = await certificateSyncDAL.findExternalIdentifiersInUse(
@@ -371,7 +378,22 @@ export const impervaPkiSyncFactory = ({
       gatewayConnectionService,
       async (makeRequest) => {
         const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
-        const { certificate, skippedCertificates } = await prepareCertificate(certificateMap);
+        const prepared = await prepareCertificate(certificateMap);
+        const isTargetSlotRetained = prepared.certificate
+          ? isSlotHeldByRetainedCertificate(
+              pkiSync,
+              existingSyncRecords,
+              buildImpervaExternalIdentifier(siteId, prepared.certificate.authType)
+            )
+          : false;
+        const certificate = isTargetSlotRetained ? undefined : prepared.certificate;
+        const skippedCertificates =
+          isTargetSlotRetained && prepared.certificate
+            ? [
+                ...prepared.skippedCertificates,
+                { name: prepared.certificate.certName, reason: IMPERVA_RETAINED_SLOT_REASON }
+              ]
+            : prepared.skippedCertificates;
 
         const failedUploads: Array<{ name: string; error: string }> = [];
         // Uploaded but not served. Reported per certificate so its row does not read Succeeded.
@@ -437,6 +459,17 @@ export const impervaPkiSyncFactory = ({
                 await certificateSyncDAL.addCertificates(pkiSync.id, [
                   { certificateId: certificate.certificateId, externalIdentifier }
                 ]);
+              }
+
+              for (const record of existingSyncRecords) {
+                if (
+                  !deploymentWarning &&
+                  record.externalIdentifier === externalIdentifier &&
+                  record.certificateId !== certificate.certificateId
+                ) {
+                  // eslint-disable-next-line no-await-in-loop
+                  await certificateSyncDAL.updateById(record.id, { externalIdentifier: null });
+                }
               }
 
               // Dropped after the cleanup below, which still needs the record to find the old slot.

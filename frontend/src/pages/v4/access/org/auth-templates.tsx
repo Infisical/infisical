@@ -57,7 +57,7 @@ import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { usePlanGate } from "../plan-gate";
 import { failed, saved } from "../toast";
-import { Gate, RESTRICTED, type Sort } from "../ui";
+import { RESTRICTED, type Sort } from "../ui";
 import { Section } from "./detail-parts";
 import { useDebounced } from "./use-debounced";
 
@@ -501,8 +501,7 @@ export const AuthTemplatesSection = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
           onSelect={() => setDeleting(template)}
         >
           <Icon name="trash" />
@@ -516,16 +515,14 @@ export const AuthTemplatesSection = () => {
     <Section
       title="Machine identity auth templates"
       action={
-        <Gate allowed={canCreate}>
-          <Button
-            variant="outline"
-            icon="plus"
-            disabled={!canCreate}
-            onClick={() => !templatesGate.blocked() && setEditing({})}
-          >
-            Create
-          </Button>
-        </Gate>
+        <Button
+          variant="outline"
+          icon="plus"
+          disabledReason={canCreate ? undefined : RESTRICTED}
+          onClick={() => !templatesGate.blocked() && setEditing({})}
+        >
+          Create
+        </Button>
       }
     >
       {canList && !licensed && (

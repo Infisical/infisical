@@ -20,6 +20,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { isValidEmail, normalizeEmail } from "@app/helpers/email";
+import { findProjectDefaultRole } from "@app/helpers/roles";
 import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
@@ -64,7 +65,7 @@ const AddMemberFlow = ({
     select: (search) => (search as { requesterEmail?: string }).requesterEmail
   });
   const [picked, setPicked] = useState<string[]>();
-  const [roles, setRoles] = useState<string[]>([]);
+  const [pickedRoles, setRoles] = useState<string[]>();
   const [invited, setInvited] = useState<string[]>([]);
   const [completed, setCompleted] = useState(false);
 
@@ -81,6 +82,8 @@ const AddMemberFlow = ({
     OrgPermissionSubjects.Member
   );
   const available = useMemo(() => availableUsers.data ?? [], [availableUsers.data]);
+  const defaultRole = findProjectDefaultRole(assignable, project.data);
+  const roles = pickedRoles ?? (defaultRole ? [defaultRole.slug] : []);
   const requester = requesterEmail
     ? available.find((user) => user.username === requesterEmail)
     : undefined;
@@ -126,7 +129,7 @@ const AddMemberFlow = ({
     onOpenChange(false);
   };
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: !completed && (picked !== undefined || roles.length > 0),
+    isDirty: !completed && (picked !== undefined || pickedRoles !== undefined),
     onDiscard: close
   });
 

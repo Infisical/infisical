@@ -1,5 +1,4 @@
-import { type ComponentProps, useId, useRef, useState } from "react";
-import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { type ComponentProps, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -8,31 +7,20 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle,
-  DiscardChangesAlertDialog
+  AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import slugify from "@sindresorhus/slugify";
 
 import {
   OrgPermissionSubjects,
@@ -40,134 +28,18 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { SubOrgOrderBy, type TSubOrganization } from "@app/hooks/api/subOrganizations/types";
-import { GenericResourceNameSchema, slugSchema } from "@app/lib/schemas";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
-import { Gate, ListToolbar } from "../../access/ui";
+import { ListToolbar, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
+import { type Editing, SubOrgDialog } from "./sub-org-dialog";
 
 const PAGE_SIZES = [10, 20, 50, 100];
-
-type Editing = { mode: "create" } | { mode: "edit"; subOrg: TSubOrganization };
-
-const SubOrgDialog = ({ editing, onClose }: { editing?: Editing; onClose: () => void }) => {
-  const adapter = useV4Adapter("orgSettings");
-  const create = adapter.useCreateSubOrganization();
-  const update = adapter.useUpdateSubOrganization();
-  const formId = useId();
-  const current = editing?.mode === "edit" ? editing.subOrg : undefined;
-  const [name, setName] = useState(current?.name ?? "");
-  const [slug, setSlug] = useState(current?.slug ?? "");
-  const slugTouched = useRef(Boolean(current));
-  const [errors, setErrors] = useState<{ name?: string; slug?: string }>({});
-  const [pending, setPending] = useState(false);
-  const guard = useDiscardChangesGuard({
-    isDirty: name !== (current?.name ?? "") || slug !== (current?.slug ?? ""),
-    onDiscard: onClose
-  });
-
-  const submit = async () => {
-    const nameIssue = GenericResourceNameSchema.safeParse(name).error?.issues[0]?.message;
-    const slugIssue = slug.trim()
-      ? slugSchema().safeParse(slug.trim()).error?.issues[0]?.message
-      : undefined;
-    if (nameIssue || slugIssue) {
-      setErrors({ name: nameIssue, slug: slugIssue });
-      return;
-    }
-    setPending(true);
-    try {
-      if (current) {
-        await update.mutateAsync({
-          subOrgId: current.id,
-          name: name.trim(),
-          slug: slug.trim() || undefined
-        });
-        saved("Sub-organization updated");
-      } else {
-        await create.mutateAsync({ name: name.trim(), ...(slug.trim() && { slug: slug.trim() }) });
-        saved("Sub-organization created");
-      }
-      onClose();
-    } catch (error) {
-      failed(
-        current ? "Failed to update sub-organization" : "Failed to create sub-organization",
-        error
-      );
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <>
-      <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && guard.requestDiscard()}>
-        <DialogContent pending={pending}>
-          <DialogHeader>
-            <DialogTitle>
-              {current ? "Edit sub-organization" : "Create sub-organization"}
-            </DialogTitle>
-          </DialogHeader>
-          <form
-            id={formId}
-            noValidate
-            autoComplete="off"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit();
-            }}
-          >
-            <Stack gap={16}>
-              <Field label="Name" error={errors.name}>
-                <Input
-                  value={name}
-                  placeholder="Acme Corp"
-                  invalid={Boolean(errors.name)}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    if (!slugTouched.current)
-                      setSlug(slugify(event.target.value, { lowercase: true }));
-                  }}
-                />
-              </Field>
-              <Field
-                label="Slug"
-                optional
-                error={errors.slug}
-                description={current ? undefined : "Generated from the name when left empty."}
-              >
-                <Input
-                  mono
-                  value={slug}
-                  placeholder="acme-corp"
-                  invalid={Boolean(errors.slug)}
-                  onChange={(event) => {
-                    slugTouched.current = true;
-                    setSlug(event.target.value);
-                  }}
-                />
-              </Field>
-            </Stack>
-          </form>
-          <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={guard.requestDiscard}>
-              Cancel
-            </Button>
-            <Button type="submit" form={formId} loading={pending}>
-              {current ? "Save" : "Create sub-organization"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <DiscardChangesAlertDialog {...guard.discardDialogProps} />
-    </>
-  );
-};
 
 const JoinButton = ({ subOrg }: { subOrg: TSubOrganization }) => {
   const join = useV4Adapter("orgSettings").useJoinSubOrganization();
@@ -383,16 +255,14 @@ export const SubOrgsTab = () => {
               }}
               placeholder="Search sub-organizations"
             />
-            <Gate allowed={canCreate}>
-              <Button
-                variant="accent"
-                icon="plus"
-                disabled={!canCreate}
-                onClick={() => setEditing({ mode: "create" })}
-              >
-                Add sub-organization
-              </Button>
-            </Gate>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={canCreate ? undefined : RESTRICTED}
+              onClick={() => setEditing({ mode: "create" })}
+            >
+              Add sub-organization
+            </Button>
           </Inline>
         }
       >

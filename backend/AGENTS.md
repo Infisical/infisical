@@ -295,6 +295,8 @@ A machine identity login route whose body names an `identityId` takes `config.ra
 
 Register a new route group in `registerApiRoutes` (`src/server/routes/api-routes.ts`), not inline in `registerRoutes`: `npm run generate:openapi-spec` builds the spec, and from it the blackbox client, by registering those routes on a bare server with no database, Redis or services. For the same reason, read `server.services` only inside handlers. A router that needs a service while registering fails that script by name until it gets a stub in `scripts/generate-openapi-spec.ts`.
 
+`npm run build` runs that script with `--public` and writes the spec a production server serves to `dist/openapi`, so a route missing from `registerApiRoutes` is missing from the published docs, and a router that fails the script fails every image build. A production server reads `/api/docs/json`, `/api/docs/yaml` and `?tag=` from those files (`prebuiltSpecFile` in `src/server/plugins/swagger.ts`) and never calls `fastify.swagger()` for a request: building the YAML is synchronous and blocked a production event loop for 17 seconds. Keep it that way when changing the docs routes; a new response variant needs a file from the script, not a build on request. A server run from source has no files and builds the spec in memory.
+
 ### Auth System
 
 Auth extraction happens in `src/server/plugins/auth/`:
@@ -326,7 +328,7 @@ Token detection logic in `inject-identity.ts` checks `x-api-key` header first, t
 #### SSO session binding
 
 A session minted by a SAML, OIDC or LDAP login carries `issuingRootOrgId`, the root org whose IdP
-issued it (`processProviderCallback` sets it; own-credential sessions never have it). An org that
+issued it (User Accounts' `sessionIssuanceService.issueProviderSession` sets it; own-credential sessions never have it). An org that
 enforces SSO admits only sessions its own IdP issued. Enforcement is a property of the session, not a
 permission: `inject-actor-context.ts` asks the Organizations domain once per request
 (`actorContextService.forRequest`, which reads the org and its root's `authEnforced`,
@@ -347,9 +349,9 @@ and passes every org's enforcement. `selectOrganization` audits the refusal
 
 #### MFA for SSO logins
 
-**Before changing `ssoMfaTrust`, `idp-mfa-signal.ts`, the SSO callbacks' MFA handling or `isIdpMfaTrusted`,
-read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code elsewhere: `isIdpMfaTrusted`
-(`auth-fns.ts`) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
+**Before changing `ssoMfaTrust`, `IdpMfaSignal`, the SSO callbacks' MFA handling or `MfaPolicy.trustsIdp`,
+read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code elsewhere: `MfaPolicy.trustsIdp`
+(User Accounts) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
 still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).
 
 #### One active SSO method per organization
@@ -362,9 +364,9 @@ changes `isActive` from false to true (not one that resends true, so a Terraform
 fails). A new SSO method must call it from both and be added to `SsoMethodSelection`, or API and Terraform clients
 can leave an org with two active.
 
-`orgAuthMethod` (computed in `org-dal.ts`, not a column) names that active method: `saml`, `oidc`, `ldap`, or
-empty. Check SCIM preconditions with `isScimCapableOrgAuthMethod` (`services/org/org-types.ts`), never with a
-truthiness test, because SCIM provisions SAML and OIDC aliases only and an LDAP org would otherwise pass.
+`orgAuthMethod` (User Federation's `ssoMethodService.findOrgAuthMethods`, not a column) names that active method:
+`saml`, `oidc`, `ldap`, or empty. Check SCIM preconditions against `saml` and `oidc` explicitly (as
+`ScimUserService.createUser` does), never with a truthiness test, because SCIM provisions SAML and OIDC aliases only and an LDAP org would otherwise pass.
 
 #### Delegated OAuth tokens
 
@@ -441,7 +443,7 @@ above rather than by its own exception. Two of those reasons still generalize, s
   is beside the point, so start any new route that writes a trust anchor (bound issuer, signing key, CA,
   cloud principal) first-party.
 - **Nor can a route that reissues the caller's session.** `DELETE /v2/organizations/:organizationId`
-  returns a fresh pair from `loginService.generateUserTokens`, which takes no delegation parameter, so a
+  returns a fresh pair from User Accounts' `sessionIssuanceService.issueUserTokens`, which takes no delegation parameter, so a
   delegated caller would exit with a first-party session.
 
 **Delegation markers.** A token carries `scopes` or `delegation: "full"`, never both
@@ -457,11 +459,11 @@ subject token exchange) is the OAuth Server domain: read
 [`src/domains/platform/oauth-server/AGENTS.md`](src/domains/platform/oauth-server/AGENTS.md) before changing how a
 delegated token is issued, refreshed or revoked.
 
-**Public clients and the MCP endpoint.** A `client_id` that is an https URL (`PublicOauthClient.isMetadataDocumentUrl`)
-is a public client such as Claude, described by an OAuth Client ID Metadata Document: no row, no secret, PKCE required,
-and it is granted the consenting session's org. A public client can only be granted the MCP endpoint, and the token
-carries that resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endpoint elsewhere, so take it
-from `oauthAuthorizationService.getServerUrls()`, never from `SITE_URL`. MCP-only scopes (`OauthScopeRequest`) are only
+**Public clients and the MCP endpoint.** A public client (a `client_id` that is an https metadata document URL,
+such as Claude) can only be granted the MCP endpoint, and the token carries the address the client asked for as `aud`.
+Check a `resource` or `aud` with `oauthAuthorizationService.isMcpResource` and name the address with
+`oauthAuthorizationService.getServerUrls().mcpResource`, never by comparing to `SITE_URL`: with `MCP_SERVER_URL` set
+the endpoint has two addresses. MCP-only scopes (`OauthScopeRequest`) are only
 granted with that resource, so OAuth applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
 only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
@@ -475,17 +477,9 @@ product's scopes, so a connection only lists the tools of products it was grante
 `oauthAuthorizationService.assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit
 every tool needs.
 
-**Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
-`oauth_authorizations` (the OAuth Server's `OauthAuthorizationStore`), because the session row holds none of them and the
-organization's MCP connections list reads only this table. MCP consent writes it in the transaction that creates the
-connection's session, and a refresh of an MCP token fills it in for sessions issued before the table existed (an
-organization's own app may share such a session with a REST grant, which revoking it ends too), so a new way to issue MCP
-tokens must write it too or its connections can't be listed or revoked. REST API grants and token exchange aren't recorded yet. Every MCP consent gets its own session (`authorizeConsent`),
-and a REST consent or token exchange that reuses one of an application's sessions skips MCP sessions
-(`findOrCreateSharedSession`), so a connection made since never shares its session with another grant. That skip finds MCP sessions by this row,
-so write the row with the session, never later. Revoke a connection by deleting its session through Accounts' `sessionService.revokeSession` once
-`findOneInOrg` has found it in the caller's org; the row cascades with it, while deleting the row alone leaves the
-tokens working.
+**Recording connections.** Every MCP grant records its organization, client, scopes and resource in
+`oauth_authorizations`, which the org's MCP connections list and revoke read; the OAuth Server owns the table and its
+rules (see its `AGENTS.md`).
 
 ### User Aliases: Provisioning Identifiers and IdP Profile Sync
 
@@ -681,7 +675,7 @@ See `src/domains/platform/gateway/ee/services/gateway-health/health-alert-cron.t
 
 ### Alerting (a domain: reuse it, don't fork it)
 
-Alerting is the platform domain `src/domains/platform/alerting/`: alert CRUD and routes (`/api/v1/alerts`, including `POST /channels/test`), the channel stack (email, Slack webhook, Slack app, webhook, PagerDuty), recipients, dedup, history and retention, the daily cron and the `alert-dispatch` queue. It owns `alerts`, `alert_channels`, `alert_channel_recipients`, `alert_channel_memberships`, `alert_history`, `alert_history_target` and `alert_slack_messages`. **Never read or write those tables outside the domain**: ask it through `domains.alerting` (`alertLifecycleService`, `alertRecipientService`, `alertDispatchService`) instead.
+Alerting is the platform domain `src/domains/platform/alerting/`: alert CRUD and routes (`/api/v1/alerts`, including `POST /channels/test`), the channel stack (email, Slack webhook, Slack app, Microsoft Teams webhook, webhook, PagerDuty), recipients, dedup, history and retention, the daily cron and the `alert-dispatch` queue. It owns `alerts`, `alert_channels`, `alert_channel_recipients`, `alert_channel_memberships`, `alert_history`, `alert_history_target` and `alert_slack_messages`. **Never read or write those tables outside the domain**: ask it through `domains.alerting` (`alertLifecycleService`, `alertRecipientService`, `alertDispatchService`) instead.
 
 **Any new "notify someone when X happens" capability is a provider on this domain.** Do not write a per-domain alert service, channel table or notification cron; that path produces N half-featured implementations (only one of which gets PagerDuty, or dedup, or a test button). `src/services/pki-alert-v2/` is legacy: new PKI application alerts are the `cert-manager.application` provider, and existing PKI Alerts V2 rows keep firing and can still be read and deleted through the deprecated `pki/alerts` and `applications/:applicationId/alerts` routes, but creating and editing them is refused by `LEGACY_ALERT_WRITES_BLOCKED` (`pki-alert-v2-constants.ts`). Certificate code paths still queue it through `pkiAlertV2Queue`, next to the `certificateAlertEventEmitter` call that feeds Alerting (`emit` inside the issuance and renewal transactions, `notify` where there is none and after a revocation commits, so a failed event insert can never roll back a revocation the upstream CA already made). Add features to `/api/v1/alerts`, not to it.
 
@@ -711,7 +705,7 @@ CRUD routes, channels, recipients, encryption, dedup, history, retention, test s
 
 - **`deleteAlertsForDeletedResource({ resourceType, resourceId })`** (or `deleteAlertsForDeletedResources` for many) when the resource **row is gone**. It has **no scope filter** and reaps across every org and project, which is required: the same resource can be watched from another org (a root-org identity invited into a child org).
 - **`deleteAlertsForResource({ orgId, projectId?, resourceType, resourceId })`** when the resource merely **left a scope** but still exists. Leaving one project must not drop the org-level alert, and leaving one org must not touch another org's alerts. Omitting `projectId` reaps the whole org, which is what org-membership removal wants.
-- **`deleteAlertsByIds(alertIds)`** for alerts that name the resource inside their condition instead of `resourceId`, which the two above never see. Alerting never reads a provider's condition, so the owner locks the candidates with `listAlertsForResourceTypeForUpdate` and decides from each condition (Application delete in `pki-application-service.ts`, with `selectAlertIdsTargetingOnlyApplication`). Select only alerts the resource was the last live target of, because removing the last ID leaves an empty list, which widens the alert to the whole scope; an alert that still names other live resources keeps the deleted ID, which matches nothing.
+- **`deleteAlertsByIds(alertIds)`** for alerts that name the resource inside their condition instead of `resourceId`, which the two above never see. Alerting never reads a provider's condition, so the owner locks the candidates with `listAlertsForResourceTypeForUpdate` and decides from each condition. In Certificate Manager, Application delete and CA delete both do this through `deleteAlertsTargetingOnlyResource` in `cert-manager-alert-fns.ts`, which takes the condition field and a lookup of the project's resources that still exist, so a provider whose condition lists the IDs of a project's resources can call it too. Take a per-project advisory lock in the delete transaction before it, as `PgSqlLock.DeletePkiApplication` and `PgSqlLock.DeleteCertificateAuthority` do. Without it, two concurrent deletes each see the other's resource as still live, and neither removes the alert, though every ID it lists is gone. Select only alerts the resource was the last live target of, because removing the last ID leaves an empty list, which widens the alert to the whole scope; an alert that still names other live resources keeps the deleted ID, which matches nothing.
 
 Wire it into **every** path that deletes or detaches the resource: a hard delete, an org-membership removal and a project-membership removal each need their own reap. For deletes your code never sees (folder, environment or project cascades), add an orphan sweep that pages `alertLifecycleService.listResourceIds` and reaps the ids missing from your own table (`reapOrphanedRotationAlerts`).
 
@@ -881,24 +875,20 @@ Rules for code outside the consumer:
 - **Add or remove group members only through Access Control's `groupMemberService.within(tx)`**
   (`addMembers`, `removeMembers`), never the group membership DALs: it emits
   `com.infisical.organization.group-membership.removed.v1` and
-  `com.infisical.access-control.group-membership.added.v1` in the caller's transaction, and those events are the only thing that cleans up or shares keys. User members go
-  through User Accounts' EE `userGroupMembershipService` (`addUsers` / `removeUsers` for Org Management's group
-  member routes, `within(tx).addUsers` / `removeUsers` for SCIM and the SAML, OIDC, LDAP and GitHub syncs), which
-  decides pending versus accepted and the strict missing-member refusals; identity members go through `groupMemberService` from `group-service.ts`.
+  `com.infisical.access-control.group-membership.added.v1` in the caller's transaction, and those events are the only
+  thing that cleans up or shares keys. User members go through User Accounts' EE `userGroupMembershipService` (see its
+  `AGENTS.md` for which entry point each caller uses), which decides pending versus accepted; identity members go
+  through `groupMemberService` from `group-service.ts`.
 - **What a group exit takes away runs after commit**, in `ee/services/group-membership-cleanup/`: one consumer
-  each for privileges (folder grants included, across the org), legacy project keys, Agent Vault personal values,
-  alert recipients and PAM sessions, plus `group-join-project-key-share` for the add (skips, with a warn line,
-  a user without a public key, and fails the event for a project with no owner key or bot, which legacy refused
-  the add for). A removed member keeps those until the consumers run (seconds, up to the relay
-  interval), and one added back before then keeps them. Each consumer re-checks reach from the member's side
-  under the org-access locks (`membershipService.within(tx).lockOrgAccess`), so a replay or either order of add and removal is safe. A new cleanup is
-  another consumer there, never a step back in the removal transaction.
-- The daily `group-exit-cleanup-sweep` cron is the backstop for an event the outbox gave up on: it re-emits an
-  org membership removal for each actor holding privileges, live PAM sessions, Agent Vault values or alert recipient
-  slots in projects they reach in no way at all. It does not see a member who still reaches the project but lost a
-  permission with the group (PAM launch rights, an Agent Vault bundle), nor legacy project keys, which grant nothing
-  without a membership and are what a re-add would share again. So the org removal event can be one the sweeper made
-  up for a member who is still in the org: its consumers must re-check access rather than trust it.
+  each for privileges (folder grants included), legacy project keys, Agent Vault personal values, alert recipients
+  and PAM sessions, plus `group-join-project-key-share` for the add. A removed member keeps those until the consumers
+  run (seconds), and one added back before then keeps them. Each consumer re-checks reach under the org-access locks
+  (`membershipService.within(tx).lockOrgAccess`), so a replay or either order of add and removal is safe. A new
+  cleanup is another consumer there, never a step back in the removal transaction.
+- The daily `group-exit-cleanup-sweep` cron is the backstop for an event the outbox gave up on: it re-emits an org
+  membership removal for each actor holding privileges, live PAM sessions, Agent Vault values or alert recipient
+  slots in projects they no longer reach at all, even when the actor is still in the org. So org removal consumers
+  must re-check access rather than trust the event.
 - Tests drain the consumers (`settleGroupMembershipConsumers` in `e2e-test/testUtils/groups.ts`, or
   `eventDeliveryService.drain` in integration tests); never sleep.
 - Group deletion (`groupService.deleteGroup`) and org exit still tear down synchronously.
@@ -1061,6 +1051,21 @@ approval policy holds the request (`cert-revocation` type). Only an approved req
 delete, DigiCert reissue), ones that record an upstream fact (the DigiCert revocation sync), and ones an
 outside system asks for through `revokeCertAsPlatform` (the Microsoft Intune revocation sync).
 
+### Who changed a certificate's status
+
+The certificate details page shows who revoked, renewed or deleted a certificate and how
+(`services/certificate-common/certificate-change-attribution.ts`), and nothing fills it in after the fact:
+- A revocation through `$completeRevocation` takes a required `revokedBy`. A path that writes `status: revoked`
+  itself (the DigiCert revocation sync) also writes `revokedByActorType` and `revokedVia`.
+- A revocation the CA reports it had already made is the CA's, not the requester's: pass the upstream result through
+  `$revocationAfterCa`, which credits the CA with reason Unspecified. A code signing revocation that waits for DigiCert's approval stores its requester on the signer
+  revocation row (`requestedBy*`) and completes with it.
+- A deletion passes `actorType` and `via` to `softDeleteCertificates`, and the name through `$softDeleteCertificate`.
+- A renewal records the requester on the certificate request that produces the replacement (`requestedBy` on
+  `createCertificateRequest`), because the link to the original is written in many places, often by a job with no
+  actor. A new renewal path that creates its request without `requestedBy` shows "Not recorded".
+- Resolve the actor's name (`toStoredCertificateChange`) before the transaction, never inside it.
+
 ### Internal CA key sources
 
 An internal CA's signing key lives in Infisical (`keySource: infisical`, encrypted private key) or
@@ -1084,14 +1089,25 @@ the same transaction. Keys are released on CA delete, on project hard delete, an
 fails after its key was made. AWS KMS schedules deletion with a 30-day window; HSM keeps its key. A
 failure is logged, never thrown, so the original outcome stands.
 
+An internal CA doesn't sign a CSR request with the CSR's self-signature algorithm just because the CSR
+used it, because a CSR from another key family (an ECDSA CSR to an RSA CA) would be refused. A CSR
+request through a profile (`$signCertificateFromProfile` and ACME's approval branch) picks the algorithm
+with `resolveCsrSigningAlgorithm` (`services/certificate-common/certificate-issuance-utils.ts`), passing
+it `caKeySourceService.getRequiredSignatureAlgorithm`. The order is the key source's required
+algorithm, the profile's default, the CSR's algorithm when the CA key can produce it, then the CA key's
+default. Policy-check and store that result, not the CSR's algorithm: approval issuance signs with the
+stored value. Renewal keeps the original certificate's algorithm, so don't route it through
+`resolveCsrSigningAlgorithm`.
+
 ### DNS providers for CA domain validation
 
 ACME DNS-01 and DigiCert domain validation write TXT records through the same DNS app connections.
 A new `AcmeDnsProvider` also needs an entry in `DNS_TXT_RECORD_PROVIDERS`
 (`services/certificate-authority/dns-providers/dns-txt-records.ts`), whose `getZone` returns the provider's
-canonical zone id, or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
+canonical zone id, and in `DNS_CNAME_RECORD_PROVIDERS` (`dns-providers/dns-cname-records.ts`, ZeroSSL CNAME
+validation), or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
 `configuration` must be covered by the delete guard in `appConnectionService.deleteAppConnection` (as
-`hasDigiCertCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
+`hasExternalCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
 
 ### Cross-signed CA certificates and issued chains
 
@@ -1163,16 +1179,17 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
 Every row a tenant can create and every field a tenant can send needs an upper bound.
 
 - **Bound every field in Zod, on every instance.** Every string and array in a request body gets a plain `.max()`, matched to the column width where there is one (see [`CODE_QUALITY.md`](CODE_QUALITY.md)). A `bytea`, `text` or `jsonb` column has no width, so the route is its only bound. Put it on a request schema only: responses are validated too, so a bound on a shared response schema turns rows written before it into 500s (`SecretMetadataInputSchema` is the input-only copy of the metadata schema for this reason).
-- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a `secretManagerMappings` entry in `feature-mapping.ts`, all named with the `secrets` prefix (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap.
+- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management and PAM only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a mapping entry in `feature-mapping.ts`, all named with the product prefix: `secrets` in `secretManagerMappings` (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`) or `pam` in `pamMappings` (`pamFoldersPerOrgLimit`). A per-org PAM cap counts rows in the PAM projects of the whole org tree (`pamProjectIdsInOrgTree`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap. Folders per environment (`secrets_folders_per_environment_limit`, `countByEnvId`) counts folders the user created. The root folder is created with the environment, and a reserved replication folder is hidden and already bounded by the imports-per-folder cap, so neither counts. A move within the same environment does not grow that count, so it is not checked.
 - **Check only where the count grows.** Never on read, list, update or delete, so a tenant already over a new cap keeps what it has and can still clean up.
 - **Count caps apply only on Infisical Cloud** (`getConfig().isCloud`, the flag that makes plans come from the License Server) and sit on top of `PlanLimit`, which is null on most paid plans and so does not protect the database. Field bounds and folder depth (`MAX_FOLDER_DEPTH`) apply everywhere.
 - **Rows written as a side effect** (versions, commits, history, events, tokens) need a retention job or a per-parent cap before they ship.
+- **Secret sizes are capped on Infisical Cloud only.** `SECRET_SIZE_LIMIT_MODE` (`off` by default, `observe` logs and counts `infisical.secret.size_limit.exceeded.count` without refusing, `enforce` refuses) applies only when `isCloud`, so a self-hosted instance stores whatever its users send; every refusal goes through `refuseOverSizeLimit`, and code that queries a folder's size only for the check skips the query unless `isSecretSizeLimitActive()`. `SECRET_VALUE_MAX_BYTES` bounds one value and `SECRET_FOLDER_MAX_BYTES` bounds a folder's secrets (names, values, comments and metadata, subfolders excluded) in separate buckets: the shared secrets, and each user's personal overrides, each held to the cap on its own so a user's overrides never compete with the shared secrets a team decides on or with another user's (`sumSecretBytesInFolder` returns `TFolderBytes`, checked with `assertFolderBytesWithinLimit`), both checked from the stored ciphertext in `secret-v2-bridge/secret-size-limit-fns.ts` without decrypting. `fnSecretBulkInsert`, `fnSecretBulkUpdate`, the reference rewrites after a rename or move (`fnUpdateSecretLinkedReferences`, `fnUpdateMovedSecretReferences`) and point-in-time rollback and revert (`processSecretChanges`) all run them, so code that writes `secrets_v2` rows any other way must call them too. The update, rewrite and rollback checks run after the write and throw to roll it back, so they need a transaction (`tx` is required on those functions for that reason). An operation that applies several writes to one folder in one transaction (change request merge, `processNewCommitRaw`, replication, a move or duplicate that both creates and overwrites) passes `deferFolderSizeCheck` and checks the final size once with `startDeferredFolderSizeCheck`, or a replacement that ends smaller is refused halfway; a folder whose secrets a change policy deletes only at merge is measured without them. One that rewrites references more than once (a batch of renames, a move, a merge) passes the same `collectRewrites` map to every rewrite and checks it once with `assertRewrittenSecretsWithinSizeLimits` (passing the folders it checks itself in `deferredFolderIds`), and collects their syncs in `deferredSyncs` to send after commit with `queueDeferredReferenceSyncs`, so a refusal later in the transaction never notifies anyone and a sync that fails to queue never reports a committed change as failed. Only values a provider generated after it already changed the credential (secret rotation) pass `providerGeneratedValues`: they skip the folder limit, because refusing them would leave the provider and the stored secret out of sync with nothing to undo it, and their value limit never drops below `PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES` (64 KB), so a lowered setting can't fail a real credential while an absurd one is still refused.
 
 ### Enterprise (EE) Features
 
 Enterprise code lives in `src/ee/`:
 
-- `src/ee/services/` — service modules (access approval, audit log, dynamic secrets, external KMS, KMIP, PAM, PKI, SCIM, secret approval/rotation/replication, etc.; SAML, OIDC, LDAP and GitHub org sync are User Federation's)
+- `src/ee/services/`: service modules (access approval, audit log, dynamic secrets, external KMS, KMIP, PAM, PKI, SCIM, secret approval/rotation/replication, etc.; SAML, OIDC, LDAP and GitHub org sync are User Federation's)
 - `src/ee/routes/v1/`, `src/ee/routes/v2/` — EE route files
 
 EE routes register before community routes so they can override/extend endpoints. Licensing lives in the License domain (`src/domains/platform/license/`, read its `AGENTS.md` first). For feature gating take `licenseService: TLicenseService` and call `getPlan(orgId)`: check with `plan.has(PlanFeature.Rbac)` or refuse with `plan.assert(PlanFeature.Rbac)`, which names the feature in the error, and check numeric limits through `plan.exceeds(PlanLimit.X, used)`, never by reading the field. For usage take `usageMeteringService: TUsageMeteringService`: `emit(orgId, Meter.X)` after a metered write commits, `syncSeats(orgId)` after a member change commits. License never joins your transaction: read `getSeatUsage(orgId)` before opening it and check with `seatUsage.assertAvailable(plan)` inside it.
@@ -1181,7 +1198,7 @@ Encryption (the root key, KMS keys, org and project data keys, HSM, external KMS
 
 **PAM**: Before working on any `pam-*` service or router, read [`src/ee/services/pam/AGENTS.md`](src/ee/services/pam/AGENTS.md) for a high-level map of the PAM backend — module layout, permission model, and non-obvious invariants. It is intentionally a concept map, not a spec: read the referenced code for implementation detail. If you add a feature, keep any addition there brief (a concept or invariant, not code mechanics).
 
-**Certificate request failures**: before changing how an issuance job, CA module or approved issuance fails a certificate request, read [`src/services/certificate-request/AGENTS.md`](src/services/certificate-request/AGENTS.md).
+**Certificate request failures and retries**: before changing how an issuance job, CA module or approved issuance fails, retries or resumes a certificate request, read [`src/services/certificate-request/AGENTS.md`](src/services/certificate-request/AGENTS.md).
 
 **Certificate discovery**: before working on `pki-discovery-*` or `pki-installation-*`, read [`src/ee/services/pki-discovery/AGENTS.md`](src/ee/services/pki-discovery/AGENTS.md). Linux Server discovery splits work between the backend and the gateway's certificate scanner in the CLI repo, and keystore passwords live on installations, not jobs.
 
@@ -1231,12 +1248,29 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 **Gate gateway features on `capabilities`, never on `cliVersion`.** The version comes from the gateway's
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
 
+**An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
+`gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
+(`services/app-connection/app-connection-fns.ts`) instead of branching on the app in
+`app-connection-service.ts`: that check is what validates the connection again when its gateway changes, because a
+different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
+is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that
+needs a gateway for another reason in `requiresGateway` itself. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
+If a method's stored credentials are sent to the gateway itself (Kubernetes `service-account-token` sends its token
+in the scan request), list it in `requiresCredentialsOnGatewayChange` in the same file: an update that moves the
+connection to another gateway or pool must carry the credentials again, or anyone who can edit the connection and
+attach a gateway they control could read credentials the API never returns.
+
 ### Recording Audit Logs
 
 Code in a domain records through `auditLogRecorderService.record(actor, { projectId?, event })` from the audit log
 domain, after its transaction commits, and never reads the plan, the project's retention or the audit settings: the
 actor context's `audit` key supplies them. Legacy code keeps calling `auditLogService.createAuditLog`, which goes
 through the same recorder. Read `src/domains/platform/audit-log/AGENTS.md` before changing either.
+
+An event that names a certificate records its ID, serial number, common name or certificate request ID under a key
+already listed in `ee/services/audit-log/audit-log-certificate-filter.ts` (`certId`, `certificateId`, `serialNumber`,
+`commonName`, `certificateRequestId`, ...), or adds the new key there. The audit log `certificate` filter matches only
+those keys, so an event that uses any other key drops out of the certificate's history without an error.
 
 ### Audit Log Storage
 
@@ -1389,7 +1423,7 @@ Key plugins in `src/server/plugins/`:
 - `secret-read-concurrency-limit.ts`: decorates `server.secretReadSlot(req, reply)`, which counts the secrets list requests hold in memory on the instance, held until the wrapped work finishes even if the client disconnects, and in enforce mode refuses a request the instance has no room for with a 503 and `Retry-After: 1`; see `src/server/plugins/AGENTS.md`
 - `secret-scanner.ts` / `secret-scanner-v2.ts` — secret scanning webhooks
 - `serve-ui.ts` — frontend asset serving
-- `swagger.ts` — Swagger/OpenAPI UI
+- `swagger.ts` — Swagger/OpenAPI UI and the spec routes, served in production from the files `npm run build` writes
 - `maintenanceMode.ts` — maintenance mode middleware
 - `ip.ts` — IP extraction and validation
 

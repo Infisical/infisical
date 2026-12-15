@@ -33,7 +33,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     return userIds.map((id) => ({ toJSON: () => ({ ...user, id }) }));
   });
   const removeDuplicateAccounts = vi.fn().mockResolvedValue([]);
-  const userService = {
+  const accountDeletionService = {
     authorizeSelfDeletion: vi.fn().mockResolvedValue(lastMemberOrgs),
     within: vi.fn(() => ({ deleteUsers, removeDuplicateAccounts }))
   };
@@ -56,7 +56,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
   const smtpService = { sendMail: vi.fn().mockResolvedValue(undefined) };
 
   const service = userDeletionServiceFactory({
-    userService,
+    accountDeletionService,
     userDAL: { transaction: vi.fn(async (cb: (trx: unknown) => Promise<unknown>) => cb(tx)) },
     orgDAL,
     orgDeletionService,
@@ -72,7 +72,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     service,
     calls,
     tx,
-    userService,
+    accountDeletionService,
     deleteUsers,
     removeDuplicateAccounts,
     orgDAL,
@@ -87,8 +87,8 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
 describe("userDeletionService.deleteUser", () => {
   test("should delete nothing when User Accounts refuses the deletion", async () => {
     // Setup
-    const { service, userService, orgDeletionService, deleteUsers } = arrange();
-    userService.authorizeSelfDeletion.mockImplementation(async () =>
+    const { service, accountDeletionService, orgDeletionService, deleteUsers } = arrange();
+    accountDeletionService.authorizeSelfDeletion.mockImplementation(async () =>
       AccountDeletion.assess({
         isOnlyServerAdmin: false,
         lastMemberOrgs: [{ id: "org-1", name: "Acme" }],
@@ -108,11 +108,18 @@ describe("userDeletionService.deleteUser", () => {
 
   test("should delete the confirmed organizations before the user, then meter and mail", async () => {
     // Setup
-    const { service, calls, userService, membershipUserDAL, alertRecipientService, usageMeteringService, smtpService } =
-      arrange([
-        { id: "org-1", name: "Acme" },
-        { id: "org-2", name: "Beta" }
-      ]);
+    const {
+      service,
+      calls,
+      accountDeletionService,
+      membershipUserDAL,
+      alertRecipientService,
+      usageMeteringService,
+      smtpService
+    } = arrange([
+      { id: "org-1", name: "Acme" },
+      { id: "org-2", name: "Beta" }
+    ]);
     membershipUserDAL.find.mockResolvedValue([{ scopeOrgId: "org-3" }]);
 
     // Action
@@ -122,7 +129,7 @@ describe("userDeletionService.deleteUser", () => {
     });
 
     // Assert
-    expect(userService.authorizeSelfDeletion).toHaveBeenCalledWith({
+    expect(accountDeletionService.authorizeSelfDeletion).toHaveBeenCalledWith({
       actor: deleteActor,
       lastMemberOrganizationIds: ["org-2", "org-1"]
     });

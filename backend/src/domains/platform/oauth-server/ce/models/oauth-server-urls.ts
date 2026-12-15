@@ -1,36 +1,63 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { MCP_ENDPOINT_PATH } from "@app/lib/auth/oauth";
+import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH, MCP_SERVER_URL_METADATA_PATH } from "@app/lib/auth/oauth";
+import { removeTrailingSlash } from "@app/lib/fn";
 
 // Where this instance's authorization server and MCP endpoint are reached. Building any of them needs SITE_URL, which
 // only a request that reaches this far has to have set, so each refuses when it is missing rather than at boot.
 export class OauthServerUrls {
-  constructor(private readonly config: { siteUrl?: string; mcpServerUrl?: string }) {}
+  private constructor(
+    private readonly configuredSiteUrl: string | undefined,
+    private readonly mcpServerUrl: string | undefined
+  ) {}
 
-  // The authorization server's issuer, which RFC 8414 metadata clients read names, and the base of its endpoints.
+  static fromConfig({ siteUrl, mcpServerUrl }: { siteUrl?: string; mcpServerUrl?: string }): OauthServerUrls {
+    return new OauthServerUrls(siteUrl, mcpServerUrl);
+  }
+
+  // The issuer RFC 8414 metadata names, and the base of the endpoints.
   get issuer(): string {
     return `${this.siteUrl}/api/v1/oauth`;
   }
 
-  // The MCP endpoint's URL, and the only resource (RFC 8707) a token can be bound to. Its own server URL when one is
-  // set, since a deployment may serve the endpoint elsewhere; SITE_URL is still required, for the metadata.
+  // The MCP endpoint's URL new clients are given, and a resource (RFC 8707) a token can be bound to. Its own server URL
+  // when one is set, since a deployment may serve the endpoint elsewhere; SITE_URL is still required, for the metadata.
   get mcpResource(): string {
-    const { siteUrl } = this;
-    return this.config.mcpServerUrl ?? `${siteUrl}${MCP_ENDPOINT_PATH}`;
+    const { siteMcpResource } = this;
+    return this.mcpServerUrl ?? siteMcpResource;
   }
 
-  // The protected resource metadata (RFC 9728) stays on SITE_URL, because clients find it through the WWW-Authenticate
-  // header the endpoint sends.
-  get mcpResourceMetadata(): string {
-    return `${this.siteUrl}/.well-known/oauth-protected-resource${MCP_ENDPOINT_PATH}`;
+  // The endpoint on SITE_URL. It stays a valid resource when an MCP server URL is set, so that clients connected
+  // before it was set keep working.
+  get siteMcpResource(): string {
+    return `${this.siteUrl}${MCP_ENDPOINT_PATH}`;
+  }
+
+  isMcpResource(resource: string): boolean {
+    const normalized = removeTrailingSlash(resource);
+    return normalized === this.mcpResource || normalized === this.siteMcpResource;
+  }
+
+  // The RFC 9728 metadata a 401 points to. Clients refuse metadata naming another host than the one they connected to,
+  // so SITE_URL's host gets the SITE_URL/api/mcp document and any other host the MCP server URL's. If that URL is on
+  // SITE_URL's host too, the proxy already rewrote the path, so the MCP server URL always wins. A forged Host header
+  // only picks between two addresses of this server. Both documents stay on SITE_URL, since clients find them via this
+  // header.
+  mcpResourceMetadataFor(requestHost: string): string {
+    const { siteUrl, mcpServerUrl } = this;
+    const siteHost = new URL(siteUrl).host;
+    const isServerUrlRequest = mcpServerUrl
+      ? requestHost !== siteHost || new URL(mcpServerUrl).host === siteHost
+      : false;
+    return `${siteUrl}${MCP_RESOURCE_METADATA_PATH}${isServerUrlRequest ? MCP_SERVER_URL_METADATA_PATH : MCP_ENDPOINT_PATH}`;
   }
 
   private get siteUrl(): string {
-    if (!this.config.siteUrl) {
+    if (!this.configuredSiteUrl) {
       throw new RuleViolationError({
         message:
           "The Infisical MCP server is unavailable because SITE_URL is not set. Set it to this instance's public URL."
       });
     }
-    return this.config.siteUrl;
+    return this.configuredSiteUrl;
   }
 }

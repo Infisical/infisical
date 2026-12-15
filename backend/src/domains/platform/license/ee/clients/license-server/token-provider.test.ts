@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { logger } from "@app/lib/logger";
+
 import { createSelfHostedTokenProvider } from "./token-provider";
 
 vi.mock("@app/lib/logger", () => ({
@@ -8,6 +10,7 @@ vi.mock("@app/lib/logger", () => ({
 
 const SERVER_URL = "https://license.example.com";
 const LICENSE_KEY = "infisical_lk_test";
+const ORG_ID = "6c1f2a4e-0b7d-4e55-9a8f-1d2c3b4a5e6f";
 
 // Build a JWT-shaped string ("header.payload.sig") whose payload carries the given exp (unix seconds).
 const makeJwt = (expSeconds: number | null): string => {
@@ -17,6 +20,14 @@ const makeJwt = (expSeconds: number | null): string => {
 };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+const provide = (getInstanceOrgId: () => Promise<string | null> = async () => null) =>
+  createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL, getInstanceOrgId });
+
+const sentBody = (fetchMock: typeof fetch) => {
+  const [, init] = (fetchMock as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [URL, RequestInit];
+  return JSON.parse(init.body as string) as Record<string, unknown>;
+};
 
 const mockFetchReturning = (token: string) =>
   vi.fn(async () => ({
@@ -28,12 +39,13 @@ const mockFetchReturning = (token: string) =>
 describe("createSelfHostedTokenProvider", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.clearAllMocks();
   });
 
   test("exchanges once and serves the cached token until near expiry", async () => {
     const fetchMock = mockFetchReturning(makeJwt(nowSeconds() + 3600));
     vi.stubGlobal("fetch", fetchMock);
-    const provider = createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL });
+    const provider = provide();
 
     const first = await provider.getToken();
     const second = await provider.getToken();
@@ -49,7 +61,7 @@ describe("createSelfHostedTokenProvider", () => {
   test("re-exchanges after invalidate()", async () => {
     const fetchMock = mockFetchReturning(makeJwt(nowSeconds() + 3600));
     vi.stubGlobal("fetch", fetchMock);
-    const provider = createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL });
+    const provider = provide();
 
     await provider.getToken();
     provider.invalidate();
@@ -62,7 +74,7 @@ describe("createSelfHostedTokenProvider", () => {
     // exp only 30s out (< 60s margin), so every read is treated as expired.
     const fetchMock = mockFetchReturning(makeJwt(nowSeconds() + 30));
     vi.stubGlobal("fetch", fetchMock);
-    const provider = createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL });
+    const provider = provide();
 
     await provider.getToken();
     await provider.getToken();
@@ -83,17 +95,14 @@ describe("createSelfHostedTokenProvider", () => {
         })
     ) as unknown as typeof fetch;
     vi.stubGlobal("fetch", fetchMock);
-    const provider = createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL });
+    const provider = provide();
 
     const token = makeJwt(nowSeconds() + 3600);
-    const [a, b] = await Promise.all([
-      (async () => {
-        const p = provider.getToken();
-        resolveFetch({ ok: true, headers: new Headers(), json: async () => ({ token }) });
-        return p;
-      })(),
-      provider.getToken()
-    ]);
+    const first = provider.getToken();
+    const second = provider.getToken();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    resolveFetch({ ok: true, headers: new Headers(), json: async () => ({ token }) });
+    const [a, b] = await Promise.all([first, second]);
 
     expect(a).toBe(token);
     expect(b).toBe(token);
@@ -108,8 +117,36 @@ describe("createSelfHostedTokenProvider", () => {
       text: async () => "unauthorized"
     })) as unknown as typeof fetch;
     vi.stubGlobal("fetch", fetchMock);
-    const provider = createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL });
+    const provider = provide();
 
     await expect(provider.getToken()).rejects.toThrow(/\[licenseRequestId=req-abc\] token exchange failed/);
+  });
+
+  test.each([
+    ["the instance's org", async () => ORG_ID, { org_id: ORG_ID }],
+    ["no org while the instance has none", async () => null, {}],
+    ["no org when the lookup fails", async () => Promise.reject(new Error("db down")), {}]
+  ])("sends %s at the exchange", async (_name, getInstanceOrgId, wantBody) => {
+    const fetchMock = mockFetchReturning(makeJwt(nowSeconds() + 3600));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await provide(getInstanceOrgId as () => Promise<string | null>).getToken();
+
+    expect(sentBody(fetchMock)).toEqual(wantBody);
+  });
+
+  test("logs a lock hint when the license is locked to another instance", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+        text: async () => '{"message":"license is locked","details":{"code":"license_instance_mismatch"}}'
+      })) as unknown as typeof fetch
+    );
+
+    await expect(provide().getToken()).rejects.toThrow(/token exchange failed \[status=401\]/);
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("locked to another Infisical instance"));
   });
 });

@@ -72,19 +72,6 @@ export class GroupMemberStore implements TGroupMemberStore {
     }
   }
 
-  async findUsersInGroups(userIds: string[], options?: TReadOptions): Promise<Set<string>> {
-    if (!userIds.length) return new Set();
-    try {
-      const knex = this.connection.reader(options);
-      const rows = (await knex(TableName.UserGroupMembership)
-        .where(inList(knex, "userId", userIds, "uuid"))
-        .distinct("userId")) as { userId: string }[];
-      return new Set(rows.map((row) => row.userId));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find users in groups" });
-    }
-  }
-
   async listUserIds(groupId: string, options?: TReadOptions): Promise<string[]> {
     try {
       const rows = (await this.connection

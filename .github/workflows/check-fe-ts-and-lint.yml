@@ -60,6 +60,16 @@ jobs:
     steps:
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: 🔠 Check for paths that collide on case-insensitive filesystems
+        shell: bash
+        run: |
+          collisions=$(git ls-files frontend | sed -E 's/\.(d\.ts|[cm]?[jt]sx?|json)$//' | sort -u | awk '{ k = tolower($0); n[k]++; v[k] = v[k] "  " $0 "\n" } END { for (k in n) if (n[k] > 1) printf "%s", v[k] }')
+          if [ -n "$collisions" ]; then
+            echo "These paths resolve to the same import on macOS and Windows. Rename one of each group:"
+            read -r stop_marker < /proc/sys/kernel/random/uuid
+            printf '::stop-commands::%s\n%s\n::%s::\n' "$stop_marker" "$collisions" "$stop_marker"
+            exit 1
+          fi
       - name: 🔧 Setup Node 26
         id: setup-node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

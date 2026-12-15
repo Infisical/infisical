@@ -90,7 +90,7 @@ export type TAlertWriteDeps = {
 export const alertNotFound = (alertId: string) =>
   new EntityNotFoundError({ message: `Alert with ID '${alertId}' not found` });
 
-export const DUPLICATE_ALERT_MESSAGE = "An alert for this resource and event already exists";
+const DUPLICATE_ALERT_MESSAGE = "An alert for this resource and event already exists";
 
 export const parseAlertCondition = (event: TAlertEventDefinition, condition: unknown): unknown => {
   try {

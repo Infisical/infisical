@@ -257,6 +257,10 @@ export type TSlackWebhookClient = {
   post(input: { webhookUrl: string; payload: Record<string, unknown> }): Promise<TDeliveryResult>;
 };
 
+export type TMicrosoftTeamsWebhookClient = {
+  post(input: { webhookUrl: string; payload: object }): Promise<TDeliveryResult>;
+};
+
 export type TPagerDutyClient = {
   // One Events API v2 event.
   sendEvent(input: { event: Record<string, unknown> }): Promise<TDeliveryResult>;

@@ -153,7 +153,12 @@ export const SignUpSsoPage = () => {
           <Button
             type="button"
             variant="link"
-            disabled={completeAccountSignup.isPending || isResending || remainingSeconds > 0}
+            disabledReason={
+              (completeAccountSignup.isPending && "Wait for the code check to finish") ||
+              (isResending && "Wait for the code to send") ||
+              (remainingSeconds > 0 && "Wait before requesting another code") ||
+              undefined
+            }
             onClick={handleResendCode}
           >
             {resendLabel}

@@ -41,7 +41,7 @@ export type TTokenAuthService = {
     identityId: string;
     offset: number;
     limit: number;
-  }): Promise<{ tokens: TAccessTokenRecord[]; orgId: string }>;
+  }): Promise<{ tokens: TAccessTokenRecord[]; totalCount: number; orgId: string }>;
   getToken(input: { actor: TActorContext; tokenId: string }): Promise<TTokenAuthTokenWithIdentity>;
   updateToken(input: { actor: TActorContext; tokenId: string; name?: string }): Promise<TTokenAuthTokenWithIdentity>;
   revokeToken(input: { actor: TActorContext; tokenId: string }): Promise<TTokenAuthTokenWithIdentity>;

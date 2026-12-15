@@ -13,6 +13,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
 
+import { OrgMembershipState } from "./org-membership-state";
 import { RoleAssignment, TRoleAssignmentRecord, TRoleInput } from "./role-assignment";
 import { TemporaryAccess, TTemporaryAccessRecord } from "./temporary-access";
 
@@ -253,8 +254,7 @@ export class Membership {
     this.record = { ...this.record, status: OrgMembershipStatus.Accepted };
   }
 
-  // The projects a user pinned in this org, kept on its own org membership. Only projects the user is a direct member
-  // of may be pinned; the caller filters to those.
+  // Only projects the user is a direct member of may be pinned; the caller filters to those.
   setProjectFavorites(projectIds: string[]): void {
     if (this.record.scope !== AccessScope.Organization) {
       throw new RuleViolationError({ message: "Only an organization membership holds project favorites" });
@@ -282,6 +282,22 @@ export class Membership {
 
   get isActive(): boolean {
     return Boolean(this.record.isActive);
+  }
+
+  get isPendingInvitation(): boolean {
+    return this.state.isPendingInvitation;
+  }
+
+  get isAccepted(): boolean {
+    return this.state.isAccepted;
+  }
+
+  get allowsSignIn(): boolean {
+    return this.state.allowsSignIn;
+  }
+
+  private get state(): OrgMembershipState {
+    return OrgMembershipState.of({ status: this.status, isActive: this.isActive });
   }
 
   get resourceId(): string | null {

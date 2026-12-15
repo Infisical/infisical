@@ -2,6 +2,8 @@
 
 <!-- What problem does this solve? What was the behavior before, and what is it now? Add all relevant context. Link related issues/tickets. -->
 
+<!-- A frontend change made in only v3 or only v4 needs a line starting "No counterpart:" with the reason on the same line, or the v3/v4 Parity check fails. -->
+
 ## Screenshots
 
 <!-- If UI/UX changes, add screenshots or videos. Delete if not applicable. -->

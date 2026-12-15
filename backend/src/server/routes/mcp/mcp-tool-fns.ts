@@ -1,12 +1,12 @@
 import { ForbiddenError } from "@casl/ability";
 import { McpServer, StandardSchemaWithJSON, ToolAnnotations } from "@modelcontextprotocol/server";
 import { FastifyRequest } from "fastify";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { OrganizationActionScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
+import type { TMcpAccessService } from "@app/domains/platform/oauth-server/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -26,7 +26,7 @@ import { getPermissionDenialDetails } from "@app/server/plugins/audit-log-permis
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 export type TMcpToolServices = {
-  oauthAuthorizationService: Pick<TOauthAuthorizationService, "assertOrgMcpAccess">;
+  mcpAccessService: Pick<TMcpAccessService, "assertOrgMcpAccess">;
   sessionService: Pick<TSessionService, "markSessionUsed">;
 };
 
@@ -49,6 +49,13 @@ const $getToolErrorMessage = (error: unknown, toolName: string, actorId: string)
     return `You are not allowed to ${error.denial.action} on ${error.denial.subject}`;
   }
   if (error instanceof ForbiddenError) return `You are not allowed to ${error.action} on ${error.subjectType}`;
+  // Services validate some input themselves, such as a dynamic secret's provider inputs. The REST routes return
+  // these issues as a 422.
+  if (error instanceof ZodError) {
+    return `Invalid input: ${error.issues
+      .map(({ path, message }) => (path.length ? `${path.join(".")}: ${message}` : message))
+      .join("; ")}`;
+  }
   const httpError = error instanceof Error ? toHttpError(error) : error;
   if (
     httpError instanceof BadRequestError ||
@@ -73,7 +80,7 @@ export const createMcpToolContext = (
   req: FastifyRequest,
   mcpServer: McpServer,
   scopes: string[],
-  { oauthAuthorizationService, sessionService }: TMcpToolServices
+  { mcpAccessService, sessionService }: TMcpToolServices
 ) => {
   const actor = { actor: req.actor };
   const auditLogInfo = { ...req.auditLogInfo, userAgentType: UserAgentType.REMOTE_MCP };
@@ -81,7 +88,7 @@ export const createMcpToolContext = (
   // Analytics must never turn a tool call that already succeeded into an error.
   const sendEvent = async (event: TPostHogEvent) => {
     try {
-      await server.services.telemetry.sendPostHogEvents(event);
+      await server.services.telemetry.sendPostHogEvents({ ...event, channel: UserAgentType.REMOTE_MCP });
     } catch (error) {
       logger.error(error, `Failed to send MCP analytics event [event=${event.event}] [actorId=${req.actor.id}]`);
     }
@@ -114,7 +121,7 @@ export const createMcpToolContext = (
       // a refusal of this user, so it isn't recorded as a permission denial. Its refusal carries no permission check,
       // so it is reported in HTTP terms, which the error message reads.
       try {
-        await oauthAuthorizationService.assertOrgMcpAccess(req.actor);
+        await mcpAccessService.assertOrgMcpAccess(req.actor);
       } catch (error) {
         return toToolError(error instanceof Error ? toHttpError(error) : error);
       }

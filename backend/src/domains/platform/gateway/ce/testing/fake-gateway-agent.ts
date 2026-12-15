@@ -45,6 +45,12 @@ export class FakeGatewayAgent implements TGatewayAgent {
     return this.respond("certificateScan", args) as ReturnType<TGatewayAgent["certificateScan"]>;
   }
 
+  kubernetesCertificateScan(
+    args: Parameters<TGatewayAgent["kubernetesCertificateScan"]>[0]
+  ): ReturnType<TGatewayAgent["kubernetesCertificateScan"]> {
+    return this.respond("kubernetesCertificateScan", args) as ReturnType<TGatewayAgent["kubernetesCertificateScan"]>;
+  }
+
   testConnection(args: Parameters<TGatewayAgent["testConnection"]>[0]): Promise<TestConnectionResponse> {
     return this.respond("testConnection", args) as Promise<TestConnectionResponse>;
   }

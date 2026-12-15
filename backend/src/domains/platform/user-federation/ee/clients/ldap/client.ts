@@ -92,8 +92,8 @@ export class LdapClient implements TLdapClient {
     try {
       pinned = await buildSsrfSafeUrl(url);
     } catch (error) {
-      // Logins check the address too now, not only config saves, so a self-hosted LDAP server on a private IP
-      // that was saved before the save check existed starts failing here; say how to allow it
+      // Logins check the address too, not only config saves, so a private-IP LDAP server saved before the save check
+      // existed fails here. Say how to allow it.
       if (isRefusedRequest(error) && error.message === PRIVATE_ADDRESS_REFUSED_MESSAGE) {
         throw new RuleViolationError({
           message: `The LDAP server URL resolves to a private or local IP address, which is not allowed.${

@@ -9,8 +9,9 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TAccessTokenService, TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   TOrganizationsService,
-  TOrgMembershipService,
-  TOrgPermissionService
+  TOrgPermissionService,
+  TOrgIdentityMembershipService,
+  TOrgUserMembershipService
 } from "@app/domains/platform/organizations/ce/module";
 import { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import {
@@ -28,7 +29,8 @@ import {
   TFolderGrantPermissions,
   TOidcEmailPolicy,
   TOrgManagementStores,
-  TOrgSsoMethods
+  TOrgSsoMethods,
+  TOrgSsoSettings
 } from "./services/dependencies";
 import { OrgIdentityListing } from "./services/identity-listings/listing";
 import { IdentityListingService, TIdentityListingService } from "./services/identity-listings/service";
@@ -37,7 +39,15 @@ import {
   TIdentityOrgMembershipService
 } from "./services/identity-org-memberships/service";
 import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
-import { InvitationService, TInvitationConfig, TInvitationService } from "./services/invitations/service";
+import { InvitationMailService } from "./services/invitation-mail/service";
+import { InvitationReminderService, TInvitationReminderService } from "./services/invitation-reminders/service";
+import { InvitationResendService, TInvitationResendService } from "./services/invitation-resends/service";
+import {
+  InvitationVerificationService,
+  TInvitationVerificationService
+} from "./services/invitation-verification/service";
+import { InvitationService, TInvitationService } from "./services/invitations/service";
+import { InviteQuotaService } from "./services/invite-quota/service";
 import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
 
 export type {
@@ -49,7 +59,10 @@ export type {
 export type { TIdentityListingService } from "./services/identity-listings/service";
 export type { TIdentityOrgMembershipService } from "./services/identity-org-memberships/service";
 export type { TIncidentContactsService } from "./services/incident-contacts/service";
-export type { TInvitationService, TInviteLink, TResentMembership } from "./services/invitations/service";
+export type { TInvitationService, TInviteLink } from "./services/invitations/service";
+export type { TInvitationReminderService } from "./services/invitation-reminders/service";
+export type { TInvitationResendService, TResentMembership } from "./services/invitation-resends/service";
+export type { TInvitationVerificationService } from "./services/invitation-verification/service";
 export type { TOrgRoleService } from "./services/org-roles/service";
 export {
   registerIdentityListingRouter,
@@ -65,11 +78,20 @@ export {
 } from "./router/organization-router";
 export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
 
+export type TInvitationConfig = {
+  siteUrl?: string;
+  isCloud: boolean;
+  isSmtpConfigured: boolean;
+  authSecret: string;
+  signupTokenLifetime: string;
+};
+
 export type TOrgManagementDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
   orgPermissionService: TOrgPermissionService;
-  orgMembershipService: TOrgMembershipService;
+  orgUserMembershipService: TOrgUserMembershipService;
+  orgIdentityMembershipService: TOrgIdentityMembershipService;
   organizationsService: TOrganizationsService;
   membershipService: TMembershipService;
   licenseService: TLicenseService;
@@ -83,6 +105,7 @@ export type TOrgManagementDeps = {
   emailDomainOwnership: TEmailDomainOwnership;
   oidcEmailPolicy: TOidcEmailPolicy;
   orgSsoMethods: TOrgSsoMethods;
+  orgSsoSettings: TOrgSsoSettings;
   mailer: TDomainMailer;
   invitations: TInvitationConfig;
   identityService: TIdentityService;
@@ -98,6 +121,12 @@ export class OrgManagementModule {
 
   readonly invitationService: TInvitationService;
 
+  readonly invitationResendService: TInvitationResendService;
+
+  readonly invitationVerificationService: TInvitationVerificationService;
+
+  readonly invitationReminderService: TInvitationReminderService;
+
   readonly identityOrgMembershipService: TIdentityOrgMembershipService;
 
   readonly identityListingService: TIdentityListingService;
@@ -106,7 +135,8 @@ export class OrgManagementModule {
     db,
     keyStore,
     orgPermissionService,
-    orgMembershipService,
+    orgUserMembershipService,
+    orgIdentityMembershipService,
     organizationsService,
     membershipService,
     licenseService,
@@ -120,6 +150,7 @@ export class OrgManagementModule {
     emailDomainOwnership,
     oidcEmailPolicy,
     orgSsoMethods,
+    orgSsoSettings,
     mailer,
     invitations,
     identityService,
@@ -138,28 +169,59 @@ export class OrgManagementModule {
       roleService,
       externalGroupRoleMappings
     );
+    const invitationMailService = new InvitationMailService(mailer, orgSsoMethods, {
+      siteUrl: invitations.siteUrl,
+      isSmtpConfigured: invitations.isSmtpConfigured
+    });
+    const inviteQuotaService = new InviteQuotaService(licenseService, new InviteQuotaCache(keyStore), {
+      isCloud: invitations.isCloud
+    });
     this.invitationService = new InvitationService(
       userService,
       inviteeAccountService,
-      new InviteQuotaCache(keyStore),
-      orgPermissionService,
-      orgMembershipService,
+      federatedAccountService,
+      oneTimeTokenService,
+      orgUserMembershipService,
       membershipService,
       organizationsService,
-      orgSsoMethods,
-      licenseService,
+      orgSsoSettings,
       instanceConfigService,
       emailDomainOwnership,
       oidcEmailPolicy,
-      federatedAccountService,
+      inviteQuotaService,
+      invitationMailService
+    );
+    this.invitationResendService = new InvitationResendService(
+      orgPermissionService,
+      userService,
+      membershipService,
+      organizationsService,
+      orgSsoSettings,
+      instanceConfigService,
       oneTimeTokenService,
-      mailer,
-      invitations
+      inviteQuotaService,
+      invitationMailService
+    );
+    this.invitationVerificationService = new InvitationVerificationService(
+      userService,
+      membershipService,
+      oneTimeTokenService,
+      organizationsService,
+      orgSsoSettings,
+      instanceConfigService,
+      { authSecret: invitations.authSecret, signupTokenLifetime: invitations.signupTokenLifetime }
+    );
+    this.invitationReminderService = new InvitationReminderService(
+      membershipService,
+      organizationsService,
+      orgSsoSettings,
+      oneTimeTokenService,
+      invitationMailService
     );
     const identityListing = new OrgIdentityListing({ identityService, membershipService, projectsService });
     this.identityOrgMembershipService = new IdentityOrgMembershipService(
       orgPermissionService,
-      orgMembershipService,
+      orgIdentityMembershipService,
       identityService,
       accessTokenService,
       new TransactionRunner<TOrgManagementStores>(db, (_trx, locks) => ({ locks })),

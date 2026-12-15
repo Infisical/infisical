@@ -112,18 +112,28 @@ export const InviteStep = ({
         />
       </Field>
       <Inline justify="between">
-        <Button type="button" variant="outline" onClick={onBack} disabled={isSending}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onBack}
+          disabledReason={isSending ? "Wait for the invites to send" : undefined}
+        >
           Back
         </Button>
         <Inline gap={8}>
-          <Button type="button" variant="ghost" onClick={() => onComplete()} disabled={isSending}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => onComplete()}
+            disabledReason={isSending ? "Wait for the invites to send" : undefined}
+          >
             Skip for now
           </Button>
           <Button
             type="button"
             variant="accent"
             loading={isSending}
-            disabled={!draft.trim()}
+            disabledReason={draft.trim() ? undefined : "Enter at least one email first"}
             onClick={() => {
               if (serverDetails?.emailConfigured) inviteUsersAndContinue();
               else setIsEmailSetupOpen(true);

@@ -12,6 +12,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PkiApplicationOrderBy } from "@app/services/pki-application/pki-application-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import { booleanSchema } from "../sanitizedSchemas";
 import { registerPkiApplicationAlertRoutes } from "./pki-application-alert-router";
 import { registerPkiApplicationEnrollmentRoutes } from "./pki-application-enrollment-routers";
 import { registerPkiApplicationMembershipRoutes } from "./pki-application-membership-routers";
@@ -25,7 +26,8 @@ const ApplicationNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
 const ApplicationListItemSchema = PkiApplicationsSchema.extend({
   profileCount: z.number().int().nonnegative(),
   memberCount: z.number().int().nonnegative(),
-  certificateCount: z.number().int().nonnegative()
+  certificateCount: z.number().int().nonnegative(),
+  isMember: z.boolean().describe(PKI_APPLICATIONS.LIST.isMemberField)
 });
 
 export const registerPkiApplicationRouter = async (server: FastifyZodProvider) => {
@@ -117,7 +119,8 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
               .filter(Boolean);
             return ids.length > 0 ? ids : undefined;
           })
-          .pipe(z.array(z.string().uuid()).optional())
+          .pipe(z.array(z.string().uuid()).optional()),
+        isMember: booleanSchema.optional().describe(PKI_APPLICATIONS.LIST.isMember)
       }),
       response: {
         200: z.object({
@@ -136,7 +139,8 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
         offset: req.query.offset,
         orderBy: req.query.orderBy,
         orderDirection: req.query.orderDirection,
-        applicationIds: req.query.applicationIds
+        applicationIds: req.query.applicationIds,
+        isMember: req.query.isMember
       });
 
       await server.services.auditLog.createAuditLog({

@@ -94,7 +94,7 @@ export type TAccessTokenStore = {
   listForAuthMethod(
     input: { identityId: string; authMethod: IdentityAuthMethod; offset: number; limit: number },
     options?: TReadOptions
-  ): Promise<AccessToken[]>;
+  ): Promise<{ tokens: AccessToken[]; totalCount: number }>;
   // Writes the name and the revoked flag, only over the version the token was read at (StateConflictError when the row
   // moved on). The row as stored, null when it is gone.
   update(token: AccessToken): Promise<AccessToken | null>;

@@ -13,6 +13,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import {
@@ -24,15 +25,11 @@ import {
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
-import {
-  listAlertsNamingApplication,
-  selectAlertIdsTargetingOnlyApplication
-} from "../certificate/cert-manager-alert-fns";
+import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
 import {
   CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
   CERT_MANAGER_RESOURCE_TYPE
@@ -212,6 +209,7 @@ export const pkiApplicationServiceFactory = ({
     orderBy,
     orderDirection,
     applicationIds,
+    isMember,
     projectId,
     actor
   }: TListPkiApplicationsDTO) => {
@@ -219,7 +217,16 @@ export const pkiApplicationServiceFactory = ({
 
     permission.assert({ action: ProjectPermissionApplicationActions.List, subject: ProjectPermissionSub.Application });
 
-    if (permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
+    const memberships = await membershipDAL.findResourceMembershipsForActor({
+      projectId,
+      resourceType: ResourceType.CertificateApplication,
+      actorType: actor.principal.type,
+      actorId: actor.principal.id
+    });
+
+    const memberIds = new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)));
+
+    if (permission.hasRole({ slug: ProjectMembershipRole.Admin }) && !isMember) {
       const [applications, total] = await Promise.all([
         pkiApplicationDAL.findByProjectId(projectId, {
           search,
@@ -231,20 +238,13 @@ export const pkiApplicationServiceFactory = ({
         }),
         pkiApplicationDAL.countByProjectId(projectId, search, undefined, applicationIds)
       ]);
-      return { applications, total };
+      return {
+        applications: applications.map((application) => ({ ...application, isMember: memberIds.has(application.id) })),
+        total
+      };
     }
 
-    const memberships = await membershipDAL.findResourceMembershipsForActor({
-      projectId,
-      resourceType: ResourceType.CertificateApplication,
-      actorType: actor.principal.type,
-      actorId: actor.principal.id
-    });
-
-    const allowedIds = Array.from(
-      new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)))
-    );
-
+    const allowedIds = Array.from(memberIds);
     const scopedIds = applicationIds ? allowedIds.filter((id) => applicationIds.includes(id)) : allowedIds;
 
     if (scopedIds.length === 0) {
@@ -262,7 +262,7 @@ export const pkiApplicationServiceFactory = ({
       }),
       pkiApplicationDAL.countByProjectId(projectId, search, undefined, scopedIds)
     ]);
-    return { applications, total };
+    return { applications: applications.map((application) => ({ ...application, isMember: true })), total };
   };
 
   const updateApplication = async ({
@@ -343,28 +343,16 @@ export const pkiApplicationServiceFactory = ({
         resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
         resourceId: applicationId
       });
-      // An alert whose last live application was this one is reaped, since an empty list would widen it to every
-      // application in the project. One that names other live applications keeps this ID, which matches nothing.
-      // The alerts stay locked until commit, so a concurrent edit commits first and its condition is what decides.
-      const alertsNamingApplication = listAlertsNamingApplication(
-        await alertLifecycle.listAlertsForResourceTypeForUpdate({
-          resourceType: CERT_MANAGER_RESOURCE_TYPE,
-          projectId: application.projectId
-        }),
-        applicationId
-      );
-      const otherApplicationIds = [
-        ...new Set(alertsNamingApplication.flatMap((alert) => alert.otherApplicationIds))
-      ].filter(isUuidV4);
-      const liveApplications = otherApplicationIds.length
-        ? await pkiApplicationDAL.find({ projectId: application.projectId, $in: { id: otherApplicationIds } }, { tx })
-        : [];
-      await alertLifecycle.deleteAlertsByIds(
-        selectAlertIdsTargetingOnlyApplication(
-          alertsNamingApplication,
-          new Set(liveApplications.map((live) => live.id.toLowerCase()))
-        )
-      );
+      await deleteAlertsTargetingOnlyResource(alertLifecycle, {
+        resourceType: CERT_MANAGER_RESOURCE_TYPE,
+        projectId: application.projectId,
+        field: "applicationIds",
+        resourceId: applicationId,
+        findLiveIds: async (ids) =>
+          (await pkiApplicationDAL.find({ projectId: application.projectId, $in: { id: ids } }, { tx })).map(
+            (live) => live.id
+          )
+      });
       await pkiApplicationDAL.deleteById(applicationId, tx);
     });
 
@@ -494,7 +482,10 @@ export const pkiApplicationServiceFactory = ({
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const permission = await $loadResourcePermission(applicationId, projectId, actor);
+    const permission = await applicationPermissionService.getApplicationPermission(
+      { actor, projectId, applicationId },
+      { readFrom: ReadFrom.Primary }
+    );
 
     permission.assert({
       action: ApplicationPermissionActions.Read,

@@ -39,6 +39,10 @@ import {
 import { DiscoveryJobSheet } from "./job-sheet";
 
 const scopeItems = (discovery: TPkiDiscovery) => {
+  if (discovery.discoveryType === PkiDiscoveryType.Kubernetes) {
+    const namespaces = discovery.targetConfig.namespaces ?? [];
+    return namespaces.length ? namespaces : ["All namespaces"];
+  }
   if (discovery.discoveryType === PkiDiscoveryType.WindowsServer)
     return (discovery.targetConfig.certificateStores ?? []).map(
       (store) => WindowsCertificateStoreLabels[store] ?? store
@@ -226,8 +230,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
           renderMenu: (discovery) => (
             <>
               <DropdownMenuItem
-                disabled={Boolean(can(ProjectPermissionPkiDiscoveryActions.Edit))}
-                description={can(ProjectPermissionPkiDiscoveryActions.Edit)}
+                disabledReason={can(ProjectPermissionPkiDiscoveryActions.Edit)}
                 onSelect={() => setEditing(discovery)}
               >
                 <Icon name="pencil" />
@@ -236,8 +239,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(can(ProjectPermissionPkiDiscoveryActions.Delete))}
-                description={can(ProjectPermissionPkiDiscoveryActions.Delete)}
+                disabledReason={can(ProjectPermissionPkiDiscoveryActions.Delete)}
                 onSelect={() => setDeleting(discovery)}
               >
                 <Icon name="trash" />

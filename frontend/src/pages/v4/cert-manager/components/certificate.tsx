@@ -12,9 +12,9 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
-import { Select } from "@infisical/cipher/ui/select";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import {
@@ -324,8 +324,8 @@ export const RevokeCertificateDialog = ({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <Field label="Revocation reason">
-          <Select
-            aria-label="Revocation reason"
+          <Combobox
+            label="Revocation reason"
             options={crlReasons}
             value={reason}
             onChange={setReason}

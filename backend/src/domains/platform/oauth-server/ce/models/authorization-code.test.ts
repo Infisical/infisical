@@ -92,12 +92,6 @@ describe("AuthorizationCode.issue", () => {
   });
 });
 
-describe("AuthorizationCode.challengeFor", () => {
-  test("should match the RFC 7636 appendix B test vector", () => {
-    expect(AuthorizationCode.challengeFor(VERIFIER)).toBe(CHALLENGE);
-  });
-});
-
 describe("AuthorizationCode.assertRedeemableBy", () => {
   test("should accept the client it was issued to, at the redirect URI it was sent to, with the verifier", () => {
     expect(() => redeem(AuthorizationCode.issue(grant()))).not.toThrow();

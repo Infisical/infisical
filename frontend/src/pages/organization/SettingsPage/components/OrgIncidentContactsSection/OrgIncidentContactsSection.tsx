@@ -53,7 +53,15 @@ export const OrgIncidentContactsSection = () => {
           {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.IncidentAccount) ? (
             <OrgIncidentContactsTable />
           ) : (
-            <PermissionDeniedBanner />
+            <PermissionDeniedBanner
+              missing={[
+                {
+                  action: OrgPermissionActions.Read,
+                  subject: OrgPermissionSubjects.IncidentAccount,
+                  scope: "org"
+                }
+              ]}
+            />
           )}
         </CardContent>
       </Card>

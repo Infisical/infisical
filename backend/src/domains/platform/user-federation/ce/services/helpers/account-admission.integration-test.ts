@@ -26,13 +26,13 @@ describe("resolveAndAdmitExternalAccount on Postgres", () => {
   test("should add the account a resolved sign-in names to the org once", async () => {
     // Setup
     const { federatedAccountService } = buildUserAccountsModule(h.db);
-    const { orgMembershipService } = buildOrganizationsModule(h.db);
+    const { orgUserMembershipService } = buildOrganizationsModule(h.db);
     const org = await h.factories.organization();
     const user = await h.factories.user();
 
     // Action
     const resolved = await resolveAndAdmitExternalAccount(
-      { federatedAccountService, orgMembershipService },
+      { federatedAccountService, orgUserMembershipService },
       {
         ref: { aliasType: UserAliasType.OIDC, externalId: `subject-${user.username}`, orgId: org.id },
         expectedAliasId: null,

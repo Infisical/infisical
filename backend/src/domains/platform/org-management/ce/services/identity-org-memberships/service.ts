@@ -14,7 +14,7 @@ import {
 import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
-  TOrgMembershipService,
+  TOrgIdentityMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 
@@ -53,7 +53,7 @@ export type TIdentityOrgMembershipService = {
 export class IdentityOrgMembershipService implements TIdentityOrgMembershipService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly orgMembershipService: TOrgMembershipService,
+    private readonly orgIdentityMembershipService: TOrgIdentityMembershipService,
     private readonly identityService: Pick<
       TIdentityService,
       "findById" | "findIdentityMembership" | "listAvailableIdentities" | "withLockedAuthMethods"
@@ -72,7 +72,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     identityId: string;
     roles: TRoleInput[];
   }): Promise<TMembershipRecord> {
-    const addition = await this.orgMembershipService.authorizeIdentityAdd({
+    const addition = await this.orgIdentityMembershipService.authorizeIdentityAdd({
       actor,
       identityId,
       roles,
@@ -90,7 +90,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     });
 
     const membership = await this.transactionRunner.run(async ({ tx }) => {
-      const added = await this.orgMembershipService.within(tx).addMember(addition);
+      const added = await this.orgIdentityMembershipService.within(tx).addMember(addition);
       // Re-adding an identity removed earlier lifts its org revocation with the insert.
       await this.accessTokenService.within(tx).removeOrgMembershipRevocations({ identityId, orgId: addition.orgId });
       return added;
@@ -111,7 +111,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     roles: TRoleInput[];
     isActive?: boolean;
   }): Promise<TMembershipRecord> {
-    const change = await this.orgMembershipService.authorizeIdentityUpdate({
+    const change = await this.orgIdentityMembershipService.authorizeIdentityUpdate({
       actor,
       identityId,
       roles,
@@ -127,7 +127,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     });
 
     const { membership, revocationChanged } = await this.transactionRunner.run(async ({ tx }) => {
-      const { wasActive, membership: changed } = await this.orgMembershipService.within(tx).applyChange(change);
+      const { wasActive, membership: changed } = await this.orgIdentityMembershipService.within(tx).applyChange(change);
       // wasActive is read under the row lock, so concurrent toggles decide on committed state.
       const shouldRevoke = isActive === false && wasActive !== false;
       const shouldRestore = isActive === true && wasActive === false;

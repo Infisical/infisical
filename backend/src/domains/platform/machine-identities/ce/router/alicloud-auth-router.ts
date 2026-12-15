@@ -173,7 +173,7 @@ export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, dep
           accessTokenMaxTTL: z
             .number()
             .int()
-            .min(1)
+            .min(0)
             .max(315360000)
             .default(2592000)
             .describe(ALICLOUD_AUTH.ATTACH.accessTokenMaxTTL),

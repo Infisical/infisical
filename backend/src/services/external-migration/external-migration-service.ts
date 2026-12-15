@@ -9,6 +9,7 @@ import {
   TGatewayRoutingService,
   getMissingGatewayMessage
 } from "@app/domains/platform/gateway/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionActions,
@@ -26,6 +27,7 @@ import {
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { toGenericPermission } from "@app/lib/types";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
@@ -172,6 +174,7 @@ type TExternalMigrationServiceFactoryDep = {
   folderService: Pick<TSecretFolderServiceFactory, "createManyFolders">;
   folderDAL: Pick<TSecretFolderDALFactory, "transaction" | "findByManySecretPath">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TExternalMigrationServiceFactory = ReturnType<typeof externalMigrationServiceFactory>;
@@ -190,7 +193,8 @@ export const externalMigrationServiceFactory = ({
   appConnectionService,
   folderService,
   folderDAL,
-  projectEnvDAL
+  projectEnvDAL,
+  licenseService
 }: TExternalMigrationServiceFactoryDep) => {
   const getGatewayDetails = async (connection: THCVaultConnection) => {
     let gatewayDetails: TGatewayDetails | undefined;
@@ -478,6 +482,7 @@ export const externalMigrationServiceFactory = ({
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const unitsWithSecrets = units.filter(({ secrets }) => secrets.length);
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
 
     const results = await folderDAL.transaction(async (tx) => {
       const [baseFolder, ...candidateFolders] = await folderDAL.findByManySecretPath(
@@ -524,7 +529,8 @@ export const externalMigrationServiceFactory = ({
           projectId,
           actor,
           folders: foldersToCreate,
-          tx
+          tx,
+          resourceLimits
         });
 
         const createdFolders = await folderDAL.findByManySecretPath(

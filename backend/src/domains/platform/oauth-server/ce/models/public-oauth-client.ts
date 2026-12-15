@@ -8,14 +8,17 @@ export type TPublicOauthClientRecord = {
   redirectUris: string[];
 };
 
-// A client with no registration here (an MCP client such as Claude) that identifies itself with an https URL serving
-// its metadata (OAuth Client ID Metadata Documents). It has no secret: PKCE proves it started the flow it finishes, and
-// only it holds its refresh token. Its access tokens stay short, since no admin set a lifetime for them.
+// An unregistered client (e.g. an MCP client) whose client ID is an https URL serving its metadata (OAuth Client ID
+// Metadata Documents).
 export class PublicOauthClient extends AuthorizationClient {
   // No admin set a lifetime and there is no secret, so access tokens stay short; the refresh token keeps it signed in.
   static readonly ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 
-  private constructor(private readonly record: TPublicOauthClientRecord) {
+  private constructor(
+    private readonly metadataClientId: string,
+    private readonly clientName: string,
+    private readonly redirectUriList: string[]
+  ) {
     super();
   }
 
@@ -29,26 +32,25 @@ export class PublicOauthClient extends AuthorizationClient {
     }
   }
 
-  // The client described by its metadata document, which the caller has fetched and checked.
+  // The caller has already fetched and checked the document.
   static fromMetadataDocument(record: TPublicOauthClientRecord): PublicOauthClient {
-    return new PublicOauthClient({ ...record, redirectUris: [...record.redirectUris] });
+    return new PublicOauthClient(record.clientId, record.name, [...record.redirectUris]);
   }
 
   // The token endpoint never fetches the document: the code the client presents carries what the consent decided, so
   // the client ID is all it knows of the client.
   static forTokenRequest(clientId: string): PublicOauthClient {
-    return new PublicOauthClient({ clientId, name: clientId, redirectUris: [] });
+    return new PublicOauthClient(clientId, clientId, []);
   }
 
   get clientId(): string {
-    return this.record.clientId;
+    return this.metadataClientId;
   }
 
   get name(): string {
-    return this.record.name;
+    return this.clientName;
   }
 
-  // Nobody in an org described it.
   // eslint-disable-next-line class-methods-use-this
   get description(): null {
     return null;
@@ -75,16 +77,15 @@ export class PublicOauthClient extends AuthorizationClient {
     return PublicOauthClient.ACCESS_TOKEN_TTL_SECONDS;
   }
 
-  // The consent screen names where the client's details came from, since nobody in the org vetted them.
-  get host(): string {
-    return new URL(this.record.clientId).hostname;
+  get publicClientHost(): string {
+    return new URL(this.metadataClientId).hostname;
   }
 
   protected get registeredRedirectUris(): string[] {
-    return this.record.redirectUris;
+    return this.redirectUriList;
   }
 
   toJSON(): TPublicOauthClientRecord {
-    return { ...this.record, redirectUris: [...this.record.redirectUris] };
+    return { clientId: this.metadataClientId, name: this.clientName, redirectUris: [...this.redirectUriList] };
   }
 }

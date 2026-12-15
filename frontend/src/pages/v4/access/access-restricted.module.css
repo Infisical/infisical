@@ -1,0 +1,85 @@
+.page {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-height: max(calc(12 * var(--cipher-size-row)), calc(100dvh - 22rem));
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.content {
+  display: flex;
+  width: min(100%, calc(var(--cipher-size-measure-field) + 2 * var(--cipher-space-32)));
+}
+.halo {
+  position: absolute;
+  top: calc(50% - 9rem);
+  left: 50%;
+  z-index: -1;
+  display: flex;
+  width: min(100%, 28rem);
+  height: 12rem;
+  pointer-events: none;
+  transform: translateX(-50%);
+  mask-image: radial-gradient(ellipse 50% 50% at center, var(--cipher-ink) 45%, transparent 100%);
+}
+.page[data-framed] {
+  display: contents;
+}
+.page[data-framed] .halo {
+  display: none;
+}
+.page[data-framed] .content {
+  display: contents;
+}
+.block {
+  display: flex;
+  width: 100%;
+  max-width: var(--cipher-size-measure-field);
+  align-items: flex-start;
+  gap: var(--cipher-space-8);
+  padding: var(--cipher-space-8) var(--cipher-space-8) var(--cipher-space-8) var(--cipher-space-12);
+  background: var(--cipher-tint);
+  text-align: start;
+}
+.list {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--cipher-space-4) var(--cipher-space-12);
+  margin: 0;
+  padding-block: var(--cipher-space-3);
+  font-family: var(--cipher-type-mono-sm-font-family);
+  font-size: var(--cipher-type-mono-sm-font-size);
+  line-height: var(--cipher-type-mono-sm-line-height);
+  font-weight: var(--cipher-type-mono-sm-font-weight);
+  letter-spacing: var(--cipher-type-mono-sm-letter-spacing);
+}
+.row {
+  display: contents;
+}
+.row dt,
+.row dd {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.row dt {
+  color: var(--cipher-muted);
+}
+.row dd {
+  color: var(--cipher-ink);
+}
+@media (max-width: 30rem) {
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .row:not(:last-child) dd {
+    margin-bottom: var(--cipher-space-6);
+  }
+}
+.page[data-framed] .halo {
+  display: none;
+}

@@ -1,4 +1,4 @@
-import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { PublicOauthClient, TPublicOauthClientRecord } from "../models/public-oauth-client";
 import { TClientMetadataDocumentClient } from "../services/dependencies";
@@ -17,8 +17,7 @@ export class FakeClientMetadataDocumentClient implements TClientMetadataDocument
   async fetch(clientId: string): Promise<PublicOauthClient> {
     this.fetched.push(clientId);
     const document = this.documents.get(clientId);
-    if (!document)
-      throw new AuthenticationRefusedError({ message: "The client metadata document could not be loaded." });
+    if (!document) throw new RuleViolationError({ message: "The client metadata document could not be loaded." });
     return PublicOauthClient.fromMetadataDocument(document);
   }
 }

@@ -8,6 +8,7 @@ import { InMemoryGatewayStore } from "./in-memory-gateway-store";
 export type TGatewayStoreFixture = {
   gatewayStore: TGatewayStore;
   newOrg: () => Promise<{ id: string; name: string }>;
+  newSubOrg: (rootOrgId: string) => Promise<{ id: string; name: string }>;
   newIdentity: (orgId: string) => Promise<{ id: string; name: string }>;
   newRelay: () => Promise<string>;
   // Runs the work on a store bound to one transaction, as the stores bundle from `run` is.
@@ -21,6 +22,11 @@ export const inMemoryGatewayStoreFixture = async (): Promise<TGatewayStoreFixtur
     newOrg: async () => {
       const org = { id: randomUUID(), name: `org-${randomUUID().slice(0, 8)}` };
       gatewayStore.seedOrganization(org.id, org.name);
+      return org;
+    },
+    newSubOrg: async (rootOrgId) => {
+      const org = { id: randomUUID(), name: `org-${randomUUID().slice(0, 8)}` };
+      gatewayStore.seedOrganization(org.id, org.name, rootOrgId);
       return org;
     },
     newIdentity: async () => {
@@ -477,6 +483,98 @@ export const describeGatewayStoreContract = (name: string, setup: () => Promise<
         const dueIds = (await fixture.gatewayStore.listOfflineDue()).map((gateway) => gateway.id);
         expect(dueIds).not.toContain(neverProbed.id);
         expect(dueIds).not.toContain(justDown.id);
+      });
+    });
+
+    describe("GatewayStore.listUsageByRootOrg", () => {
+      const usageFor = async (fixture: TGatewayStoreFixture, rootOrgId: string) => {
+        const usage = await fixture.gatewayStore.listUsageByRootOrg();
+        return { row: usage.find((r) => r.rootOrgId === rootOrgId), orgIds: usage.map((r) => r.rootOrgId) };
+      };
+
+      test("should roll a sub-org's gateways up and split them by transport and reachability", async () => {
+        // Setup
+        const fixture = await setup();
+        const root = await fixture.newOrg();
+        const subOrg = await fixture.newSubOrg(root.id);
+        const relayId = await fixture.newRelay();
+        await directGateway(fixture, new Date(), root.id);
+        const relayOnly = await newGateway(fixture, root.id);
+        await fixture.gatewayStore.writeTransports({
+          id: relayOnly.id,
+          tokenVersion: 0,
+          transports: { ...noTransports, relayId }
+        });
+        await fixture.gatewayStore.recordProbe(relayOnly.id, {
+          transport: "relay",
+          at: hoursAgo(1),
+          heartbeatTTL: 180
+        });
+        const both = await newGateway(fixture, root.id);
+        await fixture.gatewayStore.writeTransports({
+          id: both.id,
+          tokenVersion: 0,
+          transports: { ...noTransports, relayId, directAddress: "gw.internal:8443" }
+        });
+        await fixture.gatewayStore.recordProbe(both.id, { transport: "relay", at: new Date(), heartbeatTTL: 180 });
+        await newGateway(fixture, subOrg.id);
+
+        // Action
+        const { row, orgIds } = await usageFor(fixture, root.id);
+
+        // Assert
+        expect(row).toMatchObject({
+          gateways: 4,
+          reachableGateways: 2,
+          directOnlyGateways: 1,
+          relayOnlyGateways: 1,
+          directAndRelayGateways: 1
+        });
+        expect(orgIds).not.toContain(subOrg.id);
+      });
+
+      test("should count CLI versions and list each reported version once", async () => {
+        // Setup
+        const fixture = await setup();
+        const root = await fixture.newOrg();
+        const reportedAt = new Date();
+        const reporting = async (cliVersion: string | null) => {
+          const gateway = await newGateway(fixture, root.id);
+          await fixture.gatewayStore.saveAgentReport(gateway.id, {
+            capabilities: null,
+            cliVersion,
+            cliVersionReportedAt: reportedAt
+          });
+        };
+        await reporting("0.43.9");
+        await reporting("0.43.9");
+        await reporting("devel");
+        // A CLI before 0.43.131 identifies itself without a version; a gateway never seen by the CLI has neither.
+        await reporting(null);
+        await newGateway(fixture, root.id);
+
+        // Action
+        const { row } = await usageFor(fixture, root.id);
+
+        // Assert
+        expect(row).toMatchObject({
+          gateways: 5,
+          gatewaysWithUnreportedCliVersion: 1,
+          gatewaysWithUnknownCliVersion: 1
+        });
+        expect([...(row?.cliVersions ?? [])].sort()).toEqual(["0.43.9", "devel"]);
+      });
+
+      test("should leave out a root org with no gateways", async () => {
+        // Setup
+        const fixture = await setup();
+        const root = await fixture.newOrg();
+
+        // Action
+        const { row } = await usageFor(fixture, root.id);
+
+        // Assert
+        expect(row).toBeUndefined();
       });
     });
   });

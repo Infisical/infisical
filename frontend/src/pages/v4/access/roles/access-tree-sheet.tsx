@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import type { MongoAbility, MongoQuery, RawRuleOf } from "@casl/ability";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { FileTree, type FileTreeNode } from "@infisical/cipher/ui/file-tree";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -130,9 +130,8 @@ export const AccessTreeSheet = ({
         </SheetHeader>
         <SheetSubheader>
           <Inline gap={8}>
-            <Select
+            <Combobox
               label="Environment"
-              size="sm"
               width="md"
               value={env}
               onChange={(value) => {

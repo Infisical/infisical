@@ -64,7 +64,15 @@ export const SaveActions = ({
   <Stack gap={8}>
     {error && <Alert tone="bad" title={error} />}
     <Inline gap={8} justify="end">
-      <Button variant="outline" disabled={!dirty || pending} onClick={onDiscard}>
+      <Button
+        variant="outline"
+        disabledReason={
+          (!dirty && "No changes to discard") ||
+          (pending && "Wait for the save to finish") ||
+          undefined
+        }
+        onClick={onDiscard}
+      >
         Discard
       </Button>
       <Button

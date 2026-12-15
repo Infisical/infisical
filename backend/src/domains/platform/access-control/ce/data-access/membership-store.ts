@@ -15,6 +15,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
+import { Group, TGroupRecord } from "../models/group";
 import { Membership, TMembershipScope } from "../models/membership";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
@@ -22,7 +23,6 @@ import {
   TAdminCountScope,
   TDueInvitation,
   TEffectiveOrgMembership,
-  TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -981,19 +981,6 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async findUsersWithMemberships(userIds: string[], options?: TReadOptions): Promise<Set<string>> {
-    if (!userIds.length) return new Set();
-    try {
-      const knex = this.connection.reader(options);
-      const rows = (await knex(TableName.Membership)
-        .where(inList(knex, "actorUserId", userIds, "uuid"))
-        .distinct("actorUserId")) as { actorUserId: string }[];
-      return new Set(rows.map((row) => row.actorUserId));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find users with memberships" });
-    }
-  }
-
   async findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]> {
     const unique = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => Boolean(id)))];
     const orgIds = unique(scopes.map((scope) => scope.orgId));
@@ -1133,7 +1120,7 @@ export class MembershipStore implements TMembershipStore {
   async findUserGroupsInOrg(
     { orgId, userId }: { orgId: string; userId: string },
     options?: TReadOptions
-  ): Promise<TGroup[]> {
+  ): Promise<Group[]> {
     try {
       const knex = this.connection.reader(options);
       const groupsInOrg = knex(TableName.Membership)
@@ -1141,7 +1128,7 @@ export class MembershipStore implements TMembershipStore {
         .where(`${TableName.Membership}.scope`, AccessScope.Organization)
         .whereNotNull(`${TableName.Membership}.actorGroupId`)
         .select(`${TableName.Membership}.actorGroupId`);
-      return (await knex(TableName.UserGroupMembership)
+      const rows = (await knex(TableName.UserGroupMembership)
         .where(`${TableName.UserGroupMembership}.userId`, userId)
         .whereIn(`${TableName.UserGroupMembership}.groupId`, groupsInOrg)
         .join(TableName.Groups, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
@@ -1149,8 +1136,11 @@ export class MembershipStore implements TMembershipStore {
           `${TableName.Groups}.id`,
           `${TableName.Groups}.name`,
           `${TableName.Groups}.slug`,
-          `${TableName.Groups}.orgId`
-        )) as TGroup[];
+          `${TableName.Groups}.orgId`,
+          `${TableName.Groups}.createdAt`,
+          `${TableName.Groups}.updatedAt`
+        )) as TGroupRecord[];
+      return rows.map((row) => Group.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find user groups in org" });
     }

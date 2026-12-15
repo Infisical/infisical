@@ -1,16 +1,18 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { Group } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
-import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
+import { FakeOrgUserMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-user-membership-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
+import { InMemoryOrgSsoSettingsStore } from "../../../ce/testing/in-memory-org-sso-settings-store";
 import { LdapConfig } from "../../models/ldap-config";
 import { LdapGroupMap } from "../../models/ldap-group-map";
 import {
@@ -21,6 +23,7 @@ import {
 import { InMemoryLdapConfigStore } from "../../testing/in-memory-ldap-config-store";
 import { InMemoryLdapGroupMapStore } from "../../testing/in-memory-ldap-group-map-store";
 import { ldapSettings } from "../../testing/ldap-config-store-contract";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
 import { LdapSignInService, TLdapLoginConfig, TLdapSignInInput } from "./service";
 
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
@@ -39,11 +42,12 @@ const arrange = ({
   const ldapConfigStore = new InMemoryLdapConfigStore();
   const ldapGroupMapStore = new InMemoryLdapGroupMapStore();
   const organizations = new FakeOrganizationsService();
-  organizations.orgRows.set(ORG_ID, { authEnforced });
+  const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
-  const orgMemberships = new FakeOrgMembershipService();
+  const orgMemberships = new FakeOrgUserMembershipService();
   const memberships = new FakeUserGroupMemberships();
   memberships.rootOrgId = ROOT_ORG_ID;
   const groupManagementService = { listOrgGroups: vi.fn().mockResolvedValue([]) };
@@ -58,12 +62,16 @@ const arrange = ({
   const service = new LdapSignInService(
     ldapConfigStore,
     ldapGroupMapStore,
-    accounts,
-    orgMemberships,
-    new FakeInstanceConfigService({ settings: { enabledLoginMethods, trustLdapEmails } }),
+    new SsoSignInFlow(
+      new FakeInstanceConfigService({ settings: { enabledLoginMethods, trustLdapEmails } }),
+      verifiedEmailDomains,
+      accounts,
+      organizations,
+      orgSsoSettingsStore,
+      orgMemberships,
+      usageMetering
+    ),
     organizations,
-    verifiedEmailDomains,
-    usageMetering,
     kms.kmsDataKeyService,
     groupManagementService as never,
     groupService as never,
@@ -129,7 +137,6 @@ const loginConfig = (overrides: Partial<TLdapLoginConfig> = {}): TLdapLoginConfi
 const signInInput = (overrides: Partial<TLdapSignInInput> = {}): TLdapSignInInput => ({
   ldapConfigId: CONFIG_ID,
   externalId: "ext-1",
-  username: "alice",
   firstName: "Alice",
   lastName: "Smith",
   email: "Alice@Example.com",
@@ -281,7 +288,12 @@ describe("LdapSignInService.findUserGroups", () => {
     const result = service.findUserGroups(loginConfig(), { uid: "alice)(uid=*", dn: "uid=alice" });
 
     // Assert
-    await expect(result).rejects.toThrow(new Error("Generated LDAP search filter is invalid."));
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "The group search filter in this organization's LDAP configuration is invalid. Ask an organization admin to fix it under SSO & Provisioning > SSO."
+      })
+    );
     expect(ldapClient.searchGroups).not.toHaveBeenCalled();
   });
 });
@@ -486,7 +498,9 @@ describe("LdapSignInService.signIn", () => {
   });
 
   describe("group sync", () => {
-    const orgGroup = (id: string, orgId = ORG_ID) => ({ id, name: id, slug: id, orgId });
+    const group = (id: string, orgId = ORG_ID) =>
+      Group.restore({ id, name: id, slug: id, orgId, createdAt: new Date(0), updatedAt: new Date(0) });
+    const orgGroup = (id: string, orgId = ORG_ID) => ({ group: group(id, orgId), role: "member", roleId: null });
 
     const seedMaps = async (ldapGroupMapStore: InMemoryLdapGroupMapStore, maps: [string, string][]) => {
       for (const [ldapGroupCN, groupId] of maps) {
@@ -509,11 +523,7 @@ describe("LdapSignInService.signIn", () => {
         orgGroup("g-ops"),
         orgGroup("g-sales")
       ]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([
-        orgGroup("g-ops"),
-        orgGroup("g-sales"),
-        orgGroup("g-unmapped")
-      ]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops"), group("g-sales"), group("g-unmapped")]);
       accounts.resolution = { user: { id: "user-7", username: "alice@example.com" } };
 
       // Action
@@ -574,7 +584,7 @@ describe("LdapSignInService.signIn", () => {
       const { service, memberships, ldapGroupMapStore, groupManagementService, groupService } = arrange();
       await seedMaps(ldapGroupMapStore, [["Ops", "g-ops"]]);
       groupManagementService.listOrgGroups.mockResolvedValue([orgGroup("g-ops")]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([orgGroup("g-ops")]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops")]);
 
       // Action
       await service.signIn(signInInput({ groups: [] }));

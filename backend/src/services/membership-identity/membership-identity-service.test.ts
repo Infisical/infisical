@@ -89,7 +89,7 @@ const createService = ({
   const createAuditLog = vi.fn().mockResolvedValue(undefined);
 
   type TAuthorizeArgs = { assertIdentity: () => Promise<void> };
-  const orgMembershipService = {
+  const orgIdentityMembershipService = {
     authorizeIdentityRemoval: vi.fn(async ({ assertIdentity }: TAuthorizeArgs) => {
       await assertIdentity();
       return { membershipId: MEMBERSHIP_ID };
@@ -121,7 +121,7 @@ const createService = ({
         existingMembership ? { toJSON: () => ({ ...existingMembership, roles: [] }) } : null
       )
     } as never,
-    orgMembershipService: orgMembershipService as never,
+    orgIdentityMembershipService: orgIdentityMembershipService as never,
     projectMembershipService: projectMembershipService as never,
     orgDAL: orgDAL as never,
     machineIdentityService: {

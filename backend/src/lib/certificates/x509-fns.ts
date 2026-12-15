@@ -1,6 +1,7 @@
 import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 /**
@@ -28,6 +29,9 @@ export const getNotBeforeWithClockSkew = (issuedAt: Date) => new Date(issuedAt.g
 export const getNotAfterWithClockSkew = (expiresAt: Date) => new Date(expiresAt.getTime() + CERT_CLOCK_SKEW_MS);
 
 export const keyAlgorithmToAlgCfg = (keyAlgorithm: CertKeyAlgorithm) => {
+  if (isPqcAlgorithm(keyAlgorithm)) {
+    return { name: keyAlgorithm, hash: keyAlgorithm, namedCurve: keyAlgorithm };
+  }
   switch (keyAlgorithm) {
     case CertKeyAlgorithm.RSA_3072:
       return {
@@ -61,37 +65,6 @@ export const keyAlgorithmToAlgCfg = (keyAlgorithm: CertKeyAlgorithm) => {
         namedCurve: "P-521",
         hash: "SHA-512"
       };
-    // PQC: hash/namedCurve set to satisfy the TypeScript union return type; only `name` is used
-    case CertKeyAlgorithm.ML_DSA_44:
-      return { name: "ML-DSA-44", hash: "ML-DSA-44", namedCurve: "ML-DSA-44" };
-    case CertKeyAlgorithm.ML_DSA_65:
-      return { name: "ML-DSA-65", hash: "ML-DSA-65", namedCurve: "ML-DSA-65" };
-    case CertKeyAlgorithm.ML_DSA_87:
-      return { name: "ML-DSA-87", hash: "ML-DSA-87", namedCurve: "ML-DSA-87" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_128F:
-      return { name: "SLH-DSA-SHA2-128f", hash: "SLH-DSA-SHA2-128f", namedCurve: "SLH-DSA-SHA2-128f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_128S:
-      return { name: "SLH-DSA-SHA2-128s", hash: "SLH-DSA-SHA2-128s", namedCurve: "SLH-DSA-SHA2-128s" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_192F:
-      return { name: "SLH-DSA-SHA2-192f", hash: "SLH-DSA-SHA2-192f", namedCurve: "SLH-DSA-SHA2-192f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_192S:
-      return { name: "SLH-DSA-SHA2-192s", hash: "SLH-DSA-SHA2-192s", namedCurve: "SLH-DSA-SHA2-192s" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_256F:
-      return { name: "SLH-DSA-SHA2-256f", hash: "SLH-DSA-SHA2-256f", namedCurve: "SLH-DSA-SHA2-256f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_256S:
-      return { name: "SLH-DSA-SHA2-256s", hash: "SLH-DSA-SHA2-256s", namedCurve: "SLH-DSA-SHA2-256s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_128F:
-      return { name: "SLH-DSA-SHAKE-128f", hash: "SLH-DSA-SHAKE-128f", namedCurve: "SLH-DSA-SHAKE-128f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_128S:
-      return { name: "SLH-DSA-SHAKE-128s", hash: "SLH-DSA-SHAKE-128s", namedCurve: "SLH-DSA-SHAKE-128s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_192F:
-      return { name: "SLH-DSA-SHAKE-192f", hash: "SLH-DSA-SHAKE-192f", namedCurve: "SLH-DSA-SHAKE-192f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_192S:
-      return { name: "SLH-DSA-SHAKE-192s", hash: "SLH-DSA-SHAKE-192s", namedCurve: "SLH-DSA-SHAKE-192s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_256F:
-      return { name: "SLH-DSA-SHAKE-256f", hash: "SLH-DSA-SHAKE-256f", namedCurve: "SLH-DSA-SHAKE-256f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_256S:
-      return { name: "SLH-DSA-SHAKE-256s", hash: "SLH-DSA-SHAKE-256s", namedCurve: "SLH-DSA-SHAKE-256s" };
     default: {
       // RSA_2048
       return {

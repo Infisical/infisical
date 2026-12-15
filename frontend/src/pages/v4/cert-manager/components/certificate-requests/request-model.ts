@@ -1,15 +1,26 @@
 import { useState } from "react";
 
 import {
+  type CertSubjectAlternativeNameType,
+  CertSubjectAttributeType
+} from "@app/helpers/certificateConstants";
+import {
   buildPolicyRules,
   evaluateCustomExtensions,
   evaluateSubjectStep,
   getValidityHint,
+  normalizeSanValue,
   type TCustomExtensionDeclaration,
   validateTtlAgainstPolicy
 } from "@app/helpers/certificatePolicyGuidance";
-import type { SubjectAltName, SubjectAttribute } from "@app/helpers/certificateUtils";
+import {
+  getProfileReferenceSans,
+  isValidSanValue,
+  type SubjectAltName,
+  type SubjectAttribute
+} from "@app/helpers/certificateUtils";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
+import type { TCertificateProfileDefaults } from "@app/hooks/api/certificateProfiles/types";
 
 import { ruleKey } from "../policy-model";
 
@@ -22,6 +33,65 @@ export type RequestErrors = Partial<Record<string, string>>;
 
 export const keyed = <T extends object>(rows: (T & { key?: string })[]): Keyed<T>[] =>
   rows.map((row) => (row.key ? (row as Keyed<T>) : { ...row, key: ruleKey() }));
+
+export const withCommonNameSans = ({
+  rows,
+  subjectAttributes,
+  defaults,
+  dismissedTypes,
+  maxSans
+}: {
+  rows: SanRow[];
+  subjectAttributes: SubjectAttribute[];
+  defaults?: TCertificateProfileDefaults | null;
+  dismissedTypes: CertSubjectAlternativeNameType[];
+  maxSans?: number | null;
+}): SanRow[] => {
+  const commonName =
+    subjectAttributes
+      .find((attr) => attr.type === CertSubjectAttributeType.COMMON_NAME)
+      ?.value.trim() ?? "";
+  if (!commonName) return rows;
+  const isListed = (type: CertSubjectAlternativeNameType) =>
+    rows.some(
+      (san) =>
+        san.type === type &&
+        normalizeSanValue(san.value.trim(), type) === normalizeSanValue(commonName, type)
+    );
+  const dismissed = new Set(dismissedTypes);
+  const commonNameRows: SanRow[] = getProfileReferenceSans(defaults)
+    .filter(
+      ({ type }) => !dismissed.has(type) && isValidSanValue(type, commonName) && !isListed(type)
+    )
+    .slice(0, typeof maxSans === "number" ? Math.max(0, maxSans - rows.length) : undefined)
+    .map(({ type }) => ({
+      key: `common-name-${type}`,
+      type,
+      value: commonName,
+      isFromCommonName: true
+    }));
+  return [...rows, ...commonNameRows];
+};
+
+export const resetSpentCommonNameDismissals = <
+  T extends {
+    subjectAltNames: SanRow[];
+    subjectAttributes: SubjectAttribute[];
+    dismissedCommonNameSanTypes: CertSubjectAlternativeNameType[];
+  }
+>(
+  draft: T,
+  defaults?: TCertificateProfileDefaults | null
+): T => {
+  if (!draft.dismissedCommonNameSanTypes.length || draft.subjectAltNames.length) return draft;
+  const remaining = withCommonNameSans({
+    rows: [],
+    subjectAttributes: draft.subjectAttributes,
+    defaults,
+    dismissedTypes: draft.dismissedCommonNameSanTypes
+  });
+  return remaining.length ? draft : { ...draft, dismissedCommonNameSanTypes: [] };
+};
 
 export const POLICY_FIELDS = [
   "subjectAttributes",

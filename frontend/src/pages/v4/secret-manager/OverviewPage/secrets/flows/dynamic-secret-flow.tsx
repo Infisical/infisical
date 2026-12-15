@@ -64,7 +64,6 @@ import type {
   DynamicSecretFlowProvider
 } from "./dynamic-secret/types";
 import { DYNAMIC_SECRET_DESCRIPTIONS } from "./provider-descriptions";
-import { Gate } from "./shared";
 
 export type DynamicSecretResource = Extract<Resource, { kind: "dynamic" }>;
 
@@ -285,7 +284,7 @@ export function DynamicSecretFlow({
       description: DYNAMIC_SECRET_DESCRIPTIONS[item.provider],
       eyebrow: providerFamily,
       icon: logoFileName ? undefined : ("key" as const),
-      media: logoFileName && <ProviderIcon icon={logoFileName} alt="" size="xl" />,
+      media: logoFileName && <ProviderIcon icon={logoFileName} alt="" size="fill" />,
       keywords: [item.provider]
     };
   });
@@ -369,7 +368,7 @@ export function DynamicSecretFlow({
             <SheetBody>
               <TilePicker
                 items={providerItems}
-                mediaSize="lg"
+                mediaStyle="logo"
                 onSelect={(next) => selectProvider(next as DynamicSecretProviders)}
                 searchLabel="Search dynamic secret providers"
                 searchPlaceholder="Search providers, such as SQL, AWS, MongoDB..."
@@ -421,22 +420,37 @@ export function DynamicSecretFlow({
           {definition && (
             <SheetFooter>
               <Inline gap={8} justify="end">
-                <Button type="button" variant="ghost" onClick={requestBack} disabled={isPending}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={requestBack}
+                  disabledReason={
+                    isPending ? "Wait for the dynamic secret to be created" : undefined
+                  }
+                >
                   Back
                 </Button>
-                <Button type="button" variant="ghost" onClick={requestClose} disabled={isPending}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={requestClose}
+                  disabledReason={
+                    isPending ? "Wait for the dynamic secret to be created" : undefined
+                  }
+                >
                   Cancel
                 </Button>
-                <Gate reason={createBlock}>
-                  <Button
-                    type="submit"
-                    form={FORM_ID}
-                    loading={isPending}
-                    disabled={submitState.isDisabled || isPending || Boolean(createBlock)}
-                  >
-                    {definition.submitLabel}
-                  </Button>
-                </Gate>
+                <Button
+                  type="submit"
+                  form={FORM_ID}
+                  loading={isPending}
+                  disabledReason={
+                    createBlock ??
+                    (submitState.isDisabled ? "Complete the required fields first" : undefined)
+                  }
+                >
+                  {definition.submitLabel}
+                </Button>
               </Inline>
             </SheetFooter>
           )}
@@ -668,19 +682,25 @@ export function DynamicSecretEditSheet({
           </SheetBody>
           <SheetFooter>
             <Inline gap={8} justify="end">
-              <Button type="button" variant="ghost" onClick={requestClose} disabled={isPending}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={requestClose}
+                disabledReason={isPending ? "Wait for the save to finish" : undefined}
+              >
                 Cancel
               </Button>
-              <Gate reason={editBlock}>
-                <Button
-                  type="submit"
-                  form={EDIT_FORM_ID}
-                  loading={isPending}
-                  disabled={submitState.isDisabled || isPending || Boolean(editBlock)}
-                >
-                  {definition?.edit.submitLabel ?? "Save"}
-                </Button>
-              </Gate>
+              <Button
+                type="submit"
+                form={EDIT_FORM_ID}
+                loading={isPending}
+                disabledReason={
+                  editBlock ??
+                  (submitState.isDisabled ? "Complete the required fields first" : undefined)
+                }
+              >
+                {definition?.edit.submitLabel ?? "Save"}
+              </Button>
             </Inline>
           </SheetFooter>
         </SheetContent>

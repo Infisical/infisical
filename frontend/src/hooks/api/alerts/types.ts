@@ -60,7 +60,12 @@ export const ALERT_RESOURCE_EVENT_TYPES: Record<AlertResourceType, AlertEventTyp
 };
 
 // Resource types whose provider accepts plain email addresses as email channel recipients
-export const ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES: string[] = [AlertResourceType.PamFolder];
+export const ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES: string[] = [
+  AlertResourceType.PamFolder,
+  AlertResourceType.SecretSync,
+  AlertResourceType.SecretRotation,
+  AlertResourceType.HoneyToken
+];
 
 // Only secrets and secret scanning have a project-wide audience, so other resource types don't offer project
 // recipients
@@ -77,6 +82,7 @@ export enum AlertChannelType {
   Email = "email",
   SlackApp = "slack-app",
   Slack = "slack",
+  MicrosoftTeams = "microsoft-teams",
   Webhook = "webhook",
   PagerDuty = "pagerduty"
 }
@@ -141,7 +147,8 @@ export enum AlertRunStatus {
 export enum CertificateAlertResourceType {
   Application = "cert-manager.application",
   CertificateManager = "cert-manager",
-  Signer = "cert-manager.signer"
+  Signer = "cert-manager.signer",
+  CertificateAuthority = "cert-manager.certificate-authority"
 }
 
 export enum CertificateApplicationAlertEventType {
@@ -155,9 +162,14 @@ export enum SignerAlertEventType {
   CertificateExpiry = "cert-manager.signer.certificate.expiry"
 }
 
+export enum CaAlertEventType {
+  CertificateExpiry = "cert-manager.certificate-authority.certificate.expiry"
+}
+
 export type TCertificateAlertEventType =
   | CertificateApplicationAlertEventType
-  | SignerAlertEventType;
+  | SignerAlertEventType
+  | CaAlertEventType;
 
 export enum CertificateManagerAlertEventType {
   Expiry = "cert-manager.certificate.expiry",
@@ -238,6 +250,7 @@ export const ALERT_CHANNEL_TYPE_LABELS: Record<AlertChannelType, string> = {
   [AlertChannelType.Email]: "Email",
   [AlertChannelType.SlackApp]: "Slack",
   [AlertChannelType.Slack]: "Slack",
+  [AlertChannelType.MicrosoftTeams]: "Microsoft Teams",
   [AlertChannelType.Webhook]: "Webhook",
   [AlertChannelType.PagerDuty]: "PagerDuty"
 };
@@ -286,6 +299,7 @@ export type TAlert = {
     profileIds?: string[];
     sources?: CertSource[];
     signerIds?: string[];
+    caIds?: string[];
     scanTriggers?: SecretScanningScanTrigger[];
   } | null;
   enabled: boolean;
@@ -448,6 +462,7 @@ export const channelFormSchema = z
         }
         break;
       case AlertChannelType.Slack:
+      case AlertChannelType.MicrosoftTeams:
         if ((isNew || !channel.hasWebhookUrl) && !channel.webhookUrl) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,

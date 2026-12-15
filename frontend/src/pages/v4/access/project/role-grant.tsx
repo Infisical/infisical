@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Inline } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -32,10 +32,10 @@ export const RoleGrantRow = ({
   <div className={styles.grantRow}>
     <div className={styles.grow}>
       <Field label="Role">
-        <Select
+        <Combobox
           label="Role"
           value={grant.role}
-          disabled={Boolean(disabledReason)}
+          disabledReason={disabledReason}
           options={options.map((role) => ({ value: role.slug, label: role.name }))}
           onChange={(role) => onChange({ ...grant, role })}
         />
@@ -92,7 +92,11 @@ export const AddRoleSheet = ({
         </SheetBody>
         <SheetFooter>
           <Inline gap={8} justify="end">
-            <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+            <Button
+              variant="ghost"
+              disabledReason={pending ? "Wait for the role to be added" : undefined}
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
             <Button
@@ -100,7 +104,7 @@ export const AddRoleSheet = ({
               type="submit"
               form={formId}
               loading={pending}
-              disabled={!grant.role}
+              disabledReason={grant.role ? undefined : "Select a role first"}
             >
               Add role
             </Button>

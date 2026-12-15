@@ -45,7 +45,7 @@ import { useGo } from "../navigation";
 import { useOrgId } from "../permissions";
 import { formatDate, grantLabel, roleOptions, type RoleGrant } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { Gate, ListToolbar, RESTRICTED, usePagedList } from "../ui";
+import { ListToolbar, RESTRICTED, usePagedList } from "../ui";
 import { builtInProjectRoles, type Product, PRODUCTS, useIsNamedByProduct } from "./products";
 
 export type MembershipSubject = "user" | "identity" | "group";
@@ -496,8 +496,7 @@ export const ProjectMembershipsSection = ({
     renderMenu: (row) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canEdit}
-        description={canEdit ? undefined : RESTRICTED}
+        disabledReason={canEdit ? undefined : RESTRICTED}
         onSelect={() => setRemoving(row)}
       >
         <Icon name="trash" />
@@ -528,16 +527,14 @@ export const ProjectMembershipsSection = ({
               placeholder="Search by project name"
             />
             {canAdd && (
-              <Gate allowed={addAllowed}>
-                <Button
-                  variant="accent"
-                  icon="plus"
-                  disabled={!addAllowed}
-                  onClick={() => setAdding(true)}
-                >
-                  Add to product
-                </Button>
-              </Gate>
+              <Button
+                variant="accent"
+                icon="plus"
+                disabledReason={addAllowed ? undefined : RESTRICTED}
+                onClick={() => setAdding(true)}
+              >
+                Add to product
+              </Button>
             )}
           </Inline>
         }

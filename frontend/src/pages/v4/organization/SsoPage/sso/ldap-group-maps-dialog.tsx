@@ -11,6 +11,7 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -18,7 +19,6 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -167,8 +167,8 @@ export const LdapGroupMapsDialog = ({
                 name="groupSlug"
                 render={({ field: { onChange, value }, fieldState: { error } }) => (
                   <Field wide label="Infisical group" error={error?.message}>
-                    <Select
-                      aria-label="Infisical group"
+                    <Combobox
+                      label="Infisical group"
                       placeholder="Select group"
                       invalid={Boolean(error)}
                       options={groups.map(({ name, slug }) => ({ value: slug, label: name }))}

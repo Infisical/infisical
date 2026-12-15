@@ -4,7 +4,6 @@ import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field } from "@infisical/cipher/ui/field";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 
 import { EnterpriseAppConnectionsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
@@ -114,11 +113,11 @@ export const DelegatedApprovalFields = ({
         name="delegatedApproval.type"
         render={({ field: { value, onChange }, fieldState: { error } }) => (
           <Field label="Provider" error={error?.message} wide>
-            <Select
+            <Combobox
               label="Provider"
               placeholder="Select a provider"
               value={value ?? ""}
-              disabled={isPending}
+              loading={isPending}
               invalid={Boolean(error)}
               options={options.map((option) => ({
                 value: option.type,

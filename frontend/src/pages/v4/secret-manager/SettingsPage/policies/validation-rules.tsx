@@ -14,6 +14,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   DropdownMenu,
@@ -346,7 +347,7 @@ const RuleForm = ({
                   name="environment"
                   render={({ field: { value, onChange } }) => (
                     <Field label="Environment" wide>
-                      <Select
+                      <Combobox
                         label="Environment"
                         value={value ?? ALL_ENVIRONMENTS}
                         options={environments}
@@ -572,8 +573,8 @@ export const ValidationRulesSection = ({
             renderMenu: (rule) => (
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!permissions.canDelete}
-                description={permissions.canDelete ? undefined : RESTRICTED}
+                disabledReason={permissions.canDelete ? undefined : RESTRICTED}
+
                 onSelect={() => setDeleting(rule)}
               >
                 <Icon name="trash" />

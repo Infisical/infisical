@@ -5,9 +5,11 @@ import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { DomainError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { KeyStorePrefixes } from "@app/keystore/keystore";
+import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -25,8 +27,15 @@ import { logger } from "@app/lib/logger";
 import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
 
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
-import { parsePemCertificateChain, toMinimalSerialNumber } from "../certificate/certificate-fns";
-import { CertKeyAlgorithm, CertStatus } from "../certificate/certificate-types";
+import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
+import {
+  ECDSA_SIGNATURE_ALGORITHMS,
+  parsePemCertificateChain,
+  RSA_SIGNATURE_ALGORITHMS,
+  toMinimalSerialNumber
+} from "../certificate/certificate-fns";
+import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "../certificate/certificate-types";
+import { CERT_MANAGER_CA_RESOURCE_TYPE } from "./ca-alert-events";
 import { isExternalCaKeySource } from "./ca-key-source/ca-key-source-fns";
 import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-service";
 import { TCaKeyDetails } from "./ca-key-source/ca-key-source-types";
@@ -72,25 +81,30 @@ export const assertCaInProfileProject = (ca: { projectId: string }, profile: { p
   }
 };
 
+// x509.Name reads a value that starts with # as hex-encoded DER, so "#0c0d2a2e..." would be signed as
+// "*.example.com". Escaping the # keeps the value literal, matching what the policy checked.
+const escapeLeadingHash = (value: string) => (value.startsWith("#") ? `\\${value}` : value);
+
 /**
  * Create an RFC 4514 Distinguished Name string from parts.
- * Uses x509 library's Name class to handle all escaping automatically.
+ * Uses x509 library's Name class for escaping, except a leading # that escapeLeadingHash handles.
  */
 export const createDistinguishedName = (parts: TDNParts) => {
-  // Build JSON array for x509.Name - the library handles all RFC 4514 escaping
+  // Build JSON array for x509.Name - the library handles RFC 4514 escaping apart from a leading #
   const jsonName: Array<{ [type: string]: string[] }> = [];
+  const push = (type: string, value: string) => jsonName.push({ [type]: [escapeLeadingHash(value)] });
 
   if (parts.domainComponents) {
     for (const dc of [...parts.domainComponents].reverse()) {
-      if (dc) jsonName.push({ DC: [dc] });
+      if (dc) push("DC", dc);
     }
   }
-  if (parts.country) jsonName.push({ C: [parts.country] });
-  if (parts.organization) jsonName.push({ O: [parts.organization] });
-  if (parts.ou) jsonName.push({ OU: [parts.ou] });
-  if (parts.province) jsonName.push({ ST: [parts.province] });
-  if (parts.commonName) jsonName.push({ CN: [parts.commonName] });
-  if (parts.locality) jsonName.push({ L: [parts.locality] });
+  if (parts.country) push("C", parts.country);
+  if (parts.organization) push("O", parts.organization);
+  if (parts.ou) push("OU", parts.ou);
+  if (parts.province) push("ST", parts.province);
+  if (parts.commonName) push("CN", parts.commonName);
+  if (parts.locality) push("L", parts.locality);
 
   // Create Name object from JSON and convert to properly escaped string
   const name = new x509.Name(jsonName);
@@ -219,6 +233,37 @@ export const hasSamePublicKey = (a: x509.X509Certificate, b: x509.X509Certificat
 export const isSameCertificateIdentity = (a: x509.X509Certificate, b: x509.X509Certificate) =>
   a.subject === b.subject && hasSamePublicKey(a, b);
 
+export const keyAlgorithmToDefaultSignatureAlgorithm = (keyAlgorithm: CertKeyAlgorithm): CertSignatureAlgorithm => {
+  const { name, hash } = keyAlgorithmToAlgCfg(keyAlgorithm);
+  if (name === "RSASSA-PKCS1-v1_5") return RSA_SIGNATURE_ALGORITHMS[hash];
+  if (name === "ECDSA") return ECDSA_SIGNATURE_ALGORITHMS[hash];
+  // A PQC key signs with its own algorithm, which both enums name the same way.
+  return name as CertSignatureAlgorithm;
+};
+
+export const importKeyPairFromPrivateKeyPem = async (
+  privateKeyPem: string,
+  alg: ReturnType<typeof keyAlgorithmToAlgCfg>
+) => {
+  const privateKeyObject = crypto.nativeCrypto.createPrivateKey(privateKeyPem);
+  return {
+    privateKey: await crypto.nativeCrypto.subtle.importKey(
+      "pkcs8",
+      privateKeyObject.export({ format: "der", type: "pkcs8" }),
+      alg,
+      true,
+      ["sign"]
+    ),
+    publicKey: await crypto.nativeCrypto.subtle.importKey(
+      "spki",
+      crypto.nativeCrypto.createPublicKey(privateKeyObject).export({ format: "der", type: "spki" }),
+      alg,
+      true,
+      ["verify"]
+    )
+  };
+};
+
 // The hash is the part after the first "-", so only spellings without a hyphen can reach this map.
 const SIGNATURE_HASHES: Record<string, string> = {
   SHA1: "SHA-1",
@@ -233,7 +278,7 @@ const SIGNATURE_HASHES: Record<string, string> = {
 };
 
 export const signatureAlgorithmToAlgCfg = (signatureAlgorithm: string, keyAlgorithm: CertKeyAlgorithm | string) => {
-  if (signatureAlgorithm.startsWith("ML-DSA-") || signatureAlgorithm.startsWith("SLH-DSA-")) {
+  if (isPqcAlgorithm(signatureAlgorithm)) {
     return { name: signatureAlgorithm, hash: signatureAlgorithm, namedCurve: signatureAlgorithm };
   }
 
@@ -991,6 +1036,7 @@ const CA_KEY_SOURCE_AUDIT_FIELDS = [
   "appConnectionId",
   "appConnectionName",
   "externalKeyId",
+  "postQuantumExternalKeyId",
   "region"
 ] as const;
 
@@ -1000,23 +1046,46 @@ export const getCaKeySourceAuditMetadata = (configuration: unknown) =>
 export const deleteCaAndReleaseExternalKey = async ({
   caId,
   caName,
+  projectId,
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
-  caKeySourceService
+  caKeySourceService,
+  alertLifecycleService
 }: {
   caId: string;
   caName: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode">;
+  projectId: string;
+  certificateAuthorityDAL: Pick<
+    TCertificateAuthorityDALFactory,
+    "delete" | "find" | "findById" | "primaryNode" | "transaction"
+  >;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 }) => {
   const caSecret = await certificateAuthoritySecretDAL.findOne({ caId }, certificateAuthoritySecretDAL.primaryNode());
   const keyDetails = await caKeySourceService.describeKey(caSecret);
   const releaseKeys = await caKeySourceService.prepareKeyReleases(caSecret ? [caSecret] : []);
 
-  const [deletedCa] = await certificateAuthorityDAL
-    .delete({ id: caId, hasDeleteProtection: false })
-    .catch(rethrowCaDeleteError);
+  // CA alerts name their CAs in condition.caIds, which nothing cascades from, so an alert whose last live CA this was
+  // goes with it rather than staying enabled with nothing to watch.
+  const deletedCa = await certificateAuthorityDAL.transaction(async (tx) => {
+    await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.DeleteCertificateAuthority(projectId)]);
+    const [deleted] = await certificateAuthorityDAL
+      .delete({ id: caId, hasDeleteProtection: false }, tx)
+      .catch(rethrowCaDeleteError);
+    if (deleted) {
+      await deleteAlertsTargetingOnlyResource(alertLifecycleService.within(sealKnexTransaction(tx)), {
+        resourceType: CERT_MANAGER_CA_RESOURCE_TYPE,
+        projectId,
+        field: "caIds",
+        resourceId: caId,
+        findLiveIds: async (ids) =>
+          (await certificateAuthorityDAL.find({ projectId, $in: { id: ids } }, { tx })).map((ca) => ca.id)
+      });
+    }
+    return deleted;
+  });
   if (!deletedCa) {
     const remainingCa = await certificateAuthorityDAL.findById(caId, certificateAuthorityDAL.primaryNode());
     if (!remainingCa) throw caNotFoundError(caId);

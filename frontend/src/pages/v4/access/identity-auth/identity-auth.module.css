@@ -29,6 +29,6 @@
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: end;
+  align-items: start;
   gap: var(--cipher-space-8);
 }

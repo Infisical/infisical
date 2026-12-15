@@ -15,7 +15,7 @@ import {
 import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
-  TOrgMembershipService,
+  TOrgIdentityMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
@@ -50,7 +50,7 @@ export type TDeleteIdentityDTO = {
 
 type TMembershipIdentityServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within" | "getMemberById">;
-  orgMembershipService: Pick<TOrgMembershipService, "authorizeIdentityRemoval">;
+  orgIdentityMembershipService: Pick<TOrgIdentityMembershipService, "authorizeIdentityRemoval">;
   projectMembershipService: Pick<TProjectMembershipService, "authorizeRemoval" | "within">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "transaction">;
   machineIdentityService: Pick<TIdentityService, "deleteOwnedOrgIdentity" | "findById" | "findIdentityMembership">;
@@ -75,7 +75,7 @@ export type TMembershipIdentityServiceFactory = ReturnType<typeof membershipIden
 // and Machine Identities deletes an identity the actor's org owns.
 export const membershipIdentityServiceFactory = ({
   membershipService,
-  orgMembershipService,
+  orgIdentityMembershipService,
   projectMembershipService,
   orgDAL,
   machineIdentityService,
@@ -195,7 +195,7 @@ export const membershipIdentityServiceFactory = ({
 
   const $authorizeOrgRemoval = async (dto: TDeleteMembershipIdentityDTO): Promise<TMemberships> => {
     const { identityId } = dto.selector;
-    const { membershipId } = await orgMembershipService.authorizeIdentityRemoval({
+    const { membershipId } = await orgIdentityMembershipService.authorizeIdentityRemoval({
       actor: dto.actor,
       identityId,
       assertIdentity: async () => {

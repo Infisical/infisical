@@ -449,9 +449,12 @@ Writing them:
   sends it in the response.
 - `name`: only when clients or logs key on a specific error name (`RefreshPlan`); otherwise the HTTP class's
   name is sent.
-- A new kind needs an arm in `toHttpError` and in `classifyError` (`src/lib/errors/classify.ts`) and a row here.
-- Legacy code catching `instanceof BadRequestError` or `NotFoundError` won't catch these. When a throw moves into a
-  domain, find those catches and switch them to the domain kind.
+- A new kind needs an arm in `toHttpError`, in `legacyClassOf` (`src/lib/errors/index.ts`) and in `classifyError`
+  (`src/lib/errors/classify.ts`), and a row here.
+- Legacy code that catches by an HTTP class (`instanceof BadRequestError`, `NotFoundError`, ...) also catches the
+  domain kind `toHttpError` answers as that class, because those classes match through `legacyClassOf`. So moving a
+  throw into a domain needs no hunt for catches, and `legacyClassOf` must keep agreeing with `toHttpError`
+  (`src/lib/errors/index.test.ts` checks every kind).
 
 ## Dependency direction
 
@@ -533,7 +536,7 @@ sets the pattern from the rules above, and its PR names it here.
 | Stores bundle passed to `TransactionRunner`                                     | `platform/organizations/ce/module.ts`                                                                                                                                                                                                                                  |
 | Entity with one method per change                                               | `platform/events/ce/models/outbox-entry.ts` (`settle`, `expireClaim`)                                                                                                                                                                                                  |
 | In-memory store, contract suite run on both stores                              | `platform/events/ce/testing/` (`InMemoryOutboxEntryStore`, `outbox-entry-store-contract.ts`)                                                                                                                                                                           |
-| Router                                                                          | `platform/billing/ee/router/` (`billing-router.ts`, registered in `server/routes/api-routes.ts`): schemas in the router, services passed in, one service call per route. With audit logs: `platform/organizations/ce/router/` (mounted in `server/routes/v1/index.ts`) |
+| Router                                                                          | `platform/billing/ee/router/` (`billing-router.ts`, registered in `server/routes/api-routes.ts`): schemas in the router, services passed in, one service call per route. With audit logs: `platform/org-management/ce/router/` (mounted in `server/routes/v1/index.ts`) |
 | A service on in-memory stores for tests (`build<Domain>()`), fake for consumers | `platform/events/ce/testing/build-events.ts`, `fake-event-emitter-service.ts`                                                                                                                                                                                          |
 | Workers, crons and a timer in `start()`, with a `stop()`                        | `platform/events/ce/module.ts`                                                                                                                                                                                                                                         |
 | Store query style on Postgres (returns counts, so no row-to-model mapping)      | `platform/organizations/ce/data-access/billable-actor-store.ts`                                                                                                                                                                                                        |

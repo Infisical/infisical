@@ -1,7 +1,8 @@
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import type { AuthModeAccountRecoveryTokenPayload } from "@app/services/auth/auth-type";
+
+import type { AuthModeAccountRecoveryTokenPayload } from "./token-payloads";
 
 const bearerTokenOf = (authorization?: string): string => {
   if (!authorization) {

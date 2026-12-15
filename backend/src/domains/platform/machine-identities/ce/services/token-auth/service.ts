@@ -206,13 +206,13 @@ export class TokenAuthService implements TTokenAuthService {
     if (!managed.authMethods.includes(AUTH_METHOD)) {
       throw new RuleViolationError({ message: "The identity does not have Token Auth" });
     }
-    const tokens = await this.deps.accessTokenStore.listForAuthMethod({
+    const { tokens, totalCount } = await this.deps.accessTokenStore.listForAuthMethod({
       identityId,
       authMethod: AUTH_METHOD,
       offset,
       limit
     });
-    return { tokens: tokens.map((token) => token.toJSON()), orgId: managed.orgId };
+    return { tokens: tokens.map((token) => token.toJSON()), totalCount, orgId: managed.orgId };
   }
 
   async getToken({ actor, tokenId }: { actor: TActorContext; tokenId: string }): Promise<TTokenAuthTokenWithIdentity> {

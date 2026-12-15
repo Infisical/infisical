@@ -8,20 +8,17 @@ import { Actor } from "@app/domains/platform/access-control/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
-  FOREIGN_SSO_SESSION_ERROR_NAME,
   OrgPermissionActions,
   OrgPermissionGroupActions,
   OrgPermissionMemberActions,
   OrgPermissionSecretShareAction,
   OrgPermissionSubjects,
-  TActorContextService,
   TOrganizationsService,
-  TOrgMembershipService,
-  TOrgPermissionService,
-  TSsoSessionService
+  TOrgUserMembershipService,
+  TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
-import { MfaPolicy } from "@app/domains/platform/user-accounts/ce/module";
+import type { TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
+import { MfaPolicy, AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
 import { TOrgSsoSettingsService } from "@app/domains/platform/user-federation/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
@@ -40,7 +37,6 @@ import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membe
 import { getDefaultOrgMembershipRoleForUpdateOrg } from "@app/services/org/org-role-fns";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
-import { AuthModeJwtTokenPayload } from "../auth/auth-type";
 import { bootstrapCertManagerProject } from "../cert-manager-instance/cert-manager-project-bootstrap";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
@@ -67,8 +63,8 @@ import {
 } from "./org-types";
 
 type TOrgServiceFactoryDep = {
-  orgMembershipService: TOrgMembershipService;
-  organizationsService: Pick<TOrganizationsService, "within" | "getOrganization">;
+  orgUserMembershipService: TOrgUserMembershipService;
+  organizationsService: Pick<TOrganizationsService, "within">;
   userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   orgDAL: TOrgDALFactory;
@@ -83,11 +79,9 @@ type TOrgServiceFactoryDep = {
   membershipRoleDAL: TMembershipRoleDALFactory;
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "authorizeScimToggle">;
   orgPermissionService: TOrgPermissionService;
-  actorContextService: TActorContextService;
-  ssoSessionService: TSsoSessionService;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  signInService: Pick<TSignInService, "issueUserTokens">;
+  sessionIssuanceService: Pick<TSessionIssuanceService, "issueUserTokens">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
@@ -99,7 +93,7 @@ type TOrgServiceFactoryDep = {
 export type TOrgServiceFactory = ReturnType<typeof orgServiceFactory>;
 
 export const orgServiceFactory = ({
-  orgMembershipService,
+  orgUserMembershipService,
   organizationsService,
   userAliasDAL,
   orgDAL,
@@ -109,15 +103,13 @@ export const orgServiceFactory = ({
   groupDAL,
   roleDAL,
   orgPermissionService,
-  actorContextService,
-  ssoSessionService,
   projectDAL,
   projectMembershipDAL,
   orgMembershipDAL,
   licenseService,
   usageMeteringService,
   orgSsoSettingsService,
-  signInService,
+  sessionIssuanceService,
   membershipRoleDAL,
   membershipDAL,
   projectAccessRevokeService,
@@ -127,39 +119,6 @@ export const orgServiceFactory = ({
   gatewayConnectionService,
   eventBusService
 }: TOrgServiceFactoryDep) => {
-  // For token refresh: the session has no request context in its org.
-  const findOrganizationByIdForUser = async ({
-    userId,
-    authMethod,
-    orgId
-  }: {
-    userId: string;
-    authMethod: AuthMethod;
-    orgId: string;
-  }) => {
-    const user = await userDAL.findById(userId);
-    const actor = await actorContextService.forPrincipal({
-      principal: {
-        type: ActorType.USER,
-        id: userId,
-        username: user?.username ?? "",
-        email: user?.email ?? null,
-        authMethod,
-        isSuperAdmin: false
-      },
-      orgId
-    });
-    const organization = await organizationsService.getOrganization({ actor, orgId });
-    const ssoRefusal = await ssoSessionService.findSsoSessionRefusal(actor);
-    if (ssoRefusal) {
-      throw new ForbiddenRequestError({
-        message: ssoRefusal.message,
-        ...(ssoRefusal.name === FOREIGN_SSO_SESSION_ERROR_NAME ? { name: FOREIGN_SSO_SESSION_ERROR_NAME } : {})
-      });
-    }
-    return organization;
-  };
-
   /*
    * Get all organization an identity is part of
    * */
@@ -218,15 +177,6 @@ export const orgServiceFactory = ({
     return groups;
   };
 
-  const findOrgBySlug = async (slug: string) => {
-    const org = await orgDAL.findOrgBySlug(slug);
-    if (!org) {
-      throw new NotFoundError({ message: `Organization with slug '${slug}' not found` });
-    }
-
-    return org;
-  };
-
   const findAllWorkspaces = async ({ actor, orgId }: TFindAllWorkspacesDTO) => {
     await orgPermissionService.getOrgPermission({ actor, orgId, scope: OrganizationActionScope.Any });
 
@@ -270,7 +220,7 @@ export const orgServiceFactory = ({
       tx
     );
 
-    await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+    await orgUserMembershipService.within(sealKnexTransaction(tx)).addMember({
       orgId,
       actor: Actor.user(user.id),
       roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
@@ -550,7 +500,7 @@ export const orgServiceFactory = ({
 
     // After commit: minting the session inside the delete would hold the delete's connection while it is written.
     const user = await userDAL.findById(userId);
-    const { access: accessToken, refresh: refreshToken } = await signInService.issueUserTokens({
+    const { access: accessToken, refresh: refreshToken } = await sessionIssuanceService.issueUserTokens({
       userId: user.id,
       authMethod: decodedToken.authMethod,
       issuingRootOrgId: decodedToken.issuingRootOrgId,
@@ -575,7 +525,7 @@ export const orgServiceFactory = ({
     membershipId,
     metadata
   }: TUpdateOrgMembershipDTO) => {
-    const change = await orgMembershipService.authorizeUserUpdate({
+    const change = await orgUserMembershipService.authorizeUserUpdate({
       actor,
       orgId,
       membershipId,
@@ -591,7 +541,9 @@ export const orgServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const membership = await orgDAL.transaction(async (tx) => {
-      const { membership: updated } = await orgMembershipService.within(sealKnexTransaction(tx)).applyChange(change);
+      const { membership: updated } = await orgUserMembershipService
+        .within(sealKnexTransaction(tx))
+        .applyChange(change);
       const { roles: _roles, ...updatedOrgMembership } = updated;
 
       if (isActive === false && updatedOrgMembership.actorUserId) {
@@ -631,13 +583,13 @@ export const orgServiceFactory = ({
   };
 
   const deleteOrgMembership = async ({ orgId, actor, membershipId }: TDeleteOrgMembershipDTO) => {
-    await orgMembershipService.authorizeUserRemoval({ actor, orgId, membershipIds: [membershipId] });
+    await orgUserMembershipService.authorizeUserRemoval({ actor, orgId, membershipIds: [membershipId] });
 
     const [deletedMembership] = await deleteOrgMembershipsFn({
       orgMembershipIds: [membershipId],
       orgId,
       orgDAL,
-      orgMembershipService,
+      orgUserMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,
@@ -652,13 +604,13 @@ export const orgServiceFactory = ({
   };
 
   const bulkDeleteOrgMemberships = async ({ orgId, actor, membershipIds }: TDeleteOrgMembershipsDTO) => {
-    await orgMembershipService.authorizeUserRemoval({ actor, orgId, membershipIds });
+    await orgUserMembershipService.authorizeUserRemoval({ actor, orgId, membershipIds });
 
     const deletedMemberships = await deleteOrgMembershipsFn({
       orgMembershipIds: membershipIds,
       orgId,
       orgDAL,
-      orgMembershipService,
+      orgUserMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,
@@ -701,7 +653,6 @@ export const orgServiceFactory = ({
   };
 
   return {
-    findOrganizationByIdForUser,
     findAllOrgMembers,
     listOrgUserAccess,
     findIdentityOrganization,
@@ -715,7 +666,6 @@ export const orgServiceFactory = ({
     updateOrgMembership,
     getOrgGroups,
     listProjectMembershipsByOrgMembershipId,
-    findOrgBySlug,
     bulkDeleteOrgMemberships
   };
 };

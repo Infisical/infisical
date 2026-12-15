@@ -17,10 +17,7 @@ type StepMeta = {
   docsUrl?: string;
 };
 
-const VARIABLE_TIP =
-  "To use a global variable, type {{ in any value and pick it from the list. The proxy puts the variable's value in its place. For a member-provided field, each member sets their own value, and can use their personal variables there.";
-const MCP_VARIABLE_TIP =
-  "To use a global variable in the token or a custom header value, type {{ and pick it from the list. The proxy puts the variable's value in its place. For OAuth, paste the client ID and client secret themselves.";
+const MEMBER_PROVIDED_TIP = "For a member-provided field, each member sets their own value.";
 
 const TEMPLATE_STEP: StepMeta = { step: ServiceStep.Template, name: "Template" };
 
@@ -77,7 +74,7 @@ export const SERVICE_STEPS: StepMeta[] = [
     rightLabel: "CREDENTIAL",
     rightDescription:
       "Agents reach this service without ever holding the credential themselves. Custom headers go out on top of it, and a substitution swaps a placeholder your agent already sends for the real value.",
-    rightTip: VARIABLE_TIP
+    rightTip: MEMBER_PROVIDED_TIP
   },
   hookStep("http"),
   REVIEW_STEP
@@ -103,8 +100,7 @@ export const MCP_SERVICE_STEPS: StepMeta[] = [
     subtitle: "How the proxy authenticates to this MCP server.",
     rightLabel: "CREDENTIAL",
     rightDescription:
-      "The proxy authenticates to the MCP server for the agent. You choose which of its tools the agent can call on the next step.",
-    rightTip: MCP_VARIABLE_TIP
+      "The proxy authenticates to the MCP server for the agent. You choose which of its tools the agent can call on the next step."
   },
   {
     step: ServiceStep.Tools,

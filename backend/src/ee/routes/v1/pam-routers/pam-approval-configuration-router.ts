@@ -18,7 +18,7 @@ const ApproverSchema = z.object({
 });
 
 const StepSchema = z.object({
-  approvers: z.array(ApproverSchema)
+  approvers: z.array(ApproverSchema).max(100)
 });
 
 const NotificationChannelSchema = z.object({

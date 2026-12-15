@@ -13,8 +13,7 @@ import { FakeEmailDomainOwnership } from "@app/domains/platform/user-accounts/ce
 import { buildUserAccountsModule } from "@app/domains/platform/user-accounts/ce/testing/user-accounts-module";
 import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 
-import { OrgManagementModule } from "../module";
-import { TInvitationConfig } from "../services/invitations/service";
+import { OrgManagementModule, TInvitationConfig } from "../module";
 
 // For integration tests: Postgres, with Access Control, Organizations and User Accounts on the same DB, an in-memory
 // key store, and no SSO config nor a mapped role.
@@ -32,7 +31,8 @@ export const buildOrgManagementModule = (
     db,
     keyStore: new InMemoryKeyStore(),
     orgPermissionService: organizations.orgPermissionService,
-    orgMembershipService: organizations.orgMembershipService,
+    orgUserMembershipService: organizations.orgUserMembershipService,
+    orgIdentityMembershipService: organizations.orgIdentityMembershipService,
     organizationsService: organizations.organizationsService,
     membershipService,
     licenseService,
@@ -46,6 +46,7 @@ export const buildOrgManagementModule = (
     emailDomainOwnership: new FakeEmailDomainOwnership(),
     oidcEmailPolicy: { findEmailsRefusedByOidc: async () => [] },
     orgSsoMethods: { findOrgAuthMethods: async () => new Map() },
+    orgSsoSettings: { findSettings: async () => ({ isSsoEnforced: false, allowsAdminBypass: false }) },
     mailer: new FakeMailer(),
     invitations: {
       siteUrl: "https://app.infisical.test",

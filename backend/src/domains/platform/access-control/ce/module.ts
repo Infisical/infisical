@@ -32,8 +32,10 @@ export type {
 } from "@app/domains/lib/actor-context";
 export * from "./models/actor-permission";
 export * from "./models/grant";
+export * from "./models/group";
 export * from "./models/group-member";
 export * from "./models/membership";
+export * from "./models/org-membership-state";
 export * from "./models/permission";
 export * from "./models/privilege";
 export * from "./models/project-member-grants";
@@ -43,13 +45,7 @@ export * from "./models/rule-identity";
 export * from "./models/rule-set";
 export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
-export type {
-  TActorAttribute,
-  TActorMembership,
-  TGrantScope,
-  TGroup,
-  TReachableProjectsPage
-} from "./services/dependencies";
+export type { TActorAttribute, TActorMembership, TGrantScope, TReachableProjectsPage } from "./services/dependencies";
 export { GroupMembershipOrderBy } from "./services/dependencies";
 export type {
   TGroupMembershipFilter,
@@ -60,11 +56,7 @@ export type {
 export type { TIdentityMembershipDetail, TIdentityMembershipScopeQuery } from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
 export type { TGroupMemberService } from "./services/group-members/service";
-export type {
-  TGroupMembersTransaction,
-  TGroupMemberToAdd,
-  TGroupRef
-} from "./services/group-members/group-members-transaction";
+export type { TGroupMembersTransaction, TGroupMemberToAdd } from "./services/group-members/group-members-transaction";
 export type { TActorPrivilegeScope, TPrivilegeApprovalStatus, TUserAccountState } from "./services/dependencies";
 export type { TPrivilegeService } from "./services/privileges/service";
 export type {
@@ -99,11 +91,13 @@ export type {
   TUserOrgMembership
 } from "./services/dependencies";
 export type {
+  TCreateGroupInput,
   TGroupManagementService,
   TGroupManagementTransaction,
   TGroupRoleInput,
   TOrgGroup,
   TOrgGroupRole,
+  TOrgGroupRoleEntry,
   TOwnGroupsQuery
 } from "./services/dependencies";
 export * from "./services/helpers/membership-events";

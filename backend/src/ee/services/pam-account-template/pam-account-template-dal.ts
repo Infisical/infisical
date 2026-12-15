@@ -7,6 +7,7 @@ import { ormify } from "@app/lib/knex";
 
 import { ACCOUNT_NEEDS_ROTATION_ACCOUNT_SQL, ACCOUNT_WILL_ROTATE_SQL } from "../pam-account-rotation/pam-rotation-fns";
 import { PamAccountType } from "../pam/pam-enums";
+import { countPamRowsInOrgTree } from "../pam/pam-resource-limit-fns";
 
 export type TPamAccountTemplateWithCount = TPamAccountTemplates & { accountCount: number };
 
@@ -78,10 +79,14 @@ export const pamAccountTemplateDALFactory = (db: TDbClient) => {
       count: number;
     }[];
 
+  const countInOrgTree = (rootOrgId: string, tx?: Knex) =>
+    countPamRowsInOrgTree(tx || db, TableName.PamAccountTemplate, rootOrgId);
+
   return {
     ...orm,
     findByProjectId,
     countAccountsByTemplateId,
+    countInOrgTree,
     getTemplateRotationStats,
     findByGatewayId,
     countByGatewayIds

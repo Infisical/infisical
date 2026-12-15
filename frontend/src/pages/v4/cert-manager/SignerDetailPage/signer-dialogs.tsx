@@ -12,6 +12,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Dialog,
   DialogContent,
@@ -22,7 +23,6 @@ import {
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import FileSaver from "file-saver";
@@ -217,8 +217,8 @@ export const RevokeSignerCertificateDialog = ({
             </Alert>
           )}
           <Field label="Revocation reason">
-            <Select
-              aria-label="Revocation reason"
+            <Combobox
+              label="Revocation reason"
               options={revocationReasonsFor(signer.caType)}
               value={reason}
               onChange={(next) => setReason(next as CrlReason)}

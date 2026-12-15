@@ -62,7 +62,10 @@ export type OrgSettingsAdapter = {
     params: { kmsId: string; gcpRegion: string } | undefined
   ) => V4QueryResult<{ keys: string[] }>;
 
-  useSubOrganizations: (params: TListSubOrganizationsDTO) => V4QueryResult<TSubOrganizationPage>;
+  useSubOrganizations: (
+    params: TListSubOrganizationsDTO,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TSubOrganizationPage>;
   useCreateSubOrganization: V4Mutation<
     TCreateSubOrganizationDTO,
     { organization: TSubOrganization }

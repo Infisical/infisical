@@ -74,6 +74,7 @@ export const StrategyCard = () => {
         </Alert>
       ) : (
         <Field label="Encryption strategy">
+          {/* v4-check-ignore select-option-count -- the server lists one entry per RootKeyEncryptionStrategy, which has two */}
           <Select
             label="Encryption strategy"
             value={value}

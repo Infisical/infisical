@@ -265,7 +265,6 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
   }
 
   private initializeBot(appId: string, clientSecret: string) {
-    logger.info("Initializing Microsoft Teams bot");
     this.microsoftTeamsBot.initialize({ appId, clientSecret });
   }
 

@@ -25,7 +25,7 @@ const member = [{ role: OrgMembershipRole.Member, isTemporary: false }];
 // A root org and a sub-org the acting user administers. Identities live in memory; the listing reads are stubs.
 const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: string } = {}) => {
   const accessControl = buildAccessControl();
-  const { organizationStore, orgMembershipService, orgPermissionService } = buildOrganizations({
+  const { organizationStore, orgIdentityMembershipService, orgPermissionService } = buildOrganizations({
     ...accessControl,
     licenseService: new FakeLicenseService()
   });
@@ -73,7 +73,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
   const listing = { pageOrgMemberships: vi.fn<OrgIdentityListing["pageOrgMemberships"]>() };
   const service = new IdentityOrgMembershipService(
     orgPermissionService,
-    orgMembershipService!,
+    orgIdentityMembershipService!,
     identityService,
     accessTokenService,
     new InMemoryTransactionRunner<TOrgManagementStores>({ snapshot: () => null, restore: () => {} }, (locks) => ({
@@ -87,7 +87,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
   return {
     ...accessControl,
     service,
-    orgMembershipService: orgMembershipService!,
+    orgIdentityMembershipService: orgIdentityMembershipService!,
     identityService,
     listing,
     accessTokenService,
@@ -226,11 +226,11 @@ describe("IdentityOrgMembershipService.updateMembership", () => {
 
   test("should decide from the state read under the row lock, not the one read before", async () => {
     // Setup
-    const { service, orgMembershipService, membershipService, accessTokenService, subOrg, identity, inSubOrg } =
+    const { service, orgIdentityMembershipService, membershipService, accessTokenService, subOrg, identity, inSubOrg } =
       await arrangeMember();
-    const authorize = orgMembershipService.authorizeIdentityUpdate.bind(orgMembershipService);
+    const authorize = orgIdentityMembershipService.authorizeIdentityUpdate.bind(orgIdentityMembershipService);
     // Deactivated by a concurrent request after this one read the membership as active.
-    orgMembershipService.authorizeIdentityUpdate = async (input) => {
+    orgIdentityMembershipService.authorizeIdentityUpdate = async (input) => {
       const change = await authorize(input);
       await membershipService.changeMembership({ membershipId: change.membershipId, isActive: false });
       return change;

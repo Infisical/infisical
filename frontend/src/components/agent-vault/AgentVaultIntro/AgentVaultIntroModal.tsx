@@ -1,6 +1,5 @@
 import { ExternalLink, XIcon } from "lucide-react";
 
-import { PreviewBadge } from "@app/components/agent-vault/PreviewBadge";
 import {
   Dialog,
   DialogClose,
@@ -10,7 +9,6 @@ import {
   DialogTitle,
   IconButton
 } from "@app/components/v3";
-import { ProjectType } from "@app/hooks/api/projects/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
 const PARAGRAPHS = [
@@ -30,26 +28,15 @@ type Props = {
 
 export const AgentVaultIntroModal = ({ isOpen, onOpenChange }: Props) => (
   <Dialog open={isOpen} onOpenChange={onOpenChange}>
-    <DialogContent
-      className="max-w-xl gap-0 p-0"
-      showCloseButton={false}
-      onOpenAutoFocus={(event) => {
-        // PreviewBadge is focusable so keyboard users can reach its tooltip, which also makes it
-        // the first focusable child here. Radix would autofocus it on open and the tooltip would
-        // appear with nobody hovering, so hold focus on the dialog itself.
-        event.preventDefault();
-        (event.currentTarget as HTMLElement).focus({ preventScroll: true });
-      }}
-    >
+    <DialogContent className="max-w-xl gap-0 p-0" showCloseButton={false}>
       <img
         src="/images/agent-vault-intro.png"
         alt="An agent picks up a request from Slack and calls out through the Agent Proxy, which checks policy, brokers the credential from Agent Vault, and forwards the call to Anthropic, Sentry and GitHub."
         className="aspect-video w-full border-b border-border bg-black object-contain"
       />
       <div className="flex flex-col gap-4 p-6">
-        <DialogHeader className="flex-row items-center gap-2">
+        <DialogHeader>
           <DialogTitle>Introducing Agent Vault</DialogTitle>
-          <PreviewBadge type={ProjectType.AgentVault} />
         </DialogHeader>
         <DialogDescription className="whitespace-pre-line">
           {PARAGRAPHS.join("\n\n")}

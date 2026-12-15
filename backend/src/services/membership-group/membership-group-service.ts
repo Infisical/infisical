@@ -8,7 +8,7 @@ import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
-import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOrgGroupMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
@@ -47,7 +47,7 @@ type TMembershipGroupServiceFactoryDep = {
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
-  orgMembershipService: Pick<TOrgMembershipService, "authorizeGroupUnlink" | "within">;
+  orgGroupMembershipService: Pick<TOrgGroupMembershipService, "authorizeGroupUnlink" | "within">;
   membershipGroupDAL: TMembershipGroupDALFactory;
   approvalPolicyDAL: Pick<
     TApprovalPolicyDALFactory,
@@ -80,7 +80,7 @@ export type TMembershipGroupServiceFactory = ReturnType<typeof membershipGroupSe
 
 export const membershipGroupServiceFactory = ({
   projectMembershipService,
-  orgMembershipService,
+  orgGroupMembershipService,
   membershipGroupDAL,
   approvalPolicyDAL,
   approvalRequestDAL,
@@ -210,7 +210,7 @@ export const membershipGroupServiceFactory = ({
       )
     ).sort();
 
-    await orgMembershipService
+    await orgGroupMembershipService
       .within(sealKnexTransaction(tx))
       .unlinkGroup({ orgId, groupId, projectIds: groupProjectIds });
 
@@ -380,7 +380,7 @@ export const membershipGroupServiceFactory = ({
     if (dto.scopeData.scope === AccessScope.Project) return $deleteProjectMembership(dto, externalTx);
     const { scopeData } = dto;
 
-    const { group } = await orgMembershipService.authorizeGroupUnlink({
+    const { group } = await orgGroupMembershipService.authorizeGroupUnlink({
       actor: dto.actor,
       groupId: dto.selector.groupId
     });

@@ -377,10 +377,13 @@ const Page = () => {
   } else if (!canReadCertificate) {
     pageBody = (
       <AccessRestrictedDialog
-        requirement={{
-          action: ProjectPermissionCertificateActions.Read,
-          subject: ProjectPermissionSub.Certificates
-        }}
+        missing={[
+          {
+            action: ProjectPermissionCertificateActions.Read,
+            subject: ProjectPermissionSub.Certificates,
+            scope: "project"
+          }
+        ]}
       />
     );
   } else {
@@ -454,7 +457,9 @@ const Page = () => {
                     onClick={() =>
                       handlePopUpOpen("certificateExport", {
                         certificateId: certificate.id,
-                        serialNumber: certificate.serialNumber
+                        serialNumber: certificate.serialNumber,
+                        keyAlgorithm: certificate.keyAlgorithm,
+                        signatureAlgorithm: certificate.signatureAlgorithm
                       })
                     }
                   >
@@ -572,7 +577,8 @@ const Page = () => {
                         onClick={() =>
                           handlePopUpOpen("managePkiSyncs", {
                             certificateId: certificate.id,
-                            commonName: displayName
+                            commonName: displayName,
+                            keyAlgorithm: certificate.keyAlgorithm
                           })
                         }
                       >

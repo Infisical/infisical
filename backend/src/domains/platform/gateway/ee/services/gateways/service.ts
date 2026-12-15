@@ -68,6 +68,7 @@ export type TCreateGatewayAuthMethod =
 export type TGatewayCapabilities = {
   pkcs11?: boolean;
   pkcs11MlDsa?: boolean;
+  pkcs11MlDsaContext?: boolean;
   sessionLogMaskingBuiltInDetection?: boolean;
   clickhouseNativeProtocol?: boolean;
   azureBlobRecording?: boolean;
@@ -75,6 +76,7 @@ export type TGatewayCapabilities = {
   certificateScan?: boolean;
   windowsCertificateScan?: boolean;
   adcsKerberos?: boolean;
+  kubernetesCertificateScan?: boolean;
   supported_account_types?: string[];
 };
 
@@ -290,7 +292,7 @@ export class GatewayService implements TGatewayService {
     );
     if (appConnections.length) {
       throw new RuleViolationError({
-        message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((connection) => `'${connection.name}'`).join(", ")}. Remove the gateway from those connections before deleting it.`
+        message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((connection) => `'${connection.name}'`).join(", ")}. Remove the gateway from those connections, or select a different gateway on them, before deleting it.`
       });
     }
 

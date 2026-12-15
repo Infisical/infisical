@@ -18,8 +18,8 @@ import { getConfig } from "@app/lib/config/env";
 import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
+import { IdpMfaSignal } from "../models/idp-mfa-signal";
 import { ssoCallbackUrl } from "./helpers/sso-callback";
 import { TOidcSignInRouterDeps } from "./types";
 
@@ -87,7 +87,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
             groups,
             callbackPort,
             manageGroupMemberships: settings.manageGroupMemberships,
-            idpMfa: matchIdpMfaSignal({ kind: "oidc", claims, config: settings })
+            idpMfa: IdpMfaSignal.fromOidc({ claims, config: settings })
           })
           .then(({ newUser, ...loginResult }) => {
             if (newUser) {
@@ -165,7 +165,6 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
   await server.register(passport.initialize());
   await server.register(passport.secureSession());
 
-  // redirect to IDP for login
   server.route({
     url: "/login",
     method: "GET",
@@ -193,7 +192,6 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
           throw new RuleViolationError({ message: "Missing domain or orgSlug query parameter" });
         }
 
-        // ensure fresh session state per login attempt
         await req.session.regenerate();
 
         req.session.set<any>("oidcIdentifier", identifier);
@@ -214,7 +212,6 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
     handler: () => {}
   });
 
-  // callback route after login from IDP
   server.route({
     url: "/callback",
     method: "GET",

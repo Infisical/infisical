@@ -11,7 +11,6 @@ import { userPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getMinExpiresIn } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "@app/services/auth/auth-type";
 
 import { Session } from "../../models/session";
 import {
@@ -22,6 +21,7 @@ import {
   TSessionStores,
   TUserStore
 } from "../dependencies";
+import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "../helpers/token-payloads";
 
 export type TSessionConfig = {
   // AUTH_SECRET: signs and verifies session tokens.
@@ -103,10 +103,12 @@ export type TSessionTokenClaims = {
 
 export type TUserTokens = { access: string; refresh: string; tokenVersionId: string };
 
-// Creating a session on the caller's transaction, for the OAuth Server, which records an MCP connection with the session
-// it creates: finding sessions to reuse skips MCP connections by that record, so the two must commit together.
+// Session writes on the caller's transaction, for the OAuth Server. It records an MCP connection with the session it
+// creates: finding sessions to reuse skips MCP connections by that record, so the two must commit together. It revokes
+// a client's sessions with the change to the client that ends them.
 export type TSessionTransaction = {
   createSession(device: TSessionDevice): Promise<Session>;
+  revokeSessionsByUserAgent(userAgent: string): Promise<void>;
 };
 
 export type TSessionService = {
@@ -136,7 +138,10 @@ export type TSessionService = {
   findSession(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
   // For a caller that holds a session's id but not its user.
   findSessionById(sessionId: string, options?: TReadOptions): Promise<Session | null>;
-  listSessions(userId: string): Promise<Session[]>;
+  listSessions(
+    userId: string,
+    page: { offset: number; limit: number }
+  ): Promise<{ sessions: Session[]; totalCount: number }>;
   // Signs out the session the refresh token belongs to: its tokens stop working and the row stays.
   logout(refreshToken: string | undefined): Promise<void>;
   // Whether a session was deleted.
@@ -387,8 +392,11 @@ export class SessionService implements TSessionService {
     return this.sessionStore.findByIdForAnyUser(sessionId, options);
   }
 
-  listSessions(userId: string): Promise<Session[]> {
-    return this.sessionStore.listByUser(userId);
+  listSessions(
+    userId: string,
+    page: { offset: number; limit: number }
+  ): Promise<{ sessions: Session[]; totalCount: number }> {
+    return this.sessionStore.pageByUser(userId, page);
   }
 
   async logout(refreshToken: string | undefined): Promise<void> {
@@ -417,7 +425,10 @@ export class SessionService implements TSessionService {
   within(tx: TTransaction): TSessionTransaction {
     const runner = this.transactionRunner.within(tx);
     return {
-      createSession: (device) => runner.run(({ stores }) => stores.sessionStore.insert(device))
+      createSession: (device) => runner.run(({ stores }) => stores.sessionStore.insert(device)),
+      revokeSessionsByUserAgent: async (userAgent) => {
+        await runner.run(({ stores }) => stores.sessionStore.deleteByUserAgent(userAgent));
+      }
     };
   }
 

@@ -24,6 +24,8 @@ Select any certificate to view its details:
 | **Cryptographic** | Key algorithm, signature algorithm, fingerprints |
 | **Metadata** | Custom key-value pairs for organization and tracking |
 
+If a certificate was revoked, renewed, or deleted, the **Overview** section also shows who made the change, when, and how, such as in the UI or with Terraform.
+
 Metadata is preserved across renewals and can be used to filter the certificate list.
 
 ## Actions
@@ -155,6 +157,8 @@ Both automatic types reissue the certificate exactly as it is. To change the sub
 |--------|----------|
 | **PEM** | NGINX, Apache, Docker, load balancers — separate files for cert, chain, and key |
 | **PKCS12** | Java apps, Windows IIS, mobile apps — single encrypted file with password |
+
+Certificates with a [composite](/documentation/platform/pki/reference/pqc-algorithms) certificate anywhere in their chain export only as PEM.
 
 ## Revocation
 

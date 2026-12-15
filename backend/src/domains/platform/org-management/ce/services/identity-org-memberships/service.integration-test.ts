@@ -78,7 +78,7 @@ describe("IdentityOrgMembershipService.updateMembership on Postgres and Redis", 
     const { accessTokenService } = machineIdentities;
     const service = new IdentityOrgMembershipService(
       organizations.orgPermissionService,
-      organizations.orgMembershipService,
+      organizations.orgIdentityMembershipService,
       machineIdentities.identityService,
       accessTokenService,
       new TransactionRunner<TOrgManagementStores>(h.db, (_trx, locks) => ({ locks })),

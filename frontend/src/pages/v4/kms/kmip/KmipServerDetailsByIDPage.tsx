@@ -30,7 +30,7 @@ import { Dash } from "../../access/org/detail-parts";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { formatDateTime } from "../../access/roles";
 import { failed, toast } from "../../access/toast";
-import { AccessRestricted, EditDetailsButton, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, EditDetailsButton, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
@@ -93,7 +93,16 @@ export const KmipServerDetailsByIDPage = () => {
   if (permissionPending || (isPending && !error))
     return <Loader size="page" label="Loading KMIP server" />;
   if (!can(OrgKmipServerPermissionActions.ListKmipServers))
-    return <AccessRestricted requirement="list KMIP servers" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgKmipServerPermissionActions.ListKmipServers,
+            OrgPermissionSubjects.KmipServer
+          )
+        ]}
+      />
+    );
   if (!server) {
     const missing = !error || [400, 404].includes(errorStatus(error) ?? 0);
     return (
@@ -172,8 +181,7 @@ export const KmipServerDetailsByIDPage = () => {
                   {server.canRevoke && (
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={!canRevoke}
-                      description={canRevoke ? undefined : RESTRICTED}
+                      disabledReason={canRevoke ? undefined : RESTRICTED}
                       onSelect={() => setDialog("revoke")}
                     >
                       <Icon name="lock" />
@@ -182,8 +190,7 @@ export const KmipServerDetailsByIDPage = () => {
                   )}
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={!canDelete}
-                    description={canDelete ? undefined : RESTRICTED}
+                    disabledReason={canDelete ? undefined : RESTRICTED}
                     onSelect={() => setDialog("delete")}
                   >
                     <Icon name="trash" />

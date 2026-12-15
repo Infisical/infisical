@@ -368,6 +368,11 @@ export const orgDemo: OrgAdapter = {
     return id;
   }),
   useOrganization: () => ({ data: organization.use(), isPending: false, error: null }),
+  useOrganizationsWithSubOrgs: () => ({
+    data: [{ ...organization.use(), subOrganizations: [] }],
+    isPending: false,
+    error: null
+  }),
   useProductStats: () => ({ data: productStats(), isPending: false, error: null }),
   useUpdateOrganization: fixtureMutation(
     ({ orgId, name, slug, defaultMembershipRoleSlug, ...rest }) => {

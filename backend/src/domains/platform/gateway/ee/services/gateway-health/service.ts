@@ -134,7 +134,8 @@ export class GatewayHealthService implements TGatewayHealthService {
   }
 
   // The org's admins whose own membership is not an invitation, active or not, ghosts left out: who the legacy alert
-  // reached.
+  // reached. Access Control also skips a null status, which a user's org membership never has (the legacy
+  // org_memberships.status was NOT NULL and was copied over).
   private async listNotifiableAdminUserIds(orgId: string): Promise<string[]> {
     const assignments = await this.membershipService.listUserRoleAssignmentsInOrgs({
       orgIds: [orgId],

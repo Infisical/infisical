@@ -280,7 +280,7 @@ describe("SamlService.updateConfig", () => {
 
     // Assert
     await expect(result).rejects.toThrow(
-      "Cannot enable SAML SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable SAML SSO."
+      "You cannot enable SAML SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable SAML SSO."
     );
   });
 

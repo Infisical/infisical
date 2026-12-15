@@ -100,7 +100,7 @@ const EabCredentials = ({
             size="sm"
             icon={credentials ? "eye-off" : "eye"}
             loading={action === "reveal"}
-            disabled={action === "rotate"}
+            disabledReason={action === "rotate" ? "Wait for the rotation to finish" : undefined}
             onClick={onReveal}
           >
             {credentials ? "Hide" : "Reveal"}
@@ -110,7 +110,7 @@ const EabCredentials = ({
             size="sm"
             icon="sync"
             loading={action === "rotate"}
-            disabled={action === "reveal"}
+            disabledReason={action === "reveal" ? "Wait for the credentials to load" : undefined}
             onClick={onRotate}
           >
             Rotate

@@ -3,10 +3,10 @@ import { FastifyRequest } from "fastify";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 
-import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
+import type { TMcpAccessService, TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { MCP_ENDPOINT_PATH } from "@app/lib/auth/oauth";
+import { MCP_ENDPOINT_PATH, MCP_SERVER_URL_METADATA_PATH } from "@app/lib/auth/oauth";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import { ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
 import { mcpLimit, publicJwksLimit } from "@app/server/config/rateLimiter";
@@ -15,7 +15,11 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { createMcpServer } from "./mcp-server";
 
 export type TMcpRouterDeps = {
-  oauthAuthorizationService: Pick<TOauthAuthorizationService, "getServerUrls" | "assertOrgMcpAccess">;
+  oauthAuthorizationService: Pick<
+    TOauthAuthorizationService,
+    "getServerUrls" | "isMcpResource" | "getMcpResourceMetadataUrl"
+  >;
+  mcpAccessService: Pick<TMcpAccessService, "assertOrgMcpAccess">;
   sessionService: Pick<TSessionService, "markSessionUsed">;
 };
 
@@ -30,39 +34,52 @@ const $toWebRequest = (req: FastifyRequest, url: string) => {
   return new Request(url, { method: req.method, headers });
 };
 
-// RFC 9728 metadata naming the server that issues tokens for the MCP endpoint. Registered at the root: clients look
-// for it there by putting the well-known path in front of the endpoint's path, without waiting for a 401 to point to it.
+// RFC 9728 metadata naming the server that issues tokens for the MCP endpoint, one document per address. The one for
+// SITE_URL/api/mcp is at the root: clients look for it there by putting the well-known path in front of the endpoint's
+// path, without waiting for a 401 to point to it.
 export const registerMcpResourceMetadataRouter = async (
   server: FastifyZodProvider,
   { oauthAuthorizationService }: Pick<TMcpRouterDeps, "oauthAuthorizationService">
 ) => {
-  server.route({
-    method: "GET",
-    url: MCP_ENDPOINT_PATH,
-    config: {
-      rateLimit: publicJwksLimit
-    },
-    schema: {
+  const documents = [
+    {
+      url: MCP_ENDPOINT_PATH,
       operationId: "getMcpProtectedResourceMetadata",
-      hide: true,
-      response: {
-        200: z.object({
-          resource: z.string(),
-          authorization_servers: z.string().array(),
-          scopes_supported: z.string().array(),
-          bearer_methods_supported: z.string().array()
-        })
-      }
+      getResource: () => oauthAuthorizationService.getServerUrls().siteMcpResource
     },
-    handler: () => {
-      const { issuer, mcpResource } = oauthAuthorizationService.getServerUrls();
-      return {
-        resource: mcpResource,
-        authorization_servers: [issuer],
+    {
+      url: MCP_SERVER_URL_METADATA_PATH,
+      operationId: "getMcpServerUrlProtectedResourceMetadata",
+      getResource: () => oauthAuthorizationService.getServerUrls().mcpResource
+    }
+  ];
+
+  documents.forEach(({ url, operationId, getResource }) => {
+    server.route({
+      method: "GET",
+      url,
+      config: {
+        rateLimit: publicJwksLimit
+      },
+      schema: {
+        operationId,
+        hide: true,
+        response: {
+          200: z.object({
+            resource: z.string(),
+            authorization_servers: z.string().array(),
+            scopes_supported: z.string().array(),
+            bearer_methods_supported: z.string().array()
+          })
+        }
+      },
+      handler: () => ({
+        resource: getResource(),
+        authorization_servers: [oauthAuthorizationService.getServerUrls().issuer],
         scopes_supported: Object.values(OauthScope),
         bearer_methods_supported: ["header"]
-      };
-    }
+      })
+    });
   });
 };
 
@@ -70,7 +87,7 @@ export const registerMcpResourceMetadataRouter = async (
 // URL and the SDK validates it. Each request is served by a fresh server, so any instance can answer any request.
 export const registerMcpRouter = async (
   server: FastifyZodProvider,
-  { oauthAuthorizationService, sessionService }: TMcpRouterDeps
+  { oauthAuthorizationService, mcpAccessService, sessionService }: TMcpRouterDeps
 ) => {
   server.route({
     // GET and DELETE are the old protocol's session operations; the SDK answers them with 405.
@@ -92,11 +109,11 @@ export const registerMcpRouter = async (
       throw error;
     },
     // Tells a client where to sign in (RFC 9728), whichever check refused the request.
-    onSend: async (_req, res, payload) => {
+    onSend: async (req, res, payload) => {
       if (res.statusCode === 401) {
         void res.header(
           "WWW-Authenticate",
-          `Bearer resource_metadata="${oauthAuthorizationService.getServerUrls().mcpResourceMetadata}"`
+          `Bearer resource_metadata="${oauthAuthorizationService.getMcpResourceMetadataUrl(req.host)}"`
         );
       }
       return payload;
@@ -112,8 +129,7 @@ export const registerMcpRouter = async (
       }
 
       const { aud, scopes = [] } = req.auth.token;
-      const { mcpResource } = oauthAuthorizationService.getServerUrls();
-      if (aud !== mcpResource) {
+      if (!aud || !oauthAuthorizationService.isMcpResource(aud)) {
         throw new UnauthorizedError({
           message: "This token was not issued for the Infisical MCP server. Reconnect your MCP client to sign in again."
         });
@@ -122,13 +138,13 @@ export const registerMcpRouter = async (
       // The response is read whole before it is sent, which only works because nothing stays open: every reply ends with
       // its result, and the one long-lived stream, a subscriptions/listen request, is refused straight away.
       const mcpHandler = createMcpHandler(
-        () => createMcpServer(server, req, scopes, { oauthAuthorizationService, sessionService }),
+        () => createMcpServer(server, req, scopes, { mcpAccessService, sessionService }),
         {
           maxSubscriptions: 0
         }
       );
       try {
-        const response = await mcpHandler.fetch($toWebRequest(req, mcpResource), { parsedBody: req.body });
+        const response = await mcpHandler.fetch($toWebRequest(req, aud), { parsedBody: req.body });
         response.headers.forEach((value, name) => {
           void res.header(name, value);
         });

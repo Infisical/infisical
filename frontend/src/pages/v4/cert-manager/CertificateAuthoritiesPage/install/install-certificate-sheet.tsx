@@ -18,6 +18,8 @@ import {
 import { Heading } from "@infisical/cipher/ui/text";
 
 import { ExternalCertificateAuthoritiesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
+import { CaType } from "@app/hooks/api/ca/enums";
+import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 
 import { ProviderIcon } from "../../../components/provider-icon";
 import { useV4Adapter } from "../../../data/adapters";
@@ -100,10 +102,12 @@ type Step = "method" | "integration" | "form";
 const MethodPicker = ({
   method,
   locked,
+  unavailable,
   onPick
 }: {
   method?: Method;
   locked: Partial<Record<Method, boolean>>;
+  unavailable: Partial<Record<Method, string>>;
   onPick: (method: Method) => void;
 }) => (
   <RadioGroup
@@ -111,24 +115,28 @@ const MethodPicker = ({
     value={method ?? ""}
     onValueChange={(next) => onPick(next as Method)}
   >
-    {METHODS.map((entry) => (
-      <RadioGroupCard
-        key={entry.value}
-        value={entry.value}
-        media={<Icon name={entry.icon} />}
-        title={
-          <Inline gap={8} align="center">
-            {entry.name}
-            {locked[entry.value] && (
-              <Badge size="sm" tone="info">
-                Enterprise
-              </Badge>
-            )}
-          </Inline>
-        }
-        description={entry.description}
-      />
-    ))}
+    {METHODS.map((entry) => {
+      const unavailableReason = unavailable[entry.value];
+      return (
+        <RadioGroupCard
+          key={entry.value}
+          value={entry.value}
+          disabled={Boolean(unavailableReason)}
+          media={<Icon name={entry.icon} />}
+          title={
+            <Inline gap={8} align="center">
+              {entry.name}
+              {locked[entry.value] && (
+                <Badge size="sm" tone="info">
+                  Enterprise
+                </Badge>
+              )}
+            </Inline>
+          }
+          description={unavailableReason ?? entry.description}
+        />
+      );
+    })}
   </RadioGroup>
 );
 
@@ -182,7 +190,11 @@ const ChosenMethod = ({
           {chosenIntegration?.name ?? chosenMethod?.name}
         </Heading>
       </Inline>
-      <Button variant="link" disabled={pending} onClick={onRestart}>
+      <Button
+        variant="link"
+        disabledReason={pending ? "Wait for the install to finish" : undefined}
+        onClick={onRestart}
+      >
         Change method
       </Button>
     </Inline>
@@ -248,20 +260,31 @@ const InstallFlow = ({
   onClose: () => void;
 }) => {
   const { orgId, projectId } = useCaScope();
-  const { data: plan } = useV4Adapter("certificateAuthorities").useCaPlan(orgId);
+  const adapter = useV4Adapter("certificateAuthorities");
+  const { data: plan } = adapter.useCaPlan(orgId);
+  const { data: ca } = adapter.useCa({ caId, type: CaType.INTERNAL });
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const formId = useId();
   const [step, setStep] = useState<Step>("method");
   const [method, setMethod] = useState<Method>();
   const [integration, setIntegration] = useState<Integration>();
   const [pending, setPending] = useState(false);
+  const isCompositeCa = Boolean(
+    ca?.type === CaType.INTERNAL && isCompositeAlgorithm(ca.configuration.keyAlgorithm)
+  );
   const locked: Partial<Record<Method, boolean>> = {
     manual: !plan?.pkiExternalIntermediateCa,
     automated: !plan?.pkiEnterpriseCaIntegrations
   };
+  const unavailable: Partial<Record<Method, string>> = {
+    automated: isCompositeCa
+      ? "External CA providers can't sign composite certificates. Use Infisical CA or Manual."
+      : undefined
+  };
   const Form = formFor(method, integration);
 
   const pick = (next: Method) => {
+    if (unavailable[next]) return;
     if (!locked[next]) {
       setMethod(next);
       return;
@@ -305,7 +328,14 @@ const InstallFlow = ({
             )}
           </SheetHeader>
           <SheetBody>
-            {step === "method" && <MethodPicker method={method} locked={locked} onPick={pick} />}
+            {step === "method" && (
+              <MethodPicker
+                method={method}
+                locked={locked}
+                unavailable={unavailable}
+                onPick={pick}
+              />
+            )}
             {step === "integration" && (
               <IntegrationPicker integration={integration} onPick={setIntegration} />
             )}
@@ -347,7 +377,11 @@ const InstallFlow = ({
                 Back
               </Button>
             ) : (
-              <Button variant="outline" disabled={pending} onClick={requestDiscard}>
+              <Button
+                variant="outline"
+                disabledReason={pending ? "Wait for the install to finish" : undefined}
+                onClick={requestDiscard}
+              >
                 Cancel
               </Button>
             )}

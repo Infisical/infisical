@@ -1,7 +1,7 @@
 import { FastifyReply } from "fastify";
 
+import { ProviderAuthResult, TProviderAuthCallback } from "@app/domains/platform/user-accounts/ce/module";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
-import { ProviderAuthResult, TProviderAuthCallback } from "@app/services/auth/auth-type";
 
 // Where a finished SSO sign-in sends the browser: org selection with a new session, whose cookies this sets, or SSO
 // sign-up with its token. Null for any other result, which each router refuses in its own way.

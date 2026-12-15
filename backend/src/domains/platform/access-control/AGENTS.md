@@ -50,7 +50,11 @@ permission from what Access Control returns.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
   renames it and replaces its org role, and reads an org's groups: through its org membership (`findOrgGroup`,
   `listOrgGroups`, a root org's linked groups included), or only the groups the org owns, from `groups` alone
-  (`listOwnGroups`, `findOwnGroup`, and `within(tx).findOwnGroup` / `findOwnGroupByName` for SCIM). `GroupStore` has
+  (`listOwnGroups`, `findOwnGroup`, and `within(tx).findOwnGroup` / `findOwnGroupByName` for SCIM). They return the
+  `Group` model (`ce/models/group.ts`), which owns the group's rules: ask `group.isOwnedBy(orgId)` instead of comparing
+  `orgId`, pass no slug to `createGroup` to have one derived, and never slugify a renamed slug yourself (`Group.rename`
+  does). `listOrgGroups` returns one `TOrgGroupRoleEntry` (`{ group, role, roleId }`) per role, and
+  `groupService.findGroupsByIds` / `findUserGroupsInOrg` return `Group` too. `GroupStore` has
   no in-memory double; `testing/own-groups-contract.ts` runs the own-group reads on `InMemoryGroupManagementService`
   and on Postgres. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use
@@ -147,8 +151,7 @@ permission from what Access Control returns.
   `listUserRoleAssignmentsInOrgs` (the users holding a role on their own org row; Federation's SCIM token expiry
   notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
   the OAuth Server's MCP connections), and in a caller's transaction
-  `within(tx).countAcceptedUserOrgs` (the one-org-per-creator limit) and `findUsersWithAnyMembership` (the orphan
-  sweep). Return ids and let the caller ask the owning domain about the rest (ghosts, org rows). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
+  `within(tx).countAcceptedUserOrgs` (the one-org-per-creator limit). Return ids and let the caller ask the owning domain about the rest (ghosts, org rows). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
   membership in the org.
 - **Sign-in columns** on the user's own org membership: `membershipService.recordUserLogin` (last login method and
   time) and `acceptUserInvitation` (invited to accepted, or any status to accepted when not `onlyIfInvited`). Both are

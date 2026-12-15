@@ -192,7 +192,7 @@ export const ChangeRoleDialog = ({
             type="submit"
             form="change-product-role"
             loading={pending}
-            disabled={!member || role === member.role}
+            disabledReason={member && role === member.role ? "Already the current role" : undefined}
           >
             Save
           </Button>

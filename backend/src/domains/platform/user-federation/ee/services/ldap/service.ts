@@ -1,6 +1,5 @@
-import { OrganizationActionScope, TLdapConfigs, TLdapGroupMaps } from "@app/db/schemas";
+import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -14,21 +13,20 @@ import {
 import { isPatchValueChanged } from "@app/lib/fn/undefined";
 import { SsoProvider } from "@app/lib/types";
 
-import { LdapConfig } from "../../models/ldap-config";
-import { LdapGroupMap } from "../../models/ldap-group-map";
+import { LdapConfig, TLdapConfigRecord } from "../../models/ldap-config";
+import { LdapGroupMap, TLdapGroupMapRecord } from "../../models/ldap-group-map";
 import {
   SsoConfigChange,
   TLdapClient,
   TLdapConfigStore,
   TLdapGroupMapStore,
   TLdapGroupMapWithGroup,
-  TLdapServer,
-  TSsoConfigMetrics
+  TLdapServer
 } from "../dependencies";
 import { decryptLdapServer } from "../helpers/ldap-server";
 import { orgCipher } from "../helpers/org-cipher";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
-import { SsoConfigWrites } from "../helpers/sso-config-writes";
+import { SsoConfigLifecycle, TSsoConfigProvider } from "../helpers/sso-config-lifecycle";
 
 export type TLdapConfigInput = {
   isActive: boolean;
@@ -46,7 +44,7 @@ export type TLdapConfigInput = {
 };
 
 // The stored row, with the org's name for the audit log.
-export type TLdapConfigResult = TLdapConfigs & { organizationName: string };
+export type TLdapConfigResult = TLdapConfigRecord & { organizationName: string };
 
 // What an admin sees: the settings decrypted, without the client key.
 export type TLdapConfigView = {
@@ -67,7 +65,7 @@ export type TLdapConfigView = {
   hasClientKeyCertificate: boolean;
 };
 
-export type TLdapGroupMapResult = TLdapGroupMaps & { groupSlug: string; organizationName: string };
+export type TLdapGroupMapResult = TLdapGroupMapRecord & { groupSlug: string; organizationName: string };
 
 export type TLdapService = {
   getConfig(actor: TActorContext): Promise<TLdapConfigView>;
@@ -100,8 +98,25 @@ export type TLdapService = {
 const configNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `LDAP configuration for organization with ID '${orgId}' not found` });
 
-const orgNotFound = (orgId: string) =>
-  new EntityNotFoundError({ message: `Could not find organization with ID "${orgId}"` });
+const LDAP_CONFIG: TSsoConfigProvider<LdapConfig> = {
+  method: SsoProvider.Ldap,
+  planFeature: PlanFeature.Ldap,
+  planRestriction: {
+    [SsoConfigChange.Create]:
+      "Failed to create LDAP configuration due to plan restriction. Upgrade plan to create LDAP configuration.",
+    [SsoConfigChange.Update]:
+      "Failed to update LDAP configuration due to plan restriction. Upgrade plan to update LDAP configuration."
+  },
+  permissions: {
+    [SsoConfigChange.Create]: { action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Ldap },
+    [SsoConfigChange.Update]: { action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Ldap },
+    [SsoConfigChange.Delete]: { action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.Ldap }
+  },
+  configNotFound,
+  orgNotFound: (orgId) => new EntityNotFoundError({ message: `Could not find organization with ID "${orgId}"` }),
+  checksGoogleSsoBeforeConfigLookup: true,
+  store: (stores) => stores.ldapConfigStore
+};
 
 const configInOrgNotFound = (ldapConfigId: string, orgId: string) =>
   new EntityNotFoundError({
@@ -110,9 +125,6 @@ const configInOrgNotFound = (ldapConfigId: string, orgId: string) =>
 
 const orgLdapNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `Failed to find organization LDAP data in organization with ID '${orgId}'` });
-
-const GOOGLE_SSO_ENFORCED =
-  "You cannot enable LDAP SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable LDAP SSO.";
 
 const CONNECTION_FAILED =
   "Failed to establish connection to LDAP directory. Please verify that your credentials are correct.";
@@ -126,9 +138,8 @@ export class LdapService implements TLdapService {
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly groupManagementService: TGroupManagementService,
     private readonly guards: SsoConfigGuards,
-    private readonly metrics: TSsoConfigMetrics,
     private readonly ldapClient: Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">,
-    private readonly configWrites: SsoConfigWrites,
+    private readonly lifecycle: SsoConfigLifecycle,
     private readonly groupService: Pick<TGroupService, "findGroupsByIds">
   ) {}
 
@@ -160,7 +171,7 @@ export class LdapService implements TLdapService {
     };
   }
 
-  async createConfig({
+  createConfig({
     actor,
     bindDN,
     bindPass,
@@ -170,46 +181,37 @@ export class LdapService implements TLdapService {
     ...settings
   }: { actor: TActorContext } & TLdapConfigInput): Promise<TLdapConfigResult> {
     const orgId = actor.org.id;
-    await this.assertAllowed(actor, OrgPermissionActions.Create);
-    (await this.licenseService.getPlan(orgId)).assert(
-      PlanFeature.Ldap,
-      "Failed to create LDAP configuration due to plan restriction. Upgrade plan to create LDAP configuration."
-    );
+    return this.lifecycle.create(LDAP_CONFIG, actor, {
+      isActive: settings.isActive,
+      build: async () => {
+        await this.ldapClient.assertUrlAllowed(settings.url);
 
-    const org = await this.guards.findOrg(orgId);
-    if (!org) throw orgNotFound(orgId);
-    await this.guards.assertVerifiedEmailDomain(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
-    if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Ldap);
-    await this.ldapClient.assertUrlAllowed(settings.url);
+        const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
+        const config = LdapConfig.create({
+          orgId,
+          ...settings,
+          encryptedLdapBindDN: encrypt(bindDN),
+          encryptedLdapBindPass: encrypt(bindPass),
+          encryptedLdapCaCertificate: encrypt(caCert),
+          encryptedLdapClientCertificate: clientCertificate ? encrypt(clientCertificate) : null,
+          encryptedLdapClientKeyCertificate: clientKeyCertificate ? encrypt(clientKeyCertificate) : null
+        });
 
-    const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
-    const config = LdapConfig.create({
-      orgId,
-      ...settings,
-      encryptedLdapBindDN: encrypt(bindDN),
-      encryptedLdapBindPass: encrypt(bindPass),
-      encryptedLdapCaCertificate: encrypt(caCert),
-      encryptedLdapClientCertificate: clientCertificate ? encrypt(clientCertificate) : null,
-      encryptedLdapClientKeyCertificate: clientKeyCertificate ? encrypt(clientKeyCertificate) : null
+        const isConnected = await this.ldapClient.testConnection({
+          url: settings.url,
+          bindDN,
+          bindPass,
+          caCert,
+          clientCertificate,
+          clientKeyCertificate
+        });
+        if (!isConnected) throw new RuleViolationError({ message: CONNECTION_FAILED });
+        return config;
+      }
     });
-
-    const isConnected = await this.ldapClient.testConnection({
-      url: settings.url,
-      bindDN,
-      bindPass,
-      caCert,
-      clientCertificate,
-      clientKeyCertificate
-    });
-    if (!isConnected) throw new RuleViolationError({ message: CONNECTION_FAILED });
-
-    const created = await this.ldapConfigStore.insert(config);
-    this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Create, orgId });
-    return { ...created.toJSON(), organizationName: org.name };
   }
 
-  async updateConfig({
+  updateConfig({
     actor,
     bindDN,
     bindPass,
@@ -221,88 +223,61 @@ export class LdapService implements TLdapService {
     TLdapConfigResult & { ssoEnforcementDisabled: boolean }
   > {
     const orgId = actor.org.id;
-    await this.assertAllowed(actor, OrgPermissionActions.Edit);
-    (await this.licenseService.getPlan(orgId)).assert(
-      PlanFeature.Ldap,
-      "Failed to update LDAP configuration due to plan restriction. Upgrade plan to update LDAP configuration."
-    );
+    return this.lifecycle.update(LDAP_CONFIG, actor, {
+      isActive: settings.isActive,
+      reconfigure: async (config, { org }) => {
+        if (settings.url) await this.ldapClient.assertUrlAllowed(settings.url);
 
-    const org = await this.guards.findOrg(orgId);
-    if (!org) throw orgNotFound(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
+        const current = await decryptLdapServer(this.kmsDataKeyService, config);
+        const { encrypt, encryptOptional } = await orgCipher(this.kmsDataKeyService, orgId);
+        // An empty client certificate or key removes it.
+        const encryptOrRemove = (value: string) => (value ? encrypt(value) : null);
+        const credentialsChanged = (
+          [
+            [bindDN, current.bindDN],
+            [bindPass, current.bindPass],
+            [caCert, current.caCert],
+            [clientCertificate, current.clientCertificate],
+            [clientKeyCertificate, current.clientKeyCertificate]
+          ] as [string | undefined, string][]
+        ).some(([next, now]) => isPatchValueChanged(next, now));
+        const change = config.reconfigure(
+          {
+            ...settings,
+            encryptedLdapBindDN: encryptOptional(bindDN),
+            encryptedLdapBindPass: encryptOptional(bindPass),
+            encryptedLdapCaCertificate: encryptOptional(caCert),
+            encryptedLdapClientCertificate:
+              clientCertificate === undefined ? undefined : encryptOrRemove(clientCertificate),
+            encryptedLdapClientKeyCertificate:
+              clientKeyCertificate === undefined ? undefined : encryptOrRemove(clientKeyCertificate)
+          },
+          { credentialsChanged }
+        );
+        // Turning enforcement off changes an SSO setting, so it needs the permission that guards that setting.
+        if (change.enforcementMustBeDisabled && org.ssoSettings.isSsoEnforced) await this.assertSsoEditAllowed(actor);
+        const server: TLdapServer = {
+          url: config.url,
+          bindDN: bindDN ?? current.bindDN,
+          bindPass: bindPass ?? current.bindPass,
+          caCert: caCert ?? current.caCert,
+          clientCertificate: clientCertificate ?? current.clientCertificate,
+          clientKeyCertificate: clientKeyCertificate ?? current.clientKeyCertificate
+        };
 
-    // The primary: the write below is built from this read, and a replica may lag the last write.
-    const config = await this.ldapConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
-    if (!config) throw configNotFound(orgId);
-    if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Ldap);
-    if (settings.url) await this.ldapClient.assertUrlAllowed(settings.url);
-
-    const current = await decryptLdapServer(this.kmsDataKeyService, config);
-    const { encrypt, encryptOptional } = await orgCipher(this.kmsDataKeyService, orgId);
-    // An empty client certificate or key removes it.
-    const encryptOrRemove = (value: string) => (value ? encrypt(value) : null);
-    const credentialsChanged = (
-      [
-        [bindDN, current.bindDN],
-        [bindPass, current.bindPass],
-        [caCert, current.caCert],
-        [clientCertificate, current.clientCertificate],
-        [clientKeyCertificate, current.clientKeyCertificate]
-      ] as [string | undefined, string][]
-    ).some(([next, now]) => isPatchValueChanged(next, now));
-    const { enforcementMustBeDisabled } = config.reconfigure(
-      {
-        ...settings,
-        encryptedLdapBindDN: encryptOptional(bindDN),
-        encryptedLdapBindPass: encryptOptional(bindPass),
-        encryptedLdapCaCertificate: encryptOptional(caCert),
-        encryptedLdapClientCertificate:
-          clientCertificate === undefined ? undefined : encryptOrRemove(clientCertificate),
-        encryptedLdapClientKeyCertificate:
-          clientKeyCertificate === undefined ? undefined : encryptOrRemove(clientKeyCertificate)
-      },
-      { credentialsChanged }
-    );
-    // Turning enforcement off changes an SSO setting, so it needs the permission that guards that setting.
-    if (enforcementMustBeDisabled && org.isSsoEnforced) await this.assertSsoEditAllowed(actor);
-    const server: TLdapServer = {
-      url: config.url,
-      bindDN: bindDN ?? current.bindDN,
-      bindPass: bindPass ?? current.bindPass,
-      caCert: caCert ?? current.caCert,
-      clientCertificate: clientCertificate ?? current.clientCertificate,
-      clientKeyCertificate: clientKeyCertificate ?? current.clientKeyCertificate
-    };
-
-    // Bound before the write, so a slow directory never holds a pooled connection open in a transaction.
-    if (!(await this.ldapClient.testConnection(server))) throw new RuleViolationError({ message: CONNECTION_FAILED });
-    // Enforcement requires a working sign-in; leaving it on after the connection changed could lock members out.
-    const { saved, ssoEnforcementDisabled } = await this.configWrites.save(orgId, enforcementMustBeDisabled, (stores) =>
-      stores.ldapConfigStore.saveConfiguration(config)
-    );
-    if (!saved) throw configNotFound(orgId);
-
-    this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Update, orgId });
-    return { ...saved.toJSON(), organizationName: org.name, ssoEnforcementDisabled };
+        // Bound before the write, so a slow directory never holds a pooled connection open in a transaction.
+        if (!(await this.ldapClient.testConnection(server))) {
+          throw new RuleViolationError({ message: CONNECTION_FAILED });
+        }
+        return change;
+      }
+    });
   }
 
-  async deleteConfig(actor: TActorContext): Promise<TLdapConfigResult> {
-    const orgId = actor.org.id;
-    await this.assertAllowed(actor, OrgPermissionActions.Delete);
-
-    // The primary: the write below is built from this read, and a replica may lag the last write.
-    const config = await this.ldapConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
-    if (!config) throw configNotFound(orgId);
-    const org = await this.guards.findOrg(orgId);
-    if (config.isActive && org?.isSsoEnforced) await this.assertSsoEditAllowed(actor);
-
-    const deleted = await this.configWrites.delete(orgId, config.isActive, (stores) =>
-      stores.ldapConfigStore.delete(config.id)
-    );
-    if (!deleted) throw configNotFound(orgId);
-
-    this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Delete, orgId });
-    return { ...deleted.toJSON(), organizationName: org?.name ?? "" };
+  deleteConfig(actor: TActorContext): Promise<TLdapConfigResult> {
+    return this.lifecycle.delete(LDAP_CONFIG, actor, async (config, org) => {
+      if (config.isActive && org?.ssoSettings.isSsoEnforced) await this.assertSsoEditAllowed(actor);
+    });
   }
 
   async listGroupMaps({
@@ -449,7 +424,7 @@ export class LdapService implements TLdapService {
 
   // A group the org owns, not one a sub-org links from its root.
   private async findOwnGroup(orgId: string, matches: (group: { id: string; slug: string }) => boolean) {
-    const groups = await this.groupManagementService.listOrgGroups(orgId);
-    return groups.find((group) => group.orgId === orgId && matches(group)) ?? null;
+    const entries = await this.groupManagementService.listOrgGroups(orgId);
+    return entries.find(({ group }) => group.isOwnedBy(orgId) && matches(group))?.group ?? null;
   }
 }

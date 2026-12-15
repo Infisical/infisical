@@ -140,8 +140,38 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       });
 
       // Assert
-      expect(firstPage.map((token) => token.name)).toEqual(["renamed"]);
-      expect(all.map((token) => token.name)).toEqual(["renamed", "newer"]);
+      expect(firstPage.tokens.map((token) => token.name)).toEqual(["renamed"]);
+      expect(firstPage.totalCount).toBe(2);
+      expect(all.tokens.map((token) => token.name)).toEqual(["renamed", "newer"]);
+      expect(all.totalCount).toBe(2);
+    });
+
+    test("should page through tokens that share an updatedAt without repeating or dropping one", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const sameTime = new Date(Date.now() - 60_000);
+      const inserted = Array.from({ length: 5 }, () =>
+        AccessToken.restore({
+          ...issue(identity.id, TOKEN_AUTH, null).toJSON(),
+          createdAt: sameTime,
+          updatedAt: sameTime
+        })
+      );
+      await Promise.all(inserted.map((token) => accessTokenStore.insert(token)));
+
+      // Action
+      const pages = await Promise.all(
+        [0, 2, 4].map((offset) =>
+          accessTokenStore.listForAuthMethod({ identityId: identity.id, authMethod: TOKEN_AUTH, offset, limit: 2 })
+        )
+      );
+
+      // Assert
+      const paged = pages.flatMap((page) => page.tokens.map((token) => token.id));
+      expect(paged).toHaveLength(5);
+      expect(new Set(paged)).toEqual(new Set(inserted.map((token) => token.id)));
+      expect(pages.map((page) => page.totalCount)).toEqual([5, 5, 5]);
     });
 
     test("should write a token's name and revoked flag and return the stored row", async () => {

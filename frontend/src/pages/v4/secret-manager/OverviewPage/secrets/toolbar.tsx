@@ -94,9 +94,7 @@ export function ResourceFilterMenu({
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Tags</DropdownMenuLabel>
         {tags.length === 0 && (
-          <DropdownMenuItem disabled description="No tags in this project">
-            No tags
-          </DropdownMenuItem>
+          <DropdownMenuItem disabledReason="No tags in this project">No tags</DropdownMenuItem>
         )}
         {tags.map((tag) => (
           <DropdownMenuCheckboxItem
@@ -109,8 +107,8 @@ export function ResourceFilterMenu({
         ))}
         {tags.length > 0 && (
           <DropdownMenuItem
-            disabled={!selectedTags.length}
-            description={selectedTags.length ? undefined : "No tag filters set"}
+            disabledReason={selectedTags.length ? undefined : "No tag filters set"}
+
             onSelect={onClearTags}
           >
             <Icon name="x" />
@@ -125,24 +123,26 @@ export function ResourceFilterMenu({
 type HeaderEnvironment = { value: string; label: string };
 
 export function EnvironmentItems({
+  label = "Environment",
   environments,
   blockOf,
   onSelect
 }: {
+  label?: string;
   environments: HeaderEnvironment[];
   blockOf?: (environment: string) => string | undefined;
   onSelect: (environment: HeaderEnvironment) => void;
 }) {
   return (
     <>
-      <DropdownMenuLabel>Environment</DropdownMenuLabel>
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
       {environments.map((environment) => {
         const block = blockOf?.(environment.value);
         return (
           <DropdownMenuItem
             key={environment.value}
-            disabled={Boolean(block)}
-            description={block}
+            disabledReason={block}
+
             onSelect={() => onSelect(environment)}
           >
             {environment.label}
@@ -170,6 +170,7 @@ export const environmentChoice = (
 
 export function EnvironmentMenuItem({
   label,
+  environmentsLabel,
   icon,
   environments,
   disabledReason,
@@ -177,6 +178,7 @@ export function EnvironmentMenuItem({
   onSelect
 }: {
   label: string;
+  environmentsLabel?: string;
   icon: ReactNode;
   environments: HeaderEnvironment[];
   disabledReason?: string;
@@ -187,8 +189,8 @@ export function EnvironmentMenuItem({
   if (reason || environments.length === 1)
     return (
       <DropdownMenuItem
-        disabled={Boolean(reason)}
-        description={reason}
+        disabledReason={reason}
+
         onSelect={() => onSelect(environments[0])}
       >
         {icon}
@@ -202,7 +204,12 @@ export function EnvironmentMenuItem({
         {label}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
-        <EnvironmentItems environments={environments} blockOf={blockOf} onSelect={onSelect} />
+        <EnvironmentItems
+          label={environmentsLabel}
+          environments={environments}
+          blockOf={blockOf}
+          onSelect={onSelect}
+        />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
@@ -284,8 +291,7 @@ export function ExportMenu({
               ) : (
                 <DropdownMenuItem
                   key={environment.value}
-                  disabled
-                  description="No secrets in this folder"
+                  disabledReason="No secrets in this folder"
                 >
                   {environment.label}
                 </DropdownMenuItem>
@@ -332,11 +338,7 @@ export function AddNewMenu({
   const item = (kind: ResourceKind, label: string, icon: ReactNode) => {
     const reason = writeBlock ?? accessBlocks[kind];
     return (
-      <DropdownMenuItem
-        disabled={Boolean(reason)}
-        description={reason}
-        onSelect={() => onAdd(kind)}
-      >
+      <DropdownMenuItem disabledReason={reason} onSelect={() => onAdd(kind)}>
         {icon}
         {label}
       </DropdownMenuItem>
@@ -356,23 +358,24 @@ export function AddNewMenu({
         {item("secret", "New secret", <ResourceKindIcon kind="secret" />)}
         {item("folder", "New folder", <ResourceKindIcon kind="folder" />)}
         <DropdownMenuItem
-          disabled={Boolean(writeBlock ?? accessBlocks.upload)}
-          description={writeBlock ?? accessBlocks.upload}
+          disabledReason={writeBlock ?? accessBlocks.upload}
+
           onSelect={onUpload}
         >
           <Icon name="upload" />
           Upload secrets
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Advanced</DropdownMenuLabel>
         <EnvironmentMenuItem
           label="Import secrets"
+          environmentsLabel="Import into"
           icon={<ResourceKindIcon kind="import" />}
           environments={environments}
           disabledReason={writeBlock ?? accessBlocks.import}
           blockOf={(environment) => environmentBlockOf("import", environment)}
           onSelect={(environment) => onAdd("import", environment.value)}
         />
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Advanced</DropdownMenuLabel>
         {item("dynamic", "Add dynamic secret", <ResourceKindIcon kind="dynamic" />)}
         {item("rotation", "Add secret rotation", <ResourceKindIcon kind="rotation" />)}
         <DropdownMenuItem onSelect={onAddProxiedService}>
@@ -387,16 +390,16 @@ export function AddNewMenu({
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuItem
-              disabled={Boolean(accessBlocks.copy ?? copyBlock)}
-              description={accessBlocks.copy ?? copyBlock}
+              disabledReason={accessBlocks.copy ?? copyBlock}
+
               onSelect={onCopySecrets}
             >
               <Icon icon={ClipboardPasteIcon} />
               Copy secrets
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={Boolean(writeBlock ?? accessBlocks.sync)}
-              description={writeBlock ?? accessBlocks.sync}
+              disabledReason={writeBlock ?? accessBlocks.sync}
+
               onSelect={onAddSync}
             >
               <Icon name="sync" />
@@ -409,6 +412,7 @@ export function AddNewMenu({
                 <EnvironmentMenuItem
                   key={source}
                   label={label}
+                  environmentsLabel="Import into"
                   icon={<ProviderIcon icon={icon} alt="" data-menu-icon="" />}
                   environments={environments}
                   disabledReason={writeBlock ?? accessBlocks.secret}
@@ -918,10 +922,20 @@ export function QuickAddRow({
           />
           {dirty && (
             <span className={styles.quickActions}>
-              <Button variant="ghost" size="xs" disabled={committing} onClick={reset}>
+              <Button
+                variant="ghost"
+                size="xs"
+                disabledReason={committing ? "Wait for pending changes to save" : undefined}
+                onClick={reset}
+              >
                 Undo
               </Button>
-              <Button size="xs" loading={saving} disabled={committing} onClick={() => save()}>
+              <Button
+                size="xs"
+                loading={saving}
+                disabledReason={committing ? "Wait for pending changes to save" : undefined}
+                onClick={() => save()}
+              >
                 Save
               </Button>
             </span>

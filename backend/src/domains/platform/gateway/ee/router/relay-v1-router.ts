@@ -27,7 +27,7 @@ export const registerRelayV1Router = async (
     schema: {
       operationId: "registerInstanceRelay",
       body: z.object({
-        host: z.string(),
+        host: z.string().max(255),
         name: slugSchema({ min: 1, max: 32, field: "name" })
       }),
       response: {
@@ -79,7 +79,7 @@ export const registerRelayV1Router = async (
       hide: true,
       operationId: "registerOrgRelay",
       body: z.object({
-        host: z.string(),
+        host: z.string().max(255),
         name: slugSchema({ min: 1, max: 32, field: "name" })
       }),
       response: {

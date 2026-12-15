@@ -28,8 +28,14 @@ import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/type
 import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
 import {
   EXTENDED_KEY_USAGES_OPTIONS,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
+  getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityGroup,
-  getCaSignatureIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSignatureIncompatibilityReason,
+  isAlgorithmUnavailableInFips,
+  getSelfSignedIssuedKeyAlgorithm,
+  isKeyUsageAllowedForKey,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 import { ApiErrorTypes } from "@app/hooks/api/types";
@@ -58,7 +64,7 @@ import {
   usageLabel,
   validateExtensionValue
 } from "./policy-model";
-import { CertificatePolicySheet } from "./policy-sheet";
+import { CertificatePolicySheet, SanValueCombobox } from "./policy-sheet";
 import {
   type DefaultEntry,
   defaultsToApi,
@@ -77,7 +83,10 @@ const NO_DEFAULT = "__none__";
 const AWS_ACM_PUBLIC_TTL_DAYS = 198;
 
 type ProfileErrors = Partial<
-  Record<"slug" | "description" | "caId" | "policyId" | "template" | "ttlDays", string>
+  Record<
+    "slug" | "description" | "caId" | "policyId" | "template" | "ttlDays" | "signatureAlgorithm",
+    string
+  >
 >;
 
 const EntryList = <T extends string>({
@@ -89,9 +98,11 @@ const EntryList = <T extends string>({
   typeLabels,
   shortLabels,
   placeholder,
-  canAdd,
+  addReason,
   onAdd,
-  onChange
+  onChange,
+  allowsCommonName,
+  rowErrors
 }: {
   legend: string;
   emptyText: string;
@@ -101,108 +112,134 @@ const EntryList = <T extends string>({
   typeLabels: Record<T, string>;
   shortLabels: Record<T, string>;
   placeholder: (type: T) => string;
-  canAdd: boolean;
+  addReason?: string;
   onAdd: () => void;
   onChange: (entries: DefaultEntry<T>[]) => void;
-}) => (
-  <FieldSet
-    legend={legend}
-    actions={
-      <Button variant="outline" size="sm" icon="plus" disabled={!canAdd} onClick={onAdd}>
-        {addLabel}
-      </Button>
-    }
-  >
-    <Stack gap={8}>
-      {entries.length === 0 && <SmallText muted>{emptyText}</SmallText>}
-      {entries.map((entry) => (
-        <Inline key={entry.key} gap={8} align="start" wrap={false}>
-          <InlineGrow>
-            <Inline gap={8} align="center">
-              <Select
-                aria-label={`${legend} type`}
-                width="xs"
-                menuWidth="var(--cipher-size-field-md)"
-                options={[...new Set([entry.type, ...types(entry)])].map((type) =>
-                  ruleTypeOption(type, shortLabels, typeLabels)
-                )}
-                value={entry.type}
-                onChange={(type) =>
-                  onChange(
-                    entries.map((item) =>
-                      item.key === entry.key ? { ...item, type: type as T } : item
-                    )
-                  )
-                }
-              />
-              <InlineGrow>
-                <Input
-                  aria-label={`${typeLabels[entry.type]} value`}
-                  placeholder={placeholder(entry.type)}
-                  value={entry.value}
-                  autoComplete="off"
-                  onChange={(event) =>
+  allowsCommonName?: boolean;
+  rowErrors?: Record<string, string>;
+}) => {
+  const setValue = (key: string, value: string) =>
+    onChange(entries.map((item) => (item.key === key ? { ...item, value } : item)));
+  return (
+    <FieldSet
+      legend={legend}
+      actions={
+        <Button variant="outline" size="sm" icon="plus" disabledReason={addReason} onClick={onAdd}>
+          {addLabel}
+        </Button>
+      }
+    >
+      <Stack gap={8}>
+        {entries.length === 0 && <SmallText muted>{emptyText}</SmallText>}
+        {entries.map((entry) => (
+          <Inline key={entry.key} gap={8} align="start" wrap={false}>
+            <InlineGrow>
+              <Inline gap={8} align="center">
+                <Combobox
+                  label={`${legend} type`}
+                  width="xs"
+                  options={[...new Set([entry.type, ...types(entry)])].map((type) =>
+                    ruleTypeOption(type, shortLabels, typeLabels)
+                  )}
+                  value={entry.type}
+                  onChange={(type) =>
                     onChange(
                       entries.map((item) =>
-                        item.key === entry.key ? { ...item, value: event.target.value } : item
+                        item.key === entry.key ? { ...item, type: type as T } : item
                       )
                     )
                   }
                 />
-              </InlineGrow>
-            </Inline>
-          </InlineGrow>
-          <Button
-            variant="ghost"
-            icon="trash"
-            iconOnly
-            onClick={() => onChange(entries.filter((item) => item.key !== entry.key))}
-          >
-            Remove entry
-          </Button>
-        </Inline>
-      ))}
-    </Stack>
-  </FieldSet>
-);
+                <InlineGrow>
+                  <Field error={rowErrors?.[entry.key]}>
+                    {allowsCommonName ? (
+                      <SanValueCombobox
+                        type={entry.type as SanType}
+                        value={entry.value}
+                        onChange={(value) => setValue(entry.key, value)}
+                      />
+                    ) : (
+                      <Input
+                        aria-label={`${typeLabels[entry.type]} value`}
+                        placeholder={placeholder(entry.type)}
+                        value={entry.value}
+                        invalid={Boolean(rowErrors?.[entry.key])}
+                        autoComplete="off"
+                        onChange={(event) => setValue(entry.key, event.target.value)}
+                      />
+                    )}
+                  </Field>
+                </InlineGrow>
+              </Inline>
+            </InlineGrow>
+            <Button
+              variant="ghost"
+              icon="trash"
+              iconOnly
+              onClick={() => onChange(entries.filter((item) => item.key !== entry.key))}
+            >
+              Remove entry
+            </Button>
+          </Inline>
+        ))}
+      </Stack>
+    </FieldSet>
+  );
+};
 
 const UsageChecks = ({
   legend,
   options,
   required,
   selected,
+  blockedUsages = [],
+  hint,
   onChange
 }: {
   legend: string;
   options: { value: string; label: string }[];
   required: string[];
   selected: string[];
+  blockedUsages?: string[];
+  hint?: string;
   onChange: (next: string[]) => void;
 }) => {
   const requiredSet = new Set(required);
   const selectedSet = new Set(selected);
+  const blockedSet = new Set(blockedUsages);
   return (
     <FieldSet legend={legend}>
-      <Grid columns={2} gap={12}>
-        {options.map((option) => {
-          const isRequired = requiredSet.has(option.value);
-          return (
-            <Checkbox
-              key={option.value}
-              label={isRequired ? `${option.label} (required)` : option.label}
-              checked={isRequired || selectedSet.has(option.value)}
-              disabled={isRequired}
-              onCheckedChange={(checked) =>
-                onChange(
-                  checked === true
-                    ? [...selected, option.value]
-                    : selected.filter((usage) => usage !== option.value)
-                )
-              }
-            />
-          );
-        })}
-      </Grid>
+      <Stack gap={12}>
+        <Grid columns={2} gap={12}>
+          {options.map((option) => {
+            const isRequired = requiredSet.has(option.value);
+            const isBlocked = blockedSet.has(option.value);
+            return (
+              <Checkbox
+                key={option.value}
+                label={isRequired ? `${option.label} (required)` : option.label}
+                checked={isRequired || (!isBlocked && selectedSet.has(option.value))}
+                disabled={isRequired || isBlocked}
+                onCheckedChange={(checked) => {
+                  if (isRequired || isBlocked) return;
+                  onChange(
+                    checked === true
+                      ? [...selected, option.value]
+                      : selected.filter((usage) => usage !== option.value)
+                  );
+                }}
+              />
+            );
+          })}
+        </Grid>
+        {blockedUsages.length > 0 && (
+          <SmallText muted>
+            Post-quantum and composite keys can only sign, so encryption and key agreement usages
+            aren&apos;t available.
+          </SmallText>
+        )}
+        {hint && <SmallText muted>{hint}</SmallText>}
+      </Stack>
     </FieldSet>
   );
 };
@@ -274,8 +311,8 @@ const ExtensionDefaults = ({
                 <InlineGrow>
                   <Inline gap={12} align="center">
                     {selectable ? (
-                      <Select
-                        aria-label="Extension"
+                      <Combobox
+                        label="Extension"
                         width="md"
                         placeholder="Select an extension"
                         options={selectable
@@ -392,6 +429,7 @@ const issuerTraitsOf = (draft: ProfileDraft, authorities: TUnifiedCertificateAut
   return {
     isAzureAdcs,
     isAdcs,
+    isExternalCa: Boolean(selectedCa && selectedCa.type !== CaType.INTERNAL),
     externalAdcs: isAzureAdcs || isAdcs,
     isAwsAcmPublic: selectedCa?.type === CaType.AWS_ACM_PUBLIC_CA,
     caKeyAlgorithm:
@@ -598,59 +636,101 @@ const TtlDefault = ({
 
 const AlgorithmDefaults = ({
   externalAdcs,
+  isExternalCa,
+  fipsEnabled,
   constraints,
   caKeyAlgorithm,
+  isSelfSigned,
   signatureAlgorithm,
   keyAlgorithm,
   setDefaults
 }: {
   externalAdcs: boolean;
+  isExternalCa: boolean;
+  fipsEnabled?: boolean;
   constraints?: PolicyConstraints;
   caKeyAlgorithm?: string | null;
+  isSelfSigned: boolean;
   signatureAlgorithm: string;
   keyAlgorithm: string;
   setDefaults: (patch: Partial<ProfileDefaultsDraft>) => void;
-}) => (
-  <FieldSet legend="Algorithms">
-    <Inline gap={12} align="start">
-      {!externalAdcs && (
-        <Field label="Signature algorithm">
-          <Select
-            aria-label="Signature algorithm"
+}) => {
+  const fipsReasonOf = (algorithm: string) =>
+    isAlgorithmUnavailableInFips(algorithm, fipsEnabled)
+      ? FIPS_UNAVAILABLE_ALGORITHM_REASON
+      : undefined;
+  return (
+    <FieldSet legend="Algorithms">
+      <Inline gap={12} align="start">
+        {!externalAdcs && (
+          <Field label="Signature algorithm">
+            <Combobox
+              label="Signature algorithm"
+              width="md"
+              options={availableFirst<SelectOption>([
+                { value: NO_DEFAULT, label: "No default" },
+                ...(constraints?.signatureAlgorithms ?? []).map((option) => {
+                  const fipsReason = fipsReasonOf(option.value);
+                  const reason =
+                    fipsReason ??
+                    getSignatureIncompatibilityReason(
+                      option.value,
+                      caKeyAlgorithm,
+                      isSelfSigned ? keyAlgorithm : undefined
+                    );
+                  let group: string | undefined;
+                  if (fipsReason) group = "Not available in FIPS mode";
+                  else if (reason)
+                    group = caKeyAlgorithm
+                      ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm)
+                      : "Incompatible";
+                  return {
+                    ...option,
+                    disabledReason: reason,
+                    group
+                  };
+                })
+              ])}
+              value={signatureAlgorithm || NO_DEFAULT}
+              onChange={(value) =>
+                setDefaults({ signatureAlgorithm: value === NO_DEFAULT ? "" : value })
+              }
+            />
+          </Field>
+        )}
+        <Field label="Key algorithm">
+          <Combobox
+            label="Key algorithm"
             width="md"
             options={availableFirst<SelectOption>([
               { value: NO_DEFAULT, label: "No default" },
-              ...(constraints?.signatureAlgorithms ?? []).map((option) => {
-                const reason = getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm);
+              ...(constraints?.keyAlgorithms ?? []).map((option) => {
+                const fipsReason = fipsReasonOf(option.value);
+                const reason =
+                  fipsReason ??
+                  getRequiredKeyUsageIncompatibilityReason(
+                    option.value,
+                    constraints?.requiredKeyUsages
+                  ) ??
+                  getCaKeyIncompatibilityReason(option.value, caKeyAlgorithm, isExternalCa);
+                let group: string | undefined;
+                if (fipsReason) group = "Not available in FIPS mode";
+                else if (reason) group = "Incompatible";
                 return {
                   ...option,
                   disabledReason: reason,
-                  group: reason ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : undefined
+                  group
                 };
               })
             ])}
-            value={signatureAlgorithm || NO_DEFAULT}
-            onChange={(value) =>
-              setDefaults({ signatureAlgorithm: value === NO_DEFAULT ? "" : value })
-            }
+            value={keyAlgorithm || NO_DEFAULT}
+            onChange={(value) => setDefaults({ keyAlgorithm: value === NO_DEFAULT ? "" : value })}
           />
         </Field>
-      )}
-      <Field label="Key algorithm">
-        <Select
-          aria-label="Key algorithm"
-          width="md"
-          options={[
-            { value: NO_DEFAULT, label: "No default" },
-            ...(constraints?.keyAlgorithms ?? [])
-          ]}
-          value={keyAlgorithm || NO_DEFAULT}
-          onChange={(value) => setDefaults({ keyAlgorithm: value === NO_DEFAULT ? "" : value })}
-        />
-      </Field>
-    </Inline>
-  </FieldSet>
-);
+      </Inline>
+    </FieldSet>
+  );
+};
 
 const BasicConstraintsDefaults = ({
   isCA,
@@ -693,29 +773,70 @@ const BasicConstraintsDefaults = ({
 const DefaultsFields = ({
   draft,
   errors,
+  sanErrors,
   setDefaults,
   clearTtlError,
   constraints,
   externalAdcs,
+  isExternalCa,
   isAwsAcmPublic,
+  fipsEnabled,
   caKeyAlgorithm,
   signatureAlgorithm,
+  keyAlgorithm,
   supportsCustomExtensions
 }: {
   draft: ProfileDraft;
   errors: ProfileErrors;
+  sanErrors: Record<string, string>;
   setDefaults: (patch: Partial<ProfileDefaultsDraft>) => void;
   clearTtlError: () => void;
   constraints?: PolicyConstraints;
   externalAdcs: boolean;
+  isExternalCa: boolean;
   isAwsAcmPublic: boolean;
+  fipsEnabled?: boolean;
   caKeyAlgorithm?: string | null;
   signatureAlgorithm: string;
+  keyAlgorithm: string;
   supportsCustomExtensions: boolean;
 }) => {
   const { defaults } = draft;
   const { usedSubjectTypes, availableSubjectTypes, keyUsageOptions, extendedKeyUsageOptions } =
     defaultOptionsOf(constraints, defaults.subjectAttributes);
+  const requiredKeyUsages = constraints?.requiredKeyUsages ?? [];
+  const blockedKeyUsages = keyUsageOptions
+    .map(({ value }) => value)
+    .filter(
+      (value) =>
+        !isKeyUsageAllowedForKey(
+          draft.issuerType === IssuerType.SELF_SIGNED
+            ? getSelfSignedIssuedKeyAlgorithm(keyAlgorithm, signatureAlgorithm)
+            : keyAlgorithm,
+          value,
+          requiredKeyUsages
+        )
+    );
+  const selectedKeyUsages = new Set(defaults.keyUsages ?? []);
+  const needsClassicalKeyHint =
+    !keyAlgorithm &&
+    keyUsageOptions.some(
+      ({ value }) =>
+        !isKeyUsageAllowedForKey(caKeyAlgorithm, value) &&
+        (selectedKeyUsages.has(value) || requiredKeyUsages.includes(value))
+    );
+  let subjectAddReason: string | undefined;
+  let sanAddReason: string | undefined;
+  if (!constraints) {
+    subjectAddReason = "Wait for the policy to load";
+    sanAddReason = subjectAddReason;
+  } else {
+    if (!availableSubjectTypes.length)
+      subjectAddReason = constraints.subjectTypes.length
+        ? "Every allowed attribute is already added"
+        : "The policy allows no subject attributes";
+    if (!constraints.sanTypes.length) sanAddReason = "The policy allows no SANs";
+  }
   return !draft.policyId ? (
     <EmptyState
       size="sm"
@@ -748,8 +869,12 @@ const DefaultsFields = ({
         }
         typeLabels={SUBJECT_LABELS}
         shortLabels={SUBJECT_SHORT_LABELS}
-        placeholder={(type) => SUBJECT_PLACEHOLDERS[type]}
-        canAdd={availableSubjectTypes.length > 0}
+        placeholder={(type) =>
+          type === "common_name" && constraints?.allowsWildcards === false
+            ? "e.g. example.com"
+            : SUBJECT_PLACEHOLDERS[type]
+        }
+        addReason={subjectAddReason}
         onAdd={() =>
           setDefaults({
             subjectAttributes: [
@@ -768,8 +893,10 @@ const DefaultsFields = ({
         types={() => constraints?.sanTypes ?? []}
         typeLabels={SAN_LABELS}
         shortLabels={SAN_SHORT_LABELS}
-        placeholder={() => "example.com or *.example.com"}
-        canAdd={(constraints?.sanTypes.length ?? 0) > 0}
+        placeholder={() =>
+          constraints?.allowsWildcards === false ? "example.com" : "example.com or *.example.com"
+        }
+        addReason={sanAddReason}
         onAdd={() =>
           setDefaults({
             sans: [
@@ -779,22 +906,33 @@ const DefaultsFields = ({
           })
         }
         onChange={(sans) => setDefaults({ sans })}
+        allowsCommonName
+        rowErrors={sanErrors}
       />
       <Separator />
       <AlgorithmDefaults
         externalAdcs={externalAdcs}
+        isExternalCa={isExternalCa}
+        fipsEnabled={fipsEnabled}
         constraints={constraints}
         caKeyAlgorithm={caKeyAlgorithm}
+        isSelfSigned={draft.issuerType === IssuerType.SELF_SIGNED}
         signatureAlgorithm={signatureAlgorithm}
-        keyAlgorithm={defaults.keyAlgorithm}
+        keyAlgorithm={keyAlgorithm}
         setDefaults={setDefaults}
       />
       {!externalAdcs && keyUsageOptions.length > 0 && (
         <UsageChecks
           legend="Key usages"
           options={keyUsageOptions}
-          required={constraints?.requiredKeyUsages ?? []}
+          required={requiredKeyUsages}
           selected={defaults.keyUsages ?? []}
+          blockedUsages={blockedKeyUsages}
+          hint={
+            needsClassicalKeyHint
+              ? "Post-quantum and composite keys can only sign, so requests that use these default key usages need an RSA key for Key or Data Encipherment, or an ECDSA key for Key Agreement, Encipher Only or Decipher Only."
+              : undefined
+          }
           onChange={(keyUsages) => setDefaults({ keyUsages })}
         />
       )}
@@ -844,6 +982,8 @@ export const CertificateProfileSheet = ({
 }) => {
   const orgId = useOrgId();
   const adapter = useV4Adapter("pkiPolicies");
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
+  const fipsEnabled = serverConfig?.fipsEnabled;
   const create = adapter.useCreateProfile();
   const update = adapter.useUpdateProfile();
   const { permission } = useProjectPermission(projectId);
@@ -860,6 +1000,7 @@ export const CertificateProfileSheet = ({
   );
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<ProfileErrors>({});
+  const [sanErrors, setSanErrors] = useState<Record<string, string>>({});
   const [creatingPolicy, setCreatingPolicy] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
@@ -869,11 +1010,32 @@ export const CertificateProfileSheet = ({
   const { data: policy } = adapter.usePolicy({ policyId: draft.policyId });
   const constraints =
     policy && policy.id === draft.policyId ? policyConstraintsOf(policy) : undefined;
-  const { isAzureAdcs, externalAdcs, isAwsAcmPublic, caKeyAlgorithm, supportsCustomExtensions } =
-    issuerTraitsOf(draft, authorities);
+  const {
+    isAzureAdcs,
+    isExternalCa,
+    externalAdcs,
+    isAwsAcmPublic,
+    caKeyAlgorithm,
+    supportsCustomExtensions
+  } = issuerTraitsOf(draft, authorities);
+  const keyAlgorithm =
+    draft.defaults.keyAlgorithm &&
+    !isAlgorithmUnavailableInFips(draft.defaults.keyAlgorithm, fipsEnabled) &&
+    !getRequiredKeyUsageIncompatibilityReason(
+      draft.defaults.keyAlgorithm,
+      constraints?.requiredKeyUsages
+    ) &&
+    !getCaKeyIncompatibilityReason(draft.defaults.keyAlgorithm, caKeyAlgorithm, isExternalCa)
+      ? draft.defaults.keyAlgorithm
+      : "";
   const signatureAlgorithm =
     draft.defaults.signatureAlgorithm &&
-    !getCaSignatureIncompatibilityReason(draft.defaults.signatureAlgorithm, caKeyAlgorithm)
+    !isAlgorithmUnavailableInFips(draft.defaults.signatureAlgorithm, fipsEnabled) &&
+    !getSignatureIncompatibilityReason(
+      draft.defaults.signatureAlgorithm,
+      caKeyAlgorithm,
+      draft.issuerType === IssuerType.SELF_SIGNED ? keyAlgorithm : undefined
+    )
       ? draft.defaults.signatureAlgorithm
       : "";
   const canCreatePolicy = permission.can(
@@ -889,8 +1051,10 @@ export const CertificateProfileSheet = ({
     setCreatedAuthorities((current) => [...current, ca]);
     set({ caId: ca.id, template: "" }, "caId");
   });
-  const setDefaults = (patch: Partial<ProfileDefaultsDraft>) =>
+  const setDefaults = (patch: Partial<ProfileDefaultsDraft>) => {
     setDraft((current) => ({ ...current, defaults: { ...current.defaults, ...patch } }));
+    if (patch.sans) setSanErrors({});
+  };
   const report = (next: ProfileErrors) => {
     setErrors(next);
     return !Object.values(next).some(Boolean);
@@ -938,12 +1102,19 @@ export const CertificateProfileSheet = ({
     });
   const validateDefaults = () => {
     const ttl = draft.defaults.ttlDays.trim();
-    return report({
+    const emptySans = Object.fromEntries(
+      draft.defaults.sans
+        .filter((san) => !san.value.trim())
+        .map((san) => [san.key, "Enter a value, or remove this SAN."])
+    );
+    setSanErrors(emptySans);
+    const isValid = report({
       ttlDays:
         ttl && !isAwsAcmPublic && !(Number.parseInt(ttl, 10) >= 1)
           ? "Enter at least 1 day, or leave it empty."
           : undefined
     });
+    return isValid && !Object.keys(emptySans).length;
   };
 
   const save = async () => {
@@ -952,7 +1123,9 @@ export const CertificateProfileSheet = ({
       externalAdcs,
       customExtensions: supportsCustomExtensions,
       fixedTtlDays: isAwsAcmPublic ? AWS_ACM_PUBLIC_TTL_DAYS : undefined,
-      signatureAlgorithm
+      signatureAlgorithm,
+      keyAlgorithm,
+      isSelfSigned: draft.issuerType === IssuerType.SELF_SIGNED
     });
     const externalConfigs = externalAdcs ? { template: draft.template.trim() } : undefined;
     const slug = draft.slug.trim();
@@ -1052,13 +1225,17 @@ export const CertificateProfileSheet = ({
       <DefaultsFields
         draft={draft}
         errors={errors}
+        sanErrors={sanErrors}
         setDefaults={setDefaults}
         clearTtlError={() => setErrors((current) => ({ ...current, ttlDays: undefined }))}
         constraints={constraints}
         externalAdcs={externalAdcs}
+        isExternalCa={isExternalCa}
         isAwsAcmPublic={isAwsAcmPublic}
+        fipsEnabled={fipsEnabled}
         caKeyAlgorithm={caKeyAlgorithm}
         signatureAlgorithm={signatureAlgorithm}
+        keyAlgorithm={keyAlgorithm}
         supportsCustomExtensions={supportsCustomExtensions}
       />
     )

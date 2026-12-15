@@ -14,7 +14,6 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
 import axios from "axios";
 
@@ -144,6 +143,12 @@ const ConnectionField = ({
   );
 };
 
+const modelBlock = (canEdit: boolean, connectionId: string, loadFailed: boolean) => {
+  if (!canEdit) return "Your role doesn't allow editing settings";
+  if (!connectionId) return "Select an Anthropic connection first";
+  return loadFailed ? "Models couldn't be loaded for this connection" : undefined;
+};
+
 const ModelField = ({
   connectionId,
   value,
@@ -164,10 +169,11 @@ const ModelField = ({
   ];
   return (
     <Field label="Model" error={error ? modelsErrorText(error) : undefined}>
-      <Select
+      <Combobox
+        label="Model"
         value={value}
         placeholder={connectionId && isPending ? "Loading models" : "Select a model"}
-        disabled={!canEdit || !connectionId || Boolean(error)}
+        disabledReason={modelBlock(canEdit, connectionId, Boolean(error))}
         invalid={Boolean(error)}
         options={options}
         onValueChange={onChange}
@@ -199,7 +205,7 @@ const AiModelCard = ({ config, canEdit }: { config: TOrgAiConfig | null; canEdit
   return (
     <>
       <SettingsCard
-        title="AI features"
+        title="Model selection"
         description="Used by AI checks in auto-approval rules."
         saveStatus={autosave.status}
         actions={
@@ -242,13 +248,13 @@ const AiModelCard = ({ config, canEdit }: { config: TOrgAiConfig | null; canEdit
 export const OrgAiModel = () => {
   const { permission } = useOrgPermission();
   const { data: config, isPending, error, refetch } = useV4Adapter("orgSettings").useAiConfig();
-  if (isPending) return <SettingsCard title="AI features" loading />;
+  if (isPending) return <SettingsCard title="Model selection" loading />;
   if (error)
     return (
-      <SettingsCard title="AI features">
+      <SettingsCard title="Model selection">
         <Alert
           tone="bad"
-          title="Couldn't load AI features"
+          title="Couldn't load model selection"
           actions={
             <Button variant="outline" size="sm" onClick={() => refetch()}>
               Retry

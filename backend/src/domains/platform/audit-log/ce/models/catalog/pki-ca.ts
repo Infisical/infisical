@@ -21,6 +21,7 @@ export type TCaKeySourceAuditMetadata = {
   appConnectionId?: string;
   appConnectionName?: string;
   externalKeyId?: string;
+  postQuantumExternalKeyId?: string;
   region?: string;
 };
 

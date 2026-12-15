@@ -25,7 +25,13 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useRouterState,
+  useSearch
+} from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -36,7 +42,7 @@ import {
 } from "@app/hooks/api/pkiApplications/types";
 
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
@@ -57,30 +63,22 @@ const isForbidden = (error: unknown) => isAxiosError(error) && error.response?.s
 
 const resolveTabs = ({
   requested,
-  isNonMemberAdmin,
   canViewCertificates,
   canViewSyncs
 }: {
   requested?: ApplicationTab;
-  isNonMemberAdmin: boolean;
   canViewCertificates: boolean;
   canViewSyncs: boolean;
 }) => {
-  const defaultTab: ApplicationTab = isNonMemberAdmin ? "members" : "certificates";
-  const tab: ApplicationTab =
-    isNonMemberAdmin && requested !== "members" && requested !== "settings"
-      ? defaultTab
-      : (requested ?? defaultTab);
+  const tab: ApplicationTab = requested ?? "certificates";
   const tabs = [
-    ...(canViewCertificates || isNonMemberAdmin
+    ...(canViewCertificates
       ? [
-          { value: "certificates", label: "Certificate inventory", disabled: isNonMemberAdmin },
-          { value: "requests", label: "Certificate requests", disabled: isNonMemberAdmin }
+          { value: "certificates", label: "Certificate inventory" },
+          { value: "requests", label: "Certificate requests" }
         ]
       : []),
-    ...(canViewSyncs || isNonMemberAdmin
-      ? [{ value: "syncs", label: "Certificate syncs", disabled: isNonMemberAdmin }]
-      : []),
+    ...(canViewSyncs ? [{ value: "syncs", label: "Certificate syncs" }] : []),
     { value: "members", label: "Members" },
     { value: "settings", label: "Settings" }
   ];
@@ -119,7 +117,6 @@ const ApplicationDetail = ({
   );
   const { tab, tabs } = resolveTabs({
     requested: search.selectedTab,
-    isNonMemberAdmin: access.memberships.length === 0,
     canViewCertificates,
     canViewSyncs
   });
@@ -165,8 +162,7 @@ const ApplicationDetail = ({
                   Copy application ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
+                  disabledReason={canEdit ? undefined : RESTRICTED}
                   onSelect={() => setEditing(true)}
                 >
                   <Icon name="pencil" />
@@ -175,8 +171,7 @@ const ApplicationDetail = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />
@@ -282,7 +277,7 @@ const Page = () => {
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
   if (isPending && !error) return <Loader size="page" label="Loading application" />;
   if (isForbidden(error) || isForbidden(permissions.error))
-    return <AccessRestricted requirement={`access to ${applicationName}`} />;
+    return <AccessRestricted missing={[labelledPermission("Access", applicationName)]} />;
   if (!application)
     return (
       <EmptyState
@@ -298,6 +293,10 @@ const Page = () => {
     );
   if (permissions.isPending || !permissions.data)
     return <Loader size="page" label="Loading application" />;
+  if (permissions.data.memberships.length === 0)
+    return (
+      <Navigate to={listPath} params={{ orgId }} search={{ search: application.name }} replace />
+    );
   return (
     <ApplicationDetail
       key={application.id}

@@ -190,7 +190,11 @@ function BulkTagDialogContent({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="bulk-tag-dialog" disabled={!tags.length}>
+          <Button
+            type="submit"
+            form="bulk-tag-dialog"
+            disabledReason={tags.length ? undefined : "Select at least one tag first"}
+          >
             Apply tags
           </Button>
         </DialogFooter>
