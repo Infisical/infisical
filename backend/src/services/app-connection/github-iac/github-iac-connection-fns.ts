@@ -70,16 +70,32 @@ export const getGitHubIacClient = async (
   return client;
 };
 
-export const getGitHubIacInstallationToken = async (
+const allowedRepositoryIds = (appConnection: TGitHubIacConnection) => {
+  const { repositoryIds } = appConnection.credentials;
+  if (!repositoryIds) {
+    throw new BadRequestError({
+      message:
+        "This GitHub IaC connection was made before Infisical recorded which repositories its GitHub user can access. Reconnect it in Organization Settings > App Connections, then try again."
+    });
+  }
+  return new Set(repositoryIds);
+};
+
+// The installation can reach more repositories than the GitHub user who connected it, so every token is scoped to the
+// one repository it is for, and refused unless that user could access the repository when they connected.
+export const getGitHubIacRepositoryToken = async (
   appConnection: TGitHubIacConnection,
-  instanceConfigService: TInstanceConfigService
+  instanceConfigService: TInstanceConfigService,
+  repository: string
 ) => {
+  const allowed = allowedRepositoryIds(appConnection);
+  const [, name] = repository.split("/");
   // Runs are claimed and reported behind this call, and a claim the gateway gave up on waiting for is lost.
   const signal = AbortSignal.timeout(GITHUB_IAC_TOKEN_TIMEOUT_MS);
   const client = await getGitHubIacClient(appConnection, instanceConfigService, { signal });
+  let scoped: { token: string; repositoryIds?: number[] };
   try {
-    const { token } = (await client.auth({ type: "installation" })) as { token: string };
-    return token;
+    scoped = (await client.auth({ type: "installation", repositoryNames: [name] })) as typeof scoped;
   } catch (error) {
     if (signal.aborted) {
       throw new GatewayTimeoutError({
@@ -88,6 +104,12 @@ export const getGitHubIacInstallationToken = async (
     }
     throw error;
   }
+  if (!scoped.repositoryIds?.length || !scoped.repositoryIds.every((id) => allowed.has(id))) {
+    throw new BadRequestError({
+      message: `The GitHub user who created this connection could not access ${repository} when they connected it. Reconnect it in Organization Settings > App Connections as a user who can, or choose another repository.`
+    });
+  }
+  return scoped.token;
 };
 
 const describeGitHubFailure = (error: unknown, action: string) => {
@@ -121,15 +143,17 @@ export const listGitHubIacRepositories = async (
   appConnection: TGitHubIacConnection,
   instanceConfigService: TInstanceConfigService
 ) => {
+  const allowed = allowedRepositoryIds(appConnection);
   const client = await getGitHubIacClient(appConnection, instanceConfigService);
   try {
-    return await listPages<TGitHubIacRepository>(async (page) => {
+    const repositories = await listPages<TGitHubIacRepository>(async (page) => {
       const { data, headers } = await client.request("GET /installation/repositories", {
         per_page: GITHUB_PAGE_SIZE,
         page
       });
       return { entries: data.repositories, link: headers.link };
     }, `repositories [connectionId=${appConnection.id}]`);
+    return repositories.filter((repository) => allowed.has(repository.id));
   } catch (error) {
     throw new BadRequestError({ message: describeGitHubFailure(error, "list the repositories") });
   }
@@ -141,7 +165,13 @@ export const listGitHubIacBranches = async (
   instanceConfigService: TInstanceConfigService
 ) => {
   const [owner, repo] = repository.split("/");
-  const client = await getGitHubIacClient(appConnection, instanceConfigService);
+  let client: Octokit;
+  try {
+    client = new Octokit({ auth: await getGitHubIacRepositoryToken(appConnection, instanceConfigService, repository) });
+  } catch (error) {
+    if (error instanceof BadRequestError || error instanceof GatewayTimeoutError) throw error;
+    throw new BadRequestError({ message: describeGitHubFailure(error, "list the branches") });
+  }
   try {
     return await listPages<{ name: string }>(async (page) => {
       const { data, headers } = await client.request("GET /repos/{owner}/{repo}/branches", {
@@ -233,16 +263,35 @@ export const validateGitHubIacConnectionCredentials = async (
         message: "User does not have access to the provided installation"
       });
     }
+
+    let repositoryIds: number[];
+    try {
+      // Bounded like the repository picker, which lists at most 5,000 repositories.
+      const repositories = await listPages<{ id: number }>(async (page) => {
+        const { data, headers: responseHeaders } = await request.get<{ repositories: { id: number }[] }>(
+          `${IntegrationUrls.GITHUB_USER_INSTALLATIONS}/${encodeURIComponent(credentials.installationId)}/repositories`,
+          { headers, params: { per_page: GITHUB_PAGE_SIZE, page } }
+        );
+        return { entries: data.repositories, link: responseHeaders.link as string | undefined };
+      }, `repositories the connecting user can access [installationId=${credentials.installationId}]`);
+      repositoryIds = repositories.map((repository) => repository.id);
+    } catch (error) {
+      throw new BadRequestError({
+        message: describeGitHubFailure(error, "list the repositories your account can access")
+      });
+    }
+
+    if (repositoryIds.length === 0) {
+      throw new BadRequestError({
+        message:
+          "Your GitHub account cannot access any repository this installation of the Infisical IaC GitHub App covers. Give the app access to a repository you can access, or connect as a user who can, then try again."
+      });
+    }
+
+    return { installationId: credentials.installationId, repositoryIds };
   }
 
-  switch (method) {
-    case GitHubIacConnectionMethod.App:
-      return {
-        installationId: credentials.installationId
-      };
-    default:
-      throw new InternalServerError({
-        message: `Unhandled GitHub connection method: ${method as GitHubIacConnectionMethod}`
-      });
-  }
+  throw new InternalServerError({
+    message: `Unhandled GitHub connection method: ${method as GitHubIacConnectionMethod}`
+  });
 };

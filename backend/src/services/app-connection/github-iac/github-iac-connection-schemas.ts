@@ -20,7 +20,10 @@ export const GitHubIacConnectionInputCredentialsSchema = z.object({
 });
 
 export const GitHubIacConnectionOutputCredentialsSchema = z.object({
-  installationId: z.string()
+  installationId: z.string(),
+  // The installation's repositories the user who connected it could access then. Absent on a connection made before
+  // Infisical recorded them, which has to be reconnected.
+  repositoryIds: z.number().int().positive().array().optional()
 });
 
 export const ValidateGitHubIacConnectionCredentialsSchema = z.discriminatedUnion("method", [

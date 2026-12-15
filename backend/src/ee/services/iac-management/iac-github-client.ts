@@ -3,7 +3,7 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { request as httpRequest } from "@app/lib/config/request";
 import { BadRequestError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
-import { getGitHubIacInstallationToken, TGitHubIacConnection } from "@app/services/app-connection/github-iac";
+import { getGitHubIacRepositoryToken, TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const GITHUB_API_URL = "https://api.github.com";
@@ -36,23 +36,38 @@ const describeFailure = (error: unknown, action: string) => {
 };
 
 // The GitHub calls IaC makes, as one installation of the IaC GitHub App. `repository` is "owner/name", validated by
-// the caller.
-export const iacGitHubClient = async (
-  connection: TGitHubIacConnection,
-  instanceConfigService: TInstanceConfigService
-) => {
-  let token: string;
-  try {
-    token = await getGitHubIacInstallationToken(connection, instanceConfigService);
-  } catch (error) {
-    if (error instanceof InternalServerError || error instanceof GatewayTimeoutError) throw error;
-    throw new BadRequestError({
-      message:
-        "GitHub would not issue a token for this installation. Check that the Infisical IaC GitHub App is still installed."
-    });
-  }
+// the caller. Each call uses a token scoped to its repository, which is refused for a repository the connecting user
+// could not access.
+export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfigService: TInstanceConfigService) => {
+  const tokens = new Map<string, Promise<string>>();
+  const issueToken = async (repository: string) => {
+    try {
+      return await getGitHubIacRepositoryToken(connection, instanceConfigService, repository);
+    } catch (error) {
+      if (
+        error instanceof BadRequestError ||
+        error instanceof InternalServerError ||
+        error instanceof GatewayTimeoutError
+      ) {
+        throw error;
+      }
+      throw new BadRequestError({
+        message: `GitHub would not issue a token for ${repository}. Check that the Infisical IaC GitHub App is still installed and has access to the repository.`
+      });
+    }
+  };
+  const tokenFor = (repository: string) => {
+    const key = repository.toLowerCase();
+    let token = tokens.get(key);
+    if (!token) {
+      token = issueToken(repository);
+      tokens.set(key, token);
+    }
+    return token;
+  };
 
-  const request = async <T>(action: string, config: AxiosRequestConfig & { path: string }) => {
+  const request = async <T>(repository: string, action: string, config: AxiosRequestConfig & { path: string }) => {
+    const token = await tokenFor(repository);
     const { path, ...rest } = config;
     try {
       return await httpRequest.request<T>({
@@ -75,15 +90,19 @@ export const iacGitHubClient = async (
 
   return {
     getBranchHead: async (repository: string, branch: string) => {
-      const { data } = await request<{ commit: { sha: string; commit: { message: string } } }>("read the branch", {
-        method: "GET",
-        path: `${repo(repository)}/branches/${encodeURIComponent(branch)}`
-      });
+      const { data } = await request<{ commit: { sha: string; commit: { message: string } } }>(
+        repository,
+        "read the branch",
+        {
+          method: "GET",
+          path: `${repo(repository)}/branches/${encodeURIComponent(branch)}`
+        }
+      );
       return { commitSha: data.commit.sha, message: data.commit.commit.message };
     },
 
     getPullRequestHead: async (repository: string, pullRequestNumber: number) => {
-      const { data } = await request<{ head: { sha: string } }>("read the pull request", {
+      const { data } = await request<{ head: { sha: string } }>(repository, "read the pull request", {
         method: "GET",
         path: `${repo(repository)}/pulls/${pullRequestNumber}`
       });
@@ -93,7 +112,7 @@ export const iacGitHubClient = async (
     // GitHub answers an archive request with a redirect to a download URL that is short-lived for a private
     // repository. The executor fetches it, so the archive never passes through this server.
     getArchiveUrl: async (repository: string, commitSha: string): Promise<string> => {
-      const { headers } = await request("download the repository", {
+      const { headers } = await request(repository, "download the repository", {
         method: "GET",
         path: `${repo(repository)}/tarball/${encodeURIComponent(commitSha)}`,
         maxRedirects: 0,
@@ -111,7 +130,7 @@ export const iacGitHubClient = async (
       commitSha: string,
       status: { state: TIacCommitState; description: string; targetUrl?: string; context: string }
     ) => {
-      await request("set the commit status", {
+      await request(repository, "set the commit status", {
         method: "POST",
         path: `${repo(repository)}/statuses/${encodeURIComponent(commitSha)}`,
         data: {
@@ -124,7 +143,7 @@ export const iacGitHubClient = async (
     },
 
     commentOnPullRequest: async (repository: string, pullRequestNumber: number, body: string) => {
-      await request("comment on the pull request", {
+      await request(repository, "comment on the pull request", {
         method: "POST",
         path: `${repo(repository)}/issues/${pullRequestNumber}/comments`,
         data: { body }

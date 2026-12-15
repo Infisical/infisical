@@ -66,6 +66,13 @@ func iacGateway(t *testing.T, tn *harness.Tenant, capabilities map[string]any) f
 
 func newIacProject(t *testing.T, tn *harness.Tenant) *iacProject {
 	t.Helper()
+	return newIacProjectWith(t, tn)
+}
+
+// newIacProjectWith seeds more of the GitHub account, such as other repositories, before the connection is made, as a
+// connection can use only the repositories its user could access when it was made.
+func newIacProjectWith(t *testing.T, tn *harness.Tenant, seeds ...any) *iacProject {
+	t.Helper()
 	proj := &iacProject{
 		tn:      tn,
 		project: fixture.NewProject(t, tn, fixture.WithProjectType("infra-management")),
@@ -73,13 +80,13 @@ func newIacProject(t *testing.T, tn *harness.Tenant) *iacProject {
 		head:    commitSHA(t),
 	}
 
-	conn := fixture.NewAppConnection(t, tn, fixture.GitHubIacAppConnection)
+	seeds = append([]any{github.RepoAt(proj.repo, branch, proj.head, map[string]string{
+		"main.tf": "resource \"null_resource\" \"example\" {}\n",
+	})}, seeds...)
+	conn := fixture.NewAppConnection(t, tn, fixture.GitHubIacAppConnectionWith(seeds...))
 	proj.appConn = conn.ID.String()
 	proj.installation = github.InstallationID(conn.Nonce())
 	proj.gh = github.Open(t, conn.FakenetAdmin(t), conn.Nonce())
-	proj.gh.Seed(t, github.RepoAt(proj.repo, branch, proj.head, map[string]string{
-		"main.tf": "resource \"null_resource\" \"example\" {}\n",
-	}))
 
 	gw := iacGateway(t, tn, map[string]any{"iacRuns": true})
 	proj.gateway = gw.API

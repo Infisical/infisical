@@ -266,6 +266,12 @@ func (a *Account) Seed(raw []byte) error {
 	if in.Emails != nil {
 		a.Emails = in.Emails
 	}
+	for name, hidden := range in.HiddenFromUser {
+		if a.HiddenFromUser == nil {
+			a.HiddenFromUser = map[string]bool{}
+		}
+		a.HiddenFromUser[name] = hidden
+	}
 	for name, repo := range in.Repos {
 		dst := a.repo(name)
 		for branch, commit := range repo.Branches {

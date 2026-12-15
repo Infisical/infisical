@@ -125,6 +125,48 @@ func (a *Account) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /user/installations", a.userInstallations)
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", a.installationToken)
 	mux.HandleFunc("GET /installation/repositories", a.installationRepositories)
+	mux.HandleFunc("GET /user/installations/{id}/repositories", a.userInstallationRepositories)
+}
+
+// RepositoryID is the id GitHub gives a repository, the same for its whole life.
+func RepositoryID(fullName string) int64 {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(strings.ToLower(fullName)))
+	return int64(h.Sum32()) + 1
+}
+
+func repositoryJSON(fullName string) map[string]any {
+	_, short, _ := strings.Cut(fullName, "/")
+	return map[string]any{"id": RepositoryID(fullName), "name": short, "full_name": fullName}
+}
+
+func (a *Account) sortedRepos(visibleToUser bool) []string {
+	names := make([]string, 0, len(a.Repos))
+	for name := range a.Repos {
+		if visibleToUser && a.HiddenFromUser[name] {
+			continue
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// userInstallationRepositories lists what the user can access of the installation: every repository of the account but
+// the ones a test hid from the user.
+func (a *Account) userInstallationRepositories(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.Installed || r.PathValue("id") != InstallationIDString(bearer(r)) {
+		writeErr(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	out := []map[string]any{}
+	names := a.sortedRepos(true)
+	for _, name := range page(w, r, names) {
+		out = append(out, repositoryJSON(name))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(names), "repositories": out})
 }
 
 func bearer(r *http.Request) string {
@@ -154,13 +196,41 @@ func (a *Account) installationToken(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "Not Found")
 		return
 	}
+	var scope struct {
+		Repositories []string `json:"repositories"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&scope); err != nil {
+			writeErr(w, http.StatusBadRequest, "Problems parsing JSON")
+			return
+		}
+	}
 	credential, _ := installations.Load(r.PathValue("id"))
-	writeJSON(w, http.StatusCreated, map[string]any{
+	body := map[string]any{
 		"token":                installationTokenPrefix + credential.(string),
 		"expires_at":           time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
 		"permissions":          map[string]string{"contents": "read", "statuses": "write", "pull_requests": "write"},
 		"repository_selection": "all",
-	})
+	}
+	if len(scope.Repositories) > 0 {
+		scoped := []map[string]any{}
+		for _, short := range scope.Repositories {
+			found := false
+			for _, name := range a.sortedRepos(false) {
+				if _, repoShort, _ := strings.Cut(name, "/"); strings.EqualFold(repoShort, short) {
+					scoped = append(scoped, repositoryJSON(name))
+					found = true
+				}
+			}
+			if !found {
+				writeErr(w, http.StatusUnprocessableEntity, "There is at least one repository that does not exist or is not accessible to the parent installation.")
+				return
+			}
+		}
+		body["repository_selection"] = "selected"
+		body["repositories"] = scoped
+	}
+	writeJSON(w, http.StatusCreated, body)
 }
 
 func (a *Account) installationRepositories(w http.ResponseWriter, r *http.Request) {
@@ -170,21 +240,19 @@ func (a *Account) installationRepositories(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusForbidden, "Resource not accessible by integration")
 		return
 	}
-	names := make([]string, 0, len(a.Repos))
-	for name := range a.Repos {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := a.sortedRepos(false)
 	out := []map[string]any{}
 	for _, name := range page(w, r, names) {
-		_, short, _ := strings.Cut(name, "/")
-		out = append(out, map[string]any{"id": slices.Index(names, name) + 1, "name": short, "full_name": name})
+		out = append(out, repositoryJSON(name))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(names), "repositories": out})
 }
 
 // AppInstalled seeds the IaC GitHub App as installed on the account.
 func AppInstalled() any { return Account{Installed: true} }
+
+// HiddenFromUser seeds a repository the installation covers but the user who connects it cannot access.
+func HiddenFromUser(repo string) any { return Account{HiddenFromUser: map[string]bool{repo: true}} }
 
 // InstallationIDString is InstallationID as Infisical stores it.
 func InstallationIDString(credential string) string {

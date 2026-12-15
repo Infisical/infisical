@@ -104,7 +104,7 @@ export const iacIntegrationsServiceFactory = ({
       });
     }
     const decrypted = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGitHubIacConnection;
-    return { client: await iacGitHubClient(decrypted, instanceConfigService), orgId: appConnection.orgId };
+    return { client: iacGitHubClient(decrypted, instanceConfigService), orgId: appConnection.orgId };
   };
 
   const updateProjectSettings: TIacIntegrations["updateProjectSettings"] = async ({
@@ -168,7 +168,7 @@ export const iacIntegrationsServiceFactory = ({
       { connectionId: settings.appConnectionId, projectId },
       actor
     )) as TGitHubIacConnection;
-    const client = await iacGitHubClient(appConnection, instanceConfigService);
+    const client = iacGitHubClient(appConnection, instanceConfigService);
     // Fails here, before anything is saved, when the installation cannot see the repository or the branch.
     await client.getBranchHead(settings.repository, settings.branch);
 

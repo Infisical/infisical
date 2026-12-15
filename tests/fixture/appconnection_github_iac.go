@@ -40,6 +40,23 @@ var GitHubIacAppConnection = AppConnectionKind{
 	},
 }
 
+// GitHubIacAppConnectionWith is GitHubIacAppConnection with more of the account seeded before it is connected. The
+// connection keeps only the repositories the connecting user could access then, so a repository a test uses has to
+// be seeded here rather than afterwards.
+func GitHubIacAppConnectionWith(seeds ...any) AppConnectionKind {
+	kind := GitHubIacAppConnection
+	installed := kind.seed
+	kind.seed = func(tt *testing.T, adminURL, credential string) {
+		tt.Helper()
+		installed(tt, adminURL, credential)
+		gh := github.Open(tt, adminURL, credential)
+		for _, seed := range seeds {
+			gh.Seed(tt, seed)
+		}
+	}
+	return kind
+}
+
 // GitHubIacAppConnectionBody is the create request, for a test that calls the route itself.
 func GitHubIacAppConnectionBody(name, code, installationID string) ([]byte, error) {
 	return json.Marshal(map[string]any{

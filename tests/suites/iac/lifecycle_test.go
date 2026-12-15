@@ -413,10 +413,9 @@ func TestIacVcsConnection(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		proj := newIacProject(t, tn)
-		runID := proj.mustStartRun(t, tn.Admin, "plan-and-apply")
 		other := "acme/other-" + id.Short()
-		proj.gh.Seed(t, github.RepoAt(other, branch, commitSHA(t), map[string]string{"main.tf": "# another repository\n"}))
+		proj := newIacProjectWith(t, tn, github.RepoAt(other, branch, commitSHA(t), map[string]string{"main.tf": "# another repository\n"}))
+		runID := proj.mustStartRun(t, tn.Admin, "plan-and-apply")
 		moved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"appConnectionId": proj.appConn, "repository": other, "branch": branch}))
 		require.NoError(t, err)

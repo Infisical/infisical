@@ -6,7 +6,7 @@ description: "Learn how to configure a GitHub IaC connection for Infisical."
 
 A GitHub IaC connection authenticates Infisical to GitHub with a [GitHub App](https://docs.github.com/en/apps/overview) installation, so an Infrastructure Management project can run Terraform or OpenTofu from a repository.
 
-The repositories you grant the installation are the repositories you can connect to a project. Pushes and pull requests in those repositories start runs.
+The connection can use the repositories you grant the installation that you can access in GitHub when you connect it. Pushes and pull requests in those repositories start runs.
 
 <Note>
     Infrastructure Management projects accept only GitHub IaC connections. Use a [GitHub connection](/integrations/app-connections/github) for secret syncs, and a [GitHub Radar connection](/integrations/app-connections/github-radar) for secret scanning.
@@ -98,6 +98,9 @@ The repositories you grant the installation are the repositories you can connect
     </Step>
 </Steps>
 
-If a repository is missing from the list, add it to the installation in GitHub under **Settings** > **Applications** > **Configure**.
+If a repository is missing from the list, check both of these:
+
+- The installation has access to it. Add it in GitHub under **Settings** > **Applications** > **Configure**.
+- The GitHub user who made the connection could access it when they connected. The connection keeps the repositories that user could access at that moment, so a repository created or shared with them later is missing until the connection is reconnected. Edit the connection and select **Reconnect to GitHub** as a user who can access the repository.
 
 The gateway that runs the project downloads the repository directly from GitHub, so its host needs outbound HTTPS access to `codeload.github.com`.

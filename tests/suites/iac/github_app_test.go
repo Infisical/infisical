@@ -27,9 +27,8 @@ func TestIacGitHubApp(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		proj := newIacProject(t, tn)
 		other := "acme/other-" + id.Short()
-		proj.gh.Seed(t, github.RepoAt(other, "release", commitSHA(t), nil))
+		proj := newIacProjectWith(t, tn, github.RepoAt(other, "release", commitSHA(t), nil))
 		connectionID := uuid.MustParse(proj.appConn)
 
 		// Action
@@ -49,6 +48,66 @@ func TestIacGitHubApp(t *testing.T) {
 		require.NotNilf(t, branches.JSON200, "listing branches returned %d: %s", branches.StatusCode(), apierr.Body(branches.Body))
 		require.Len(t, branches.JSON200.Branches, 1)
 		require.Equal(t, "release", branches.JSON200.Branches[0].Name)
+	})
+
+	t.Run("should keep the repositories the connecting user cannot access out of the connection", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup: the installation covers a repository the user who connected it cannot access.
+		tn := h.NewTenant(t)
+		hidden := "acme/hidden-" + id.Short()
+		proj := newIacProjectWith(t, tn, github.RepoAt(hidden, branch, commitSHA(t), nil), github.HiddenFromUser(hidden))
+		connectionID := uuid.MustParse(proj.appConn)
+
+		// Action
+		repositories, err := tn.Admin.API.ListGitHubIacRepositoriesWithResponse(t.Context(), connectionID)
+		require.NoError(t, err)
+		branches, err := tn.Admin.API.ListGitHubIacBranchesWithResponse(t.Context(), connectionID,
+			&api.ListGitHubIacBranchesParams{Repository: hidden})
+		require.NoError(t, err)
+		saved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"appConnectionId": proj.appConn, "repository": hidden, "branch": branch}))
+		require.NoError(t, err)
+
+		// Assert
+		require.NotNilf(t, repositories.JSON200, "listing repositories returned %d: %s", repositories.StatusCode(), apierr.Body(repositories.Body))
+		names := []string{}
+		for _, repository := range repositories.JSON200.Repositories {
+			names = append(names, repository.Name)
+		}
+		require.Equal(t, []string{proj.repo}, names)
+		require.Equal(t, http.StatusBadRequest, branches.StatusCode(), apierr.Body(branches.Body))
+		require.Contains(t, apierr.Body(branches.Body), "could not access "+hidden)
+		require.Equal(t, http.StatusBadRequest, saved.StatusCode(), apierr.Body(saved.Body))
+		require.Equal(t, proj.repo, proj.trackedRepository(t))
+		require.Zero(t, proj.gh.Received(t, "GET", "/repos/"+hidden+"/branches"), "the hidden repository was read")
+		require.Zero(t, proj.gh.Received(t, "GET", "/repos/"+hidden+"/branches/"+branch), "the hidden repository was read")
+	})
+
+	t.Run("should refuse an installation in which the connecting user can access no repository", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		adminURL := fixture.FakenetAdmin(t, tn)
+		code := id.Nonce()
+		fakenet.Track(t, adminURL, github.Service.Host(), code)
+		fakenet.Track(t, adminURL, oauth.GitHub.Host(), code)
+		gh := github.Open(t, adminURL, code)
+		hidden := "acme/hidden-" + id.Short()
+		gh.Seed(t, github.AppInstalled())
+		gh.Seed(t, github.RepoAt(hidden, branch, commitSHA(t), nil))
+		gh.Seed(t, github.HiddenFromUser(hidden))
+		body, err := fixture.GitHubIacAppConnectionBody("github-iac-"+id.Short(), code, github.InstallationIDString(code))
+		require.NoError(t, err)
+
+		// Action
+		res, err := tn.Admin.API.CreateGitHubIacAppConnectionWithBodyWithResponse(t.Context(), "application/json", bytes.NewReader(body))
+		require.NoError(t, err)
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, res.StatusCode(), apierr.Body(res.Body))
+		require.Contains(t, apierr.Body(res.Body), "cannot access any repository")
 	})
 
 	t.Run("should refuse to list branches of something that is not a repository name", func(t *testing.T) {
