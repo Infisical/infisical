@@ -722,7 +722,8 @@ nothing is refused rather than stored. Rules live in `agent-vault-response-maski
   proxies before v0.44.9 ignore it and its refusal tells the agent to set up a credential. The services list tells the
   agent the refusal means the CLI needs upgrading. A masking proxy gets `responseMaskingUnavailable` for a stored value
   that doesn't parse. Any new path that sends a service to a proxy goes through it. The proxy refuses a text response
-  it can't mask (too large, an encoding it can't decode) and passes through files that aren't text.
+  it can't mask (too large, an encoding it can't decode) and passes through any response whose Content-Type isn't a
+  text type.
 - **Presets are expanded on the server.** Resolve sends `{ patterns, jsonKeys, cardNumbers }`, so a proxy that masks
   at all masks every pattern preset, including one added after its release. Card numbers are the exception: they need
   a Luhn checksum, so the proxy finds them itself when `cardNumbers` is set. Patterns are validated with `re2` and then

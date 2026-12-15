@@ -344,7 +344,7 @@ For a large response, the agent can ask the API for less, such as a smaller page
 ### Masking limitations
 
 - The proxy doesn't mask response headers
-- The proxy doesn't mask files that aren't text, such as images, audio, video, PDF files, archives, and Excel spreadsheets
+- The proxy masks a response only if its content type is text, such as JSON, XML, HTML, or CSV, or if it has no content type (anything else passes through unmasked, including text the API labels as `application/octet-stream`)
 - The proxy doesn't mask responses in UTF-16 or UTF-32, such as some spreadsheet exports
 - The proxy doesn't decode values in other encodings, such as base64, URL encoding, or HTML entities
 - The proxy doesn't join a value that the API splits across fields or lines
