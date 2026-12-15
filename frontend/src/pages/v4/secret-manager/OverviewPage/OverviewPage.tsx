@@ -809,9 +809,11 @@ const OverviewPageContent = () => {
         else if (!wasErrorReported(error))
           toast({
             tone: "bad",
-            title: feedback
-              ? `Could not finish: ${(typeof feedback === "function" ? feedback(() => false) : feedback).title}`
-              : "The change failed",
+            title:
+              options?.failureTitle ??
+              (feedback
+                ? `Could not finish: ${(typeof feedback === "function" ? feedback(() => false) : feedback).title}`
+                : "The change failed"),
             description: errorText(error)
           });
         return false;
@@ -2996,13 +2998,7 @@ const OverviewPageContent = () => {
               onClose: () => setRowAction(undefined),
               scope: { project, path, environments: projectEnvironments, visibleEnvironments },
               resources,
-              onApply: (
-                update: (current: Resource[]) => Resource[],
-                feedback: ApplyFeedback,
-                options?: ResourceApplyOptions
-              ) => {
-                setResources(update, feedback, options);
-              },
+              onApply: setResources,
               onToast: (tone: "ok" | "bad" | "neutral", feedback: FlowFeedback) =>
                 toast({ tone, ...feedback })
             };

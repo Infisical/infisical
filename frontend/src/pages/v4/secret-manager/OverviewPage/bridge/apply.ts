@@ -37,6 +37,12 @@ const scopeOf = (resource: Resource) => `${resource.environment}\u0000${resource
 const valueOf = (secret: Secret) =>
   secret.value.status === "present" ? secret.value.value : undefined;
 
+const waitForSecretWrites = async (writes: Promise<void>[]) => {
+  const results = await Promise.allSettled(writes);
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+};
+
 export const useEnsureTags = (projectId: string, tags: readonly WsTag[]) => {
   const createTag = useV4Adapter("secrets").useCreateTag();
   return async (slugs: string[]) => {
@@ -331,7 +337,7 @@ export const useResourceApply = ({
       })
     );
 
-    await Promise.all(
+    await waitForSecretWrites(
       Object.values(groupBy(createdSecrets, scopeOf)).map((group) =>
         record(
           group[0].environment,
@@ -358,7 +364,7 @@ export const useResourceApply = ({
       )
     );
 
-    await Promise.all(
+    await waitForSecretWrites(
       secretChanges.map(async ([from, to]) => {
         const scope = {
           projectId,

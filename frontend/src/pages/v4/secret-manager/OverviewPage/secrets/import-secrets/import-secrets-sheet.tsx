@@ -200,6 +200,7 @@ function ImportSecretsContent({
   onComplete
 }: Props & { request: ImportSecretsRequest }) {
   const initialParsedSecrets = request.parsed;
+  const [uploading, setUploading] = useState(false);
   const [parsedSecrets, setParsedSecrets] = useState<TParsedEnv | null>(null);
   const [importMethod, setImportMethod] = useState(request.step);
   const tabsId = useId();
@@ -319,6 +320,7 @@ function ImportSecretsContent({
     });
     return new TextEncoder().encode(payload).length > MAX_BATCH_REQUEST_BYTES;
   }, [activeSecrets, keyOverrides, nestedImport, scope.project, scope.path, selectedEnvs]);
+  const pendingReason = uploading ? "Wait for the upload to finish" : undefined;
   let uploadReason = uploadBlock;
   if (!selectedEnvs.length) uploadReason = "Select at least one environment first";
   else if (hasNestedErrors) uploadReason = "Fix the keys that can't be imported first";
@@ -456,8 +458,8 @@ function ImportSecretsContent({
   const conflictEnvironments = (rowId: string) =>
     conflicts.filter((conflict) => conflict.rowId === rowId).map((entry) => entry.environment);
 
-  const handleImport = (overwrite: boolean) => {
-    if (!activeSecrets || !selectedEnvs.length) return;
+  const handleImport = async (overwrite: boolean) => {
+    if (uploading || !activeSecrets || !selectedEnvs.length) return;
     const timestamp = new Date().toISOString();
     const folderPaths = [
       ...(scope.path === "/" ? [] : [scope.path]),
@@ -566,7 +568,8 @@ function ImportSecretsContent({
         .join(" ")
     });
     if (counts.created || counts.updated || counts.folders) {
-      onApply(
+      setUploading(true);
+      const saved = await onApply(
         (current) => plan(current).next,
         (held) => {
           const result = plan(resources, held);
@@ -586,8 +589,10 @@ function ImportSecretsContent({
               .join(", "),
             share: true
           };
-        }
-      );
+        },
+        { failureTitle: "Upload incomplete. Check the target environments before retrying." }
+      ).finally(() => setUploading(false));
+      if (!saved) return;
     } else {
       onToast("neutral", noneUploaded(counts));
     }
@@ -813,7 +818,7 @@ function ImportSecretsContent({
   }
 
   return (
-    <SheetContent className={styles.sheet}>
+    <SheetContent className={styles.sheet} pending={uploading}>
       <SheetHeader>
         <SheetTitle>Review & upload secrets</SheetTitle>
         <SheetDescription>
@@ -825,7 +830,7 @@ function ImportSecretsContent({
           </p>
         )}
       </SheetHeader>
-      <SheetBody>
+      <SheetBody inert={uploading}>
         <div className={styles.review}>
           {hasNestedErrors && (
             <Alert tone="bad" title="Some keys cannot be imported">
@@ -1165,14 +1170,24 @@ function ImportSecretsContent({
       <SheetFooter>
         <Inline gap={8} justify="end">
           {!initialParsedSecrets && (
-            <Button variant="outline" className={styles.push} onClick={handleBack}>
+            <Button
+              variant="outline"
+              className={styles.push}
+              onClick={handleBack}
+              disabledReason={pendingReason}
+            >
               Back
             </Button>
           )}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabledReason={pendingReason}>
             Cancel
           </Button>
-          <Button disabledReason={uploadReason} onClick={handleUpload}>
+          <Button
+            loading={uploading}
+            loadingLabel="Uploading…"
+            disabledReason={uploadReason}
+            onClick={handleUpload}
+          >
             {`Upload ${plural(secretCount, "secret")}`}
           </Button>
         </Inline>
