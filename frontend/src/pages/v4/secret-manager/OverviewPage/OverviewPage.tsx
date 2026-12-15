@@ -2318,7 +2318,7 @@ export const OverviewPage = () => {
   return provide(
     <BreadthContext value={holdBreadth}>
       <ReferenceSourceProvider value={referenceSource}>
-        <div ref={root}>
+        <div ref={root} className={styles.pageRoot}>
           <div className={styles.dropRoot} {...fileDrop.handlers}>
             <SecretDropOverlay isDragActive={fileDrop.isDragActive} disabledReason={uploadBlock} />
             <div>
