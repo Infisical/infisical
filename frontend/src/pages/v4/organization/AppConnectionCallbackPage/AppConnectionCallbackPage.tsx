@@ -10,7 +10,11 @@ import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/app
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { CONNECTION_PRESETS } from "../../data/integrations/connection-presets";
-import { stateValues, takeConnectionRedirect } from "../../data/integrations/connection-redirect";
+import {
+  claimConnectionCallback,
+  stateValues,
+  takeConnectionRedirect
+} from "../../data/integrations/connection-redirect";
 import { orgHref, v4Path } from "../../links";
 import { useResolveV4Href } from "../../resolveV4Href";
 
@@ -31,6 +35,7 @@ export const AppConnectionCallbackPage = () => {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (!claimConnectionCallback("callback", state)) return;
     const appName = APP_CONNECTION_MAP[appConnection as AppConnection]?.name ?? "app";
     const back = (returnTo: string | undefined, connection?: { id: string; name: string }) => {
       const url = new URL(

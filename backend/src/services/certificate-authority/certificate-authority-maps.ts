@@ -104,6 +104,24 @@ const CA_SIGNS_CSR_AS_SENT: Record<CaType, boolean> = {
 export const caSignsCsrAsSent = (caType: CaType | undefined): boolean =>
   Boolean(caType && CA_SIGNS_CSR_AS_SENT[caType]);
 
+// Whether the CA module writes the request's SANs into a CSR Infisical generates, so the queue can check
+// that they encode before placing the order.
+const CA_GENERATES_CSR_WITH_SANS: Record<CaType, boolean> = {
+  [CaType.INTERNAL]: false,
+  [CaType.ACME]: true,
+  [CaType.AZURE_AD_CS]: true,
+  [CaType.ADCS]: true,
+  [CaType.AWS_PCA]: true,
+  [CaType.DIGICERT]: true,
+  [CaType.AWS_ACM_PUBLIC_CA]: false,
+  [CaType.VENAFI_TPP]: true,
+  [CaType.GODADDY]: false,
+  [CaType.ZEROSSL]: true
+};
+
+export const caGeneratesCsrWithSans = (caType: CaType | undefined): boolean =>
+  Boolean(caType && CA_GENERATES_CSR_WITH_SANS[caType]);
+
 const CA_ALLOWS_ORDER_WITHOUT_TTL: Record<CaType, boolean> = {
   [CaType.INTERNAL]: false,
   [CaType.ACME]: false,

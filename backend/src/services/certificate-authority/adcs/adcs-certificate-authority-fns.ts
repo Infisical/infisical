@@ -22,6 +22,7 @@ import { AdcsNoAnswerError, executeAdcsGatewayOperation, resolveAdcsCaName } fro
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import { generateLeafKeypairAndCsr } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   findCsrCustomExtensionMismatch,
@@ -59,6 +60,7 @@ import {
   duplicateCaNameError,
   externalCaNotSavedError
 } from "../certificate-authority-errors";
+import { createDistinguishedName, toValidMicrosoftCaCommonName } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TADCSCertificateAuthority,
@@ -90,23 +92,6 @@ export const assertAdcsRevocationReasonSupported: (reason: CrlReason) => asserts
         "Active Directory Certificate Services doesn't accept the Privilege Withdrawn or A/A Compromise reasons. Choose another revocation reason."
     });
   }
-};
-
-const buildSubjectDN = (commonName: string): string => {
-  if (!commonName || !commonName.trim()) {
-    throw new BadRequestError({ message: "Common Name is required and cannot be empty" });
-  }
-
-  const trimmedCN = commonName.trim();
-
-  const invalidCharsRegex = new RE2("[,=+<>#;\\\\\\]]");
-  if (invalidCharsRegex.test(trimmedCN)) {
-    throw new BadRequestError({
-      message: "Common Name contains invalid characters: , = + < > # ; \\ ]"
-    });
-  }
-
-  return `CN=${trimmedCN}`;
 };
 
 export const castDbEntryToADCSCertificateAuthority = (
@@ -427,7 +412,7 @@ export const ADCSCertificateAuthorityFns = ({
     caId: string;
     profileId?: string;
     commonName: string;
-    altNames?: string[];
+    altNames?: TAltNameEntry[];
     keyUsages?: CertKeyUsage[];
     extendedKeyUsages?: CertExtendedKeyUsage[];
     template?: string;
@@ -524,7 +509,7 @@ export const ADCSCertificateAuthorityFns = ({
       csrDerBase64 = Buffer.from(new Uint8Array(parsedCsr.rawData)).toString("base64");
     } else {
       const generated = await generateLeafKeypairAndCsr({
-        subjectName: buildSubjectDN(commonName),
+        subjectName: createDistinguishedName({ commonName: toValidMicrosoftCaCommonName(commonName) }),
         algorithm: alg,
         altNames,
         customExtensions
@@ -609,7 +594,7 @@ export const ADCSCertificateAuthorityFns = ({
           projectId: ca.projectId,
           friendlyName: parsedFields.commonName ?? commonName,
           commonName: parsedFields.commonName ?? commonName,
-          altNames: parsedFields.altNames ?? altNames.join(","),
+          altNames: parsedFields.altNames ?? altNames.map((san) => san.value).join(","),
           keyUsages: parsedFields.keyUsages ?? keyUsages,
           extendedKeyUsages: parsedFields.extendedKeyUsages ?? extendedKeyUsages,
           keyAlgorithm: parsedFields.keyAlgorithm ?? keyAlgorithm,

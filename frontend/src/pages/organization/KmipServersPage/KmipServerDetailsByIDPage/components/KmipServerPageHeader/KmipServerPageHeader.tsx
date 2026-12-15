@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { BanIcon, CopyIcon, EllipsisIcon, TrashIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -80,8 +80,8 @@ export const KmipServerPageHeader = ({ kmipServer, orgId, backLink }: Props) => 
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
-              onClick={() => {
-                navigator.clipboard.writeText(kmipServer.id);
+              onClick={async () => {
+                if (!(await copyToClipboardOrNotify(kmipServer.id))) return;
                 createNotification({ type: "info", text: "KMIP server ID copied to clipboard" });
               }}
             >

@@ -1248,6 +1248,7 @@
                   "integrations/app-connections/gcp",
                   "integrations/app-connections/github",
                   "integrations/app-connections/github-radar",
+                  "integrations/app-connections/github-iac",
                   "integrations/app-connections/gitlab",
                   "integrations/app-connections/godaddy",
                   "integrations/app-connections/hashicorp-vault",

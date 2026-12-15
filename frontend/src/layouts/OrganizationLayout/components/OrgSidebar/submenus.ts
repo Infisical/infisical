@@ -43,6 +43,12 @@ export const PROJECT_ACCESS_CONTROL_SUBMENU: Submenu = {
   ]
 };
 
+export const INFRA_MANAGER_ACCESS_CONTROL_SUBMENU: Submenu = {
+  ...PROJECT_ACCESS_CONTROL_SUBMENU,
+  activeMatch: /\/members\/|\/groups\/|\/roles\//,
+  items: PROJECT_ACCESS_CONTROL_SUBMENU.items.filter((item) => item.tab !== "identities")
+};
+
 export const CERT_MANAGER_ACCESS_CONTROL_SUBMENU: Submenu = {
   title: "Access Control",
   pathSuffix: "access-management",

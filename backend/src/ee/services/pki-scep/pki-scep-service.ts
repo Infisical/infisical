@@ -44,8 +44,10 @@ import {
   assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
+  extractCsrEncodedNames,
   parseCsr
 } from "@app/services/certificate-common/certificate-csr-utils";
+import { withAsciiDomainComponents } from "@app/services/certificate-common/certificate-idn-fns";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
@@ -1014,14 +1016,18 @@ export const pkiScepServiceFactory = ({
 
     const certRequest = extractCertificateRequestFromCSR(csrPem);
     const { keyAlgorithm, signatureAlgorithm } = extractAlgorithmsFromCSR(csrPem);
-    const certRequestWithDefaults = applyProfileDefaults(
-      {
-        ...certRequest,
-        keyAlgorithm,
-        signatureAlgorithm,
-        validity: { ttl }
-      },
-      profile.defaults
+    // Read before converting domain components, as the order path does.
+    const encodedNames = extractCsrEncodedNames(csrPem);
+    const certRequestWithDefaults = withAsciiDomainComponents(
+      applyProfileDefaults(
+        {
+          ...certRequest,
+          keyAlgorithm,
+          signatureAlgorithm,
+          validity: { ttl }
+        },
+        profile.defaults
+      )
     );
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
@@ -1048,7 +1054,7 @@ export const pkiScepServiceFactory = ({
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       certRequestWithDefaults,
-      { profileCustomExtensions: profile.defaults?.customExtensions }
+      { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames }
     );
     if (!validationResult.isValid) {
       throw new BadRequestError({

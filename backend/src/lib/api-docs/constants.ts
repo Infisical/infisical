@@ -2894,7 +2894,7 @@ export const CERTIFICATE_POLICIES = {
   isCA: "Whether CA certificates are allowed, required or denied. Defaults to denied.",
   maxPathLength: "The longest path length a CA certificate may request: -1 for unlimited, or 0 or more.",
   allowWildcardCertificates:
-    "Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.",
+    "Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name must also use ASCII characters, so write an internationalized name in its xn-- form. DNS SANs in a request are converted to that form, but DNS SANs in a CSR must already use it. Defaults to true on create; on update, leaving it out keeps the current value.",
   SAN_RULE: {
     allowed: `${sanRuleValues("this type may take", "allows a SAN equal to the request's common name")} The requester sets the common name, so this allows any value the policy's common name rule allows, unless a denied value matches it.`,
     required: `${sanRuleValues("the request must include", "requires a SAN of this type equal to the request's common name")} If it lists ${RequestReference.CommonName}, a request without a common name is refused.`,
@@ -6591,3 +6591,245 @@ export const ORG_AI_CONFIG = {
   model: "The ID of the Anthropic model to use, such as 'claude-sonnet-4-5'. Required when connectionId is set.",
   connectionName: "The name of the App Connection."
 };
+
+export const IAC_MANAGEMENT = {
+  PROJECT: {
+    projectId: "The ID of the Infrastructure Management project."
+  },
+  PAGINATION: {
+    offset: "How many items to skip.",
+    limit: "How many items to return, at most 100."
+  },
+  SETTINGS: {
+    settings: "The project's Infrastructure Management settings.",
+    projectId: "The ID of the project the settings belong to.",
+    engine: "The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Empty for the custom engine.",
+    customImage: "The container image runs use with the custom engine. Null for other engines.",
+    customCommand: "The shell command runs execute in the custom image. Null for other engines.",
+    workingDirectory:
+      "The directory, relative to the repository root, that holds the configuration. Empty for the root.",
+    autoApply:
+      "Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.",
+    gatewayId: "The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.",
+    gatewayPoolId: "The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.",
+    currentStateVersionId: "The ID of the state version runs start from. Null before the project has state."
+  },
+  UPDATE_SETTINGS: {
+    engine: "The engine runs use. Switching engine without an engineVersion selects the new engine's default version.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Ignored for the custom engine.",
+    customImage:
+      "The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.",
+    customCommand: "The shell command runs execute in the custom image. Required for the custom engine.",
+    workingDirectory: "The directory, relative to the repository root, that holds the configuration.",
+    gatewayId:
+      "The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.",
+    gatewayPoolId:
+      "The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it."
+  },
+  LOCK: {
+    lock: "Who holds the project's state lock, or null when the project is unlocked.",
+    kind: "`run` when a run holds the lock, or `user` when someone locked the project by hand.",
+    runId: "The ID of the run that holds the lock.",
+    userId: "The ID of the user who locked the project.",
+    reason: "Why the user locked the project.",
+    lockedAt: "When the lock was taken.",
+    lockReason: "Why you are locking the project, shown to others while it stays locked.",
+    force:
+      "Removes the lock whoever holds it, and ends a run that holds it. Without it, you can only remove a lock you took yourself."
+  },
+  VARIABLE: {
+    variableId: "The ID of the variable.",
+    variables: "The project's variables.",
+    createdVariable: "The created variable.",
+    updatedVariable: "The updated variable.",
+    deletedVariable: "The deleted variable. Its value is always null.",
+    id: "The ID of the variable.",
+    projectId: "The ID of the project the variable belongs to.",
+    key: "The variable's name, unique within its category.",
+    category:
+      "`terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.",
+    value: "The value runs receive.",
+    responseValue:
+      "The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.",
+    isSensitive: "Hides the value from API responses and masks it in run logs.",
+    isHcl: "Parses the value as HCL instead of a string.",
+    description: "A note on what the variable is for.",
+    updatedAt: "When the variable was last changed."
+  },
+  RUN: {
+    runId: "The ID of the run.",
+    runs: "The runs that match the filter, newest first.",
+    totalCount: "How many runs match the filter in total.",
+    status: "Only return runs in these statuses. Repeat the parameter to filter on more than one.",
+    run: "The run.",
+    jobs: "The run's plan and apply jobs.",
+    createKind:
+      "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource. Defaults to `plan-and-apply`.",
+    createMessage: "A note on the run. Defaults to the first line of the commit message.",
+    createBranch: "The branch to run from. Defaults to the branch the project tracks."
+  },
+  RUN_RESPONSE: {
+    id: "The ID of the run.",
+    projectId: "The ID of the project the run belongs to.",
+    status: "Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.",
+    kind: "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.",
+    trigger: "What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.",
+    message: "A note on the run, by default the first line of the commit message.",
+    branch: "The branch the run's commit was taken from.",
+    commitSha: "The SHA of the commit the run executes.",
+    repository: "The repository the commit belongs to, as owner/name. Null when no repository was connected.",
+    vcsProvider: "The repository host, such as `github`. Null when no repository was connected.",
+    links:
+      "Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.",
+    commitLink: "A link to the run's commit, or null when it is unknown.",
+    branchLink: "A link to the run's branch, or null when it is unknown.",
+    pullRequestLink: "A link to the pull request that started the run, or null when no pull request did.",
+    pullRequestNumber: "The number of the pull request that started the run, or null when no pull request did.",
+    createdByUserId:
+      "The ID of the user who started the run. Null when a repository event or a machine identity started it.",
+    confirmedByUserId:
+      "The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.",
+    autoApply: "Whether the run applies its plan without waiting for confirmation.",
+    engine: "The engine the run uses.",
+    engineVersion: "The engine version the run uses. Empty for the custom engine.",
+    workingDirectory: "The directory, relative to the repository root, the run executes in.",
+    resourcesToAdd: "How many resources the plan creates. Null until the plan finishes.",
+    resourcesToChange: "How many resources the plan changes in place. Null until the plan finishes.",
+    resourcesToDestroy: "How many resources the plan destroys. Null until the plan finishes.",
+    errorMessage: "Why the run failed, or null when it has not failed.",
+    startedAt: "When the run started planning, or null before then.",
+    finishedAt: "When the run ended, or null while it is in progress.",
+    createdAt: "When the run was queued."
+  },
+  RUN_JOB: {
+    id: "The ID of the job.",
+    type: "Whether the job plans or applies.",
+    status: "Where the job is: `queued`, `running`, `finished`, `failed` or `canceled`.",
+    gatewayId: "The ID of the gateway that claimed the job, or null before a gateway claims it.",
+    claimedAt: "When a gateway claimed the job, or null before then.",
+    cancelRequestedAt: "When the job was asked to stop, or null when it was not.",
+    finishedAt: "When the job ended, or null while it is queued or running.",
+    exitCode:
+      "The exit code the job reported, or null before it ends. -1 means the gateway could not start or track the job.",
+    errorMessage: "Why the job failed, or null when it has not failed.",
+    createdAt: "When the job was queued."
+  },
+  RUN_LOGS: {
+    cursor: "The nextCursor from the previous read. Omit it to read from the start of the log.",
+    text: "The log output after the cursor.",
+    nextCursor: "The cursor to send to read the output that follows. Null when the run has no output yet.",
+    isComplete: "Whether the run has ended and all of its output has been returned."
+  },
+  PLAN: {
+    plan: "The plan's changes, shaped like the engine's `show -json` output with sensitive values hidden. Null until the plan finishes.",
+    resourceChanges: "Each resource the plan would change, including resources that only move to a new address.",
+    resourceChangesOmitted: "How many more resource changes the plan holds than are listed in resource_changes.",
+    outputChanges: "Each output the plan would change.",
+    outputName: "The output's name.",
+    outputActions: "What the plan does to the output, such as `create`, `update` or `delete`.",
+    outputBefore: "The output's value before the change, hidden when the output is sensitive.",
+    outputAfter: "The output's value after the change, hidden when the output is sensitive.",
+    outputAfterUnknown: "Whether the new value is only known after the apply.",
+    outputSensitive: "Whether the output is sensitive."
+  },
+  STATE_VERSION: {
+    stateVersionId: "The ID of the state version.",
+    versions: "The project's state versions, newest first.",
+    totalCount: "How many state versions the project has.",
+    currentStateVersionId: "The ID of the state version runs start from, or null before the project has state.",
+    importedStateVersion: "The state version the imported file was saved as.",
+    id: "The ID of the state version.",
+    projectId: "The ID of the project the state version belongs to.",
+    version: "The version's number. Numbers count up from 1 in the order versions were saved.",
+    runId: "The ID of the run that wrote this version. Null for an imported state.",
+    createdByUserId: "The ID of the user who imported this version. Null for a version a run wrote.",
+    checksum: "The SHA-256 checksum of the state file, in hex.",
+    lineage: "The state's lineage, which the engine keeps the same across every version of one state.",
+    resourceCount: "The full count of resource instances in this state.",
+    sizeBytes: "The size of the state file in bytes.",
+    createdAt: "When the version was saved."
+  },
+  STATE_SUMMARY: {
+    currentState: "A summary of the project's current state, or null before the project has state.",
+    state: "A summary of the state version.",
+    version: "The state version this summary describes.",
+    resources:
+      "The resources in the state. A very large state lists only some of them; the version's resourceCount is the full count.",
+    address: "The resource's address, such as module.network.aws_vpc.main.",
+    type: "The resource's type, such as aws_vpc.",
+    name: "The resource's name in the configuration.",
+    provider: "The provider that manages the resource.",
+    module: "The module that holds the resource, or empty for the root module.",
+    attributes: "The resource's attributes included in the summary, which are limited to its id.",
+    outputs: "The state's outputs.",
+    outputName: "The output's name.",
+    outputType: "The output's type.",
+    outputValue: "The output's value as text, or (sensitive) for a sensitive output.",
+    outputSensitive: "Whether the output is sensitive."
+  },
+  VCS_CONNECTION: {
+    connection: "The project's repository connection, or null when no repository is connected.",
+    savedConnection: "The saved repository connection.",
+    deletedConnection: "The removed repository connection.",
+    id: "The ID of the repository connection.",
+    projectId: "The ID of the project the repository is connected to.",
+    provider: "The repository host, such as `github`.",
+    appConnectionId: "The ID of the App Connection used to reach the repository.",
+    repository: "The repository, as owner/name.",
+    branch: "The branch the project tracks. Pushes to it start runs.",
+    triggerPaths:
+      "Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.",
+    speculativePlansEnabled:
+      "Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.",
+    postPlanComments: "Whether a speculative plan's result is posted as a comment on its pull request."
+  },
+  EXECUTOR: {
+    job: "The claimed job, or null when no job became available while the request waited.",
+    token: "The job token. Send it in the x-infisical-iac-job-token header on every request about this job.",
+    spec: "What the job runs.",
+    jobId: "The ID of the job.",
+    runId: "The ID of the run the job belongs to.",
+    projectId: "The ID of the project the job belongs to.",
+    type: "Whether the job plans or applies.",
+    isSpeculative: "Whether the job is a speculative plan, which reads state but never writes it.",
+    isDestroy: "Whether the job plans or applies the removal of every resource.",
+    engine: "The engine the job uses.",
+    engineVersion: "The engine version to install. Empty for the custom engine.",
+    customImage: "The container image to run with the custom engine. Null for other engines.",
+    customCommand: "The shell command to execute in the custom image. Null for other engines.",
+    workingDirectory: "The directory, relative to the repository root, to run in.",
+    leaseSeconds: "How long the job's lease lasts. A heartbeat or log upload renews it.",
+    maxDurationSeconds: "How long the job may run, counted from when the gateway claimed it.",
+    cancelRequested: "Whether the job was asked to stop. The gateway stops the run when this is true.",
+    sourceUrl: "A URL to download an archive of the run's commit.",
+    variables: "The project's variables, with their values, for the job to use.",
+    variableKey: "The variable's name.",
+    variableValue: "The variable's value.",
+    variableCategory: "`terraform` for an engine input variable, or `env` for an environment variable.",
+    variableIsSensitive: "Whether the value must be masked in the job's output.",
+    variableIsHcl: "Whether the value is HCL instead of a string.",
+    planFile: "The base64-encoded plan file the engine saved.",
+    planJson: "The base64-encoded `show -json` output for the plan.",
+    message: "A confirmation that the request succeeded.",
+    exitCode: "The job's exit code: 0 for success, or -1 when the gateway could not start or track the job.",
+    errorMessage: "Why the job failed, shown on the run.",
+    engineLockId:
+      "The ID of the engine's state lock. The other lock info fields are kept and returned to a caller that is refused.",
+    heldEngineLock: "The lock info of whoever holds the engine's state lock.",
+    writeEngineLockId: "The ID of the engine's state lock held while writing the state."
+  },
+  WEBHOOK: {
+    runIds: "The IDs of the runs the delivery started.",
+    message: "Why the delivery was refused."
+  },
+  GITHUB_CONNECTION: {
+    connectionId: "The ID of the GitHub Infrastructure Management connection.",
+    repositories: "The repositories the connection's GitHub App installation can access.",
+    repositoryId: "The repository's GitHub ID.",
+    repositoryName: "The repository's full name, as owner/name.",
+    repository: "The repository to list branches of, as owner/name.",
+    branches: "The repository's branches.",
+    branchName: "The branch's name."
+  }
+} as const;

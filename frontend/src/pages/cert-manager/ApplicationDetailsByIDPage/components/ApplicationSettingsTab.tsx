@@ -67,6 +67,7 @@ import {
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { usePopUp, useToggle } from "@app/hooks";
 import {
   APPLICATION_POLICY_TYPES,
@@ -141,7 +142,7 @@ const ApplicationPolicyActionsMenu = ({
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(policy.id);
+      await copyToClipboard(policy.id);
       setIsIdCopied.on();
       createNotification({ type: "info", text: "Approval policy ID copied to clipboard" });
       setTimeout(() => setIsIdCopied.off(), 2000);

@@ -39,7 +39,8 @@ const emptyPoolResources = (): TGatewayPoolConnectedResources => ({
   kubernetesAuths: [],
   pkiDiscoveryConfigs: [],
   appConnections: [],
-  dynamicSecrets: []
+  dynamicSecrets: [],
+  iacProjects: []
 });
 
 const setup = ({
@@ -77,6 +78,7 @@ const setup = ({
       return new Map(poolIds.map((id) => [id, usageCounts.get(id) ?? 0]));
     },
     listForPool: async (poolId: string) => usageResources.get(poolId) ?? emptyPoolResources(),
+    listKindForPool: async (kind, poolId) => (usageResources.get(poolId) ?? emptyPoolResources())[kind],
     listForGateway: notUsed,
     listKindForGateway: notUsed,
     countForGateways: notUsed
@@ -340,6 +342,25 @@ describe("GatewayPoolService.deleteGatewayPool", () => {
       new RuleViolationError({
         message:
           "Gateway pool 'reviewers' reviews Kubernetes tokens for 'edge-1', Relay 'relay-1'. Point them at a different reviewer before deleting this pool."
+      })
+    );
+    expect(await h.gatewayPoolStore.findById(pool.id)).not.toBeNull();
+  });
+
+  test("should refuse while projects run infrastructure on the pool", async () => {
+    // Setup
+    const h = setup();
+    const pool = await h.seedPool("runners");
+    h.usageResources.set(pool.id, { ...emptyPoolResources(), iacProjects: [{ id: "project-1", name: "network" }] });
+
+    // Action
+    const deleted = h.poolService.deleteGatewayPool({ poolId: pool.id, actor });
+
+    // Assert
+    await expect(deleted).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "Gateway pool 'runners' runs infrastructure for project(s) 'network'. Choose a different gateway or pool in those projects' Infrastructure Management settings before deleting this pool."
       })
     );
     expect(await h.gatewayPoolStore.findById(pool.id)).not.toBeNull();

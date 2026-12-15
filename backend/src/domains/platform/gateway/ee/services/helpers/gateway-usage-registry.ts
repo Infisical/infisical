@@ -3,6 +3,7 @@ import {
   POOL_USAGE_KINDS,
   TGatewayConnectedResources,
   TGatewayPoolConnectedResources,
+  TGatewayPoolUsageItems,
   TGatewayUsageItems,
   TGatewayUsageProvider,
   TGatewayUsageRegistry,
@@ -100,6 +101,11 @@ export class GatewayUsageRegistry implements TGatewayUsageRegistry, TGatewayUsag
       )
     );
     return Object.fromEntries(entries) as TGatewayPoolConnectedResources;
+  }
+
+  async listKindForPool<K extends TPoolUsageKind>(kind: K, poolId: string): Promise<TGatewayPoolUsageItems[K][]> {
+    const provider = this.providers.get(kind) as TGatewayUsageProvider<K> | undefined;
+    return ((await provider?.findByPool?.(poolId)) ?? []) as TGatewayPoolUsageItems[K][];
   }
 
   async countForPools(poolIds: string[]): Promise<Map<string, number>> {
