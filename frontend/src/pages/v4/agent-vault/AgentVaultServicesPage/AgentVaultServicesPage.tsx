@@ -17,7 +17,6 @@ import {
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
-import { AgentVaultGrantTargetType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
@@ -29,8 +28,8 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
+import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
 import { useAgentVaultMcpEndpoints } from "./connect-app-card";
@@ -69,7 +68,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
-  const [managing, setManaging] = useState<TManageAccessTarget>();
+  const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
@@ -180,9 +179,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           }
         />
         <ServicesTable
-          orgId={orgId}
           projectId={projectId}
-          fromAllView
           services={services}
           canManage={canManageServices}
           marksAppAvailability={mcpEndpoints.endpoints.length > 0}
@@ -212,14 +209,10 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           }
           onEdit={(service) => setSheet({ service })}
           onSetUp={setSettingUp}
+          onOpen={(service) => setOpened({ id: service.id })}
           onManageAccess={
             canManageGrants
-              ? (service) =>
-                  setManaging({
-                    type: AgentVaultGrantTargetType.Service,
-                    id: service.id,
-                    name: service.name
-                  })
+              ? (service) => setOpened({ id: service.id, tab: ServiceDetailsTab.Members })
               : undefined
           }
         />
@@ -237,10 +230,19 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
         service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
         onOpenChange={(open) => !open && setSettingUp(undefined)}
       />
-      <ManageAccessSheet
+      <ServiceDetailsSheet
+        key={opened ? `${opened.id}:${opened.tab ?? ""}` : "closed"}
+        orgId={orgId}
         projectId={projectId}
-        target={managing}
-        onOpenChange={(open) => !open && setManaging(undefined)}
+        service={opened && services.find(({ id }) => id === opened.id)}
+        tab={opened?.tab}
+        canEdit={canManageServices}
+        canManageGrants={canManageGrants}
+        onEdit={(service) => {
+          setOpened(undefined);
+          setSheet({ service });
+        }}
+        onOpenChange={(open) => !open && setOpened(undefined)}
       />
     </TooltipProvider>
   );

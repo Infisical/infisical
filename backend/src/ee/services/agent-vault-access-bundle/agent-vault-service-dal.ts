@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { TableName, TAgentVaultServices } from "@app/db/schemas";
+import { RESOURCE_SCOPE, ResourceType, TableName, TAgentVaultServices } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
@@ -16,6 +16,9 @@ import { AgentVaultCredentialType } from "../agent-vault/agent-vault-enums";
 export type TAgentVaultServiceDALFactory = ReturnType<typeof agentVaultServiceDALFactory>;
 
 export type TAgentVaultServiceOrderBy = "name" | "type" | "createdAt";
+
+// How many users, groups and machine identities hold a grant on a service of its own, outside any access bundle.
+export type TAgentVaultServiceGrantCounts = { users: number; groups: number; machineIdentities: number };
 
 // A project's own service, not one sent with a session, so it always has a name.
 export type TAgentVaultCatalogService = TAgentVaultServices & { name: string };
@@ -231,6 +234,42 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     }
   };
 
+  /**
+   * The active grants on each service, counted by kind of grantee, by service. A service no one holds a grant on is
+   * left out of the map.
+   */
+  const countGrantsForServices = async (
+    projectId: string,
+    serviceIds: string[],
+    tx?: Knex
+  ): Promise<Map<string, TAgentVaultServiceGrantCounts>> => {
+    const byService = new Map<string, TAgentVaultServiceGrantCounts>();
+    if (!serviceIds.length) return byService;
+    try {
+      const rows = (await (tx || db.replicaNode())(TableName.Membership)
+        .where({
+          scope: RESOURCE_SCOPE,
+          scopeProjectId: projectId,
+          scopeResourceType: ResourceType.AgentVaultService,
+          isActive: true
+        })
+        .whereIn("scopeResourceId", serviceIds)
+        .groupBy("scopeResourceId")
+        .select(
+          "scopeResourceId",
+          db.raw('COUNT("actorUserId")::int AS "users"'),
+          db.raw('COUNT("actorGroupId")::int AS "groups"'),
+          db.raw('COUNT("actorIdentityId")::int AS "machineIdentities"')
+        )) as ({ scopeResourceId: string } & TAgentVaultServiceGrantCounts)[];
+      rows.forEach(({ scopeResourceId, users, groups, machineIdentities }) =>
+        byService.set(scopeResourceId, { users, groups, machineIdentities })
+      );
+      return byService;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count agent vault service grants" });
+    }
+  };
+
   const findLink = async (
     { accessBundleId, serviceId }: { accessBundleId: string; serviceId: string },
     tx?: Knex
@@ -382,6 +421,7 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     findIdsInBundles,
     findCatalogByNames,
     findBundlesForServices,
+    countGrantsForServices,
     findLink,
     insertLinks,
     deleteLink,

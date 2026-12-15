@@ -1133,11 +1133,24 @@ const withOtherAccess =
 const isGrantedToViewer = (state: State, target: TAgentVaultGrantTarget) =>
   grantMembersOf(state, target).some((granted) => granted.id === CURRENT_USER_ID);
 
-const projectService = (state: State, service: TAgentVaultService): TAgentVaultProjectService => ({
-  ...service,
-  accessBundles: bundlesOf(state, service.id),
-  isGranted: isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id })
-});
+const projectService = (state: State, service: TAgentVaultService): TAgentVaultProjectService => {
+  const grants = grantMembersOf(state, { type: AgentVaultGrantTargetType.Service, id: service.id });
+  const countOf = (type: AgentVaultMemberType) =>
+    grants.filter((granted) => granted.type === type).length;
+  return {
+    ...service,
+    accessBundles: bundlesOf(state, service.id),
+    isGranted: isGrantedToViewer(state, {
+      type: AgentVaultGrantTargetType.Service,
+      id: service.id
+    }),
+    directGrants: {
+      users: countOf(AgentVaultMemberType.User),
+      groups: countOf(AgentVaultMemberType.Group),
+      machineIdentities: countOf(AgentVaultMemberType.MachineIdentity)
+    }
+  };
+};
 
 const servicesOf = demoBundleServices;
 

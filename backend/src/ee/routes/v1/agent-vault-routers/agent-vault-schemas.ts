@@ -1860,12 +1860,23 @@ const projectServiceAccessBundlesSchema = z
 
 const projectServiceIsGrantedSchema = z.boolean().optional().describe(AGENT_VAULT.SERVICE.isGranted);
 
+const projectServiceDirectGrantsSchema = z
+  .object({
+    users: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantUsers),
+    groups: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantGroups),
+    machineIdentities: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantMachineIdentities)
+  })
+  .optional()
+  .describe(AGENT_VAULT.SERVICE.directGrants);
+
 // A service in the project, with the access bundles it is in. Only reads carry the caller's own setup status and
-// whether they hold a grant on the service itself, and only an admin's carry variableReferences.
+// whether they hold a grant on the service itself, only an admin's carry variableReferences, and only a reader who can
+// manage members gets directGrants.
 export const AgentVaultProjectServiceSchema = agentVaultServiceResponseSchema(
   {
     accessBundles: projectServiceAccessBundlesSchema,
     isGranted: projectServiceIsGrantedSchema,
+    directGrants: projectServiceDirectGrantsSchema,
     personalValues: AgentVaultPersonalValuesSchema.nullable().optional()
   },
   { optionalVariableReferences: true }
@@ -1876,6 +1887,7 @@ export const AgentVaultListedProjectServiceSchema = agentVaultServiceResponseSch
   {
     accessBundles: projectServiceAccessBundlesSchema,
     isGranted: projectServiceIsGrantedSchema,
+    directGrants: projectServiceDirectGrantsSchema,
     personalValues: AgentVaultListedPersonalValuesSchema.nullable().optional()
   },
   { optionalVariableReferences: true }

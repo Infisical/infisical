@@ -11693,6 +11693,61 @@ describe("Agent Vault V1 Router", async () => {
       }
     });
 
+    test("an admin's service reads count each kind of direct grant, and a member's leave the counts out", async () => {
+      const service = await createLooseService("dg-counts", { type: "bearer", value: "sk-dg-counts" });
+      const untouched = await createLooseService("dg-counts-none", { type: "bearer", value: "sk-dg-counts-none" });
+      const first = await createMemberUser("dg-counts-a");
+      const second = await createMemberUser("dg-counts-b");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-counts", ProjectMembershipRole.Member);
+      const identity = await createMemberIdentity(`dg-counts-${Date.now()}`);
+      try {
+        const granted = await inject("POST", serviceMembersUrl(service.id), {
+          userIds: [first.userId, second.userId],
+          groupIds: [group.id],
+          machineIdentityIds: [identity.id]
+        });
+        expect(granted.statusCode, granted.payload).toBe(200);
+
+        const res = await inject("GET", `${servicesUrl}?limit=100`);
+        expect(res.statusCode, res.payload).toBe(200);
+        const rows = res.json().services as { id: string; directGrants?: unknown }[];
+        expect(rows.find((row) => row.id === service.id)?.directGrants).toEqual({
+          users: 2,
+          groups: 1,
+          machineIdentities: 1
+        });
+        expect(rows.find((row) => row.id === untouched.id)?.directGrants).toEqual({
+          users: 0,
+          groups: 0,
+          machineIdentities: 0
+        });
+        const read = await inject("GET", `${servicesUrl}/${service.id}`);
+        expect(read.json().service.directGrants).toEqual({ users: 2, groups: 1, machineIdentities: 1 });
+
+        const own = await first.as("GET", `${servicesUrl}?limit=100`);
+        expect(own.statusCode, own.payload).toBe(200);
+        const ownRow = (own.json().services as { id: string }[]).find((row) => row.id === service.id);
+        expect(ownRow).toBeDefined();
+        expect(ownRow).not.toHaveProperty("directGrants");
+        expect((await first.as("GET", `${servicesUrl}/${service.id}`)).json().service).not.toHaveProperty(
+          "directGrants"
+        );
+
+        expect(
+          (await inject("DELETE", serviceMembersUrl(service.id), { userIds: [second.userId] })).statusCode
+        ).toBe(200);
+        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.directGrants).toEqual({
+          users: 1,
+          groups: 1,
+          machineIdentities: 1
+        });
+      } finally {
+        await identity.cleanup();
+        await group.cleanup();
+        await deleteUsers([first.userId, second.userId]);
+      }
+    });
+
     test("a member granted a skill on its own lists it and gets it in a session, until the grant goes", async () => {
       const skill = await createSkill("dg-release-notes");
       const member = await createMemberUser("dg-skill");

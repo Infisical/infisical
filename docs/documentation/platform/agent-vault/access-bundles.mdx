@@ -69,7 +69,7 @@ To revoke access from a user, group, or machine identity, open the bundle and se
 
 ## Set up your personal values
 
-Some services ask you for part of their credential, such as your own API key (see [member-provided values](/documentation/platform/agent-vault/http-apis#member-provided-values)), or ask you to [connect your own account](/documentation/platform/agent-vault/http-apis#oauth-sign-in-for-each-member) with OAuth. Until you set up your personal values for one of these services, your sessions can't use it, and the service shows **Requires Setup**. This applies to admins too.
+Some services ask you for part of their credential, such as your own API key (see [member-provided values](/documentation/platform/agent-vault/http-apis#member-provided-values)), or ask you to [connect your own account](/documentation/platform/agent-vault/http-apis#oauth-sign-in-for-each-member) with OAuth. Until you set up your personal values for one of these services, your sessions can't use it. This applies to admins too.
 
 You set up your personal values once per service, and they apply in every access bundle that holds the service.
 
@@ -77,36 +77,40 @@ To set up your personal values:
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Services**. To list only the services that need your values, select **View Services** in the banner at the top of the page, or open the filter menu next to the search box and select **Requires Setup**.
+    In your Agent Vault project, go to **Services** (**My resources** > **Services** in the new UI). The services that your sessions can use are under **Connected**, and the services they can't use yet are under **Not Connected**. To list only those, open the filter menu next to the search box and select **Not Connected**.
 
     <Frame>
-      <img src="/images/platform/agent-vault/services-requires-setup.png" alt="The Services page for a member, filtered to the services that need their values: a banner that says 3 services require your personal values, and github, notion, and orders-db marked Requires Setup" />
+      <img src="/images/platform/agent-vault/services-member.png" alt="The Services page for a member, with eight services under Connected, and github, linear, and orders-db under Not Connected, each with a Connect button" />
     </Frame>
-  </Step>
-  <Step>
-    Select **Requires Setup** next to the service, or open the service's actions menu and select **Set Up My Personal Values**.
-  </Step>
-  <Step>
-    Enter each value.
 
-    For a service that uses OAuth, select **Connect Account** instead, then sign in to the provider in the pop-up window and approve access. When you approve, Infisical saves the connection, closes the dialog, and the service shows **Configured**.
-
-    <Frame>
-      <img src="/images/platform/agent-vault/personal-values-oauth.png" alt="The Connect Your Account for notion dialog, showing your mcp.notion.com account as Not Connected, with a Connect Account button" />
-    </Frame>
+    <Note>
+    If you're an admin on the classic UI, the **Services** page lists every service in the project. Select the badge next to a service, such as **Requires Setup**, to set up or change your values for it.
+    </Note>
   </Step>
   <Step>
-    If you entered values, select **Save**. The service shows **Configured**.
+    Select **Connect** next to the service.
+  </Step>
+  <Step>
+    Finish connecting the service:
+
+    - For a service that uses OAuth, sign in to the provider in the pop-up window and approve access (Infisical closes the window and moves the service under **Connected**)
+    - For any other service, enter each value in the dialog and select **Save**
   </Step>
 </Steps>
 
-If the provider stops accepting your login, the service shows **Requires Setup** again. If an agent needs scopes that your connection doesn't grant, the service shows **Missing Scopes**. In either case, select **Requires Setup** or **Missing Scopes** next to the service, then select **Reconnect**. If the message under your connection says the provider refused the service's OAuth app, reconnecting won't help. Ask a project [admin](/documentation/platform/agent-vault/access-control) to update the service.
+A service can show one of these instead of **Connect** or **Connected**:
+
+- **Reconnect**: the provider no longer accepts your login (select **Reconnect** and sign in again)
+- **Missing Scopes**: an agent needed scopes that your connection doesn't grant (select **Missing Scopes** and sign in again to approve them)
+- **Unavailable**: the service uses an account that a project [admin](/documentation/platform/agent-vault/access-control) connects for everyone, and that account isn't connected (ask an admin to reconnect it)
+
+To see why a service needs reconnecting, point to **Reconnect**. If the message says the provider refused the service's OAuth app, reconnecting won't help. Ask a project admin to update the service.
 
 Infisical never shows your personal values to anyone else, admins included.
 
 Infisical keeps your personal values for a service while you can use the service, through an access bundle granted to you or a [direct grant](/documentation/platform/agent-vault/services#direct-grants) on the service. Infisical deletes your personal values once you can no longer use the service, such as after an admin revokes your grant or removes the service from your access bundle. Admins keep their personal values, because they can use every service.
 
-- To change your personal values, open the service's actions menu, select **Update My Personal Values**, then select **Update** and enter the values you want to change (if you leave a field blank, Infisical keeps its saved value)
+- To change your personal values, open the service's actions menu, select **Manage My Connection**, then select **Update** and enter the values you want to change (if you leave a field blank, Infisical keeps its saved value)
 - To delete your personal values, select **Remove** in the same dialog, then select **Remove** again to confirm (for an OAuth service, select **Disconnect**, then **Disconnect Account**)
 
 A machine identity sets up its personal values with the [Set personal values](/api-reference/endpoints/agent-vault-services/set-personal-values) endpoint. A machine identity can't connect an OAuth account. For an MCP service where each member connects their own account, have the machine identity create the session [on behalf of a user](/documentation/platform/agent-vault/sessions-on-behalf-of-users) who has connected theirs.

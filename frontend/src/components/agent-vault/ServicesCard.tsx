@@ -11,10 +11,12 @@ import {
   SearchIcon,
   TrashIcon,
   TriangleAlertIcon,
-  UnlinkIcon
+  UnlinkIcon,
+  UsersIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import {
   MCP_APP_UNAVAILABLE_LABEL,
   mcpAppUnavailableReason
@@ -73,7 +75,11 @@ import {
   useDeleteAgentVaultService,
   useRemoveAgentVaultAccessBundleService
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultBundleRef, TAgentVaultService } from "@app/hooks/api/agentVault/types";
+import {
+  TAgentVaultBundleRef,
+  TAgentVaultDirectGrantCounts,
+  TAgentVaultService
+} from "@app/hooks/api/agentVault/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
 export enum ServiceSortColumn {
@@ -103,7 +109,66 @@ const SORT_COMPARATORS: Record<
     new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
 };
 
-type TListedService = TAgentVaultService & { accessBundles?: TAgentVaultBundleRef[] };
+type TListedService = TAgentVaultService & {
+  accessBundles?: TAgentVaultBundleRef[];
+  directGrants?: TAgentVaultDirectGrantCounts;
+};
+
+// The bundles a service is in, then who holds it on its own, so an admin sees who can use it besides admins.
+type TAccessItem = { id: string; label: string; isBundle: boolean };
+
+const directGrantsIcon = <UsersIcon />;
+
+const AccessCell = ({
+  service,
+  orgId,
+  projectId
+}: {
+  service: TListedService;
+  orgId: string;
+  projectId: string;
+}) => {
+  const bundles = service.accessBundles ?? [];
+  const grants = accessSummaryOf({ directGrants: service.directGrants });
+  // Without directGrants the caller can't see grants, so an empty cell can't claim only admins have access.
+  if (!bundles.length && !service.directGrants)
+    return <span className="text-sm text-muted">&mdash;</span>;
+  if (!bundles.length && !grants)
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="text-sm text-muted">Admins Only</span>
+        </TooltipTrigger>
+        <TooltipContent>
+          Admins can use every service without a grant. Add it to an access bundle to share it.
+        </TooltipContent>
+      </Tooltip>
+    );
+  // Direct grants are one more badge in the same list, so they sit next to the bundles and fold into "+N" with them.
+  const items: TAccessItem[] = [
+    ...bundles.map((bundle) => ({ id: bundle.id, label: bundle.name, isBundle: true })),
+    ...(grants ? [{ id: "direct-grants", label: grants, isBundle: false }] : [])
+  ];
+  return (
+    <OverflowBadgeList
+      items={items}
+      getKey={(item) => item.id}
+      getLabel={(item) => item.label}
+      getIcon={(item) => (item.isBundle ? undefined : directGrantsIcon)}
+      getTooltip={(item) =>
+        item.isBundle ? undefined : "Granted directly, without an access bundle"
+      }
+      getLinkProps={(item) =>
+        item.isBundle
+          ? linkOptions({
+              to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
+              params: { orgId, projectId, accessBundleId: item.id }
+            })
+          : undefined
+      }
+    />
+  );
+};
 
 export type TServicesServerPaging = {
   search: string;
@@ -433,7 +498,7 @@ export const ServicesCard = ({
                   <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Target)} />
                 </TableHead>
               )}
-              {!isBundle && <TableHead>Access Bundles</TableHead>}
+              {!isBundle && <TableHead>Access</TableHead>}
               <TableHead
                 sortDirection={sortColumn === ServiceSortColumn.Created ? sortDirection : "none"}
                 onSortChange={(direction) => handleSort(ServiceSortColumn.Created, direction)}
@@ -520,21 +585,7 @@ export const ServicesCard = ({
                   </TableCell>
                   {!isBundle && (
                     <TableCell>
-                      {service.accessBundles?.length ? (
-                        <OverflowBadgeList
-                          items={service.accessBundles}
-                          getKey={(bundle) => bundle.id}
-                          getLabel={(bundle) => bundle.name}
-                          getLinkProps={(bundle) =>
-                            linkOptions({
-                              to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
-                              params: { orgId: currentOrg.id, projectId, accessBundleId: bundle.id }
-                            })
-                          }
-                        />
-                      ) : (
-                        <span className="text-sm text-muted">&mdash;</span>
-                      )}
+                      <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
                     </TableCell>
                   )}
                   <TableCell>

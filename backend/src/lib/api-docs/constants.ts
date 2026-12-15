@@ -5488,6 +5488,11 @@ export const AGENT_VAULT = {
     accessBundles: "The access bundles the service is in, by name. A member sees only the ones they have been granted.",
     isGranted:
       "Whether you hold a grant on the service itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
+    directGrants:
+      "How many users, groups and machine identities are granted the service on its own, outside any access bundle. Included only when you can manage members.",
+    directGrantUsers: "The number of users granted the service on its own.",
+    directGrantGroups: "The number of groups granted the service on its own.",
+    directGrantMachineIdentities: "The number of machine identities granted the service on its own.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
     createAccessBundleIds:

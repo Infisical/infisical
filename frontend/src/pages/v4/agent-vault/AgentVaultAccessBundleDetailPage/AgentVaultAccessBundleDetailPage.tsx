@@ -470,7 +470,6 @@ const AccessBundleDetail = ({
               }
             >
               <ServicesTable
-                orgId={orgId}
                 projectId={projectId}
                 accessBundleId={accessBundle.id}
                 services={services}

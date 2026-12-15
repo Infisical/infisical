@@ -514,6 +514,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     canReadHooks: permission.can({
       action: ProjectPermissionAgentVaultHookActions.Read,
       subject: ProjectPermissionSub.AgentVaultHooks
+    }),
+    canSeeGrants: permission.can({
+      action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
     })
   });
 
@@ -2901,9 +2905,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     visibility: ReturnType<typeof serviceVisibilityOf>
   ) => {
     const serviceIds = services.map((service) => service.id);
-    const [transformations, bundlesByService, statuses] = await Promise.all([
+    const [transformations, bundlesByService, grantsByService, statuses] = await Promise.all([
       loadTransformations(services, undefined, { withVariableReferences: visibility.canReadVariables }),
       agentVaultServiceDAL.findBundlesForServices(serviceIds, reach.accessBundleIds),
+      visibility.canSeeGrants ? agentVaultServiceDAL.countGrantsForServices(projectId, serviceIds) : undefined,
       owner && serviceIds.length
         ? agentVaultPersonalValueService.findStatusesForOwner({
             projectId,
@@ -2921,6 +2926,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         status: statuses.find((entry) => entry.serviceId === service.id)
       }),
       accessBundles: bundlesByService.get(service.id) ?? [],
+      ...(grantsByService && {
+        directGrants: grantsByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+      }),
       ...(grantedIds && { isGranted: grantedIds.includes(service.id) })
     }));
   };

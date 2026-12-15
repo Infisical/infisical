@@ -7,10 +7,10 @@ A service is something your agent talks to during a [session](/documentation/pla
 
 Each service belongs to an [Agent Vault project](/documentation/platform/agent-vault/projects). You define a service once, then add it to any number of [access bundles](/documentation/platform/agent-vault/access-bundles), and a session can use the services in its access bundle. For example, the **code-review** and **on-call** access bundles can both hold the same Slack service. You can also [pick services for a session](/documentation/platform/agent-vault/create-a-session#create-a-session-in-the-dashboard) one by one, from your access bundles or from the services [granted to you directly](#direct-grants). An admin can send [inline services](/documentation/platform/agent-vault/inline-services) with a session.
 
-Every project member can open the **Services** page. A member sees the services that their access bundles and direct grants give them, and [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the services that need them. An admin sees every service in the project.
+Every project member can open the **Services** page. A member sees the services that their access bundles and direct grants give them, and [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the services that need them. An admin sees every service in the project. The **Access** column shows the access bundles that hold each service and its [direct grants](#direct-grants).
 
 <Frame>
-  <img src="/images/platform/agent-vault/services.png" alt="The Services page of the Engineering Agents project. The table lists each service with its type, target, and the access bundles that hold it, such as github in engineering, on-call, and release, with github and notion marked Requires Setup." />
+  <img src="/images/platform/agent-vault/services.png" alt="The Services page of the Engineering Agents project for an admin. The table lists each service with its type, target, and access, such as datadog in the on-call access bundle and granted directly to 1 group and 1 identity, with github, linear, notion, and orders-db marked Requires Setup." />
 </Frame>
 
 ## Prerequisites
@@ -89,7 +89,7 @@ You can grant and revoke a service directly only in the new UI. To switch, go to
     Make sure the user, group, or machine identity is a member of the Agent Vault project. If not, [add them to the project](/documentation/platform/agent-vault/access-control#adding-members).
   </Step>
   <Step>
-    In your Agent Vault project, go to **All resources** > **Services**, open the service's actions menu, and select **Manage access**.
+    In your Agent Vault project, go to **All resources** > **Services**, select the service, and open the **Members** tab.
   </Step>
   <Step>
     Under **Not granted**, find the user, group, or machine identity, and select **Grant access** next to it. The change saves right away. A badge on a row shows when that member can already use the service through an access bundle, a group, or the **Admin** role.
@@ -105,7 +105,7 @@ Revoking a direct grant doesn't change access through an access bundle. If the d
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **All resources** > **Services**, open the service's actions menu, and select **Manage access**.
+    In your Agent Vault project, go to **All resources** > **Services**, select the service, and open the **Members** tab.
   </Step>
   <Step>
     Under **Granted**, open the actions menu next to the user, group, or machine identity, and select **Revoke access**.
