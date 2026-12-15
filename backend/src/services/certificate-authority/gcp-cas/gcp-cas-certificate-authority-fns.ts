@@ -1135,6 +1135,17 @@ export const GcpCasCertificateAuthorityFns = ({
       publicKeySpkiDer = crypto.nativeCrypto.createPublicKey(skLeaf).export({ format: "der", type: "spki" });
     }
 
+    let resolvedBasicConstraints = basicConstraints;
+    if (resolvedBasicConstraints === undefined && csrObj) {
+      const bcExt = csrObj.getExtension(x509.BasicConstraintsExtension);
+      if (bcExt) {
+        resolvedBasicConstraints = {
+          isCA: bcExt.ca,
+          ...(bcExt.pathLength !== undefined && { pathLength: bcExt.pathLength })
+        };
+      }
+    }
+
     const body = buildGcpCasCertificateRequestBody({
       ttl: validity.ttl,
       subject: buildGcpCasSubject({
@@ -1149,7 +1160,7 @@ export const GcpCasCertificateAuthorityFns = ({
       altNames,
       keyUsages,
       extendedKeyUsages,
-      basicConstraints,
+      basicConstraints: resolvedBasicConstraints,
       publicKeyPem: spkiDerToPem(publicKeySpkiDer)
     });
 

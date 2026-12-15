@@ -185,7 +185,8 @@ type GCPObjectID struct {
 }
 
 type GCPCaOptions struct {
-	IsCa *bool `json:"isCa,omitempty"`
+	IsCa                *bool `json:"isCa,omitempty"`
+	MaxIssuerPathLength *int  `json:"maxIssuerPathLength,omitempty"`
 }
 
 // GCPCASCertificate is a certificate as the API returns it.
@@ -791,8 +792,9 @@ type casRequest struct {
 	dns      []string
 	ips      []net.IP
 	emails   []string
-	uris     []*url.URL
-	keyUsage *GCPKeyUsage
+	uris      []*url.URL
+	keyUsage  *GCPKeyUsage
+	caOptions *GCPCaOptions
 }
 
 func casTemplate(cfg *GCPCertificateConfig) (*casRequest, *casStatus) {
@@ -822,7 +824,7 @@ func casTemplate(cfg *GCPCertificateConfig) (*casRequest, *casStatus) {
 	if err != nil {
 		return nil, casInvalid("The public key could not be parsed: %v", err)
 	}
-	req := &casRequest{pub: pub, keyUsage: cfg.X509Config.KeyUsage}
+	req := &casRequest{pub: pub, keyUsage: cfg.X509Config.KeyUsage, caOptions: cfg.X509Config.CaOptions}
 	if s := cfg.SubjectConfig.Subject; s != nil {
 		req.subject = s.name()
 	}
@@ -920,6 +922,15 @@ func (s *casSigner) sign(req *casRequest, notBefore time.Time, lifetime time.Dur
 		NotAfter:              notBefore.Add(lifetime - time.Second),
 		BasicConstraintsValid: true,
 		IssuingCertificateURL: []string{s.content + "/ca.crt"},
+	}
+	if req.caOptions != nil && req.caOptions.IsCa != nil && *req.caOptions.IsCa {
+		tmpl.IsCA = true
+		if req.caOptions.MaxIssuerPathLength != nil {
+			tmpl.MaxPathLen = *req.caOptions.MaxIssuerPathLength
+			if *req.caOptions.MaxIssuerPathLength == 0 {
+				tmpl.MaxPathLenZero = true
+			}
+		}
 	}
 	if crl {
 		tmpl.CRLDistributionPoints = []string{s.content + "/crl.crl"}
