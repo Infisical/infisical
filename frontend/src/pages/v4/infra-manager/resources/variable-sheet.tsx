@@ -41,11 +41,13 @@ const draftOf = (variable?: TInfraVariable): Draft => ({
 export const VariableSheet = ({
   projectId,
   variable,
+  canManageEnvironment,
   takenKeys,
   onOpenChange
 }: {
   projectId: string;
   variable?: TInfraVariable;
+  canManageEnvironment: boolean;
   takenKeys: readonly string[];
   onOpenChange: (open: boolean) => void;
 }) => {
@@ -122,7 +124,10 @@ export const VariableSheet = ({
                       {
                         value: InfraVariableCategory.Environment,
                         label: "Environment variable",
-                        description: "Set in the run's shell on the executor gateway."
+                        description: canManageEnvironment
+                          ? "Set in the run's shell on the executor gateway."
+                          : "Your role can't set environment variables.",
+                        disabled: !canManageEnvironment
                       }
                     ]}
                   />

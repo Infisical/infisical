@@ -39,6 +39,8 @@ const buildPlannerRules = () => {
   return b.rules;
 };
 
+// Terraform variables only: environment variables would let an Operator read the sensitive values and raw state
+// the role withholds, so they stay with Admin.
 const buildOperatorRules = () => {
   const b = builder();
   canRead(b);
@@ -71,7 +73,8 @@ const buildAdminRules = () => {
     [
       ProjectPermissionIacVariableActions.Create,
       ProjectPermissionIacVariableActions.Edit,
-      ProjectPermissionIacVariableActions.Delete
+      ProjectPermissionIacVariableActions.Delete,
+      ProjectPermissionIacVariableActions.ManageEnvironment
     ],
     ProjectPermissionSub.IacVariables
   );

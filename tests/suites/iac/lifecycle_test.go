@@ -325,6 +325,28 @@ func TestIacVariables(t *testing.T) {
 		require.Equal(t, "s3cret", delivered.JSON200.Variables[0].Value, "the run was not given the value that was saved")
 	})
 
+	t.Run("should refuse an operator setting an environment variable and let an admin set it", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		body := map[string]any{"key": "GIT_CONFIG_COUNT", "category": "env", "value": "1"}
+
+		// Action
+		refused, err := operator.API.CreateIacVariableWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			fixturepam.JSONBody(t, body))
+		require.NoError(t, err)
+		created, err := tn.Admin.API.CreateIacVariableWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			fixturepam.JSONBody(t, body))
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusForbidden, refused.StatusCode(), "operator creating: %s", apierr.Body(refused.Body))
+		require.NotNilf(t, created.JSON200, "admin creating returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
+	})
+
 	t.Run("should refuse a viewer deleting a variable", func(t *testing.T) {
 		t.Parallel()
 

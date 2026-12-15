@@ -277,7 +277,8 @@ export enum ProjectPermissionIacVariableActions {
   Read = "read",
   Create = "create",
   Edit = "edit",
-  Delete = "delete"
+  Delete = "delete",
+  ManageEnvironment = "manage-environment"
 }
 
 export enum ProjectPermissionIacStateActions {

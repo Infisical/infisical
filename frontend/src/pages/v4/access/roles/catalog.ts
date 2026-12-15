@@ -2945,17 +2945,23 @@ export const IAC_SUBJECTS: PermissionSubject[] = [
       {
         value: "create",
         label: "Create",
-        description: "Add variables"
+        description: "Add Terraform variables"
       },
       {
         value: "edit",
         label: "Modify",
-        description: "Change a variable's key, value or settings"
+        description: "Change a Terraform variable's key, value or settings"
       },
       {
         value: "delete",
         label: "Remove",
-        description: "Delete variables"
+        description: "Delete Terraform variables"
+      },
+      {
+        value: "manage-environment",
+        label: "Manage environment variables",
+        description:
+          "Add, change and delete environment variables. These can change what a run executes, so this also lets a member read sensitive variables and the raw state"
       }
     ]
   },

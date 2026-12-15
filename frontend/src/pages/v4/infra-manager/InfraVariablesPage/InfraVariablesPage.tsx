@@ -27,11 +27,16 @@ import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  ProjectPermissionIacVariableActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
+import {
   formatInfraRelativeTime,
   InfraVariableCategory,
   type TInfraVariable
 } from "@app/hooks/api/infraManager";
 
+import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
@@ -39,6 +44,9 @@ import { attempt } from "../resources/shared";
 import { VariableSheet } from "../resources/variable-sheet";
 
 const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/variables");
+
+const ENVIRONMENT_RESTRICTED =
+  "Your role can't change environment variables. They can change what a run executes.";
 
 const variableValue = (variable: TInfraVariable) =>
   variable.sensitive ? "••••••••••••" : variable.value;
@@ -54,6 +62,15 @@ export const InfraVariablesPage = () => {
   const { projectId } = useParams({ from: route });
   const { useInfraProject, actions } = useV4Adapter("infraManager");
   const { variables, loadError } = useInfraProject(projectId);
+  const { permission } = useProjectPermission(projectId);
+  const canManageEnvironment = permission.can(
+    ProjectPermissionIacVariableActions.ManageEnvironment,
+    ProjectPermissionSub.IacVariables
+  );
+  const lockedReason = (variable: TInfraVariable) =>
+    variable.category === InfraVariableCategory.Environment && !canManageEnvironment
+      ? ENVIRONMENT_RESTRICTED
+      : undefined;
   const [variableSheet, setVariableSheet] = useState<{ variable?: TInfraVariable }>();
   const [deleting, setDeleting] = useState<TInfraVariable>();
 
@@ -102,11 +119,16 @@ export const InfraVariablesPage = () => {
       {
         label: "Edit variable",
         icon: "pencil",
+        disabledReason: lockedReason,
         onSelect: (variable) => setVariableSheet({ variable })
       }
     ],
     renderMenu: (variable) => (
-      <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(variable)}>
+      <DropdownMenuItem
+        variant="destructive"
+        disabledReason={lockedReason(variable)}
+        onSelect={() => setDeleting(variable)}
+      >
         <Icon name="trash" />
         Delete variable
       </DropdownMenuItem>
@@ -153,6 +175,7 @@ export const InfraVariablesPage = () => {
         <VariableSheet
           projectId={projectId}
           variable={variableSheet.variable}
+          canManageEnvironment={canManageEnvironment}
           takenKeys={variables
             .filter((variable) => variable.id !== variableSheet.variable?.id)
             .map((variable) => `${variable.category}:${variable.key}`)}

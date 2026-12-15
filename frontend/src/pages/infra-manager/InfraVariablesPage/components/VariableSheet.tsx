@@ -68,12 +68,14 @@ type Props = {
   onOpenChange: (isOpen: boolean) => void;
   variable: TInfraVariable | null;
   defaultCategory: InfraVariableCategory;
+  canManageEnvironment: boolean;
 };
 
 const VariableForm = ({
   onOpenChange,
   variable,
   defaultCategory,
+  canManageEnvironment,
   onRequestClose,
   onBlockingChange
 }: Omit<Props, "isOpen"> & {
@@ -142,12 +144,21 @@ const VariableForm = ({
                 </SelectTrigger>
                 <SelectContent position="popper">
                   {Object.values(InfraVariableCategory).map((value) => (
-                    <SelectItem key={value} value={value}>
+                    <SelectItem
+                      key={value}
+                      value={value}
+                      disabled={
+                        value === InfraVariableCategory.Environment && !canManageEnvironment
+                      }
+                    >
                       {CATEGORY_LABELS[value]}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {!canManageEnvironment && (
+                <FieldDescription>Your role can&apos;t set environment variables.</FieldDescription>
+              )}
             </Field>
           )}
         />
@@ -253,7 +264,13 @@ const VariableForm = ({
   );
 };
 
-export const VariableSheet = ({ isOpen, onOpenChange, variable, defaultCategory }: Props) => {
+export const VariableSheet = ({
+  isOpen,
+  onOpenChange,
+  variable,
+  defaultCategory,
+  canManageEnvironment
+}: Props) => {
   const [blocking, setBlocking] = useState({ isDirty: false, isSubmitting: false });
   const close = useCallback(() => {
     setBlocking({ isDirty: false, isSubmitting: false });
@@ -275,6 +292,7 @@ export const VariableSheet = ({ isOpen, onOpenChange, variable, defaultCategory 
               onOpenChange={(open) => (open ? onOpenChange(true) : close())}
               variable={variable}
               defaultCategory={defaultCategory}
+              canManageEnvironment={canManageEnvironment}
               onRequestClose={requestClose}
               onBlockingChange={setBlocking}
             />

@@ -362,9 +362,13 @@ export enum ProjectPermissionIacRunActions {
 
 export enum ProjectPermissionIacVariableActions {
   Read = "read",
+  // Create, Edit and Delete cover Terraform variables only.
   Create = "create",
   Edit = "edit",
-  Delete = "delete"
+  Delete = "delete",
+  // Git, OpenTofu and the shell read some environment variables as commands to run, so whoever sets them can run code
+  // inside a run and read its sensitive variables and raw state.
+  ManageEnvironment = "manage-environment"
 }
 
 export enum ProjectPermissionIacStateActions {

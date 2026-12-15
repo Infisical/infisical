@@ -33,7 +33,8 @@ import {
   TabsList,
   TabsTrigger
 } from "@app/components/v3";
-import { useProject } from "@app/context";
+import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
+import { ProjectPermissionIacVariableActions } from "@app/context/ProjectPermissionContext/types";
 import {
   formatInfraRelativeTime,
   infraManagerActions,
@@ -93,6 +94,11 @@ const RowActions = ({
 
 export const InfraVariablesPage = () => {
   const { projectId } = useProject();
+  const { permission } = useProjectPermission();
+  const canManageEnvironment = permission.can(
+    ProjectPermissionIacVariableActions.ManageEnvironment,
+    ProjectPermissionSub.IacVariables
+  );
   const { variables, loadError } = useInfraProject(projectId);
   const [category, setCategory] = useState(InfraVariableCategory.Terraform);
   const [variableSheet, setVariableSheet] = useState<{ variable: TInfraVariable | null } | null>(
@@ -101,6 +107,8 @@ export const InfraVariablesPage = () => {
   const [variableToDelete, setVariableToDelete] = useState<TInfraVariable | null>(null);
 
   const displayed = variables.filter((variable) => variable.category === category);
+  const isReadOnlyCategory =
+    category === InfraVariableCategory.Environment && !canManageEnvironment;
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
@@ -143,6 +151,12 @@ export const InfraVariablesPage = () => {
               ))}
             </TabsList>
           </Tabs>
+          {isReadOnlyCategory && (
+            <p className="mt-3 text-sm text-muted">
+              Your role can&apos;t change environment variables. They can change what a run
+              executes, so only members who may read every secret in the project can set them.
+            </p>
+          )}
         </CardContent>
         {displayed.length === 0 ? (
           <CardContent>
@@ -185,11 +199,13 @@ export const InfraVariablesPage = () => {
                     {formatInfraRelativeTime(variable.updatedAt)}
                   </TableCell>
                   <TableCell variant="action">
-                    <RowActions
-                      label="Open variable actions"
-                      onEdit={() => setVariableSheet({ variable })}
-                      onDelete={() => setVariableToDelete(variable)}
-                    />
+                    {!isReadOnlyCategory && (
+                      <RowActions
+                        label="Open variable actions"
+                        onEdit={() => setVariableSheet({ variable })}
+                        onDelete={() => setVariableToDelete(variable)}
+                      />
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -202,7 +218,8 @@ export const InfraVariablesPage = () => {
         isOpen={Boolean(variableSheet)}
         onOpenChange={(isOpen) => !isOpen && setVariableSheet(null)}
         variable={variableSheet?.variable ?? null}
-        defaultCategory={category}
+        defaultCategory={isReadOnlyCategory ? InfraVariableCategory.Terraform : category}
+        canManageEnvironment={canManageEnvironment}
       />
       <ConfirmationAlertDialog
         isOpen={Boolean(variableToDelete)}

@@ -140,12 +140,13 @@ export class ProjectProductPolicy {
       listedRoles: [
         {
           ...ADMIN,
-          description: "Full access: settings, access control, raw state, state import and force-unlock"
+          description:
+            "Full access: settings, access control, environment variables, raw state, state import and force-unlock"
         },
         {
           slug: ProjectMembershipRole.IacOperator,
           name: "Operator",
-          description: "Start runs, confirm applies, edit variables and lock the project"
+          description: "Start runs, confirm applies, edit Terraform variables and lock the project"
         },
         {
           slug: ProjectMembershipRole.IacPlanner,

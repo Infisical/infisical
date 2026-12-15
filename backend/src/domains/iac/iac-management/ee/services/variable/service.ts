@@ -43,6 +43,17 @@ export type TIacVariableService = {
   deleteVariable(input: TProjectInput & { variableId: string }): Promise<IacVariable>;
 };
 
+const changeActionFor = (
+  category: IacVariableCategory,
+  terraformAction:
+    | ProjectPermissionIacVariableActions.Create
+    | ProjectPermissionIacVariableActions.Edit
+    | ProjectPermissionIacVariableActions.Delete
+) =>
+  category === IacVariableCategory.Environment
+    ? ProjectPermissionIacVariableActions.ManageEnvironment
+    : terraformAction;
+
 const assertValueSize = (value: string) => {
   if (Buffer.byteLength(value, "utf8") > IAC_VARIABLE_MAX_VALUE_BYTES) {
     throw new RuleViolationError({
@@ -70,7 +81,7 @@ export class IacVariableService implements TIacVariableService {
   async createVariable({ actor, projectId, value, ...attributes }: TProjectInput & TVariableAttributes) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({
-      action: ProjectPermissionIacVariableActions.Create,
+      action: changeActionFor(attributes.category, ProjectPermissionIacVariableActions.Create),
       subject: ProjectPermissionSub.IacVariables
     });
     assertValueSize(value);
@@ -110,15 +121,38 @@ export class IacVariableService implements TIacVariableService {
     ...changes
   }: TProjectInput & { variableId: string } & Partial<TVariableAttributes>) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionIacVariableActions.Edit, subject: ProjectPermissionSub.IacVariables });
+    // Refuses a member who can change no variable at all before the value is encrypted.
+    if (
+      permission.cannot({
+        action: ProjectPermissionIacVariableActions.Edit,
+        subject: ProjectPermissionSub.IacVariables
+      })
+    ) {
+      permission.assert({
+        action: ProjectPermissionIacVariableActions.ManageEnvironment,
+        subject: ProjectPermissionSub.IacVariables
+      });
+    }
+    // A variable moving into or out of the environment category is an environment variable change.
+    if (changes.category !== undefined) {
+      permission.assert({
+        action: changeActionFor(changes.category, ProjectPermissionIacVariableActions.Edit),
+        subject: ProjectPermissionSub.IacVariables
+      });
+    }
     if (value !== undefined) assertValueSize(value);
     const encryptedValue =
       value === undefined ? undefined : await this.cipher.encrypt(projectId, Buffer.from(value, "utf8"));
 
     const variable = await this.transactionRunner.run(async ({ stores }) => {
-      if (encryptedValue) await stores.locks.acquire(iacVariablesLock(projectId));
+      // Also orders this read after any concurrent change to the variable's category.
+      await stores.locks.acquire(iacVariablesLock(projectId));
       const found = await stores.variableStore.findById(projectId, variableId);
       if (!found) throw new EntityNotFoundError({ message: `Variable '${variableId}' not found` });
+      permission.assert({
+        action: changeActionFor(found.category, ProjectPermissionIacVariableActions.Edit),
+        subject: ProjectPermissionSub.IacVariables
+      });
       if (encryptedValue) {
         assertProjectTotal(
           (await stores.variableStore.totalValueBytesByProjectId(projectId, variableId)) + encryptedValue.length
@@ -133,14 +167,17 @@ export class IacVariableService implements TIacVariableService {
 
   async deleteVariable({ actor, projectId, variableId }: TProjectInput & { variableId: string }) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
-    permission.assert({
-      action: ProjectPermissionIacVariableActions.Delete,
-      subject: ProjectPermissionSub.IacVariables
+    return this.transactionRunner.run(async ({ stores }) => {
+      await stores.locks.acquire(iacVariablesLock(projectId));
+      const variable = await stores.variableStore.findById(projectId, variableId);
+      if (!variable) throw new EntityNotFoundError({ message: `Variable '${variableId}' not found` });
+      permission.assert({
+        action: changeActionFor(variable.category, ProjectPermissionIacVariableActions.Delete),
+        subject: ProjectPermissionSub.IacVariables
+      });
+      await stores.variableStore.delete(variable);
+      return variable;
     });
-    const variable = await this.variableStore.findById(projectId, variableId);
-    if (!variable) throw new EntityNotFoundError({ message: `Variable '${variableId}' not found` });
-    await this.variableStore.delete(variable);
-    return variable;
   }
 
   private async view(variable: IacVariable): Promise<TIacVariableView> {

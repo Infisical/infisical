@@ -359,6 +359,7 @@ const IacVariablesPolicyActionSchema = z.object({
   [ProjectPermissionIacVariableActions.Create]: z.boolean().optional(),
   [ProjectPermissionIacVariableActions.Edit]: z.boolean().optional(),
   [ProjectPermissionIacVariableActions.Delete]: z.boolean().optional(),
+  [ProjectPermissionIacVariableActions.ManageEnvironment]: z.boolean().optional(),
   inverted: z.boolean().optional()
 });
 
@@ -2842,17 +2843,23 @@ export const PROJECT_PERMISSION_OBJECT: TProjectPermissionObject = {
       {
         label: "Create",
         value: ProjectPermissionIacVariableActions.Create,
-        description: "Add variables"
+        description: "Add Terraform variables"
       },
       {
         label: "Modify",
         value: ProjectPermissionIacVariableActions.Edit,
-        description: "Change a variable's key, value or settings"
+        description: "Change a Terraform variable's key, value or settings"
       },
       {
         label: "Remove",
         value: ProjectPermissionIacVariableActions.Delete,
-        description: "Delete variables"
+        description: "Delete Terraform variables"
+      },
+      {
+        label: "Manage environment variables",
+        value: ProjectPermissionIacVariableActions.ManageEnvironment,
+        description:
+          "Add, change and delete environment variables. These can change what a run executes, so this also lets a member read sensitive variables and the raw state"
       }
     ]
   },

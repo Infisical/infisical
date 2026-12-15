@@ -67,7 +67,7 @@ export const IAC_PRODUCT_ROLE_OPTIONS = [
   {
     value: ProjectMembershipRole.IacOperator,
     label: "Operator",
-    description: "Start, confirm and cancel runs, and manage variables and state locks"
+    description: "Start, confirm and cancel runs, and manage Terraform variables and state locks"
   },
   {
     value: ProjectMembershipRole.IacPlanner,
