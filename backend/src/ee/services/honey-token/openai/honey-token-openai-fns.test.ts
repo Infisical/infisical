@@ -8,8 +8,10 @@ import {
   createOpenAIProject,
   deleteOpenAIHoneyTokenServiceAccount,
   getOpenAIProjectApiKey,
+  listOpenAIHoneyTokenProjects,
   listOpenAIProjectApiKeys,
-  lockDownOpenAIProject
+  lockDownOpenAIProject,
+  toOpenAIHoneyTokenProjectName
 } from "./honey-token-openai-fns";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -180,5 +182,30 @@ describe("createOpenAIProject", () => {
       { name: "Infisical Honey Tokens" },
       expect.anything()
     );
+  });
+});
+
+describe("honey token project names", () => {
+  test("adds the prefix to a name that lacks it, and keeps one that has it", () => {
+    expect(toOpenAIHoneyTokenProjectName("prod decoys")).toBe("Infisical Honey Tokens prod decoys");
+    expect(toOpenAIHoneyTokenProjectName("Infisical Honey Tokens")).toBe("Infisical Honey Tokens");
+  });
+
+  test("lists only active projects whose names carry the prefix", async () => {
+    get.mockResolvedValueOnce({
+      data: {
+        object: "list",
+        has_more: false,
+        data: [
+          { id: "proj_ht", name: "Infisical Honey Tokens", status: "active" },
+          { id: "proj_ht_archived", name: "Infisical Honey Tokens old", status: "archived" },
+          { id: "proj_app", name: "Production apps", status: "active" }
+        ]
+      }
+    });
+
+    await expect(listOpenAIHoneyTokenProjects(ADMIN_KEY)).resolves.toEqual([
+      { id: "proj_ht", name: "Infisical Honey Tokens" }
+    ]);
   });
 });

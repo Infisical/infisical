@@ -11,7 +11,10 @@ import {
   deleteOpenAIHoneyTokenServiceAccount,
   findOpenAIProjectKeysNotFromHoneyTokens,
   getOpenAIErrorMessage,
+  getOpenAIProject,
+  isOpenAIHoneyTokenProjectName,
   isOpenAIProjectArchivedError,
+  OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX,
   listOpenAIProjectApiKeys
 } from "./honey-token-openai-fns";
 import {
@@ -50,18 +53,23 @@ const $assertProjectHoldsOnlyHoneyTokenKeys = async (adminApiKey: string, projec
 
 export const honeyTokenOpenAIProviderHooksFactory = ({
   kmsDataKeyService,
-  queueService,
-  honeyTokenOpenAIProjectDAL
+  queueService
 }: THoneyTokenProviderHooksDep): THoneyTokenProviderHooks => ({
   prepareCreate: async ({ config, getAppConnection }) => {
     const { connectionId, openaiProjectId } = OpenAIHoneyTokenCreateConfigSchema.parse(config);
     const appConnection = await getAppConnection(connectionId);
 
-    // A decoy key can read everything in its project, so it only goes in a project Infisical created empty.
-    const project = await honeyTokenOpenAIProjectDAL.findOneFromPrimary({ connectionId, openaiProjectId });
-    if (!project) {
+    let project: Awaited<ReturnType<typeof getOpenAIProject>>;
+    try {
+      project = await getOpenAIProject(getOpenAIHoneyTokenAdminApiKey(appConnection), openaiProjectId);
+    } catch (error) {
       throw new BadRequestError({
-        message: `The OpenAI project '${openaiProjectId}' was not created by Infisical with this connection. Create a project for honey tokens and use it instead.`
+        message: `Failed to read the OpenAI project '${openaiProjectId}' with the selected connection: ${getOpenAIErrorMessage(error)}`
+      });
+    }
+    if (!isOpenAIHoneyTokenProjectName(project.name)) {
+      throw new BadRequestError({
+        message: `The OpenAI project '${openaiProjectId}' was not created by Infisical for honey tokens, since its name doesn't start with "${OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX}". Create a project for honey tokens and use it instead.`
       });
     }
 

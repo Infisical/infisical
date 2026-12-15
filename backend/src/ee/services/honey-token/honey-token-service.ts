@@ -67,9 +67,10 @@ import {
 } from "./openai/honey-token-openai-config-fns";
 import {
   createOpenAIProject as createOpenAIProjectWithAdminKey,
-  getOpenAIErrorMessage
+  getOpenAIErrorMessage,
+  listOpenAIHoneyTokenProjects,
+  toOpenAIHoneyTokenProjectName
 } from "./openai/honey-token-openai-fns";
-import type { THoneyTokenOpenAIProjectDALFactory } from "./openai/honey-token-openai-project-dal";
 
 const TRIGGER_NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -111,10 +112,6 @@ export type THoneyTokenServiceFactoryDep = {
   honeyTokenDAL: THoneyTokenDALFactory;
   honeyTokenConfigDAL: THoneyTokenConfigDALFactory;
   honeyTokenEventDAL: Pick<THoneyTokenEventDALFactory, "create" | "countByHoneyTokenId" | "findByHoneyTokenId">;
-  honeyTokenOpenAIProjectDAL: Pick<
-    THoneyTokenOpenAIProjectDALFactory,
-    "create" | "findOneFromPrimary" | "findByConnectionId"
-  >;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
@@ -175,7 +172,6 @@ export const honeyTokenServiceFactory = ({
   honeyTokenDAL,
   honeyTokenConfigDAL,
   honeyTokenEventDAL,
-  honeyTokenOpenAIProjectDAL,
   secretsPermissionService,
   licenseService,
   kmsDataKeyService,
@@ -207,7 +203,6 @@ export const honeyTokenServiceFactory = ({
 }: THoneyTokenServiceFactoryDep) => {
   const honeyTokenProviderHooksByType = getHoneyTokenServiceHooksByType({
     queueService,
-    honeyTokenOpenAIProjectDAL,
     kmsDataKeyService,
     instanceConfigService,
     appConnectionDAL,
@@ -1373,19 +1368,12 @@ export const honeyTokenServiceFactory = ({
 
     let project: { id: string; name: string };
     try {
-      project = await createOpenAIProjectWithAdminKey(adminApiKey, name);
+      project = await createOpenAIProjectWithAdminKey(adminApiKey, toOpenAIHoneyTokenProjectName(name));
     } catch (error) {
       throw new BadRequestError({
         message: `Failed to create the OpenAI project with the selected connection: ${getOpenAIErrorMessage(error)}`
       });
     }
-
-    await honeyTokenOpenAIProjectDAL.create({
-      orgId: actor.org.id,
-      connectionId,
-      openaiProjectId: project.id,
-      name: project.name.slice(0, 64)
-    });
 
     // The project already exists in OpenAI, so failing now would only make a retry create a second one. The first
     // poll after a token is created in it locks it down.
@@ -1410,10 +1398,14 @@ export const honeyTokenServiceFactory = ({
       subject: ProjectPermissionSub.HoneyTokens
     });
 
-    await $getOrgAppConnection({ type: HoneyTokenType.OpenAI, projectId, actor })(connectionId);
-
-    const projects = await honeyTokenOpenAIProjectDAL.findByConnectionId(connectionId);
-    return { projects: projects.map(({ openaiProjectId, name }) => ({ id: openaiProjectId, name })) };
+    const appConnection = await $getOrgAppConnection({ type: HoneyTokenType.OpenAI, projectId, actor })(connectionId);
+    try {
+      return { projects: await listOpenAIHoneyTokenProjects(getOpenAIHoneyTokenAdminApiKey(appConnection)) };
+    } catch (error) {
+      throw new BadRequestError({
+        message: `Failed to list the OpenAI projects with the selected connection: ${getOpenAIErrorMessage(error)}`
+      });
+    }
   };
 
   return {

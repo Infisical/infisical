@@ -11,8 +11,10 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), war
 
 const listOpenAIProjectApiKeys = vi.fn();
 const createOpenAIHoneyTokenServiceAccount = vi.fn();
+const getOpenAIProject = vi.fn();
 vi.mock("./honey-token-openai-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./honey-token-openai-fns")>()),
+  getOpenAIProject: (...args: unknown[]) => getOpenAIProject(...args) as unknown,
   listOpenAIProjectApiKeys: (...args: unknown[]) => listOpenAIProjectApiKeys(...args) as unknown,
   createOpenAIHoneyTokenServiceAccount: (...args: unknown[]) => createOpenAIHoneyTokenServiceAccount(...args) as unknown
 }));
@@ -28,19 +30,15 @@ const config = {
 };
 
 const queue = vi.fn();
-const findOpenAIProject = vi.fn();
-const hooks = honeyTokenOpenAIProviderHooksFactory({
-  queueService: { queue },
-  honeyTokenOpenAIProjectDAL: { findOneFromPrimary: findOpenAIProject }
-} as never);
+const hooks = honeyTokenOpenAIProviderHooksFactory({ queueService: { queue } } as never);
 
 beforeEach(() => {
   listOpenAIProjectApiKeys.mockReset();
   createOpenAIHoneyTokenServiceAccount.mockReset();
   queue.mockReset();
   queue.mockResolvedValue(undefined);
-  findOpenAIProject.mockReset();
-  findOpenAIProject.mockResolvedValue({ connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID });
+  getOpenAIProject.mockReset();
+  getOpenAIProject.mockResolvedValue({ id: PROJECT_ID, name: "Infisical Honey Tokens", status: "active" });
   createOpenAIHoneyTokenServiceAccount.mockResolvedValue({
     apiKey: "sk-svcacct-decoy",
     keyId: "key_decoy",
@@ -73,12 +71,12 @@ describe("OpenAI honey token create", () => {
     });
 
     expect(getAppConnection).toHaveBeenCalledWith(CONNECTION_ID);
-    expect(findOpenAIProject).toHaveBeenCalledWith({ connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID });
+    expect(getOpenAIProject).toHaveBeenCalledWith("sk-admin-test", PROJECT_ID);
     expect(prepared.config).toEqual(config);
   });
 
-  test("refuses a project Infisical did not create with the connection", async () => {
-    findOpenAIProject.mockResolvedValue(undefined);
+  test("refuses a project whose name lacks the honey token prefix", async () => {
+    getOpenAIProject.mockResolvedValue({ id: PROJECT_ID, name: "Production apps", status: "active" });
 
     await expect(
       hooks.prepareCreate({
@@ -90,7 +88,7 @@ describe("OpenAI honey token create", () => {
         orgId: "org-1",
         getAppConnection: vi.fn().mockResolvedValue(appConnection)
       })
-    ).rejects.toThrow("was not created by Infisical");
+    ).rejects.toThrow("was not created by Infisical for honey tokens");
   });
 
   test("refuses a project that holds keys honey tokens did not create, before changing it", async () => {

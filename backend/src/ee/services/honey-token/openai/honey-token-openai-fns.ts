@@ -90,6 +90,21 @@ export const getOpenAIProject = async (adminApiKey: string, projectId: string) =
   return data;
 };
 
+// Projects Infisical creates for honey tokens carry this prefix, and tokens only go in projects that do: a decoy key
+// can read everything in its project, so it must not land in one something else filled.
+export const OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX = "Infisical Honey Tokens";
+
+export const isOpenAIHoneyTokenProjectName = (name?: string | null) =>
+  Boolean(name?.startsWith(OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX));
+
+export const toOpenAIHoneyTokenProjectName = (name: string) =>
+  isOpenAIHoneyTokenProjectName(name) ? name : `${OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX} ${name}`;
+
+export const listOpenAIHoneyTokenProjects = async (adminApiKey: string) =>
+  (await $listAll<TOpenAIProject>(adminApiKey, `${OPENAI_API_BASE_URL}/organization/projects`, "projects"))
+    .filter((project) => project.status === "active" && isOpenAIHoneyTokenProjectName(project.name))
+    .map((project) => ({ id: project.id, name: project.name as string }));
+
 export const createOpenAIProject = async (adminApiKey: string, name: string) => {
   const { data } = await request.post<TOpenAIProject>(
     `${OPENAI_API_BASE_URL}/organization/projects`,

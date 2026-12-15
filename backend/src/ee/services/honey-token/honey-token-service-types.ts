@@ -19,7 +19,6 @@ import {
 } from "./honey-token-provider-types";
 import type { THoneyTokenServiceFactoryDep } from "./honey-token-service";
 import type { THoneyTokenRowConfig } from "./honey-token-types";
-import type { THoneyTokenOpenAIProjectDALFactory } from "./openai/honey-token-openai-project-dal";
 
 export type THoneyTokenProviderHooksDep = Pick<
   THoneyTokenServiceFactoryDep,
@@ -28,7 +27,6 @@ export type THoneyTokenProviderHooksDep = Pick<
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction">;
   honeyTokenConfigDAL: Pick<THoneyTokenServiceFactoryDep["honeyTokenConfigDAL"], "findOne">;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  honeyTokenOpenAIProjectDAL: Pick<THoneyTokenOpenAIProjectDALFactory, "findOneFromPrimary">;
 };
 
 export type THoneyTokenDeploymentStatus = { deployed: boolean; status: string | null };

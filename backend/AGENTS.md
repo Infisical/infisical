@@ -1221,9 +1221,10 @@ deletes leave a folderless row (`folderId` is `SET NULL`) that the `HoneyTokenCl
 to the `projectId` cascade (so a failed delete leaves them, correctly marked revoked).
 
 **OpenAI honey tokens** (`ee/services/honey-token/openai/`) need no org setup: each token's `config` names its
-connection and project (`connectionId`, `openaiProjectId`). The project must be one `createOpenAIProject`
-(`POST /api/v1/honey-tokens/openai/projects`) created and recorded in `honey_token_openai_projects`; refuse any other,
-because a decoy key can read everything in its project. Create a project only on that explicit request, since OpenAI
+connection and project (`connectionId`, `openaiProjectId`). The project's name must start with
+`OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX`, as every project `createOpenAIProject`
+(`POST /api/v1/honey-tokens/openai/projects`) creates does; refuse any other, because a decoy key can read everything
+in its project. Create a project only on that explicit request, since OpenAI
 can only archive them. Both creates queue the lockdown (`queueOpenAIHoneyTokenProjectLockdown`), one request per model
 setting every rate limit to 0; nothing waits on it, since the key's spend limit covers the gap and every poll reruns
 it. It stops every key in the project, so refuse a project holding keys honey tokens didn't create

@@ -9,6 +9,7 @@ import {
   TCreateHoneyTokenResponse,
   TCreateOpenAIHoneyTokenProjectDTO,
   TCreateOpenAIHoneyTokenProjectResponse,
+  TOpenAIHoneyTokenProject,
   THoneyToken,
   TRevokeHoneyTokenDTO,
   TUpdateHoneyTokenDTO
@@ -47,11 +48,13 @@ export const useCreateOpenAIHoneyTokenProject = () => {
       );
       return data;
     },
-    // Awaited so the new project is in the list by the time the caller selects it.
-    onSuccess: (_, { projectId, connectionId }) =>
-      queryClient.invalidateQueries({
-        queryKey: honeyTokenKeys.openaiProjects(projectId, connectionId)
-      })
+    // OpenAI's project list takes a few seconds to include a new project, so a refetch would drop it.
+    onSuccess: ({ project }, { projectId, connectionId }) => {
+      queryClient.setQueryData<TOpenAIHoneyTokenProject[]>(
+        honeyTokenKeys.openaiProjects(projectId, connectionId),
+        (projects = []) => [project, ...projects.filter(({ id }) => id !== project.id)]
+      );
+    }
   });
 };
 

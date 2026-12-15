@@ -6533,20 +6533,20 @@ export const HONEY_TOKENS = {
     connectionId:
       "The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.",
     openaiProjectId:
-      "The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. It must be a project Infisical created with `POST /api/v1/honey-tokens/openai/projects`, since a decoy key can read everything in its project."
+      'The ID of the OpenAI project that holds the decoy key. Required for OpenAI honey tokens. Infisical sets every rate limit in this project to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create. Its name must start with "Infisical Honey Tokens", as the projects `POST /api/v1/honey-tokens/openai/projects` creates do, since a decoy key can read everything in its project.'
   },
   CREATE_OPENAI_PROJECT: {
     projectId: "The ID of the Infisical project the honey token will be created in.",
     environment: "The slug of the environment the honey token will be created in.",
     secretPath: "The folder path the honey token will be created in.",
     connectionId: "The ID of the organization-level OpenAI connection to create the project with.",
-    name: "The name of the new OpenAI project.",
+    name: 'The name of the new OpenAI project. Infisical adds the "Infisical Honey Tokens" prefix when the name does not start with it.',
     project: "The OpenAI project that was created. Infisical sets every rate limit in it to 0 in the background."
   },
   LIST_OPENAI_PROJECTS: {
     projectId: "The ID of the Infisical project the honey tokens will be created in.",
-    connectionId: "The ID of the organization-level OpenAI connection the projects were created with.",
-    projects: "The OpenAI projects Infisical created with this connection for honey tokens, newest first."
+    connectionId: "The ID of the organization-level OpenAI connection to list the projects of.",
+    projects: 'The active OpenAI projects of this connection whose names start with "Infisical Honey Tokens".'
   },
   CHECK: {
     lastCheckError:

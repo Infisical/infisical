@@ -303,9 +303,6 @@ import {
   THoneyTokenEventsInsert,
   THoneyTokenEventsUpdate,
   THoneyTokens,
-  THoneyTokenOpenaiProjects,
-  THoneyTokenOpenaiProjectsInsert,
-  THoneyTokenOpenaiProjectsUpdate,
   THoneyTokenSecretMappings,
   THoneyTokenSecretMappingsInsert,
   THoneyTokenSecretMappingsUpdate,
@@ -1774,11 +1771,6 @@ declare module "knex/types/tables" {
       THoneyTokenSecretMappings,
       THoneyTokenSecretMappingsInsert,
       THoneyTokenSecretMappingsUpdate
-    >;
-    [TableName.HoneyTokenOpenAIProject]: KnexOriginal.CompositeTableType<
-      THoneyTokenOpenaiProjects,
-      THoneyTokenOpenaiProjectsInsert,
-      THoneyTokenOpenaiProjectsUpdate
     >;
     [TableName.FolderCommit]: KnexOriginal.CompositeTableType<
       TFolderCommits,
