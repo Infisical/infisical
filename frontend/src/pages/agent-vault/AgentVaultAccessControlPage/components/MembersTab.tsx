@@ -272,7 +272,7 @@ export const MembersTab = () => {
           if (!isOpen) setMemberToRemove(null);
         }}
         title={`Remove "${memberToRemove ? memberDisplayName(memberToRemove) : ""}"`}
-        description="They lose every access bundle granted to them. Any active session they hold stops reaching its hosts at the next proxy poll."
+        description="They lose every access bundle, service, and skill granted to them. Any active session they hold stops reaching its hosts at the next proxy poll."
         confirmKey={memberToRemove ? memberDisplayName(memberToRemove) : ""}
         confirmLabel="Remove"
         isPending={revokeMembers.isPending}

@@ -47,6 +47,7 @@ import {
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "@app/services/app-connection/credential-rotation/app-connection-credential-rotation-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { TZeroSslDcvRecord } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-types";
 import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
@@ -138,7 +139,8 @@ export enum QueueName {
   UsageEvent = "usage-event",
   MeteringEvent = "metering-event",
   IntegrationDeprecationNotice = "integration-deprecation-notice",
-  LegacyPkiDeprecationNotice = "legacy-pki-deprecation-notice"
+  LegacyPkiDeprecationNotice = "legacy-pki-deprecation-notice",
+  ZeroSslDcvCleanup = "zerossl-dcv-cleanup"
 }
 
 export enum QueueJobs {
@@ -227,6 +229,8 @@ export enum QueueJobs {
   DailySecretSyncRetry = "daily-secret-sync-retry-job",
   DigiCertOrderPolling = "digicert-order-polling-job",
   GoDaddyOrderPolling = "godaddy-order-polling-job",
+  ZeroSslOrderPolling = "zerossl-order-polling-job",
+  ZeroSslDcvCleanup = "zerossl-dcv-cleanup-job",
   ProjectHardDelete = "project-hard-delete-job",
   ProjectEnvHardDelete = "project-env-hard-delete-job",
   HoneyTokenCleanup = "honey-token-cleanup-job",
@@ -596,6 +600,10 @@ export type TQueueJobTypes = {
   [QueueName.PkiDiscoveryRescan]: {
     name: QueueJobs.PkiDiscoveryRescanInstallation;
     payload: { installationId: string };
+  };
+  [QueueName.ZeroSslDcvCleanup]: {
+    name: QueueJobs.ZeroSslDcvCleanup;
+    payload: { records: TZeroSslDcvRecord[] };
   };
   [QueueName.AppConnectionCredentialRotation]:
     | {

@@ -632,10 +632,12 @@ const PlansView = ({
   const savings = plan ? annualSavingsPercent(plan) : 0;
   const currentAnnual = productAnnualCommitted(ent);
   const currentMonthly = ent.cadence === "annual" ? 0 : (ent.amount ?? 0);
+  const heldOffCatalog = !plan && Boolean(ent.planTier);
+  const showingCurrent = Boolean(plan && isCurrent) || heldOffCatalog;
 
   let summary: ReactNode = null;
   let actions: ReactNode = null;
-  if (plan && isCurrent) {
+  if (showingCurrent) {
     summary = (
       <span className={styles.stacked}>
         {currentAnnual > 0 || currentMonthly > 0 ? (
@@ -646,7 +648,7 @@ const PlansView = ({
             </span>
           </span>
         ) : (
-          <span>{plan.salesLed ? "Custom pricing" : "No charge"}</span>
+          <span>{plan?.salesLed ? "Custom pricing" : "No charge"}</span>
         )}
         {ent.renewsOn && <span className={styles.secondary}>Renews {ent.renewsOn}</span>}
       </span>
@@ -657,7 +659,7 @@ const PlansView = ({
           {ent.trialPlan ? "End trial" : "Cancel trial"}
         </Button>
       );
-    } else if (canChangePlan && !plan.salesLed) {
+    } else if (canChangePlan && !plan?.salesLed) {
       actions = (
         <Button variant="destructive" onClick={onCancel}>
           Cancel subscription
@@ -733,18 +735,26 @@ const PlansView = ({
     >
       <SheetBody>
         <Stack gap={24}>
-          <Tabs
-            variant="segmented"
-            className="items-start"
-            label={`${prod.name} plans`}
-            value={selectedTier}
-            onValueChange={setSelectedTier}
-            tabs={plans.map((candidate) => ({
-              value: candidate.tier,
-              label:
-                candidate.tier === ent.planTier ? `${candidate.name} (current)` : candidate.name
-            }))}
-          />
+          {plans.length > 0 && (
+            <Tabs
+              variant="segmented"
+              className="items-start"
+              label={`${prod.name} plans`}
+              value={selectedTier}
+              onValueChange={setSelectedTier}
+              tabs={plans.map((candidate) => ({
+                value: candidate.tier,
+                label:
+                  candidate.tier === ent.planTier ? `${candidate.name} (current)` : candidate.name
+              }))}
+            />
+          )}
+          {heldOffCatalog && (
+            <span className={styles.stacked}>
+              <span className={styles.secondary}>Your plan</span>
+              <span className={styles.strong}>{planNameFor(prod, ent.planTier)}</span>
+            </span>
+          )}
           {features.length === 0 && plan?.feature && <span>{plan.feature}</span>}
           {features.length > 0 && (
             <section aria-label={`${plan?.name} features`} className={styles.sheetSection}>

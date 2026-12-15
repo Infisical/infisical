@@ -589,6 +589,7 @@ export const toAlertDraft = (form: TAlertForm): TAlertDraft => ({
 export const ENTERPRISE_CHANNEL_TYPES = [
   AlertChannelType.SlackApp,
   AlertChannelType.Slack,
+  AlertChannelType.MicrosoftTeams,
   AlertChannelType.Webhook,
   AlertChannelType.PagerDuty
 ];
@@ -597,6 +598,7 @@ export const CHANNEL_ICONS: Record<AlertChannelType, IconName | typeof MailIcon>
   [AlertChannelType.Email]: MailIcon,
   [AlertChannelType.SlackApp]: HashIcon,
   [AlertChannelType.Slack]: HashIcon,
+  [AlertChannelType.MicrosoftTeams]: HashIcon,
   [AlertChannelType.Webhook]: "link",
   [AlertChannelType.PagerDuty]: "alert"
 };
@@ -604,6 +606,7 @@ export const CHANNEL_ICONS: Record<AlertChannelType, IconName | typeof MailIcon>
 export const CHANNEL_LOGOS: Partial<Record<AlertChannelType, string>> = {
   [AlertChannelType.SlackApp]: "Slack.svg",
   [AlertChannelType.Slack]: "Slack.svg",
+  [AlertChannelType.MicrosoftTeams]: "Microsoft Teams.svg",
   [AlertChannelType.PagerDuty]: "PagerDuty.svg"
 };
 
@@ -669,12 +672,18 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
       const groupCount = channel.recipients.filter(
         (recipient) => recipient.principalType === AlertPrincipalType.Group
       ).length;
+      const unnamedCount = channel.recipients.filter(
+        (recipient) =>
+          recipient.principalType === AlertPrincipalType.User &&
+          !members.emailByUserId.has(recipient.principalId)
+      ).length;
       const labels = projectRecipientLabels();
       return [
         ...channel.recipients.flatMap(({ principalType }) =>
           labels[principalType] ? [labels[principalType]] : []
         ),
         ...toRecipientEmails(channel.recipients, members),
+        ...(unnamedCount ? [pluralize(unnamedCount, "member")] : []),
         ...(groupCount ? [pluralize(groupCount, "group")] : [])
       ].join(", ");
     }
@@ -684,6 +693,8 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
       return (channel.slackChannels ?? []).map(({ name }) => `#${name}`).join(", ");
     case AlertChannelType.Slack:
       return "Slack incoming webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams incoming webhook";
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
     default:

@@ -36,6 +36,7 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
@@ -64,7 +65,9 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultIntro } from "../intro";
+import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
 import { ServiceIcon } from "../resources/shared";
+import { AppSessionAccess, AppSessionExpiry } from "./app-session";
 import {
   CreateSessionButton,
   CreateSessionSheet,
@@ -76,6 +79,7 @@ import { SessionLogAlerts } from "./session-log-alerts";
 import {
   actorName as displayName,
   AGENT_VAULT_DOCS,
+  appOf,
   canEditSession,
   describeActor,
   formatSessionExpiry,
@@ -136,7 +140,36 @@ const useAppliedMetadataFilter = (filters: FilterBarFilter[]) => {
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
 const TABLE = "agentVaultSessionsTable";
 
-const Identity = ({ session }: { session: TAgentVaultSession }) => (
+// An app acts for the user who signed it in, so it leads and the user is who it acts for.
+const AppIdentity = ({
+  session,
+  app
+}: {
+  session: TAgentVaultSession;
+  app: NonNullable<TAgentVaultSession["client"]>;
+}) => (
+  <Stack gap={0} style={{ minWidth: 0 }}>
+    <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
+      <McpAppMedia app={app} />
+      <span className="truncate" title={mcpAppLabel(app)}>
+        {app.name}
+      </span>
+      {isSelfReportedMcpApp(app) && <SelfReportedBadge />}
+    </Inline>
+    <Tooltip content={describeActor(session.actor)}>
+      <Meta mono={false} tabIndex={0}>
+        {/* The host leads the line so a narrow column never hides what tells a lookalike apart. */}
+        <span className="block truncate">
+          {isSelfReportedMcpApp(app)
+            ? `${app.host}, on behalf of ${displayName(session.actor)}`
+            : `On behalf of ${displayName(session.actor)}`}
+        </span>
+      </Meta>
+    </Tooltip>
+  </Stack>
+);
+
+const ActorIdentity = ({ session }: { session: TAgentVaultSession }) => (
   <Stack gap={0} style={{ minWidth: 0 }}>
     <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
       <Icon
@@ -156,6 +189,12 @@ const Identity = ({ session }: { session: TAgentVaultSession }) => (
     )}
   </Stack>
 );
+
+const Identity = ({ session }: { session: TAgentVaultSession }) => {
+  const app = appOf(session);
+  if (app) return <AppIdentity session={session} app={app} />;
+  return <ActorIdentity session={session} />;
+};
 
 type TAccessItem =
   | { kind: "bundle"; bundle: NonNullable<TAgentVaultSession["accessBundle"]> }
@@ -340,6 +379,8 @@ const Access = ({
 };
 
 const Expiry = ({ session }: { session: TAgentVaultSession }) => {
+  const app = appOf(session);
+  if (app) return <AppSessionExpiry app={app} />;
   if (!session.expiresAt) return <NoExpiry />;
   return (
     <Tooltip content={formatTimestamp(session.expiresAt)}>
@@ -447,8 +488,8 @@ const SessionsEmpty = ({
         size="sm"
         media="bare"
         icon="package"
-        title="No access bundles granted to you"
-        description="Ask an admin to grant you an access bundle."
+        title="Nothing granted to you yet"
+        description="Ask an admin to grant you an access bundle, or a service or skill on its own."
       />
     );
   return (
@@ -509,17 +550,22 @@ const sessionColumns = ({
     header: "Identity",
     grow: true,
     minWidth: 208,
-    text: (row) => displayName(row.actor),
+    text: (row) => {
+      const app = appOf(row);
+      return app ? mcpAppLabel(app) : displayName(row.actor);
+    },
     render: (row) => <Identity session={row} />
   },
   {
     id: "access",
     header: "Access",
     width: 264,
-    render: (row) =>
-      toAccessItems(row).length ? (
+    render: (row) => {
+      if (appOf(row)) return <AppSessionAccess session={row} />;
+      return toAccessItems(row).length ? (
         <Access session={row} orgId={orgId} projectId={projectId} />
-      ) : null
+      ) : null;
+    }
   },
   {
     id: "created",
@@ -665,7 +711,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
             <Input
               icon="search"
               aria-label="Search sessions"
-              placeholder="Search by label, identity, email, or access bundle..."
+              placeholder="Search by label, identity, email, app, or access bundle..."
               slashShortcut
               maxLength={255}
               value={search}
@@ -695,7 +741,10 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           columns={columns}
           loading={isPending}
           getRowId={(row) => row.id}
-          rowLabel={(row) => row.label ?? displayName(row.actor)}
+          rowLabel={(row) => {
+            const app = appOf(row);
+            return row.label ?? (app ? mcpAppLabel(app) : displayName(row.actor));
+          }}
           rowActions={rowActions}
           // v4-check-ignore row-activate-navigates -- opens the session sheet in place; the search param only keeps it addressable
           onRowActivate={(row) => setSessionId(row.id)}

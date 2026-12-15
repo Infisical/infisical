@@ -10,6 +10,7 @@ import {
   NotFoundError,
   RateLimitError
 } from "@app/lib/errors";
+import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
 
 const MAX_REASON_LEN = 1000;
 
@@ -102,7 +103,7 @@ const collectMessageChain = (err: unknown): string | null => {
 };
 
 export const isTerminalIssuanceError = (err: unknown): boolean => {
-  if (err == null) return false;
+  if (err == null || err instanceof RetryableCaError) return false;
 
   if (
     err instanceof BadRequestError ||

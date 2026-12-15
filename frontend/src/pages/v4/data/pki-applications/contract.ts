@@ -93,6 +93,7 @@ export type PkiApplicationsAdapter = PkiApplicationsEnrollmentAdapter & {
     TAddPkiApplicationUserMembersDTO,
     TAddPkiApplicationUserMembersResponse
   >;
+  useJoinApplication: V4Mutation<{ applicationId: string }, unknown>;
   useUpdateMemberRole: V4Mutation<TUpdatePkiApplicationMemberRoleDTO, TPkiApplicationMember>;
   useRemoveMember: V4Mutation<TRemovePkiApplicationMemberDTO, unknown>;
   useCancelCertificateRequest: V4Mutation<{ requestId: string }, TCancelCertificateRequestResponse>;

@@ -7,6 +7,7 @@ import {
   Button,
   Field,
   FieldContent,
+  FieldDescription,
   FieldError,
   FieldLabel,
   IconButton,
@@ -89,6 +90,7 @@ export const ChannelCard = ({
 
   const Icon = getChannelIcon(channelType);
   const channelLabel = ALERT_CHANNEL_TYPE_LABELS[channelType];
+  const allowEmailAddresses = ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES.includes(resourceType);
 
   const onTest = async () => {
     const [isChannelValid, isDescriptionValid] = await Promise.all([
@@ -203,9 +205,7 @@ export const ChannelCard = ({
                 ) : (
                   <ChannelRecipientsField
                     projectId={projectId}
-                    allowEmailAddresses={ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES.includes(
-                      resourceType
-                    )}
+                    allowEmailAddresses={allowEmailAddresses}
                     allowProjectRecipients={ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS.includes(
                       resourceType
                     )}
@@ -216,6 +216,11 @@ export const ChannelCard = ({
                 )
               }
             />
+            {allowEmailAddresses && !renderRecipients && (
+              <FieldDescription>
+                Pick users or groups, or type an email address on a verified email domain.
+              </FieldDescription>
+            )}
             <FieldError errors={[channelErrors?.recipients as { message?: string } | undefined]} />
           </FieldContent>
         </Field>
@@ -236,6 +241,21 @@ export const ChannelCard = ({
                   ? KEEP_PLACEHOLDER
                   : "https://hooks.slack.com/..."
               }
+              isError={Boolean(channelErrors?.webhookUrl)}
+              registration={register(`${channelPath}.webhookUrl`)}
+            />
+            <FieldError errors={[channelErrors?.webhookUrl]} />
+          </FieldContent>
+        </Field>
+      )}
+
+      {channelType === AlertChannelType.MicrosoftTeams && (
+        <Field>
+          <FieldLabel htmlFor={`${channelPath}-webhookUrl`}>Webhook URL</FieldLabel>
+          <FieldContent>
+            <ChannelSecretInput
+              id={`${channelPath}-webhookUrl`}
+              placeholder={isExisting && channel?.hasWebhookUrl ? KEEP_PLACEHOLDER : "https://..."}
               isError={Boolean(channelErrors?.webhookUrl)}
               registration={register(`${channelPath}.webhookUrl`)}
             />

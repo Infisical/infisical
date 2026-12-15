@@ -1,0 +1,47 @@
+import { TableName } from "@app/db/schemas";
+import { poolStoreConnection } from "@app/domains/lib/data-access";
+import { setupIntegration } from "@app/domains/lib/testing/integration";
+
+import { describeUserAccountsStoreContract } from "../testing/user-store-contract";
+import { SecretsActivationStore } from "./secrets-activation-store";
+import { UserActionStore } from "./user-action-store";
+import { UserAliasStore } from "./user-alias-store";
+import { UserStore } from "./user-store";
+
+describe("UserStore", () => {
+  const h = setupIntegration();
+
+  describeUserAccountsStoreContract("postgres", async () => {
+    const connection = poolStoreConnection(h.db);
+    return {
+      userStore: new UserStore(connection),
+      userActionStore: new UserActionStore(connection),
+      userAliasStore: new UserAliasStore(connection),
+      secretsActivationStore: new SecretsActivationStore(connection),
+      newUser: async (overrides, keyMaterial) => {
+        const user = await h.factories.user(overrides);
+        if (keyMaterial) await h.db(TableName.UserEncryptionKey).insert({ userId: user.id, ...keyMaterial });
+        return user.id;
+      },
+      newOrg: async () => (await h.factories.organization()).id,
+      newAlias: async (userId) => {
+        await h.db(TableName.UserAliases).insert({
+          userId,
+          aliasType: "saml",
+          externalId: `external-${Date.now()}-${Math.random()}`
+        });
+      },
+      aliasCount: async (userId) => {
+        const [{ count }] = await h.db(TableName.UserAliases).where({ userId }).count({ count: "*" });
+        return Number(count);
+      },
+      setPassword: async (userId, hashedPassword) => {
+        await h.db(TableName.Users).where("id", userId).update({ hashedPassword });
+      },
+      hasKeyRow: async (userId) => {
+        const rows = await h.db(TableName.UserEncryptionKey).where({ userId });
+        return rows.length === 1;
+      }
+    };
+  });
+});

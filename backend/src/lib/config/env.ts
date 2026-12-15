@@ -714,6 +714,8 @@ const envSchema = z
     OTEL_COLLECTOR_BASIC_AUTH_PASSWORD: zpStr(z.string().optional()),
     OTEL_EXPORT_TYPE: z.enum(["prometheus", "otlp"]).optional(),
     OTEL_DROP_HIGH_CARDINALITY_METERS: zodStrBool.default("false"),
+    OTEL_DIAG_LOG_LEVEL: zpStr(z.string().optional()),
+    OTEL_HTTP_INSTRUMENTATION_ENABLED: zodStrBool.default("true"),
 
     PYLON_API_KEY: zpStr(z.string().optional()),
     DISABLE_AUDIT_LOG_GENERATION: zodStrBool.default("false"),
@@ -988,12 +990,14 @@ export const getTelemetryConfig = () => {
     useOtel: parsedEnv.data.OTEL_TELEMETRY_COLLECTION_ENABLED,
     useDataDogTracer: parsedEnv.data.SHOULD_USE_DATADOG_TRACER,
     dropHighCardinalityMeters: parsedEnv.data.OTEL_DROP_HIGH_CARDINALITY_METERS,
+    httpInstrumentationEnabled: parsedEnv.data.OTEL_HTTP_INSTRUMENTATION_ENABLED,
     OTEL: {
       otlpURL: parsedEnv.data.OTEL_EXPORT_OTLP_ENDPOINT,
       otlpUser: parsedEnv.data.OTEL_COLLECTOR_BASIC_AUTH_USERNAME,
       otlpPassword: parsedEnv.data.OTEL_COLLECTOR_BASIC_AUTH_PASSWORD,
       otlpPushInterval: parsedEnv.data.OTEL_OTLP_PUSH_INTERVAL,
-      exportType: parsedEnv.data.OTEL_EXPORT_TYPE
+      exportType: parsedEnv.data.OTEL_EXPORT_TYPE,
+      logLevel: parsedEnv.data.OTEL_DIAG_LOG_LEVEL
     },
     TRACER: {
       profiling: parsedEnv.data.DATADOG_PROFILING_ENABLED,

@@ -78,6 +78,23 @@ export class ProjectStore implements TProjectStore {
     }
   }
 
+  async findNewestIdOfType(
+    { orgId, type }: { orgId: string; type: ProjectType },
+    options?: TReadOptions
+  ): Promise<string | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Project)
+        .where({ orgId, type })
+        .orderBy("createdAt", "desc")
+        .select("id")
+        .first()) as { id: string } | undefined;
+      return row?.id ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find newest project of type" });
+    }
+  }
+
   async findProjectNames(projectIds: string[], options?: TReadOptions): Promise<TProjectName[]> {
     if (!projectIds.length) return [];
     try {

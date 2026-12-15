@@ -14,16 +14,33 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { buildManagedRequest } from "@app/helpers/buildManagedRequest";
 import {
   type CertSubjectAlternativeNameType,
-  CertSubjectAttributeType
+  CertSubjectAttributeType,
+  isRequestReference
 } from "@app/helpers/certificateConstants";
 import { buildPolicyRules, withRequiredRows } from "@app/helpers/certificatePolicyGuidance";
-import { EXTERNAL_CA_TEMPLATE_HINT, isExternalTemplateCa } from "@app/helpers/certificateUtils";
+import {
+  EXTERNAL_CA_TEMPLATE_HINT,
+  getProfileReferenceSans,
+  isExternalTemplateCa,
+  ZEROSSL_DEFAULT_TTL,
+  ZEROSSL_TTL_HINT
+} from "@app/helpers/certificateUtils";
 import type { SubjectAltName } from "@app/helpers/certificateUtils";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
-import { EnrollmentType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
-import { getCaSignatureIncompatibilityReason } from "@app/hooks/api/certificates/constants";
+import {
+  EnrollmentType,
+  IssuerType,
+  type TCertificateProfile
+} from "@app/hooks/api/certificateProfiles/types";
+import {
+  getCaKeyIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSelfSignedIssuedKeyAlgorithm,
+  getSignatureIncompatibilityReason,
+  isAlgorithmUnavailableInFips
+} from "@app/hooks/api/certificates/constants";
 import { CertificateRequestStatus } from "@app/hooks/api/certificates/enums";
 import type { TUnifiedCertificateIssuanceResponse } from "@app/hooks/api/certificates/types";
 import {
@@ -57,7 +74,9 @@ import {
   type RequestErrors,
   type SanRow,
   type SubjectRow,
-  usePolicyGuidance
+  resetSpentCommonNameDismissals,
+  usePolicyGuidance,
+  withCommonNameSans
 } from "./request-model";
 
 type Method = "managed" | "csr";
@@ -113,6 +132,7 @@ type Draft = {
   ttl: string;
   subjectAttributes: SubjectRow[];
   subjectAltNames: SanRow[];
+  dismissedCommonNameSanTypes: CertSubjectAlternativeNameType[];
   basicConstraints: { isCA: boolean; pathLength?: number | null };
   signatureAlgorithm: string;
   keyAlgorithm: string;
@@ -129,6 +149,7 @@ const emptyDraft = (profileId = ""): Draft => ({
   ttl: "30d",
   subjectAttributes: [],
   subjectAltNames: [],
+  dismissedCommonNameSanTypes: [],
   basicConstraints: { isCA: false },
   signatureAlgorithm: "",
   keyAlgorithm: "",
@@ -172,7 +193,8 @@ const seedFromProfile = ({
   policy,
   constraints,
   signatureOptions,
-  keyOptions
+  keyOptions,
+  fipsEnabled
 }: {
   draft: Draft;
   profile: TCertificateProfile;
@@ -180,16 +202,20 @@ const seedFromProfile = ({
   constraints: TemplateConstraints;
   signatureOptions: { value: string }[];
   keyOptions: { value: string }[];
+  fipsEnabled?: boolean;
 }): Draft => {
   const defaults = profile.defaults ?? undefined;
   const maxValidity = policy?.validity?.max;
+  const isZeroSsl = profile.certificateAuthority?.externalType === CaType.ZEROSSL;
   let { ttl } = draft;
   if (defaults?.ttlDays && maxValidity)
     ttl = toCertificateTtl(
       defaults.ttlDays * 864e5 <= ttlMs(maxValidity) ? `${defaults.ttlDays}d` : maxValidity
     );
   else if (defaults?.ttlDays) ttl = `${defaults.ttlDays}d`;
+  else if (isZeroSsl) ttl = ZEROSSL_DEFAULT_TTL;
   else if (maxValidity) ttl = toCertificateTtl(maxValidity);
+  else ttl = "30d";
 
   const allowedSubjectTypes = new Set(constraints.allowedSubjectAttributeTypes);
   const allowedSanTypes = new Set(constraints.allowedSanTypes);
@@ -207,29 +233,47 @@ const seedFromProfile = ({
   let subject: { type: CertSubjectAttributeType; value: string }[] = [];
   if (defaultSubject.length) subject = defaultSubject;
   else if (firstType) subject = [{ type: firstType, value: "" }];
-  const sans = (defaults?.subjectAltNames ?? []).filter((san): san is SubjectAltName =>
-    allowedSanTypes.has(san.type as CertSubjectAlternativeNameType)
+  const sans = (defaults?.subjectAltNames ?? []).filter(
+    (san): san is SubjectAltName =>
+      allowedSanTypes.has(san.type as CertSubjectAlternativeNameType) &&
+      !isRequestReference(san.value)
   );
-  const seeded = withRequiredRows(buildPolicyRules(policy), subject, sans);
+  const seeded = withRequiredRows(
+    buildPolicyRules(policy),
+    subject,
+    sans,
+    getProfileReferenceSans(defaults)
+  );
 
   const usages = (base?: string[], required?: string[]) =>
     Object.fromEntries([...(base ?? []), ...(required ?? [])].map((usage) => [usage, true]));
   const caKeyAlgorithm = profile.certificateAuthority?.keyAlgorithm;
+  const isExternalCa = profile.certificateAuthority?.isExternal;
+  const profileKeyAlgorithm =
+    profile.issuerType === IssuerType.SELF_SIGNED
+      ? getSelfSignedIssuedKeyAlgorithm(defaults?.keyAlgorithm, defaults?.signatureAlgorithm)
+      : defaults?.keyAlgorithm;
+  const keyAlgorithm =
+    profileKeyAlgorithm &&
+    keyOptions.some((option) => option.value === profileKeyAlgorithm) &&
+    !isAlgorithmUnavailableInFips(profileKeyAlgorithm, fipsEnabled) &&
+    !getCaKeyIncompatibilityReason(profileKeyAlgorithm, caKeyAlgorithm, isExternalCa) &&
+    !getRequiredKeyUsageIncompatibilityReason(profileKeyAlgorithm, constraints.requiredKeyUsages)
+      ? profileKeyAlgorithm
+      : "";
   const signatureAlgorithm =
     defaults?.signatureAlgorithm &&
     signatureOptions.some((option) => option.value === defaults.signatureAlgorithm) &&
-    !getCaSignatureIncompatibilityReason(defaults.signatureAlgorithm, caKeyAlgorithm)
+    !isAlgorithmUnavailableInFips(defaults.signatureAlgorithm, fipsEnabled) &&
+    !getSignatureIncompatibilityReason(defaults.signatureAlgorithm, caKeyAlgorithm, keyAlgorithm)
       ? defaults.signatureAlgorithm
-      : "";
-  const keyAlgorithm =
-    defaults?.keyAlgorithm && keyOptions.some((option) => option.value === defaults.keyAlgorithm)
-      ? defaults.keyAlgorithm
       : "";
   return {
     ...draft,
     ttl,
     subjectAttributes: keyed(seeded.subjectAttributes),
     subjectAltNames: keyed(seeded.subjectAltNames),
+    dismissedCommonNameSanTypes: [],
     basicConstraints: {
       isCA: constraints.templateRequiresCA || Boolean(defaults?.basicConstraints?.isCA),
       pathLength: defaults?.basicConstraints?.pathLength ?? null
@@ -255,6 +299,8 @@ export const RequestCertificateSheet = ({
 }) => {
   const orgId = useOrgId();
   const go = useGo();
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
+  const fipsEnabled = serverConfig?.fipsEnabled;
   const certificates = useV4Adapter("certificates");
   const issue = certificates.useIssueCertificate();
   const { data: profileData } = certificates.useCertificateProfiles({
@@ -307,6 +353,7 @@ export const RequestCertificateSheet = ({
   const externalType = profile?.certificateAuthority?.externalType as CaType | undefined;
   const isAdcs = isExternalTemplateCa(externalType);
   const isAwsPca = externalType === CaType.AWS_PCA;
+  const isZeroSsl = externalType === CaType.ZEROSSL;
   const supportsExtensions = caSupportsCapability(
     externalType ?? CaType.INTERNAL,
     CaCapability.CUSTOM_EXTENSIONS
@@ -315,11 +362,19 @@ export const RequestCertificateSheet = ({
     externalType === CaType.DIGICERT ? profile?.certificateAuthority?.productNameId : undefined;
   const declarations = profile?.defaults?.customExtensions ?? [];
   const isManaged = draft.method === "managed";
+  const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(orgId);
+  const sanRows = withCommonNameSans({
+    rows: draft.subjectAltNames,
+    subjectAttributes: draft.subjectAttributes,
+    defaults: profile?.defaults,
+    dismissedTypes: draft.dismissedCommonNameSanTypes,
+    maxSans: subscription?.maxSansPerCertificate
+  });
 
   const guidance = usePolicyGuidance({
     policy,
     subjectAttributes: draft.subjectAttributes,
-    subjectAltNames: draft.subjectAltNames,
+    subjectAltNames: sanRows,
     ttl: draft.ttl,
     customExtensions: draft.customExtensions,
     customExtensionDeclarations: declarations,
@@ -331,7 +386,9 @@ export const RequestCertificateSheet = ({
   });
 
   const patch = (next: Partial<Draft>, touched: PolicyField[] = []) => {
-    setDraft((current) => ({ ...current, ...next }));
+    setDraft((current) =>
+      resetSpentCommonNameDismissals({ ...current, ...next }, profile?.defaults)
+    );
     setErrors({});
     if (touched.length) {
       guidance.hide(touched);
@@ -395,7 +452,8 @@ export const RequestCertificateSheet = ({
           policy,
           constraints,
           signatureOptions: availableSignatureAlgorithms,
-          keyOptions: availableKeyAlgorithms
+          keyOptions: availableKeyAlgorithms,
+          fipsEnabled
         })
       );
       setSeededFor(profile.id);
@@ -438,7 +496,7 @@ export const RequestCertificateSheet = ({
             profileId: draft.profileId,
             ttl: draft.ttl,
             subjectAttributes: draft.subjectAttributes,
-            subjectAltNames: draft.subjectAltNames,
+            subjectAltNames: sanRows,
             basicConstraints: {
               isCA: draft.basicConstraints.isCA,
               pathLength: draft.basicConstraints.pathLength
@@ -489,6 +547,7 @@ export const RequestCertificateSheet = ({
       label="Time to live (TTL)"
       value={draft.ttl}
       onChange={(ttl) => patch({ ttl }, ["ttl"])}
+      description={isZeroSsl ? ZEROSSL_TTL_HINT : undefined}
       error={errors.ttl}
       hint={guidance.ttlHint}
       policyError={guidance.ttlError}
@@ -584,9 +643,21 @@ export const RequestCertificateSheet = ({
         )}
         {constraints.shouldShowSanSection && (
           <SubjectAltNamesField
-            rows={draft.subjectAltNames}
+            rows={sanRows}
             allowsWildcards={policy?.allowWildcardCertificates !== false}
-            onChange={(subjectAltNames) => patch({ subjectAltNames }, ["subjectAltNames"])}
+            onChange={(rows) =>
+              patch({ subjectAltNames: rows.filter((row) => !row.isFromCommonName) }, [
+                "subjectAltNames"
+              ])
+            }
+            onDismissCommonNameSan={(types) =>
+              patch(
+                {
+                  dismissedCommonNameSanTypes: [...draft.dismissedCommonNameSanTypes, ...types]
+                },
+                ["subjectAltNames"]
+              )
+            }
             allowedTypes={constraints.allowedSanTypes}
             rowErrors={rowErrors}
             guidance={guidance.sans}
@@ -603,11 +674,33 @@ export const RequestCertificateSheet = ({
           keyOptions={availableKeyAlgorithms}
           signatureAlgorithm={draft.signatureAlgorithm}
           keyAlgorithm={draft.keyAlgorithm}
-          onChange={(next) => patch(next)}
+          onChange={(next) => {
+            const nextKeyAlgorithm =
+              next.keyAlgorithm !== undefined ? next.keyAlgorithm : draft.keyAlgorithm;
+            const nextSignatureAlgorithm =
+              next.signatureAlgorithm !== undefined
+                ? next.signatureAlgorithm
+                : draft.signatureAlgorithm;
+            const caKeyAlgorithm = profile?.certificateAuthority?.keyAlgorithm;
+            if (
+              nextSignatureAlgorithm &&
+              getSignatureIncompatibilityReason(
+                nextSignatureAlgorithm,
+                caKeyAlgorithm,
+                nextKeyAlgorithm
+              )
+            ) {
+              patch({ ...next, signatureAlgorithm: "" });
+              return;
+            }
+            patch(next);
+          }}
           signatureError={errors.signatureAlgorithm}
           keyError={errors.keyAlgorithm}
           hideSignatureAlgorithm={isAdcs}
           caKeyAlgorithm={profile?.certificateAuthority?.keyAlgorithm}
+          isExternalCa={profile?.certificateAuthority?.isExternal}
+          requiredKeyUsages={constraints.requiredKeyUsages}
         />
         {!isAdcs && (
           <>
@@ -616,6 +709,7 @@ export const RequestCertificateSheet = ({
               options={filteredKeyUsages}
               required={constraints.requiredKeyUsages}
               value={draft.keyUsages}
+              keyAlgorithm={draft.keyAlgorithm}
               onChange={(keyUsages) => patch({ keyUsages })}
             />
             <UsageChecks

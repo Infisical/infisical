@@ -7,7 +7,12 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { isValidIp } from "@app/lib/ip";
 import { isFQDN } from "@app/lib/validator/validate-url";
 
-import { CertSubjectAlternativeNameType, CertSubjectAttributeType } from "../certificate-common/certificate-constants";
+import {
+  CertSubjectAlternativeNameType,
+  CertSubjectAttributeType,
+  POLICY_KEY_ALGORITHM_TO_REQUEST,
+  POLICY_SIGNATURE_ALGORITHM_TO_REQUEST
+} from "../certificate-common/certificate-constants";
 import { TCertificatePolicy, TSubjectRule } from "./certificate-policy-types";
 
 // Policy durations read m as months of 30 days, unlike ms(), where m means minutes.
@@ -375,6 +380,29 @@ export const describeUnsupportedCommonNameDefaultSans = (
   }
 
   return undefined;
+};
+
+export const findMissingPolicyAlgorithmViolations = (
+  policy: Pick<TCertificatePolicy, "algorithms"> | null | undefined,
+  { keyAlgorithm, signatureAlgorithm }: { keyAlgorithm?: string | null; signatureAlgorithm?: string | null },
+  { isStoredRequest = false }: { isStoredRequest?: boolean } = {}
+): string[] => {
+  const violations: string[] = [];
+  const fixFor = (field: string, label: string) =>
+    isStoredRequest
+      ? `This request was saved without one, so submit a new request that sets ${field}.`
+      : `Add ${field} to the request, or set a default ${label} on the certificate profile.`;
+  if (policy?.algorithms?.keyAlgorithm && !keyAlgorithm) {
+    violations.push(
+      `The certificate policy restricts key algorithms, so the request must set one. ${fixFor("keyAlgorithm", "key algorithm")} Allowed key algorithms: ${policy.algorithms.keyAlgorithm.map((algorithm) => POLICY_KEY_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
+    );
+  }
+  if (policy?.algorithms?.signature && !signatureAlgorithm) {
+    violations.push(
+      `The certificate policy restricts signature algorithms, so the request must set one. ${fixFor("signatureAlgorithm", "signature algorithm")} Allowed signature algorithms: ${policy.algorithms.signature.map((algorithm) => POLICY_SIGNATURE_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
+    );
+  }
+  return violations;
 };
 
 // Violations are joined into one sentence, so a violation's own closing period is dropped.

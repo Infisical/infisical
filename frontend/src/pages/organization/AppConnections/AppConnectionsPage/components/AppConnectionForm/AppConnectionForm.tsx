@@ -67,6 +67,7 @@ import { JenkinsConnectionForm } from "./JenkinsConnectionForm";
 import { JiraConnectionForm } from "./JiraConnectionForm";
 import { KeeperConnectionForm } from "./KeeperConnectionForm";
 import { KempLoadMasterConnectionForm } from "./KempLoadMasterConnectionForm";
+import { KubernetesConnectionForm } from "./KubernetesConnectionForm";
 import { LaravelForgeConnectionForm } from "./LaravelForgeConnectionForm";
 import { LdapConnectionForm } from "./LdapConnectionForm";
 import { LinearConnectionForm } from "./LinearConnectionForm";
@@ -119,6 +120,7 @@ import { VercelConnectionForm } from "./VercelConnectionForm";
 import { WindmillConnectionForm } from "./WindmillConnectionForm";
 import { WinRMConnectionForm } from "./WinRMConnectionForm";
 import { ZabbixConnectionForm } from "./ZabbixConnectionForm";
+import { ZeroSslConnectionForm } from "./ZeroSslConnectionForm";
 
 type AppConnectionFormData = DiscriminativePick<
   TAppConnection,
@@ -401,6 +403,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <DigiCertConnectionForm onSubmit={onSubmit} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Salesforce:
@@ -437,6 +441,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <PowerDnsConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Rfc2136:
         return <Rfc2136ConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} />;
       default:
         throw new Error(`Unhandled App ${app}`);
     }
@@ -737,6 +743,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <DigiCertConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Salesforce:
@@ -775,6 +783,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <PowerDnsConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Rfc2136:
         return <Rfc2136ConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Venafi:
         return <VenafiConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.VenafiTpp:

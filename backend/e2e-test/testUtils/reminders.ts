@@ -1,11 +1,9 @@
-import { eventOutbox } from "e2e-test/fakes/events-module";
+import { SECRET_REMINDER_RESOURCE_TYPE } from "@app/services/reminder/reminder-events";
+
 import { dailyReminderJob } from "e2e-test/fakes/reminder-queue";
 import { TTestSmtpService } from "e2e-test/mocks/smtp";
 
-import { ALERT_EVENT_CONSUMER } from "@app/services/alert/alert-event-consumer";
-import { SECRET_REMINDER_RESOURCE_TYPE } from "@app/services/reminder/reminder-events";
-
-import { listAlerts } from "./alerts";
+import { drainAlertEvents, listAlerts } from "./alerts";
 import { pollUntil } from "./poll";
 import { request } from "./request";
 
@@ -78,7 +76,7 @@ export const listSecretReminderAlerts = (dto: { projectId: string; secretId: str
 // leaving that to the outbox relay's next tick.
 export const runDailyReminders = async (dto: { now: Date }) => {
   await dailyReminderJob.dispatchDueReminders({ now: dto.now });
-  await eventOutbox.drain(ALERT_EVENT_CONSUMER);
+  await drainAlertEvents();
 };
 
 export const reapOrphanedReminderAlerts = () => dailyReminderJob.reapOrphanedReminderAlerts();

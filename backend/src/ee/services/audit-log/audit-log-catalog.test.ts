@@ -1,10 +1,13 @@
 import { describe, expectTypeOf, test } from "vitest";
 
+import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
-import type { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
+import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
+import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
+import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
+import type { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
-import type { TLdapConfigAuditFields } from "@app/ee/services/ldap-config/ldap-config-types";
 import type {
   MicrosoftAutoenrollmentFailureReason,
   MicrosoftAutoenrollmentIssuanceResult,
@@ -14,11 +17,6 @@ import type { AcmeChallengeType, AcmeIdentifierType } from "@app/ee/services/pki
 import type { CertificateSource, PkiKeystorePasswordChange } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import type { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import type { ScepEnrollmentStatus } from "@app/ee/services/pki-scep/pki-scep-types";
-import type {
-  ResourceAuthMethodType,
-  TSettableAuthMethod
-} from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
-import type { SamlProviders, TSamlConfigAuditFields } from "@app/ee/services/saml-config/saml-config-types";
 import type { ApprovalStatus } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import type {
   SecretRotation,
@@ -49,7 +47,6 @@ import type {
   TUpdateAppConnectionDTO
 } from "@app/services/app-connection/app-connection-types";
 import type { TApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-policy-types";
-import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import type {
   CaCrlRegenerationTrigger,
   CaStatus
@@ -89,7 +86,6 @@ import type { TDuplicateSecretAttributes } from "@app/services/secret-v2-bridge/
 import type { CertKeySource } from "@app/services/signer/signer-enums";
 import type { TSignerExternalConfigurationInput } from "@app/services/signer/signer-types";
 import type { TWebhookPayloads } from "@app/services/webhook/webhook-types";
-import type { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
 
 // The audit log catalog owns its payload types instead of importing the producing modules' types, so a change to
 // a producer's type can't silently change what is stored. These checks pin the copies to their sources at compile
@@ -102,8 +98,8 @@ describe("audit log catalog", () => {
     expectTypeOf<`${PkiKeystorePasswordChange}`>().toEqualTypeOf<Catalog.TAuditLogPkiKeystorePasswordChange>();
     expectTypeOf<`${ScepChallengeType}`>().toEqualTypeOf<Catalog.TAuditLogScepChallengeType>();
     expectTypeOf<`${ScepEnrollmentStatus}`>().toEqualTypeOf<Catalog.TAuditLogScepEnrollmentStatus>();
-    expectTypeOf<ResourceAuthMethodType>().toEqualTypeOf<Catalog.TAuditLogResourceAuthMethodType>();
-    expectTypeOf<TSettableAuthMethod>().toEqualTypeOf<Catalog.TAuditLogSettableAuthMethod>();
+    expectTypeOf<`${ResourceAuthMethodType}`>().toEqualTypeOf<Catalog.TAuditLogResourceAuthMethodType>();
+    expectTypeOf<`${TSettableAuthMethod}`>().toEqualTypeOf<Catalog.TAuditLogSettableAuthMethod>();
     expectTypeOf<`${SecretRotation}`>().toEqualTypeOf<Catalog.TAuditLogSecretRotation>();
     expectTypeOf<`${SecretRotationStatus}`>().toEqualTypeOf<Catalog.TAuditLogSecretRotationStatus>();
     expectTypeOf<`${SecretScanningDataSource}`>().toEqualTypeOf<Catalog.TAuditLogSecretScanningDataSource>();
@@ -131,7 +127,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${SecretSync}`>().toEqualTypeOf<Catalog.TAuditLogSecretSync>();
     expectTypeOf<`${SecretSyncImportBehavior}`>().toEqualTypeOf<Catalog.TAuditLogSecretSyncImportBehavior>();
     expectTypeOf<`${CertKeySource}`>().toEqualTypeOf<Catalog.TAuditLogCertKeySource>();
-    expectTypeOf<`${WorkflowIntegration}`>().toEqualTypeOf<Catalog.TAuditLogWorkflowIntegration>();
+    expectTypeOf<`${WorkflowIntegrationProvider}`>().toEqualTypeOf<Catalog.TAuditLogWorkflowIntegration>();
     expectTypeOf<`${KmipPermission}`>().toEqualTypeOf<Catalog.TAuditLogKmipPermission>();
     expectTypeOf<`${AcmeChallengeType}`>().toEqualTypeOf<Catalog.TAuditLogAcmeChallengeType>();
     expectTypeOf<`${AcmeIdentifierType}`>().toEqualTypeOf<Catalog.TAuditLogAcmeIdentifierType>();

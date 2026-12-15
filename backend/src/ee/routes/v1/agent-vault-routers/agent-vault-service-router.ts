@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { TAgentVaultCredentialSummary } from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-types";
+import { AgentVaultGrantResource } from "@app/ee/services/agent-vault-grant/agent-vault-grant-types";
 import {
   AgentVaultCredentialType,
   AgentVaultVariableReferenceField
@@ -16,6 +17,7 @@ import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import { registerAgentVaultGrantEndpoints } from "./agent-vault-grant-endpoints";
 import {
   actorContext,
   resolveRequestedProjectId,
@@ -76,7 +78,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       hide: false,
       operationId: "listAgentVaultServices",
       description:
-        "List the services in an Agent Vault project and the access bundles each is in. A member sees only the services in access bundles they have been granted.",
+        "List the services in an Agent Vault project and the access bundles each is in. A member sees only the services granted to them, directly or through an access bundle.",
       tags: [ApiDocsTags.AgentVaultServices],
       querystring: z
         .object({
@@ -143,7 +145,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       hide: false,
       operationId: "getAgentVaultService",
       description:
-        "Get a service in an Agent Vault project and the access bundles it is in. A member can get only a service in an access bundle they have been granted.",
+        "Get a service in an Agent Vault project and the access bundles it is in. A member can get only a service granted to them, directly or through an access bundle.",
       tags: [ApiDocsTags.AgentVaultServices],
       params: ServiceIdParamsSchema,
       response: { 200: z.object({ service: AgentVaultProjectServiceSchema }) }
@@ -418,7 +420,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       hide: false,
       operationId: "deleteAgentVaultService",
       description:
-        "Delete a service from an Agent Vault project. It leaves every access bundle it was in, and members' personal values for it are deleted.",
+        "Delete a service from an Agent Vault project. It leaves every access bundle it was in, its direct grants are revoked, and members' personal values for it are deleted.",
       tags: [ApiDocsTags.AgentVaultServices],
       params: ServiceIdParamsSchema,
       response: { 200: z.object({ service: AgentVaultProjectServiceSchema }) }
@@ -630,4 +632,6 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       };
     }
   });
+
+  registerAgentVaultGrantEndpoints(server, AgentVaultGrantResource.Service);
 };

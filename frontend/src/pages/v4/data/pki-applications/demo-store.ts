@@ -161,8 +161,11 @@ const member = (applicationId: string, seed: MemberSeed): TPkiApplicationMember 
   }
 });
 
+export const DEMO_USER_ID = "demo-user";
+
 export const demoMemberSeeds = {
   users: [
+    { id: DEMO_USER_ID, name: "Sarah Lin", email: "sarah@acme.dev" },
     { id: "user-maya-chen", name: "Maya Chen", email: "maya.chen@acme.dev" },
     { id: "user-jonas-weber", name: "Jonas Weber", email: "jonas.weber@acme.dev" },
     { id: "user-priya-raman", name: "Priya Raman", email: "priya.raman@acme.dev" },
@@ -180,6 +183,22 @@ export const demoMemberSeeds = {
 };
 
 export const demoMembers = createFixtureStore<TPkiApplicationMember[]>([
+  member(PAYMENTS, {
+    kind: "user",
+    actorId: DEMO_USER_ID,
+    role: "admin",
+    name: "Sarah Lin",
+    email: "sarah@acme.dev",
+    createdAt: "2026-03-14T17:20:00Z"
+  }),
+  member(PLATFORM, {
+    kind: "user",
+    actorId: DEMO_USER_ID,
+    role: "admin",
+    name: "Sarah Lin",
+    email: "sarah@acme.dev",
+    createdAt: "2026-05-02T09:40:00Z"
+  }),
   member(PAYMENTS, {
     kind: "user",
     actorId: "user-maya-chen",

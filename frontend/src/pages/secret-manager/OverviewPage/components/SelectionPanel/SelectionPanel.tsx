@@ -29,6 +29,7 @@ import {
   useSubscription
 } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { usePopUp } from "@app/hooks";
 import { useDeleteSecretBatch } from "@app/hooks/api";
 import { fetchDashboardProjectSecretsByKeys } from "@app/hooks/api/dashboard/queries";
@@ -166,13 +167,19 @@ export const SelectionPanel = ({
   };
 
   const getDeleteModalDescription = () => {
+    const target =
+      visibleEnvs.length === 1
+        ? `from ${visibleEnvs[0].name}`
+        : "from each environment marked Delete below";
+    const secrets = `${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"}`;
+    const folders = `${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"}`;
     if (selectedFolderCount > 0 && selectedKeysCount > 0) {
-      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} and ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} across all environments.`;
+      return `Delete ${secrets} and ${folders} ${target}.`;
     }
     if (selectedKeysCount > 0) {
-      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} across all environments.`;
+      return `Delete ${secrets} ${target}.`;
     }
-    return `Delete ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} across all environments.`;
+    return `Delete ${folders} ${target}.`;
   };
 
   const getDeleteModalSubTitle = () => {
@@ -475,6 +482,17 @@ export const SelectionPanel = ({
           ))
     );
 
+  let clipboardDisabledReason = "You don't have permission to read some of the selected values";
+  if (selectedSecretEntries.length === 0)
+    clipboardDisabledReason = "Select at least one secret to copy";
+  else if (areFoldersSelected)
+    clipboardDisabledReason = "Folders can't be copied to the clipboard. Deselect them first.";
+  else if (areRotationsSelected)
+    clipboardDisabledReason = "Secret rotations can't be copied to the clipboard";
+  else if (hasUnmaterializedSecretSelection)
+    clipboardDisabledReason =
+      "Unavailable secrets cannot be copied. Select materialized secrets only";
+
   const handleCopyToClipboard = async () => {
     if (isClipboardDisabled || isCopying) return;
     if (
@@ -538,7 +556,7 @@ export const SelectionPanel = ({
           return copiedLines.join("\n");
         })
       );
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await copyToClipboard(lines.join("\n"));
       attempt.flow({ ...flow, phase: "clipboard-written", provenance: "committed" });
       createNotification({ type: "success", text: "Selected secrets copied to clipboard" });
     } catch {
@@ -640,10 +658,20 @@ export const SelectionPanel = ({
                 </TooltipTrigger>
                 <TooltipContent>{copyDisabledReason}</TooltipContent>
               </Tooltip>
-              <DropdownMenuItem isDisabled={isClipboardDisabled} onSelect={handleCopyToClipboard}>
-                <ClipboardIcon />
-                Copy to Clipboard
-              </DropdownMenuItem>
+              <Tooltip open={isClipboardDisabled ? undefined : false}>
+                <TooltipTrigger asChild>
+                  <span>
+                    <DropdownMenuItem
+                      isDisabled={isClipboardDisabled}
+                      onSelect={handleCopyToClipboard}
+                    >
+                      <ClipboardIcon />
+                      Copy to Clipboard
+                    </DropdownMenuItem>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{clipboardDisabledReason}</TooltipContent>
+              </Tooltip>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

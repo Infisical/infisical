@@ -4,18 +4,20 @@ import { registerPqcAlgorithms } from "./pqc-algorithm";
 import { createPqcCrypto, isPqcCryptoKey } from "./pqc-crypto";
 import { verifyPqcOpenSSLAvailability } from "./pqc-openssl";
 
+export * from "./composite";
 export { derivePublicKeyFromSecret, isPqcCryptoKey, PqcCryptoKey } from "./pqc-crypto";
-export { isPqcAlgorithm } from "./pqc-utils";
+export { isPqcAlgorithm, pqcOidToName, resolveSpkiPqcAlgorithm } from "./pqc-utils";
 
 let pqcCryptoInstance: Crypto | null = null;
 
 export const initializePqcSupport = async () => {
+  registerPqcAlgorithms();
+
   const available = await verifyPqcOpenSSLAvailability();
   if (!available) {
     return;
   }
 
-  registerPqcAlgorithms();
   pqcCryptoInstance = createPqcCrypto();
   x509.cryptoProvider.set(pqcCryptoInstance);
 };

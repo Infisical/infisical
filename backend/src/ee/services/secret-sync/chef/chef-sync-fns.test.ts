@@ -63,8 +63,8 @@ const makePayload = (secrets: Record<string, string>) =>
     flatten: () => Object.fromEntries(Object.entries(secrets).map(([key, value]) => [key, { value }]))
   }) as unknown as TSecretSyncPayload;
 
-const gatewayV2Service = {} as never;
-const gatewayPoolService = { resolveEffectiveGatewayId: async () => null } as never;
+const gatewayConnectionService = {} as never;
+const gatewayRoutingService = { resolveEffectiveGatewayId: async () => null } as never;
 
 describe("ChefSyncFns encrypted data bags", () => {
   test("reads an item encrypted by knife", async () => {
@@ -72,8 +72,8 @@ describe("ChefSyncFns encrypted data bags", () => {
 
     const secrets = await ChefSyncFns.getSecrets(
       makeSync({ shouldEncryptSecrets: false, dataBagSecret: DATA_BAG_SECRET }),
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     );
 
     expect(secrets).toEqual({ DB_PASSWORD: { value: "hunter2" }, MULTILINE: { value: "line1\nline2" } });
@@ -87,12 +87,17 @@ describe("ChefSyncFns encrypted data bags", () => {
       disableSecretDeletion: true
     });
 
-    await ChefSyncFns.syncSecrets(secretSync, makePayload({ API_KEY: "abc123" }), gatewayV2Service, gatewayPoolService);
+    await ChefSyncFns.syncSecrets(
+      secretSync,
+      makePayload({ API_KEY: "abc123" }),
+      gatewayConnectionService,
+      gatewayRoutingService
+    );
 
     expect(store.item.id).toBe("fixture");
     expect(store.item.API_KEY).toMatchObject({ version: 3, cipher: "aes-256-gcm" });
     expect(store.item.UNMANAGED).toMatchObject({ version: 3, cipher: "aes-256-gcm" });
-    expect(await ChefSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService)).toEqual({
+    expect(await ChefSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService)).toEqual({
       API_KEY: { value: "abc123" },
       UNMANAGED: { value: "keep-me" }
     });
@@ -104,8 +109,8 @@ describe("ChefSyncFns encrypted data bags", () => {
     await ChefSyncFns.syncSecrets(
       makeSync({ shouldEncryptSecrets: false, dataBagSecret: DATA_BAG_SECRET }),
       makePayload({ DB_PASSWORD: "hunter2", MULTILINE: "line1\nline2" }),
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     );
 
     expect(store.item).toEqual({ id: "fixture", DB_PASSWORD: "hunter2", MULTILINE: "line1\nline2" });
@@ -117,8 +122,8 @@ describe("ChefSyncFns encrypted data bags", () => {
     await ChefSyncFns.removeSecrets(
       makeSync({ shouldEncryptSecrets: true, dataBagSecret: DATA_BAG_SECRET }),
       makePayload({ MULTILINE: "line1\nline2" }),
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     );
 
     expect(Object.keys(store.item)).toEqual(["id", "DB_PASSWORD"]);
@@ -129,13 +134,13 @@ describe("ChefSyncFns encrypted data bags", () => {
     store.item = KNIFE_ENCRYPTED_ITEM;
 
     await expect(
-      ChefSyncFns.getSecrets(makeSync({ shouldEncryptSecrets: false }), gatewayV2Service, gatewayPoolService)
+      ChefSyncFns.getSecrets(makeSync({ shouldEncryptSecrets: false }), gatewayConnectionService, gatewayRoutingService)
     ).rejects.toThrow('Chef data bag item "app/fixture" is encrypted');
     await expect(
       ChefSyncFns.getSecrets(
         makeSync({ shouldEncryptSecrets: false, dataBagSecret: "wrong-secret" }),
-        gatewayV2Service,
-        gatewayPoolService
+        gatewayConnectionService,
+        gatewayRoutingService
       )
     ).rejects.toThrow('Couldn\'t decrypt value "DB_PASSWORD"');
 
@@ -144,8 +149,8 @@ describe("ChefSyncFns encrypted data bags", () => {
       ChefSyncFns.syncSecrets(
         makeSync({ shouldEncryptSecrets: true }),
         makePayload({ A: "2" }),
-        gatewayV2Service,
-        gatewayPoolService
+        gatewayConnectionService,
+        gatewayRoutingService
       )
     ).rejects.toThrow("Encryption is turned on for this sync");
     expect(store.item).toEqual({ id: "fixture", A: "1" });
@@ -160,14 +165,19 @@ describe("ChefSyncFns encrypted data bags", () => {
     const secretSync = makeSync({ shouldEncryptSecrets: true, dataBagSecret });
 
     await expect(
-      ChefSyncFns.syncSecrets(secretSync, makePayload({ FEATURE_FLAG: "on" }), gatewayV2Service, gatewayPoolService)
+      ChefSyncFns.syncSecrets(
+        secretSync,
+        makePayload({ FEATURE_FLAG: "on" }),
+        gatewayConnectionService,
+        gatewayRoutingService
+      )
     ).rejects.toThrow(error);
     await expect(
       ChefSyncFns.removeSecrets(
         secretSync,
         makePayload({ MULTILINE: "line1\nline2" }),
-        gatewayV2Service,
-        gatewayPoolService
+        gatewayConnectionService,
+        gatewayRoutingService
       )
     ).rejects.toThrow(error);
 

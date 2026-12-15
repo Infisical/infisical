@@ -1,0 +1,277 @@
+import RE2 from "re2";
+
+import { OrgMembershipRole } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
+import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TProviderSession, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
+import { AuthMethod } from "@app/lib/auth/actor-types";
+import { logger } from "@app/lib/logger";
+
+import { SamlAssertion } from "../../models/saml-assertion";
+import { SamlConfig } from "../../models/saml-config";
+import {
+  TSamlAssertionReplayCache,
+  TSamlConfigStore,
+  TUserGroupMembershipChange,
+  TUserGroupMemberships,
+  TVerifiedEmailDomains
+} from "../dependencies";
+import { toSamlConfigView } from "../helpers/saml-config-view";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
+import { toUserGroupRef } from "../helpers/user-group-ref";
+import { TSamlConfigView } from "../saml/service";
+
+// How a SAML sign-in names the config it starts from: the domain of the address typed on the login page, the org's
+// slug, or the config's ID in the identity provider's URLs.
+export type TSamlConfigLookup =
+  | { type: "domain"; domain: string }
+  | { type: "orgSlug"; orgSlug: string }
+  | { type: "ssoId"; id: string };
+
+export type TSamlSignInInput = {
+  externalId: string;
+  email: string;
+  firstName: string;
+  lastName?: string;
+  authProvider: string;
+  orgId: string;
+  ip: string;
+  userAgent: string;
+  callbackPort?: number;
+  // The assertion's other attributes, kept on the org membership; "groups" drives group sync.
+  metadata?: { key: string; value: string }[];
+  idpMfa?: TIdpMfaSignal;
+};
+
+export type TSamlSignIn = TProviderSession & {
+  userId: string;
+  orgId: string;
+  orgName: string;
+  // Set when this sign-in created the account, for the caller's sign-up telemetry.
+  newUser: { username: string; email: string } | null;
+};
+
+export type TSamlSignInService = {
+  // The config decrypted, active or not: the caller refuses an inactive one.
+  findLoginConfig(lookup: TSamlConfigLookup): Promise<TSamlConfigView>;
+  // Claims the assertion node-saml has verified, before any sign-in logic, so a captured response can't start a
+  // second session. Covers IdP-initiated sign-ins too, which InResponseTo validation would not.
+  consumeAssertion(input: { samlConfigId: string; parsedAssertion: unknown }): Promise<void>;
+  signIn(input: TSamlSignInInput): Promise<TSamlSignIn>;
+};
+
+// Config IDs that were not carried over from MongoDB, still in identity providers' URLs.
+const MONGO_ID_TO_SAML_CONFIG_ID: Record<string, string> = {
+  "64c81ff7905fadcfead01e9a": "0978bcbe-8f94-4d95-8600-009787262613",
+  "652d4777c74d008c85c8bed5": "42044bf5-119e-443e-a51b-0308ac7e45ea",
+  "6527df39771217236f8721f6": "6311ec4b-d692-4422-b52a-337f719ae6b0",
+  "650374a561d12cd3d835aeb8": "6453516c-930d-4ff0-ad3b-496ba6eb80ca",
+  "655d67d10a0f4d307c8b1536": "73b9f1b1-f946-4f18-9a2d-310f157f7df5",
+  "64f23239a5d4ed17f1e544c4": "9256337f-e3da-43d7-8266-39c9276e8426",
+  "65348e49db355e6e4782571f": "b8a227c7-843e-410e-8982-b4976a599b69",
+  "657a219fc8a80c2eff97eb38": "fcab1573-ae7f-4fcf-9645-646207acf035"
+};
+
+// The "groups" attribute arrives as a JSON array, a JSON string or a bare comma-separated list, depending on the IdP.
+const parseSamlGroups = (groupsValue: string): string[] => {
+  let samlGroups: string[] = [];
+
+  try {
+    const parsed: unknown = JSON.parse(groupsValue);
+    if (Array.isArray(parsed)) {
+      samlGroups = parsed as string[];
+    } else if (typeof parsed === "string") {
+      samlGroups = parsed
+        .split(",")
+        .map((g) => g.trim())
+        .filter(Boolean);
+    }
+  } catch {
+    samlGroups = groupsValue
+      .split(",")
+      .map((g) => g.trim())
+      .filter(Boolean);
+  }
+
+  return samlGroups;
+};
+
+export class SamlSignInService implements TSamlSignInService {
+  constructor(
+    private readonly samlConfigStore: TSamlConfigStore,
+    private readonly signInFlow: SsoSignInFlow,
+    private readonly organizationsService: Pick<TOrganizationsService, "findRootOrganizationBySlug">,
+    private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "findVerifiedDomainOrgId">,
+    private readonly licenseService: TLicenseService,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
+    private readonly groupManagementService: TGroupManagementService,
+    private readonly groupService: TGroupService,
+    private readonly userGroupMemberships: TUserGroupMemberships,
+    private readonly replayCache: TSamlAssertionReplayCache,
+    // SITE_URL: the identity provider posts assertions back to it.
+    private readonly siteUrl: string | undefined
+  ) {}
+
+  async findLoginConfig(lookup: TSamlConfigLookup): Promise<TSamlConfigView> {
+    let config: SamlConfig | null = null;
+    if (lookup.type === "domain") {
+      const orgId = await this.verifiedEmailDomains.findVerifiedDomainOrgId(lookup.domain);
+      if (!orgId) {
+        throw new EntityNotFoundError({ message: `No verified domain found for '${lookup.domain}'` });
+      }
+      config = await this.samlConfigStore.findActiveByOrgId(orgId);
+    } else if (lookup.type === "orgSlug") {
+      const org = await this.organizationsService.findRootOrganizationBySlug(lookup.orgSlug);
+      if (!org) {
+        throw new EntityNotFoundError({ message: `Organization with slug '${lookup.orgSlug}' not found` });
+      }
+      config = await this.samlConfigStore.findActiveByOrgId(org.id);
+    } else if (lookup.type === "ssoId") {
+      config = await this.samlConfigStore.findById(MONGO_ID_TO_SAML_CONFIG_ID[lookup.id] ?? lookup.id);
+    }
+    if (!config) throw new EntityNotFoundError({ message: `Failed to find SSO data` });
+
+    return toSamlConfigView(this.kmsDataKeyService, config, this.siteUrl);
+  }
+
+  async consumeAssertion({
+    samlConfigId,
+    parsedAssertion
+  }: {
+    samlConfigId: string;
+    parsedAssertion: unknown;
+  }): Promise<void> {
+    const { assertionId, ttlSeconds } = SamlAssertion.fromParsed(parsedAssertion).assertReplayable();
+    const { claimed, assertionIdHash } = await this.replayCache.claim({ samlConfigId, assertionId, ttlSeconds });
+    if (!claimed) {
+      logger.warn(
+        { samlConfigId, assertionIdHash },
+        `Rejected a SAML assertion that was already used [samlConfigId=${samlConfigId}] [assertionIdHash=${assertionIdHash}]`
+      );
+      throw new RuleViolationError({
+        message: "This SAML response was already used. Sign in again through your identity provider."
+      });
+    }
+  }
+
+  async signIn({
+    externalId,
+    email,
+    firstName,
+    lastName,
+    authProvider,
+    orgId,
+    ip,
+    userAgent,
+    callbackPort,
+    metadata,
+    idpMfa
+  }: TSamlSignInInput): Promise<TSamlSignIn> {
+    const start = await this.signInFlow.begin({
+      loginMethod: LoginMethod.SAML,
+      disabledMessage: "Login with SAML is disabled by administrator.",
+      aliasType: UserAliasType.SAML,
+      externalId,
+      email,
+      orgId
+    });
+
+    const samlConfig = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
+    const groupsMetadata = metadata?.find(({ key }) => key === "groups");
+
+    const plan = await this.licenseService.getPlan(orgId);
+    const shouldSyncGroups = Boolean(samlConfig?.syncsGroups) && plan.has(PlanFeature.Groups);
+
+    const { resolution, user, session } = await this.signInFlow.complete(start, {
+      firstName,
+      lastName,
+      mailboxTrust: start.isIdpAuthoritative,
+      newAlias: { orgId },
+      inviteEmail: start.sanitizedEmail,
+      attributes: metadata,
+      beforeSeatSync: async ({ resolution: admitted }) => {
+        if (shouldSyncGroups && metadata && !admitted.isStale) {
+          await this.syncUserGroups({
+            userId: admitted.user.id,
+            orgId,
+            samlGroups: groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : []
+          });
+        }
+      },
+      afterSeatSync: async () => {
+        if (samlConfig) {
+          samlConfig.recordUse();
+          await this.samlConfigStore.saveLastUsed(samlConfig);
+        }
+      },
+      session: {
+        authMethod: authProvider as AuthMethod,
+        // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified.
+        markVerified: start.isIdpAuthoritative,
+        ip,
+        userAgent,
+        callbackPort,
+        idpMfa
+      }
+    });
+
+    return {
+      ...session,
+      userId: user.id,
+      orgId: start.organization.id,
+      orgName: start.organization.name,
+      newUser: resolution.isNewUser ? { username: resolution.user.username, email: resolution.user.email ?? "" } : null
+    };
+  }
+
+  // Makes the user's groups in the org exactly the ones the assertion names, creating a group (with no org access)
+  // for a name the org does not have yet.
+  private async syncUserGroups({ userId, orgId, samlGroups }: { userId: string; orgId: string; samlGroups: string[] }) {
+    const rootOrgId = await this.userGroupMemberships.resolveRootOrgId(orgId);
+
+    const orgGroups = (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary }))
+      .map(({ group }) => group)
+      .filter((group) => group.isOwnedBy(orgId));
+    const orgGroupsByName = new Map<string, { id: string; orgId: string; slug: string }>(
+      orgGroups.map((group) => [group.name, group])
+    );
+    const currentGroupNames = new Set(
+      (await this.groupService.findUserGroupsInOrg({ orgId, userId }, { readFrom: ReadFrom.Primary }))
+        .filter((group) => group.isOwnedBy(orgId))
+        .map((group) => group.name)
+    );
+
+    const targetGroupNames = new Set(samlGroups);
+    const groupsToAdd = samlGroups.filter((groupName) => !currentGroupNames.has(groupName));
+    const groupsToRemove = [...currentGroupNames].filter((groupName) => groupName && !targetGroupNames.has(groupName));
+
+    for (const groupName of groupsToAdd) {
+      if (!orgGroupsByName.has(groupName)) {
+        // eslint-disable-next-line no-await-in-loop
+        const created = await this.groupManagementService.createGroup({
+          orgId,
+          name: groupName,
+          slug: `${groupName.toLowerCase().replace(new RE2("[^a-z0-9]", "g"), "-")}-${Date.now()}`,
+          role: { slug: OrgMembershipRole.NoAccess, customRoleId: null }
+        });
+        orgGroupsByName.set(groupName, created);
+      }
+    }
+
+    const changesFor = (action: TUserGroupMembershipChange["action"], groupNames: string[]) =>
+      groupNames.flatMap((groupName): TUserGroupMembershipChange[] => {
+        const group = orgGroupsByName.get(groupName);
+        return group ? [{ action, group: toUserGroupRef(group, rootOrgId), userIds: [userId], strict: false }] : [];
+      });
+    await this.userGroupMemberships.applyUserGroupChanges([
+      ...changesFor("add", groupsToAdd),
+      ...changesFor("remove", groupsToRemove)
+    ]);
+  }
+}

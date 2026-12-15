@@ -15,7 +15,6 @@ import {
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -25,6 +24,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -33,14 +33,14 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
-import { dispatchApprovalNotification } from "./approval-notification-fns";
+import { dispatchApprovalNotification, TApprovalNotificationDeps } from "./approval-notification-fns";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -98,7 +98,6 @@ import {
 } from "./auto-approval/auto-approval-fns";
 import { TAutoApprovalServiceFactory } from "./auto-approval/auto-approval-service";
 import { TAutoApprovalConfig, TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
-import { TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 type TApprovalPolicyServiceFactoryDep = {
   approvalPolicyDAL: TApprovalPolicyDALFactory;
@@ -111,9 +110,9 @@ type TApprovalPolicyServiceFactoryDep = {
   approvalRequestStepEligibleApproversDAL: TApprovalRequestStepEligibleApproversDALFactory;
   approvalRequestGrantsDAL: TApprovalRequestGrantsDALFactory;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: TKmsDataKeyService;
-  slackDirectMessageStores: TApprovalSlackDmStores;
+  chatDeliveryService: Pick<TChatDeliveryService, "post">;
+  slackDirectMessages: NonNullable<TApprovalNotificationDeps["slackDirectMessages"]>;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -175,9 +174,9 @@ export const approvalPolicyServiceFactory = ({
   approvalRequestStepEligibleApproversDAL,
   approvalRequestGrantsDAL,
   userGroupMembershipDAL,
-  slackIntegrationDAL,
-  kmsDataKeyService,
-  slackDirectMessageStores,
+  chatDeliveryService,
+  slackDirectMessages,
+  orgDAL,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -204,11 +203,11 @@ export const approvalPolicyServiceFactory = ({
   const $notificationDeps = {
     userGroupMembershipDAL,
     userDAL,
+    orgDAL,
     inAppNotificationService,
     smtpService,
-    slackIntegrationDAL,
-    kmsDataKeyService,
-    slackDirectMessageStores,
+    chatDeliveryService,
+    slackDirectMessages,
     eventEmitter
   };
 
@@ -225,6 +224,23 @@ export const approvalPolicyServiceFactory = ({
       { ...args, approvers: args.approvers ?? [], resource: $resource(args.request.type as ApprovalPolicyType) },
       $notificationDeps
     );
+
+  // Runs after a decision commits. The requester's notice starts first and isn't awaited, so a failed follow-up step
+  // can't lose it and a stalled queue or mail server can't hold up the step. dispatchApprovalNotification catches its
+  // own errors.
+  const $finishDecision = async ({
+    followUp,
+    ...notice
+  }: {
+    event: ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected;
+    request: TApprovalRequests;
+    actorId: string;
+    comment?: string;
+    followUp: () => Promise<void> | undefined;
+  }) => {
+    void $notify(notice);
+    await followUp();
+  };
 
   const $emitEvent = async (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }, tx: Knex) => {
     const event = resources[args.request.type as ApprovalPolicyType]?.buildEvent?.(args);
@@ -1895,10 +1911,15 @@ export const approvalPolicyServiceFactory = ({
 
     const newRequest = { ...finalRequest, steps: finalSteps };
 
-    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this
+    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
     if (updatedRequest.status === ApprovalRequestStatus.Approved) {
-      await resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor);
-      await $notify({ event: ApprovalNotificationEvent.Approved, request: finalRequest, comment });
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Approved,
+        request: updatedRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor)
+      });
     }
 
     const decorated = await $decorateRequest(newRequest, actor);
@@ -2012,8 +2033,13 @@ export const approvalPolicyServiceFactory = ({
     if (finalRequest) {
       const resource = $resource(finalRequest.type as ApprovalPolicyType);
 
-      await resource.postRejectionRoutine?.(finalRequest as TApprovalRequest);
-      await $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, comment });
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Rejected,
+        request: finalRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postRejectionRoutine?.(finalRequest as TApprovalRequest)
+      });
     }
 
     const decorated = await $decorateRequest({ ...finalRequest, steps: finalSteps }, actor);

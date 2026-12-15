@@ -13,6 +13,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
 
+import { OrgMembershipState } from "./org-membership-state";
 import { RoleAssignment, TRoleAssignmentRecord, TRoleInput } from "./role-assignment";
 import { TemporaryAccess, TTemporaryAccessRecord } from "./temporary-access";
 
@@ -35,6 +36,8 @@ export type TNewMembership = {
   // Org memberships only.
   status?: OrgMembershipStatus | null;
   inviteEmail?: string | null;
+  // False provisions the member deactivated (SCIM creates a user the identity provider marks inactive).
+  isActive?: boolean;
 };
 
 const scopeColumns = (scope: TMembershipScope) => ({
@@ -99,7 +102,7 @@ export class Membership {
   }
 
   static create(
-    { scope, actor, roles, customRoleIds, status = null, inviteEmail = null }: TNewMembership,
+    { scope, actor, roles, customRoleIds, status = null, inviteEmail = null, isActive = true }: TNewMembership,
     now: Date = new Date()
   ): Membership {
     Membership.assertValidRoles(actor, roles);
@@ -115,7 +118,7 @@ export class Membership {
         actorIdentityId: null,
         actorGroupId: null,
         [MEMBERSHIP_ACTOR_COLUMNS[actor.type]]: actor.id,
-        isActive: true,
+        isActive,
         status,
         inviteEmail,
         lastInvitedAt: null,
@@ -193,6 +196,14 @@ export class Membership {
     return this.record.inviteEmail ?? null;
   }
 
+  get createdAt(): Date {
+    return this.record.createdAt;
+  }
+
+  get updatedAt(): Date {
+    return this.record.updatedAt;
+  }
+
   // Which orgs the actor is active in.
   static activeOrgIds(memberships: Membership[], actor: TPrincipalActor): Set<string> {
     const own: [string, boolean][] = [];
@@ -243,6 +254,24 @@ export class Membership {
     this.record = { ...this.record, status: OrgMembershipStatus.Accepted };
   }
 
+  // Only projects the user is a direct member of may be pinned; the caller filters to those.
+  setProjectFavorites(projectIds: string[]): void {
+    if (this.record.scope !== AccessScope.Organization) {
+      throw new RuleViolationError({ message: "Only an organization membership holds project favorites" });
+    }
+    this.record = { ...this.record, projectFavorites: projectIds };
+  }
+
+  get projectFavorites(): string[] {
+    return this.record.projectFavorites ?? [];
+  }
+
+  // Any assignment of the slug, temporary, expired or on an inactive membership included. holdsPermanently is the check
+  // for what the membership grants now.
+  assignsRole(slug: string): boolean {
+    return this.roleAssignments.some((role) => role.role === slug);
+  }
+
   // A custom role with the same slug doesn't count.
   holdsPermanently(builtInSlug: string): boolean {
     return (
@@ -253,6 +282,22 @@ export class Membership {
 
   get isActive(): boolean {
     return Boolean(this.record.isActive);
+  }
+
+  get isPendingInvitation(): boolean {
+    return this.state.isPendingInvitation;
+  }
+
+  get isAccepted(): boolean {
+    return this.state.isAccepted;
+  }
+
+  get allowsSignIn(): boolean {
+    return this.state.allowsSignIn;
+  }
+
+  private get state(): OrgMembershipState {
+    return OrgMembershipState.of({ status: this.status, isActive: this.isActive });
   }
 
   get resourceId(): string | null {

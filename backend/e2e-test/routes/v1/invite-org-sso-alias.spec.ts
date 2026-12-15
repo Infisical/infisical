@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { AccessScope, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 const ORG_ID = seedData1.organization.id;
 

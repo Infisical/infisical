@@ -113,7 +113,7 @@ Infisical supports two ways to use AD CS: as an **External CA** for direct certi
     If a certificate request requires manual approval:
 
     1. The request will be submitted to ADCS successfully
-    2. Infisical will attempt to retrieve the certificate with exponential backoff (up to 5 retries over ~1 minute)
+    2. Retrieval is retried about every 10 seconds for up to one minute
     3. If the certificate is not approved within this timeframe, the request will **fail**
     4. **No background polling**: Currently, Infisical does not check for certificates that might be approved hours or days later
 

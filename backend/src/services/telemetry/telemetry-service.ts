@@ -1,5 +1,6 @@
 import { requestContext } from "@fastify/request-context";
 import { PostHog } from "posthog-node";
+import { v5 as uuidv5 } from "uuid";
 
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { InstanceType, PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -60,15 +61,31 @@ const TELEMETRY_BUCKET_NAMES = Array.from(
   (_, i) => `bucket-${i.toString().padStart(2, "0")}`
 );
 
-const TELEMETRY_EVENT_STREAM_BATCH_SIZE = 10_000;
+const TELEMETRY_EVENT_STREAM_PAGE_SIZE = 1_000;
+const TELEMETRY_YIELD_EVERY = 500;
+const TELEMETRY_DISTINCT_PAYLOADS_HELD = 5_000;
 const TELEMETRY_EVENT_STREAM_COLLECT_CEILING = 50_000;
 const TELEMETRY_EVENT_STREAM_MAX_ENTRIES = 100_000;
-const TELEMETRY_EVENT_STREAM_RETENTION_MS = 30 * 60 * 1000;
-const TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS = 60 * 60;
-const BUCKET_CONCURRENCY = 2;
+const TELEMETRY_EVENT_STREAM_RETENTION_MS = 60 * 60 * 1000;
+const TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS = 2 * 60 * 60;
+const BUCKET_CONCURRENCY = 4;
+const TELEMETRY_AGGREGATED_EVENT_ID_NAMESPACE = "b8c18b9f-79c8-4c8b-8a88-27c30fc54979";
 
 const ORG_GROUP_PROPERTIES_BATCH_SIZE = 1000;
-const TELEMETRY_POSTHOG_MAX_QUEUE_SIZE = TELEMETRY_EVENT_STREAM_COLLECT_CEILING * BUCKET_CONCURRENCY;
+// A range client holds one range: at most one event per collected entry, plus one groupIdentify per org.
+const TELEMETRY_RANGE_CLIENT_MAX_QUEUE_SIZE = TELEMETRY_EVENT_STREAM_COLLECT_CEILING * 2;
+const TELEMETRY_POSTHOG_MAX_BATCH_SIZE = 1_000;
+// Refusals in a row, with no range delivered in between, after which PostHog is taken to be down and the run stops
+// starting new ranges.
+const TELEMETRY_REFUSALS_BEFORE_HALT = 3;
+// Runs that delivered other ranges but had this one refused with an error no retry can fix (a 4xx other than 408 and
+// 429), after which the range is dropped so it stops blocking its shard. Network errors, 5xx, 408 and 429 never count,
+// and neither do runs that delivered nothing, so neither an outage nor a flaky PostHog ever drops a range.
+const TELEMETRY_RANGE_MAX_REFUSED_RUNS = 5;
+const TELEMETRY_POSTHOG_EVENT_SIZE_WARN_BYTES = 512 * 1024;
+// How far past the run's deadline an upload may still finish. Has to stay under the cron's margin before the next
+// fire, or the next run starts on a shard this one is still publishing.
+const TELEMETRY_FLUSH_GRACE_MS = 10 * 1000;
 
 type AggregatedEventData = Record<string, unknown>;
 type SingleEventData = {
@@ -78,23 +95,78 @@ type SingleEventData = {
   organizationId: string;
   organizationName?: string;
 };
+type TAggregationGroup = {
+  distinctId: string;
+  organizationId?: string;
+  organizationName?: string;
+  breakdownValues: Record<string, string>;
+  properties: AggregatedEventData & { count: number };
+  numberOfSecretsByChannel?: Record<string, number>;
+};
+type TRefusedRange = {
+  eventType: string;
+  bucketId: string;
+  endId: string;
+  collected: number;
+  permanent: boolean;
+};
+type TAggregationRun = {
+  orgsIdentifyAttempted: Set<string>;
+  deadlineAt: number;
+  refusedRanges: TRefusedRange[];
+  timedOutRanges: number;
+  deliveredRanges: number;
+  refusalsSinceDelivery: number;
+  halted: boolean;
+  shardsLeftUndrained: number;
+};
+
+class RangeNotDeliveredError extends Error {
+  constructor(
+    public readonly reason: "refused" | "timed-out",
+    message: string,
+    public readonly range?: { endId: string; collected: number; permanent: boolean }
+  ) {
+    super(message);
+    this.name = "RangeNotDeliveredError";
+  }
+}
+
+// The SDK raises PostHogFetchHttpError with the response status; network errors carry none. Mirrors the SDK's own
+// isPostHogFetchRetryableError, so only a refusal the SDK would not retry counts as permanent.
+const isPermanentRefusal = (error: unknown) => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
 
 export type TTelemetryServiceFactory = ReturnType<typeof telemetryServiceFactory>;
 export type TTelemetryServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<
     TKeyStoreFactory,
-    "incrementBy" | "setItemWithExpiryNX" | "setExpiry" | "streamAdd" | "streamCollect" | "streamTrim" | "streamLength"
+    | "incrementBy"
+    | "getItemPrimary"
+    | "setItemWithExpiry"
+    | "setItemWithExpiryNX"
+    | "deleteItem"
+    | "deleteItemIfValue"
+    | "setExpiry"
+    | "streamAdd"
+    | "streamRange"
+    | "streamTrim"
+    | "streamLength"
   >;
   licenseService: TLicenseService;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
 };
 
-const settleCapturedEvents = () =>
+const yieldToEventLoop = () =>
   new Promise<void>((resolve) => {
     setImmediate(resolve);
   });
+
+const settleCapturedEvents = yieldToEventLoop;
 
 const getBucketForDistinctId = (distinctId: string): string => {
   // Use SHA-256 hash for consistent distribution
@@ -171,11 +243,20 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
   }
 
   const postHog = appCfg.TELEMETRY_ENABLED
-    ? new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, {
-        host: appCfg.POSTHOG_HOST,
-        maxQueueSize: TELEMETRY_POSTHOG_MAX_QUEUE_SIZE
-      })
+    ? new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, { host: appCfg.POSTHOG_HOST })
     : undefined;
+
+  // Each range is published through a client of its own, so every error that client reports belongs to that range.
+  // The shared client also carries live events, identify calls and other crons, whose failures say nothing about a
+  // range. flushInterval 0 leaves no timer behind, so a client is simply dropped after its range.
+  const createRangeClient = () =>
+    new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, {
+      host: appCfg.POSTHOG_HOST,
+      flushAt: TELEMETRY_POSTHOG_MAX_BATCH_SIZE,
+      flushInterval: 0,
+      maxBatchSize: TELEMETRY_POSTHOG_MAX_BATCH_SIZE,
+      maxQueueSize: TELEMETRY_RANGE_CLIENT_MAX_QUEUE_SIZE
+    });
 
   // used for email marketting email sending purpose
   const sendLoopsEvent = async (email: string, firstName?: string, lastName?: string) => {
@@ -423,127 +504,211 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  const aggregateGroupProperties = (events: SingleEventData[], excludeKeys: string[] = []): AggregatedEventData => {
-    const aggregatedData: AggregatedEventData = {};
+  // occurrences: how many identical events these properties stand for.
+  const foldEventProperties = (
+    target: AggregatedEventData,
+    properties: unknown,
+    occurrences: number,
+    excludeKeys: string[]
+  ) => {
+    if (!properties) return;
+    const aggregatedData = target;
 
-    // Set the total count
-    aggregatedData.count = events.length;
+    for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
+      // eslint-disable-next-line no-continue
+      if (excludeKeys.includes(key)) continue;
 
-    events.forEach((event) => {
-      if (!event.properties) return;
+      if (Array.isArray(value)) {
+        const existingCounts =
+          aggregatedData[key] && typeof aggregatedData[key] === "object" && aggregatedData[key]?.constructor === Object
+            ? (aggregatedData[key] as Record<string, number>)
+            : {};
 
-      Object.entries(event.properties as Record<string, unknown>).forEach(([key, value]: [string, unknown]) => {
-        // Skip properties that are used as breakdown dimensions (they're set as flat values on the event)
-        if (excludeKeys.includes(key)) return;
-        if (Array.isArray(value)) {
-          // For arrays, count occurrences of each item
-          const existingCounts =
-            aggregatedData[key] &&
-            typeof aggregatedData[key] === "object" &&
-            aggregatedData[key]?.constructor === Object
-              ? (aggregatedData[key] as Record<string, number>)
-              : {};
+        value.forEach((item) => {
+          const itemKey = typeof item === "object" ? JSON.stringify(item) : String(item);
+          existingCounts[itemKey] = (existingCounts[itemKey] || 0) + occurrences;
+        });
 
-          value.forEach((item) => {
-            const itemKey = typeof item === "object" ? JSON.stringify(item) : String(item);
-            existingCounts[itemKey] = (existingCounts[itemKey] || 0) + 1;
-          });
+        aggregatedData[key] = existingCounts;
+      } else if (typeof value === "object" && value?.constructor === Object) {
+        const existingCounts =
+          aggregatedData[key] && typeof aggregatedData[key] === "object" && aggregatedData[key]?.constructor === Object
+            ? (aggregatedData[key] as Record<string, number>)
+            : {};
 
-          aggregatedData[key] = existingCounts;
-        } else if (typeof value === "object" && value?.constructor === Object) {
-          // For objects, count occurrences of each field value
-          const existingCounts =
-            aggregatedData[key] &&
-            typeof aggregatedData[key] === "object" &&
-            aggregatedData[key]?.constructor === Object
-              ? (aggregatedData[key] as Record<string, number>)
-              : {};
+        Object.values(value).forEach((fieldValue) => {
+          const valueKey = typeof fieldValue === "object" ? JSON.stringify(fieldValue) : String(fieldValue);
+          existingCounts[valueKey] = (existingCounts[valueKey] || 0) + occurrences;
+        });
+        aggregatedData[key] = existingCounts;
+      } else if (typeof value === "number") {
+        aggregatedData[key] = ((aggregatedData[key] as number) || 0) + value * occurrences;
+      } else if (value !== undefined && value !== null) {
+        const stringValue = String(value);
+        const existingValue = aggregatedData[key];
 
-          if (value) {
-            Object.values(value).forEach((fieldValue) => {
-              const valueKey = typeof fieldValue === "object" ? JSON.stringify(fieldValue) : String(fieldValue);
-              existingCounts[valueKey] = (existingCounts[valueKey] || 0) + 1;
-            });
-          }
-          aggregatedData[key] = existingCounts;
-        } else if (typeof value === "number") {
-          // For numbers, add to existing sum
-          aggregatedData[key] = ((aggregatedData[key] as number) || 0) + value;
-        } else if (value !== undefined && value !== null) {
-          // For other types (strings, booleans, etc.), count occurrences
-          const stringValue = String(value);
-          const existingValue = aggregatedData[key];
-
-          if (!existingValue) {
-            aggregatedData[key] = { [stringValue]: 1 };
-          } else if (existingValue && typeof existingValue === "object" && existingValue.constructor === Object) {
-            const countObject = existingValue as Record<string, number>;
-            countObject[stringValue] = (countObject[stringValue] || 0) + 1;
-          } else {
-            const oldValue = String(existingValue);
-            aggregatedData[key] = {
-              [oldValue]: 1,
-              [stringValue]: 1
-            };
-          }
-        }
-      });
-    });
-
-    return aggregatedData;
-  };
-
-  const parseEventPayloads = (entries: [string, string[]][], context: string): SingleEventData[] => {
-    const parsed: SingleEventData[] = [];
-    for (const [, fields] of entries) {
-      const payload = fields[1];
-      if (payload) {
-        try {
-          parsed.push(JSON.parse(payload) as SingleEventData);
-        } catch (error) {
-          logger.error(error, `Skipping unparseable telemetry event [${context}]`);
+        if (!existingValue) {
+          aggregatedData[key] = { [stringValue]: occurrences };
+        } else if (existingValue && typeof existingValue === "object" && existingValue.constructor === Object) {
+          const countObject = existingValue as Record<string, number>;
+          countObject[stringValue] = (countObject[stringValue] || 0) + occurrences;
+        } else {
+          const oldValue = String(existingValue);
+          aggregatedData[key] = {
+            [oldValue]: 1,
+            [stringValue]: occurrences
+          };
         }
       }
     }
-    return parsed;
+  };
+
+  // Length-prefix each part so two values can't run together and merge groups.
+  const groupKeyPart = (value: unknown) => {
+    if (value === undefined || value === null) return "-";
+    const text = String(value);
+    return `${text.length}:${text}`;
+  };
+
+  const foldEventIntoGroups = (
+    groups: Map<string, TAggregationGroup>,
+    eventType: string,
+    event: SingleEventData,
+    occurrences: number,
+    breakdownDimensions: string[]
+  ) => {
+    const properties = event.properties as Record<string, unknown> | undefined | null;
+
+    let groupKey = groupKeyPart(event.distinctId) + groupKeyPart(event.organizationId);
+    for (const dim of breakdownDimensions) {
+      groupKey += groupKeyPart(properties?.[dim]);
+    }
+
+    let group = groups.get(groupKey);
+    if (!group) {
+      const breakdownValues: Record<string, string> = {};
+      for (const dim of breakdownDimensions) {
+        const value = properties?.[dim];
+        if (value !== undefined && value !== null) breakdownValues[dim] = String(value);
+      }
+      group = {
+        distinctId: event.distinctId,
+        organizationId: event.organizationId,
+        organizationName: event.organizationName,
+        breakdownValues,
+        properties: { count: 0 }
+      };
+      groups.set(groupKey, group);
+    }
+
+    group.properties.count += occurrences;
+    foldEventProperties(group.properties, properties, occurrences, breakdownDimensions);
+
+    if (eventType === PostHogEventTypes.SecretPulled && properties) {
+      const { channel, numberOfSecrets } = properties as TSecretModifiedEvent["properties"];
+      const channelKey = channel ?? "unknown";
+      group.numberOfSecretsByChannel ??= {};
+      group.numberOfSecretsByChannel[channelKey] =
+        (group.numberOfSecretsByChannel[channelKey] ?? 0) + numberOfSecrets * occurrences;
+    }
+  };
+
+  // Most events repeat an earlier one byte for byte (same actor, same path), so count identical payloads and parse
+  // each distinct one once. Only the aggregates are kept, never the events.
+  const foldShardEvents = async (streamKey: string, eventType: string, bucketId: string, endId: string | null) => {
+    const groups = new Map<string, TAggregationGroup>();
+    const breakdownDimensions = AGGREGATION_BREAKDOWN_DIMENSIONS[eventType as PostHogEventTypes] || [];
+    const payloadOccurrences = new Map<string, number>();
+
+    let lastId: string | null = null;
+    let collected = 0;
+    let folded = 0;
+
+    const foldCountedPayloads = async () => {
+      let foldedSinceYield = 0;
+      for (const [payload, occurrences] of payloadOccurrences) {
+        try {
+          foldEventIntoGroups(
+            groups,
+            eventType,
+            JSON.parse(payload) as SingleEventData,
+            occurrences,
+            breakdownDimensions
+          );
+          folded += occurrences;
+        } catch (error) {
+          logger.error(error, `Skipping unparseable telemetry event [event=${eventType} bucket=${bucketId}]`);
+        }
+
+        foldedSinceYield += 1;
+        if (foldedSinceYield >= TELEMETRY_YIELD_EVERY) {
+          foldedSinceYield = 0;
+          // eslint-disable-next-line no-await-in-loop
+          await yieldToEventLoop();
+        }
+      }
+      payloadOccurrences.clear();
+    };
+
+    while (collected < TELEMETRY_EVENT_STREAM_COLLECT_CEILING) {
+      const pageSize = Math.min(TELEMETRY_EVENT_STREAM_PAGE_SIZE, TELEMETRY_EVENT_STREAM_COLLECT_CEILING - collected);
+      // eslint-disable-next-line no-await-in-loop
+      const page = await keyStore.streamRange(streamKey, lastId ? `(${lastId}` : "-", endId ?? "+", pageSize);
+      if (page.length === 0) break;
+
+      for (const [, fields] of page) {
+        const payload = fields[1];
+        if (payload) payloadOccurrences.set(payload, (payloadOccurrences.get(payload) ?? 0) + 1);
+      }
+
+      collected += page.length;
+      // eslint-disable-next-line prefer-destructuring
+      lastId = page[page.length - 1][0];
+
+      if (payloadOccurrences.size >= TELEMETRY_DISTINCT_PAYLOADS_HELD) {
+        // eslint-disable-next-line no-await-in-loop
+        await foldCountedPayloads();
+      }
+      if (page.length < pageSize) break;
+    }
+
+    await foldCountedPayloads();
+
+    if (collected >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING) {
+      logger.warn(
+        `Product analytics aggregation hit the collection ceiling for bucket ${bucketId} of ${eventType} [collected=${collected}] [ceiling=${TELEMETRY_EVENT_STREAM_COLLECT_CEILING}] [maxLen=${TELEMETRY_EVENT_STREAM_MAX_ENTRIES}]: the shard is backing up; the run keeps draining it while it has time, and what is left is dropped once it ages past the retention window or the stream hits its MAXLEN cap`
+      );
+    }
+
+    recordProductAnalyticsDroppedMetric({
+      eventType,
+      reason: ProductAnalyticsDropReason.Unparseable,
+      count: collected - folded
+    });
+
+    return { groups, collected, folded, lastId };
   };
 
   const publishAggregatedEvents = async (
+    client: PostHog,
     eventType: string,
-    events: SingleEventData[],
+    groups: Map<string, TAggregationGroup>,
+    range: { streamKey: string; endId: string },
     orgsIdentifyAttempted: Set<string>
   ) => {
-    if (!postHog || events.length === 0) return;
-
-    const eventsGrouped = new Map<string, SingleEventData[]>();
-
-    const breakdownDimensions = AGGREGATION_BREAKDOWN_DIMENSIONS[eventType as PostHogEventTypes] || [];
-
-    events.forEach((event) => {
-      const breakdownValues: Record<string, string> = {};
-      if (breakdownDimensions.length > 0 && event.properties) {
-        const props = event.properties as Record<string, unknown>;
-        for (const dim of breakdownDimensions) {
-          if (props[dim] !== undefined && props[dim] !== null) {
-            breakdownValues[dim] = String(props[dim]);
-          }
-        }
-      }
-      const key = JSON.stringify({ id: event.distinctId, org: event.organizationId, ...breakdownValues });
-      if (!eventsGrouped.has(key)) {
-        eventsGrouped.set(key, []);
-      }
-      eventsGrouped.get(key)!.push(event);
-    });
+    if (groups.size === 0) return;
 
     const instanceId = await getInstanceId();
+    const timestamp = new Date(Number(range.endId.split("-")[0]));
+    let publishedSinceYield = 0;
 
-    for (const [eventsKey, groupedEvents] of eventsGrouped) {
-      const key = JSON.parse(eventsKey) as { id: string; org?: string; [dim: string]: string | undefined };
-      if (key.org && !orgsIdentifyAttempted.has(key.org)) {
-        orgsIdentifyAttempted.add(key.org);
+    for (const [groupKey, group] of groups) {
+      const { distinctId, organizationId, properties } = group;
+
+      if (organizationId && !orgsIdentifyAttempted.has(organizationId)) {
+        orgsIdentifyAttempted.add(organizationId);
         try {
-          const groupIdentifyCacheKey = KeyStorePrefixes.TelemetryGroupIdentify(key.org);
+          const groupIdentifyCacheKey = KeyStorePrefixes.TelemetryGroupIdentify(organizationId);
           // eslint-disable-next-line no-await-in-loop
           const wasSet = await keyStore.setItemWithExpiryNX(
             groupIdentifyCacheKey,
@@ -552,79 +717,56 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           );
           if (wasSet) {
             // eslint-disable-next-line no-await-in-loop
-            const groupProperties = await getOrgGroupProperties(key.org, groupedEvents[0]?.organizationName);
-            postHog.groupIdentify({
+            const groupProperties = await getOrgGroupProperties(organizationId, group.organizationName);
+            client.groupIdentify({
               groupType: "organization",
-              groupKey: key.org,
+              groupKey: organizationId,
               properties: groupProperties,
-              distinctId: key.id
+              distinctId
             });
           }
         } catch (error) {
           logger.error(error, "Failed to identify PostHog organization");
         }
       }
-      const properties = aggregateGroupProperties(groupedEvents, breakdownDimensions);
 
-      if (eventType === PostHogEventTypes.SecretPulled) {
-        const numberOfSecretsByChannel: Record<string, number> = {};
-        for (const event of groupedEvents) {
-          const { channel, numberOfSecrets } = event.properties as TSecretModifiedEvent["properties"];
-          const channelKey = channel ?? "unknown";
-          numberOfSecretsByChannel[channelKey] = (numberOfSecretsByChannel[channelKey] ?? 0) + numberOfSecrets;
-        }
-        properties.numberOfSecretsByChannel = numberOfSecretsByChannel;
+      if (group.numberOfSecretsByChannel) {
+        properties.numberOfSecretsByChannel = group.numberOfSecretsByChannel;
       }
 
-      for (const dim of breakdownDimensions) {
-        if (key[dim] !== undefined) {
-          properties[dim] = key[dim];
-        }
-      }
+      Object.assign(properties, group.breakdownValues);
 
-      if (key.org) {
-        properties.orgId = key.org;
+      if (organizationId) {
+        properties.orgId = organizationId;
       }
 
       if (instanceId) {
         properties.instanceId = instanceId;
       }
 
-      postHog.capture({
+      const propertiesBytes = Buffer.byteLength(JSON.stringify(properties));
+      if (propertiesBytes >= TELEMETRY_POSTHOG_EVENT_SIZE_WARN_BYTES) {
+        logger.warn(
+          `Product analytics aggregated event for ${eventType} is ${propertiesBytes} bytes [distinctId=${distinctId}] [events=${properties.count}]: PostHog discards events over 1 MB without reporting an error`
+        );
+      }
+
+      client.capture({
         event: `${eventType} aggregated`,
-        distinctId: key.id,
+        distinctId,
         properties,
-        ...(key.org ? { groups: { organization: key.org } } : {})
+        uuid: uuidv5(`${range.streamKey}|${range.endId}|${groupKey}`, TELEMETRY_AGGREGATED_EVENT_ID_NAMESPACE),
+        timestamp,
+        ...(organizationId ? { groups: { organization: organizationId } } : {})
       });
+
+      publishedSinceYield += 1;
+      if (publishedSinceYield >= TELEMETRY_YIELD_EVERY) {
+        publishedSinceYield = 0;
+        // eslint-disable-next-line no-await-in-loop
+        await yieldToEventLoop();
+      }
     }
-  };
-
-  const collectShardEvents = async (streamKey: string, eventType: string, bucketId: string) => {
-    const { entries, lastId } = await keyStore.streamCollect(
-      streamKey,
-      TELEMETRY_EVENT_STREAM_BATCH_SIZE,
-      TELEMETRY_EVENT_STREAM_COLLECT_CEILING
-    );
-
-    if (entries.length >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING) {
-      logger.warn(
-        `Product analytics aggregation hit the collection ceiling for bucket ${bucketId} of ${eventType} [collected=${entries.length}] [ceiling=${TELEMETRY_EVENT_STREAM_COLLECT_CEILING}] [maxLen=${TELEMETRY_EVENT_STREAM_MAX_ENTRIES}] — the shard is backing up; the excess is dropped once it ages past the retention window or the stream hits its MAXLEN cap`
-      );
-    }
-
-    const events = parseEventPayloads(entries, `event=${eventType} bucket=${bucketId}`);
-
-    recordProductAnalyticsDroppedMetric({
-      eventType,
-      reason: ProductAnalyticsDropReason.Unparseable,
-      count: entries.length - events.length
-    });
-
-    return {
-      events,
-      collected: entries.length,
-      lastId
-    };
   };
 
   const recordShardBacklog = async (streamKey: string, eventType: string, bucketId: string) => {
@@ -639,7 +781,114 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  const processBucketEvents = async (eventType: string, bucketId: string, orgsIdentifyAttempted: Set<string>) => {
+  const flushBeforeRunEnds = async (client: PostHog, run: TAggregationRun) => {
+    const flushBy = run.deadlineAt + TELEMETRY_FLUSH_GRACE_MS;
+    if (!Number.isFinite(flushBy)) {
+      await client.flush();
+      return;
+    }
+
+    const flushed = client.flush();
+    // The SDK keeps sending after we stop waiting. The range's events carry the same ids when it is replayed.
+    flushed.catch(() => {});
+
+    let timer: NodeJS.Timeout | undefined;
+    const ranOutOfTime = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new RangeNotDeliveredError("timed-out", "PostHog did not confirm the upload before the run had to stop")
+          ),
+        Math.max(flushBy - Date.now(), 0)
+      );
+    });
+
+    try {
+      await Promise.race([flushed, ranOutOfTime]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // The range's last id is saved before publishing and cleared after the trim, so if a run dies in between, the next
+  // one re-sends exactly that range under the same ids.
+  const drainShardRange = async (eventType: string, bucketId: string, run: TAggregationRun) => {
+    if (!postHog) return { published: 0, hasMore: false, delivered: false };
+
+    const streamKey = KeyStorePrefixes.TelemetryAggregatedEventStream(eventType, bucketId);
+    const publishingKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishing(eventType, bucketId);
+    const attemptsKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishAttempts(eventType, bucketId);
+
+    const interruptedEndId = await keyStore.getItemPrimary(publishingKey);
+    const { groups, collected, folded, lastId } = await foldShardEvents(
+      streamKey,
+      eventType,
+      bucketId,
+      interruptedEndId
+    );
+
+    if (collected === 0 || !lastId) {
+      if (interruptedEndId) {
+        await keyStore.deleteItemIfValue(publishingKey, interruptedEndId);
+        await keyStore.deleteItem(attemptsKey);
+        return { published: 0, hasMore: true, delivered: false };
+      }
+      recordProductAnalyticsBacklogMetric({ eventType, backlog: 0 });
+      return { published: 0, hasMore: false, delivered: false };
+    }
+
+    const endId = interruptedEndId ?? lastId;
+    if (!interruptedEndId) {
+      await keyStore.setItemWithExpiry(publishingKey, TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS, endId);
+    }
+
+    const client = createRangeClient();
+    let refusal: unknown;
+    let everyRefusalPermanent = true;
+    const noteRefusal = (error: unknown) => {
+      refusal ??= error;
+      if (!isPermanentRefusal(error)) everyRefusalPermanent = false;
+    };
+    // The SDK also sends by itself once a batch is queued, and drops a batch PostHog refuses there with only a log.
+    // The awaited flush() then finds nothing left and resolves, so the error event is the only signal.
+    const stopListening = client.on("error", noteRefusal);
+    try {
+      await publishAggregatedEvents(client, eventType, groups, { streamKey, endId }, run.orgsIdentifyAttempted);
+      await settleCapturedEvents();
+      try {
+        await flushBeforeRunEnds(client, run);
+      } catch (error) {
+        if (error instanceof RangeNotDeliveredError && !refusal) throw error;
+        noteRefusal(error);
+      }
+    } finally {
+      stopListening();
+    }
+    if (refusal) {
+      throw new RangeNotDeliveredError(
+        "refused",
+        `PostHog did not accept a batch from this range: ${refusal instanceof Error ? refusal.message : String(refusal)}`,
+        { endId, collected, permanent: everyRefusalPermanent }
+      );
+    }
+
+    await keyStore.streamTrim(streamKey, endId, true);
+    // Only if it is still ours: a run that outlived its window may find a later run's range recorded here.
+    await keyStore.deleteItemIfValue(publishingKey, endId);
+    if (interruptedEndId) await keyStore.deleteItem(attemptsKey);
+
+    recordProductAnalyticsPublishedMetric({ eventType, count: folded });
+    await recordShardBacklog(streamKey, eventType, bucketId);
+
+    logger.info(`Processed ${folded} events from bucket ${bucketId} for ${eventType}`);
+    return {
+      published: folded,
+      hasMore: Boolean(interruptedEndId) || collected >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING,
+      delivered: true
+    };
+  };
+
+  const processBucketEvents = async (eventType: string, bucketId: string, run: TAggregationRun) => {
     if (!postHog) return { published: 0, expired: 0 };
 
     const streamKey = KeyStorePrefixes.TelemetryAggregatedEventStream(eventType, bucketId);
@@ -662,38 +911,75 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       logger.error(error, `Failed to apply retention trim to bucket ${bucketId} for ${eventType}`);
     }
 
+    let published = 0;
+    let stoppedEarly = false;
     try {
-      const { events, collected, lastId } = await collectShardEvents(streamKey, eventType, bucketId);
-
-      if (collected === 0 || !lastId) {
-        recordProductAnalyticsBacklogMetric({ eventType, backlog: 0 });
-        return { published: 0, expired };
+      let hasMore = true;
+      while (hasMore) {
+        if (run.halted || Date.now() >= run.deadlineAt) {
+          // eslint-disable-next-line no-param-reassign
+          run.shardsLeftUndrained += 1;
+          stoppedEarly = true;
+          break;
+        }
+        // eslint-disable-next-line no-await-in-loop
+        const range = await drainShardRange(eventType, bucketId, run);
+        published += range.published;
+        hasMore = range.hasMore;
+        if (range.delivered) {
+          /* eslint-disable no-param-reassign */
+          run.deliveredRanges += 1;
+          run.refusalsSinceDelivery = 0;
+          /* eslint-enable no-param-reassign */
+        }
       }
-
-      await publishAggregatedEvents(eventType, events, orgsIdentifyAttempted);
-
-      await settleCapturedEvents();
-
-      await postHog.flush();
-
-      await keyStore.streamTrim(streamKey, lastId, true);
-
-      recordProductAnalyticsPublishedMetric({ eventType, count: events.length });
-      await recordShardBacklog(streamKey, eventType, bucketId);
-
-      logger.info(`Processed ${events.length} events from bucket ${bucketId} for ${eventType}`);
-      return { published: events.length, expired };
     } catch (error) {
+      stoppedEarly = true;
+      /* eslint-disable no-param-reassign */
+      if (error instanceof RangeNotDeliveredError && error.reason === "refused") {
+        run.refusedRanges.push({
+          eventType,
+          bucketId,
+          endId: error.range?.endId ?? "",
+          collected: error.range?.collected ?? 0,
+          permanent: error.range?.permanent ?? false
+        });
+        run.refusalsSinceDelivery += 1;
+        if (!run.halted && run.refusalsSinceDelivery >= TELEMETRY_REFUSALS_BEFORE_HALT) {
+          run.halted = true;
+          logger.warn(
+            `Product analytics aggregation stopped starting new shards after PostHog refused ${run.refusalsSinceDelivery} in a row with none accepted in between`
+          );
+        }
+      } else if (error instanceof RangeNotDeliveredError) {
+        run.timedOutRanges += 1;
+      }
+      /* eslint-enable no-param-reassign */
       logger.error(error, `Failed to process bucket ${bucketId} for ${eventType}`);
-      return { published: 0, expired };
     }
+
+    // A shard can only have been full if it hit the ceiling or was not drained, so only those pay for the XLEN.
+    let held = published;
+    if (
+      held < TELEMETRY_EVENT_STREAM_MAX_ENTRIES &&
+      (stoppedEarly || published >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING)
+    ) {
+      try {
+        held += await keyStore.streamLength(streamKey);
+      } catch (error) {
+        logger.error(error, `Failed to measure bucket ${bucketId} for ${eventType}`);
+      }
+    }
+    if (held >= TELEMETRY_EVENT_STREAM_MAX_ENTRIES) {
+      logger.warn(
+        `Product analytics shard ${bucketId} of ${eventType} held ${held} events, at its ${TELEMETRY_EVENT_STREAM_MAX_ENTRIES} entry cap: older events were likely dropped before they could be published`
+      );
+    }
+
+    return { published, expired };
   };
 
-  const processAggregatedEvents = async () => {
-    if (!postHog) return;
-
-    const orgsIdentifyAttempted = new Set<string>();
-
+  const drainAllShards = async (run: TAggregationRun) => {
     for (const eventType of POSTHOG_AGGREGATED_EVENTS) {
       let totalProcessed = 0;
       let totalExpired = 0;
@@ -702,9 +988,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       for (let i = 0; i < TELEMETRY_BUCKET_NAMES.length; i += BUCKET_CONCURRENCY) {
         const batch = TELEMETRY_BUCKET_NAMES.slice(i, i + BUCKET_CONCURRENCY);
         // eslint-disable-next-line no-await-in-loop
-        const results = await Promise.all(
-          batch.map((bucketId) => processBucketEvents(eventType, bucketId, orgsIdentifyAttempted))
-        );
+        const results = await Promise.all(batch.map((bucketId) => processBucketEvents(eventType, bucketId, run)));
         totalProcessed += results.reduce((sum, result) => sum + result.published, 0);
         totalExpired += results.reduce((sum, result) => sum + result.expired, 0);
       }
@@ -718,6 +1002,82 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           }-minute retention window before they could be published`
         );
       }
+    }
+  };
+
+  // Only a permanent refusal in a run that delivered other ranges counts, which shows PostHog was up and this range is
+  // what it rejects. The range is dropped in the run whose own attempt reached the limit, never without trying it.
+  const recordRefusedRuns = async (refusedRanges: TRefusedRange[]) => {
+    for (const { eventType, bucketId, endId, collected, permanent } of refusedRanges) {
+      // eslint-disable-next-line no-continue
+      if (!permanent || !endId) continue;
+      const streamKey = KeyStorePrefixes.TelemetryAggregatedEventStream(eventType, bucketId);
+      const publishingKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishing(eventType, bucketId);
+      const attemptsKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishAttempts(eventType, bucketId);
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const refusedRuns = await keyStore.incrementBy(attemptsKey, 1);
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.setExpiry(attemptsKey, TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS);
+        // eslint-disable-next-line no-continue
+        if (refusedRuns < TELEMETRY_RANGE_MAX_REFUSED_RUNS) continue;
+
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.streamTrim(streamKey, endId, true);
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.deleteItemIfValue(publishingKey, endId);
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.deleteItem(attemptsKey);
+        recordProductAnalyticsDroppedMetric({
+          eventType,
+          reason: ProductAnalyticsDropReason.Rejected,
+          count: collected
+        });
+        logger.error(
+          `Product analytics aggregation dropped ${collected} events from bucket ${bucketId} for ${eventType} [rangeEnd=${endId}] [refusedRuns=${refusedRuns}]: PostHog rejected them as invalid in every run that published other shards, so they were removed to let the shard drain`
+        );
+      } catch (error) {
+        logger.error(error, `Failed to count a refused range on bucket ${bucketId} for ${eventType}`);
+      }
+    }
+  };
+
+  // Rejects when a range was not delivered, so the cron retries. A refused range stops only its own shard; the run
+  // stops starting new ranges only once refusals pile up with nothing accepted. Shards still get their age trim and
+  // expiry refresh after draining stops.
+  const processAggregatedEvents = async ({ deadlineAt = Number.POSITIVE_INFINITY }: { deadlineAt?: number } = {}) => {
+    if (!postHog) return;
+
+    const run: TAggregationRun = {
+      orgsIdentifyAttempted: new Set<string>(),
+      deadlineAt,
+      refusedRanges: [],
+      timedOutRanges: 0,
+      deliveredRanges: 0,
+      refusalsSinceDelivery: 0,
+      halted: false,
+      shardsLeftUndrained: 0
+    };
+
+    await drainAllShards(run);
+
+    if (run.refusedRanges.length > 0 && run.deliveredRanges > 0) {
+      await recordRefusedRuns(run.refusedRanges);
+    }
+
+    if (run.refusedRanges.length > 0 || run.timedOutRanges > 0) {
+      const cause = run.halted
+        ? "PostHog refused several batches in a row, so the run stopped early"
+        : "PostHog did not accept or confirm some batches";
+      throw new Error(
+        `Product analytics aggregation could not publish every shard: ${cause} [refused=${run.refusedRanges.length}] [timedOut=${run.timedOutRanges}] [delivered=${run.deliveredRanges}] [shardsLeftUndrained=${run.shardsLeftUndrained}]. The events stay buffered and are published by a later run, unless they first age past the retention window`
+      );
+    }
+
+    if (run.shardsLeftUndrained > 0) {
+      logger.warn(
+        `Product analytics aggregation ran out of time and left ${run.shardsLeftUndrained} shards for the next run`
+      );
     }
   };
 

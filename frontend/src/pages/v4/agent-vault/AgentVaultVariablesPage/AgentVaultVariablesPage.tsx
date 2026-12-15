@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
+import { Alert } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,7 +11,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -18,31 +18,24 @@ import {
   type DataTableRowActions
 } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from "@infisical/cipher/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Meta } from "@infisical/cipher/ui/text";
-import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
-import { MAX_PERSONAL_VARIABLES, MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
+import { MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
 import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   AgentVaultOauthStatus,
@@ -67,11 +60,10 @@ import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useOAuthAuthorize } from "../resources/oauth";
 import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";
 import { OAuthStatusBadge } from "../resources/service-oauth";
-import { DateCell } from "../resources/shared";
+import { DateCell, NameList, ServiceIcon } from "../resources/shared";
 import { VariableDialog } from "../resources/variable-dialog";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/variables");
-const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultVariablesTable";
 const MASK = "\u2022".repeat(8);
 const SERVICES_SHOWN = 2;
@@ -82,43 +74,27 @@ const isOAuthVariable = (variable: TAgentVaultVariable) =>
   variable.type === AgentVaultVariableType.OAuth;
 
 const UsedBy = ({ variable }: { variable: TAgentVaultVariable }) => {
-  const isGlobal = variable.scope === AgentVaultVariableScope.Global;
-  const { orgId, projectId } = useParams({ from: route });
   const services = variable.usedByServices;
   if (!services.length) return <Meta>Unused</Meta>;
-  const hidden = services.slice(SERVICES_SHOWN);
   return (
-    <Inline gap={4} align="center" wrap={false}>
-      {services.slice(0, SERVICES_SHOWN).map((service) => {
+    <NameList
+      label={`Services that use ${variable.key}`}
+      caption="More services that use this variable."
+      shown={SERVICES_SHOWN}
+      wrap={false}
+      items={services.map((service) => {
         const bundles = service.accessBundles ?? [];
-        return (
-          <Tooltip
-            key={service.id}
-            content={
-              bundles.length
-                ? `In ${bundles.map((bundle) => bundle.name).join(", ")}`
-                : "Not in an access bundle yet"
-            }
-          >
-            <Badge tone="outline" asChild>
-              <Link
-                to={servicesRoute}
-                params={{ orgId, projectId }}
-                search={isGlobal ? allResourcesSearch : undefined}
-                onClick={(event) => event.stopPropagation()}
-              >
-                {service.name}
-              </Link>
-            </Badge>
-          </Tooltip>
-        );
+        return {
+          id: service.id,
+          name: service.name,
+          media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
+          tooltip: bundles.length
+            ? `In ${bundles.map((bundle) => bundle.name).join(", ")}`
+            : "Not in an access bundle yet",
+          detail: service.hostPattern
+        };
       })}
-      {hidden.length > 0 && (
-        <Tooltip content={hidden.map((service) => service.name).join(", ")}>
-          <Meta tabIndex={0}>+{hidden.length}</Meta>
-        </Tooltip>
-      )}
-    </Inline>
+    />
   );
 };
 
@@ -136,23 +112,25 @@ const VariableValue = ({
   onToggle: () => void;
 }) => (
   <Inline gap={4} align="center" wrap={false}>
-    <Meta mono title={value}>
+    <Meta mono truncate={value !== undefined} title={value}>
       {value ?? MASK}
     </Meta>
     {canReveal && (
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        iconOnly
-        icon={value === undefined ? "eye" : "eye-off"}
-        loading={isRevealing}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggle();
-        }}
-      >
-        {`${value === undefined ? "Reveal" : "Hide"} ${variableKey}`}
-      </Button>
+      <InlineItem shrink={false}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          iconOnly
+          icon={value === undefined ? "eye" : "eye-off"}
+          loading={isRevealing}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle();
+          }}
+        >
+          {`${value === undefined ? "Reveal" : "Hide"} ${variableKey}`}
+        </Button>
+      </InlineItem>
     )}
   </Inline>
 );
@@ -254,6 +232,35 @@ const DeleteVariableDialog = ({
   );
 };
 
+const VariablesHeader = ({ isPersonal, actions }: { isPersonal: boolean; actions?: ReactNode }) => (
+  <PageHeader
+    title={isPersonal ? "Personal variables" : "Global variables"}
+    description={
+      isPersonal
+        ? "Values your personal values use in the services that ask each member for one."
+        : "Values and OAuth sign-ins that services use in their credentials."
+    }
+    badges={<DocumentationLink href={AgentVaultDocs.variables} subject="variables" />}
+    actions={actions}
+  />
+);
+
+const RetirementNotice = ({ isPersonal }: { isPersonal: boolean }) => (
+  <Alert
+    tone="warn"
+    title={isPersonal ? "Personal variables are being retired" : "Variables are being retired"}
+    badges={
+      <DocumentationLink href={AgentVaultDocs.movingOffVariables} subject="moving off variables" />
+    }
+  >
+    <p>
+      {isPersonal
+        ? "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead."
+        : "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. OAuth variables can still be added for now."}
+    </p>
+  </Alert>
+);
+
 const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultVariableScope }) => {
   const resources = useV4Adapter("agentVaultResources");
   const reveal = resources.useRevealVariableValue();
@@ -262,7 +269,13 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   // Personal variables are the caller's own, so only global ones take a permission per action.
   const canGlobal = (action: ProjectPermissionAgentVaultVariableActions) =>
     isPersonal || permission.can(action, ProjectPermissionSub.AgentVaultVariables);
-  const canCreate = canGlobal(ProjectPermissionAgentVaultVariableActions.Create);
+  // Only OAuth variables can still be added, and they are global.
+  const canCreate =
+    !isPersonal &&
+    permission.can(
+      ProjectPermissionAgentVaultVariableActions.Create,
+      ProjectPermissionSub.AgentVaultVariables
+    );
   const canEdit = canGlobal(ProjectPermissionAgentVaultVariableActions.Edit);
   const canDelete = canGlobal(ProjectPermissionAgentVaultVariableActions.Delete);
   const canReadValue = canGlobal(ProjectPermissionAgentVaultVariableActions.ReadValue);
@@ -277,7 +290,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   });
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
-  const [dialog, setDialog] = useState<{ variable?: TAgentVaultVariable }>();
+  const [editing, setEditing] = useState<TAgentVaultVariable>();
   const [oauthSheet, setOAuthSheet] = useState<{
     variable?: TAgentVaultVariable;
     signInStart?: TAgentVaultOauthVariableSignInStart;
@@ -304,13 +317,10 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   const variables = data?.variables ?? [];
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
-  const maxVariables = isPersonal ? MAX_PERSONAL_VARIABLES : MAX_VARIABLES;
-  const isAtLimit = (unfiltered?.totalCount ?? 0) >= maxVariables;
-  const limitReason = isPersonal
-    ? `You can keep at most ${maxVariables} personal variables. Delete an unused one first.`
-    : `This project can hold at most ${maxVariables} global variables. Delete an unused one first.`;
+  const isAtLimit = (unfiltered?.totalCount ?? 0) >= MAX_VARIABLES;
+  const limitReason = `This project can hold at most ${MAX_VARIABLES} global variables. Delete an unused one first.`;
   const openCreate = () => {
-    if (!isAtLimit) setDialog({});
+    if (!isAtLimit) setOAuthSheet({});
   };
   useAgentVaultCreateIntent(openCreate, canCreate && Boolean(unfiltered));
 
@@ -331,7 +341,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   });
 
   const openEdit = (variable: TAgentVaultVariable) =>
-    isOAuthVariable(variable) ? setOAuthSheet({ variable }) : setDialog({ variable });
+    isOAuthVariable(variable) ? setOAuthSheet({ variable }) : setEditing(variable);
 
   const authorize = (variable: TAgentVaultVariable) => {
     if (variable.oauth?.clientId && !variable.oauth.connection) {
@@ -451,7 +461,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
       id: "serviceCount",
       header: "Used by",
       sortable: true,
-      width: 240,
+      width: 304,
       render: (variable) => <UsedBy variable={variable} />
     },
     {
@@ -495,8 +505,21 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
         }
       : undefined;
 
+  const createAction = canCreate && (
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={isAtLimit ? limitReason : undefined}
+      onClick={openCreate}
+    >
+      Create OAuth variable
+    </Button>
+  );
+
   return (
     <Stack gap={24}>
+      <VariablesHeader isPersonal={isPersonal} actions={createAction} />
+      <RetirementNotice isPersonal={isPersonal} />
       <FilterBar
         label={isPersonal ? "Personal variable filters" : "Global variable filters"}
         searchValue={search}
@@ -513,42 +536,6 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
               setPage(1);
             }}
           />
-        }
-        actions={
-          canCreate &&
-          (isPersonal ? (
-            <Button
-              variant="accent"
-              icon="plus"
-              disabledReason={isAtLimit ? limitReason : undefined}
-              onClick={openCreate}
-            >
-              Add personal variable
-            </Button>
-          ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="accent"
-                  icon="plus"
-                  layout="trigger"
-                  disabledReason={isAtLimit ? limitReason : undefined}
-                >
-                  Add global variable
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={openCreate}>
-                  <Icon name="braces" />
-                  Text variable
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setOAuthSheet({})}>
-                  <Icon name="key" />
-                  OAuth variable
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ))
         }
       />
       <DataTable
@@ -572,11 +559,11 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
               size="sm"
               media="bare"
               icon="braces"
-              title="No variables yet"
+              title={isPersonal ? "No personal variables" : "No global variables"}
               description={
                 isPersonal
-                  ? "Reuse one of your values across the services you set up."
-                  : "Store a value once and use it in any service as {{KEY}}."
+                  ? "Enter values directly in your personal values instead."
+                  : "Put values directly in a service's credential instead."
               }
             />
           )
@@ -599,13 +586,13 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
           ) : undefined
         }
       />
-      {dialog && (
+      {editing && (
         <VariableDialog
-          key={dialog.variable?.id ?? "new"}
+          key={editing.id}
           projectId={projectId}
           scope={scope}
-          variable={dialog.variable}
-          onOpenChange={(open) => !open && setDialog(undefined)}
+          variable={editing}
+          onOpenChange={(open) => !open && setEditing(undefined)}
         />
       )}
       {oauthSheet && (
@@ -653,18 +640,7 @@ export const AgentVaultVariablesPage = () => {
   return (
     <TooltipProvider>
       <PageTitle title={isPersonal ? "Personal Variables" : "Global Variables"} />
-      <Stack gap={24}>
-        <PageHeader
-          title={isPersonal ? "Personal variables" : "Global variables"}
-          description={
-            isPersonal
-              ? "Keep a value once and reuse it in your personal values for any service."
-              : "Store a value once for the whole project and use it in any service as {{KEY}}."
-          }
-          badges={<DocumentationLink href={AgentVaultDocs.variables} subject="variables" />}
-        />
-        <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
-      </Stack>
+      <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
     </TooltipProvider>
   );
 };

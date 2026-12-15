@@ -1,6 +1,7 @@
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Membership } from "@app/domains/platform/access-control/ce/module";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import {
   Meter,
@@ -14,7 +15,7 @@ import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
   TOrganizationsService,
-  TOrgMembershipService,
+  TOrgIdentityMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -23,9 +24,8 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/alert/providers/identity-credential-alert-provider";
 import { TIdentityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
+import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
@@ -53,7 +53,7 @@ type TIdentityServiceFactoryDep = {
   identityOrgMembershipDAL: TIdentityOrgDALFactory;
   membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipIdentityService: Pick<TMembershipIdentityServiceFactory, "removeIdentityFromOrg">;
-  orgMembershipService: Pick<TOrgMembershipService, "assertCanManageIdentity">;
+  orgIdentityMembershipService: Pick<TOrgIdentityMembershipService, "assertCanManageIdentity">;
   membershipRoleDAL: TMembershipRoleDALFactory;
   identityProjectDAL: Pick<TIdentityProjectDALFactory, "findByIdentityId">;
   orgPermissionService: TOrgPermissionService;
@@ -63,7 +63,7 @@ type TIdentityServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   identityAccessTokenService: Pick<
     TIdentityAccessTokenServiceFactory,
     "insertIdentityWideRevocationMarker" | "bumpIdentityRevocationVersion"
@@ -86,9 +86,9 @@ export const identityServiceFactory = ({
   orgDAL,
   membershipIdentityDAL,
   membershipIdentityService,
-  orgMembershipService,
+  orgIdentityMembershipService,
   membershipRoleDAL,
-  alertService,
+  alertLifecycleService,
   identityAccessTokenService
 }: TIdentityServiceFactoryDep) => {
   const createIdentity = async ({ name, role, hasDeleteProtection, actor, orgId, metadata }: TCreateIdentityDTO) => {
@@ -247,7 +247,7 @@ export const identityServiceFactory = ({
 
     const identityDetails = await requestMemoize(requestMemoKeys.identityFindById(id), () => identityDAL.findById(id));
     // Only a role change touches the identity's membership in a sub-org it was linked into.
-    if (role) await orgMembershipService.assertCanManageIdentity({ actor, identityOrgId: identityDetails.orgId });
+    if (role) await orgIdentityMembershipService.assertCanManageIdentity({ actor, identityOrgId: identityDetails.orgId });
 
     if (identityDetails.projectId) {
       throw new BadRequestError({ message: `Identity is managed by project` });
@@ -365,13 +365,10 @@ export const identityServiceFactory = ({
       const deletedIdentity = await identityDAL.transaction(async (tx) => {
         await identityAccessTokenService.insertIdentityWideRevocationMarker({ identityId: id, tx });
 
-        await alertService.deleteAlertsForDeletedResource(
-          {
-            resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
-            resourceId: id
-          },
-          tx
-        );
+        await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource({
+          resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
+          resourceId: id
+        });
         return identityDAL.deleteById(id, tx);
       });
       await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: id });
@@ -382,7 +379,7 @@ export const identityServiceFactory = ({
       return { ...deletedIdentity, orgId: identityOrgMembership.scopeOrgId };
     }
 
-    await orgMembershipService.assertCanManageIdentity({ actor, identityOrgId: identityOrgMembership.identity.orgId });
+    await orgIdentityMembershipService.assertCanManageIdentity({ actor, identityOrgId: identityOrgMembership.identity.orgId });
     await membershipIdentityService.removeIdentityFromOrg({ identityId: id, orgId: actor.org.id });
 
     const deletedIdentity = await requestMemoize(requestMemoKeys.identityFindById(id), () => identityDAL.findById(id));

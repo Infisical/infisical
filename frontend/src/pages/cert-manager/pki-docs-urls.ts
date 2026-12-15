@@ -87,7 +87,8 @@ export const PkiDocsUrls = {
     letsEncrypt: `${PKI_DOCS_BASE_URL}/ca/lets-encrypt`,
     sectigo: `${PKI_DOCS_BASE_URL}/ca/sectigo`,
     venafi: `${PKI_DOCS_BASE_URL}/ca/venafi`,
-    venafiTpp: `${PKI_DOCS_BASE_URL}/ca/venafi-tpp`
+    venafiTpp: `${PKI_DOCS_BASE_URL}/ca/venafi-tpp`,
+    zerossl: `${PKI_DOCS_BASE_URL}/ca/zerossl`
   },
 
   // Code Signing

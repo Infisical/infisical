@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -29,6 +29,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CopyButton,
   Detail,
   DetailGroup,
   DetailLabel,
@@ -72,7 +73,10 @@ import {
 import { caStatusToNameMap, caTypeToNameMap } from "@app/hooks/api/ca/constants";
 import { caKeys } from "@app/hooks/api/ca/queries";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
-import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  certKeyAlgorithmToNameMap,
+  compositeClassicalKeyNameMap
+} from "@app/hooks/api/certificates/constants";
 import { CertKeySource, certKeySourceLabels } from "@app/hooks/api/signers";
 import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
 import { usePopUp } from "@app/hooks/usePopUp";
@@ -147,6 +151,9 @@ export const CaDetailsSection = ({ caId }: Props) => {
   const isHsmBacked = ca?.configuration?.keySource === CertKeySource.Hsm;
 
   const isAwsKmsBacked = ca?.configuration?.keySource === CertKeySource.AwsKms;
+  const classicalKeyLabelPrefix = ca?.configuration?.postQuantumExternalKeyId
+    ? `${(compositeClassicalKeyNameMap as Record<string, string>)[ca.configuration.keyAlgorithm]} `
+    : "";
 
   const { data: autoRenewal } = useGetCaAutoRenewal(caId, {
     enabled:
@@ -288,8 +295,8 @@ export const CaDetailsSection = ({ caId }: Props) => {
                     <IconButton
                       variant="ghost"
                       size="xs"
-                      onClick={() => {
-                        navigator.clipboard.writeText(ca.id);
+                      onClick={async () => {
+                        if (!(await copyToClipboardOrNotify(ca.id))) return;
                         setCopyTextId("Copied");
                       }}
                     >
@@ -360,10 +367,18 @@ export const CaDetailsSection = ({ caId }: Props) => {
                     {ca.configuration.hsmConnectorName ?? ca.configuration.hsmConnectorId ?? "-"}
                   </DetailValue>
                 </Detail>
+                {ca.configuration.postQuantumExternalKeyId && (
+                  <Detail>
+                    <DetailLabel>HSM ML-DSA Key Label</DetailLabel>
+                    <DetailValue className="font-mono break-all">
+                      {ca.configuration.postQuantumExternalKeyId}
+                    </DetailValue>
+                  </Detail>
+                )}
                 {ca.configuration.externalKeyId && (
                   <Detail>
-                    <DetailLabel>HSM Key Label</DetailLabel>
-                    <DetailValue className="font-mono text-xs break-all">
+                    <DetailLabel>HSM {classicalKeyLabelPrefix}Key Label</DetailLabel>
+                    <DetailValue className="font-mono break-all">
                       {ca.configuration.externalKeyId}
                     </DetailValue>
                   </Detail>
@@ -385,8 +400,23 @@ export const CaDetailsSection = ({ caId }: Props) => {
                       <DetailLabel>Region</DetailLabel>
                       <DetailValue>{ca.configuration.region ?? "-"}</DetailValue>
                     </Detail>
+                    {ca.configuration.postQuantumExternalKeyId && (
+                      <Detail>
+                        <DetailLabel>ML-DSA Key ARN</DetailLabel>
+                        <DetailValue className="flex items-center gap-x-1">
+                          <span className="break-all">
+                            {ca.configuration.postQuantumExternalKeyId}
+                          </span>
+                          <CopyButton
+                            className="shrink-0"
+                            value={ca.configuration.postQuantumExternalKeyId}
+                            ariaLabel="Copy ML-DSA key ARN"
+                          />
+                        </DetailValue>
+                      </Detail>
+                    )}
                     <Detail>
-                      <DetailLabel>Key ARN</DetailLabel>
+                      <DetailLabel>{classicalKeyLabelPrefix}Key ARN</DetailLabel>
                       <DetailValue className="flex items-center gap-x-1">
                         <span className="break-all">{ca.configuration.externalKeyId}</span>
                         <Tooltip>
@@ -395,10 +425,9 @@ export const CaDetailsSection = ({ caId }: Props) => {
                               variant="ghost"
                               size="xs"
                               aria-label="Copy key ARN"
-                              onClick={() => {
-                                navigator.clipboard.writeText(
-                                  ca.configuration.externalKeyId as string
-                                );
+                              onClick={async () => {
+                                const keyArn = ca.configuration.externalKeyId as string;
+                                if (!(await copyToClipboardOrNotify(keyArn))) return;
                                 setCopyTextKeyArn("Copied");
                               }}
                             >

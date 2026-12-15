@@ -62,13 +62,14 @@ import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionAdminConsoleAction,
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
+import { getProjectTitle, hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import {
@@ -1158,6 +1159,7 @@ const ProjectTypeContent = ({
   );
   return (
     <AccessFrame>
+      <PageTitle title={`${getProjectTitle(projectType)} Projects`} />
       <Stack gap={24}>
         <PageHeader
           title={productOf(projectType).label}
