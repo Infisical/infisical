@@ -293,9 +293,7 @@ export const AgentVaultSessionsPage = () => {
   // The debounced term, not the typed one: the rows on screen were fetched with this, so keying the copy
   // off the live input would caption a stale result set.
   const isFiltered =
-    Boolean(debouncedSearch.trim()) ||
-    statuses.length > 0 ||
-    Boolean(metadataFilter);
+    Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter);
   const canStartSession =
     (accessBundles?.totalCount ?? 0) > 0 ||
     (pickableServices?.totalCount ?? 0) > 0 ||

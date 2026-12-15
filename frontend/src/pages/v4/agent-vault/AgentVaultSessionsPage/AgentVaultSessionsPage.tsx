@@ -663,9 +663,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   }, [totalCount, page, perPage, isPending]);
 
   const isFiltered =
-    Boolean(debouncedSearch.trim()) ||
-    statuses.length > 0 ||
-    Boolean(metadataFilter);
+    Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter);
   useAgentVaultCreateIntent(() => setIsCreateOpen(true), canStartSession);
 
   const columns = sessionColumns({ orgId, projectId, onOpen: (id) => setSessionId(id) });
