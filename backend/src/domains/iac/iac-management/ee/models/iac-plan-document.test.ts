@@ -244,6 +244,22 @@ describe("IacPlanDocument", () => {
     expect(resource.change.after_sensitive).toEqual({ tags: { [IAC_REDACTED_VALUE]: false } });
   });
 
+  test("should mask a sensitive variable's value that appears escaped in an address", () => {
+    const secret = 'pa"ss\\word\nline';
+    const [resource] = plan({
+      resource_changes: [
+        {
+          address: `aws_s3_bucket.b[${JSON.stringify(secret)}]`,
+          previous_address: `aws_s3_bucket.a[${JSON.stringify(secret)}]`,
+          change: { actions: ["update"], before: null, after: {} }
+        }
+      ]
+    }).review([secret]).resourceChanges;
+
+    expect(resource.address).toBe(`aws_s3_bucket.b["${IAC_REDACTED_VALUE}"]`);
+    expect(resource.previous_address).toBe(`aws_s3_bucket.a["${IAC_REDACTED_VALUE}"]`);
+  });
+
   test("should count only the objects and arrays outside strings", () => {
     const text = "[".repeat(200_000);
     const raw = Buffer.from(JSON.stringify({ output_changes: { banner: { actions: ["create"], after: text } } }));

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { assertEngineDocumentDensity } from "./helpers/json-density";
-import { maskSecretsInText, maskSecretsInValue } from "./helpers/secret-masking";
+import { maskSecretsInEscapedText, maskSecretsInValue } from "./helpers/secret-masking";
 import {
   IAC_SENSITIVE_OUTPUT_PLACEHOLDER,
   IAC_STATE_SUMMARY_MAX_FIELD_CHARS,
@@ -201,13 +201,16 @@ export class IacStateDocument {
   // the provider marked it sensitive: a state file is full of secrets, and the summary is readable without the
   // permission to download the state. Listing stops at the summary's limit instead of building every row first.
   summarize(secrets: string[]): IacStateSummary {
-    const mask = (text: string) => maskSecretsInText(text, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER);
+    const mask = (text: string) => maskSecretsInEscapedText(text, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER);
     const resources: TIacStateResource[] = [];
     let budget = IAC_STATE_SUMMARY_RESOURCE_BUDGET_CHARS;
     for (const { resource, instance } of this.managedInstances()) {
       if (resources.length >= IAC_STATE_SUMMARY_MAX_RESOURCES) break;
       const module = resource.module ?? "";
-      const index = instance.index_key === undefined ? "" : `[${JSON.stringify(instance.index_key)}]`;
+      const index =
+        instance.index_key === undefined
+          ? ""
+          : `[${JSON.stringify(maskSecretsInValue(instance.index_key, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER))}]`;
       const id = instance.attributes?.id;
       const listed: TIacStateResource = {
         address: clipped(mask(`${module ? `${module}.` : ""}${resource.type}.${resource.name}${index}`)),

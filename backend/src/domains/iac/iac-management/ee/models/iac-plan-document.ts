@@ -1,7 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { assertEngineDocumentDensity } from "./helpers/json-density";
-import { maskSecretsInText, maskSecretsInValue } from "./helpers/secret-masking";
+import { maskSecretsInEscapedText, maskSecretsInValue } from "./helpers/secret-masking";
 import {
   IAC_PLAN_REVIEW_MAX_OUTPUT_CHANGES,
   IAC_PLAN_REVIEW_MAX_RESOURCE_CHANGES,
@@ -124,7 +124,7 @@ export class IacPlanDocument {
   // values, so the stored review stays small whatever the plan holds.
   review(secrets: string[]): IacPlanReview {
     const mask = (value: unknown) => maskSecretsInValue(value, secrets, IAC_REDACTED_VALUE);
-    const maskText = (text: string) => maskSecretsInText(text, secrets, IAC_REDACTED_VALUE);
+    const maskText = (text: string) => maskSecretsInEscapedText(text, secrets, IAC_REDACTED_VALUE);
     let budget = IAC_PLAN_REVIEW_VALUE_BUDGET_CHARS;
     // Null once the budget is spent, without redacting or masking values that will not be kept.
     const reviewValues = (change: TRawChange) => {

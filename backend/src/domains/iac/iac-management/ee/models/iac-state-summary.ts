@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { maskSecretsInText } from "./helpers/secret-masking";
+import { maskSecretsInEscapedText } from "./helpers/secret-masking";
 
 export const IAC_STATE_SUMMARY_MAX_RESOURCES = 10_000;
 export const IAC_STATE_SUMMARY_MAX_OUTPUTS = 500;
@@ -60,7 +60,7 @@ export class IacStateSummary {
   // by value. The summary was masked when it was built; masking again on read also hides a value whose variable was
   // marked sensitive after the state was written.
   listResources(secrets: string[]): TIacStateResource[] {
-    const mask = (text: string) => maskSecretsInText(text, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER);
+    const mask = (text: string) => maskSecretsInEscapedText(text, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER);
     return this.record.resources.map((resource) => ({
       ...resource,
       address: mask(resource.address),
@@ -73,7 +73,7 @@ export class IacStateSummary {
     return this.record.outputs.map((output) =>
       output.sensitive
         ? output
-        : { ...output, value: maskSecretsInText(output.value, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER) }
+        : { ...output, value: maskSecretsInEscapedText(output.value, secrets, IAC_SENSITIVE_OUTPUT_PLACEHOLDER) }
     );
   }
 

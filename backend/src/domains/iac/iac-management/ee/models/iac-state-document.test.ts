@@ -240,6 +240,31 @@ describe("IacStateDocument", () => {
     });
   });
 
+  test("should mask a sensitive variable's value with quotes and newlines in an index key and module address", () => {
+    const secret = 'pa"ss\\word\nline';
+    const { summary } = IacStateDocument.readForStorage(
+      Buffer.from(
+        JSON.stringify({
+          version: 4,
+          resources: [
+            {
+              mode: "managed",
+              module: `module.m[${JSON.stringify(secret)}]`,
+              type: "aws_s3_bucket",
+              name: "b",
+              instances: [{ index_key: secret, attributes: { id: "bucket" } }]
+            }
+          ]
+        })
+      ),
+      { importing: false, secrets: [secret] }
+    );
+
+    const [resource] = summary.listResources([]);
+    expect(JSON.stringify(resource)).not.toMatch(/pa|word|line/);
+    expect(resource.address).toBe('module.m["(sensitive)"].aws_s3_bucket.b["(sensitive)"]');
+  });
+
   test("should mask a sensitive variable's value in a resource id when the summary is read", () => {
     const summary = state({ attributes: { id: "bucket-tenant-4829-key" } }).summarize([]);
 
