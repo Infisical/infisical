@@ -143157,6 +143157,7 @@ type GetCurrentUserV1Response struct {
 			IsMfaEnabled                      *bool              `json:"isMfaEnabled,omitempty"`
 			LastName                          *string            `json:"lastName,omitempty"`
 			LastSeenAnnouncementId            *string            `json:"lastSeenAnnouncementId,omitempty"`
+			LastSeenAnnouncementPublishedAt   *time.Time         `json:"lastSeenAnnouncementPublishedAt,omitempty"`
 			SelectedMfaMethod                 *string            `json:"selectedMfaMethod,omitempty"`
 			SuperAdmin                        *bool              `json:"superAdmin,omitempty"`
 			TemporaryLockDateEnd              *time.Time         `json:"temporaryLockDateEnd,omitempty"`
