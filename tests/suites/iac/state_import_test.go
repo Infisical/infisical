@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
@@ -83,6 +84,30 @@ func TestIacState_Import(t *testing.T) {
 		require.JSONEq(t, string(stateDocument(t, 1)), string(first.Body))
 		audited := fixture.RequireAuditedBy(t, tn, tn.Admin, "iac-state-import", "stateVersionId", imported.JSON200.StateVersion.Id)
 		require.Equal(t, firstID.String(), audited["replacedStateVersionId"])
+	})
+
+	t.Run("should store a multi-megabyte state file unchanged", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		state, err := json.Marshal(map[string]any{
+			"version": 4, "serial": 1, "lineage": "5d0bb1a4-6a0c-4c1b-9d4e-2f1f3c7c9a10",
+			"outputs":   map[string]any{"padding": map[string]any{"value": strings.Repeat("x", 3*1024*1024), "type": "string"}},
+			"resources": []any{},
+		})
+		require.NoError(t, err)
+
+		// Action
+		imported := proj.importState(t, tn.Admin, state)
+
+		// Assert
+		require.NotNilf(t, imported.JSON200, "importing returned %d: %s", imported.StatusCode(), apierr.Body(imported.Body))
+		stored, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, uuid.MustParse(imported.JSON200.StateVersion.Id))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, stored.StatusCode(), "downloading: %s", apierr.Body(stored.Body))
+		require.True(t, bytes.Equal(state, stored.Body), "the stored state differs from the %d bytes that were imported", len(state))
 	})
 
 	t.Run("should refuse an operator importing state", func(t *testing.T) {
