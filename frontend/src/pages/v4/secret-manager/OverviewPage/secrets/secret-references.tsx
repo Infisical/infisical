@@ -508,7 +508,8 @@ export function ReferenceEditor({
     box.scrollLeft = field.scrollLeft;
   }, [multiline]);
 
-  useLayoutEffect(sync);
+  // Reads layout, so it runs when what the layer mirrors changes and not on every render of the page.
+  useLayoutEffect(sync, [sync, value, hidden]);
   useEffect(() => {
     const field = control.current;
     if (!field) return undefined;

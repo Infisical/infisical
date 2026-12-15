@@ -1340,15 +1340,16 @@ export const OverviewPage = () => {
     onRevertPending: (id) =>
       setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
   });
-  const [tableWidth, setTableWidth] = useState<number | null>(null);
+  const [tableNarrow, setTableNarrow] = useState(false);
   const measureTable = useCallback((node: HTMLDivElement | null) => {
     if (!node) return undefined;
-    const observer = new ResizeObserver(([entry]) => setTableWidth(entry.contentRect.width));
+    // Only the threshold is kept: the width changes on every frame while the sidebar animates.
+    const observer = new ResizeObserver(([entry]) => setTableNarrow(entry.contentRect.width < 640));
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
   const columns = visibleEnvironments;
-  const narrow = !single && tableWidth !== null && tableWidth < 640;
+  const narrow = !single && tableNarrow;
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
