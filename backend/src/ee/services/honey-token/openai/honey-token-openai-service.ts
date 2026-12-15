@@ -58,7 +58,7 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
     const appConnection = await getAppConnection(connectionId);
 
     // A decoy key can read everything in its project, so it only goes in a project Infisical created empty.
-    const project = await honeyTokenOpenAIProjectDAL.findOne({ connectionId, openaiProjectId });
+    const project = await honeyTokenOpenAIProjectDAL.findOneFromPrimary({ connectionId, openaiProjectId });
     if (!project) {
       throw new BadRequestError({
         message: `The OpenAI project '${openaiProjectId}' was not created by Infisical with this connection. Create a project for honey tokens and use it instead.`

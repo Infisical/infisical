@@ -1232,7 +1232,7 @@ which reads each key's `last_used_at` (set by any request, even a refused one) a
 failed poll, in `lastCheckError`. Never call OpenAI with a decoy key, even to test the lockdown, since that spends its
 only signal; check the project through the admin API (`checkOpenAIHoneyTokenProject`). The connection has no foreign
 key from the token, so `deleteAppConnection` refuses to delete one an unrevoked token uses
-(`findHoneyTokenUsage`). Revoke through the token's own `connectionId` and `openaiProjectId`, treating a 404 or
+(`countHoneyTokenUsage`). Revoke through the token's own `connectionId` and `openaiProjectId`, treating a 404 or
 `project_archived` as already revoked, or revocation and cleanup fail on every retry.
 
 **Gateways: there is only one generation.** Gateway v1 (`ee/services/gateway`, `lib/gateway`, the QUIC

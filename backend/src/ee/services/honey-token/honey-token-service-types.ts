@@ -27,7 +27,7 @@ export type THoneyTokenProviderHooksDep = Pick<
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction">;
   honeyTokenConfigDAL: Pick<THoneyTokenServiceFactoryDep["honeyTokenConfigDAL"], "findOne">;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  honeyTokenOpenAIProjectDAL: Pick<THoneyTokenOpenAIProjectDALFactory, "findOne">;
+  honeyTokenOpenAIProjectDAL: Pick<THoneyTokenOpenAIProjectDALFactory, "findOneFromPrimary">;
 };
 
 export type THoneyTokenDeploymentStatus = { deployed: boolean; status: string | null };

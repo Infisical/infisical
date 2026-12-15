@@ -215,13 +215,12 @@ export const appConnectionDALFactory = (db: TDbClient) => {
   };
 
   // OpenAI honey tokens keep their connection in config with no foreign key, and revoking or checking them needs it.
-  const findHoneyTokenUsage = async (connectionId: string, tx?: Knex) => {
-    const honeyTokens = await (tx || db.replicaNode())(TableName.HoneyToken)
+  const countHoneyTokenUsage = async (connectionId: string, tx?: Knex) => {
+    const [{ count }] = await (tx || db.replicaNode())(TableName.HoneyToken)
       .whereRaw(`"config"->>'connectionId' = ?`, [connectionId])
       .whereNot("status", HoneyTokenStatus.Revoked)
-      .orderBy("name")
-      .select("name");
-    return honeyTokens.map((honeyToken: { name: string }) => honeyToken.name);
+      .count<{ count: string }[]>("id as count");
+    return Number(count);
   };
 
   const lockByIdForUpdate = async (id: string, tx: Knex) =>
@@ -239,7 +238,7 @@ export const appConnectionDALFactory = (db: TDbClient) => {
   return {
     ...appConnectionOrm,
     findDevicePostureUsage,
-    findHoneyTokenUsage,
+    countHoneyTokenUsage,
     lockByIdForUpdate,
     findExistingIdsForKeyShare,
     findAppConnectionUsageById,

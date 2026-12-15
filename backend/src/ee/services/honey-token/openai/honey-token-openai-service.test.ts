@@ -31,7 +31,7 @@ const queue = vi.fn();
 const findOpenAIProject = vi.fn();
 const hooks = honeyTokenOpenAIProviderHooksFactory({
   queueService: { queue },
-  honeyTokenOpenAIProjectDAL: { findOne: findOpenAIProject }
+  honeyTokenOpenAIProjectDAL: { findOneFromPrimary: findOpenAIProject }
 } as never);
 
 beforeEach(() => {

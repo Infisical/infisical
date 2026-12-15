@@ -291,7 +291,6 @@ export type TAppConnectionServiceFactoryDep = {
 export type TAppConnectionServiceFactory = ReturnType<typeof appConnectionServiceFactory>;
 
 const PENDING_DCV_REQUESTS_SHOWN = 3;
-const HONEY_TOKENS_SHOWN = 5;
 
 const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAppConnectionCredentialsSchema> = {
   [AppConnection.AWS]: ValidateAwsConnectionCredentialsSchema,
@@ -1354,11 +1353,11 @@ export const appConnectionServiceFactory = ({
         }
 
         if (app === AppConnection.OpenAI) {
-          const honeyTokenNames = await appConnectionDAL.findHoneyTokenUsage(connectionId, tx);
-          if (honeyTokenNames.length) {
-            const shownNames = honeyTokenNames.slice(0, HONEY_TOKENS_SHOWN).join(", ");
+          // Only the count: the tokens can sit in projects and folders the caller can't read.
+          const honeyTokenCount = await appConnectionDAL.countHoneyTokenUsage(connectionId, tx);
+          if (honeyTokenCount) {
             throw new BadRequestError({
-              message: `Cannot delete this App Connection because ${honeyTokenNames.length === 1 ? "the honey token" : "the honey tokens"} ${shownNames}${honeyTokenNames.length > HONEY_TOKENS_SHOWN ? `, and ${honeyTokenNames.length - HONEY_TOKENS_SHOWN} more,` : ""} still use it. Infisical needs it to check and revoke them, so revoke them first.`
+              message: `Cannot delete this App Connection because ${honeyTokenCount} honey token${honeyTokenCount === 1 ? " still uses" : "s still use"} it. Infisical needs it to check and revoke them, so revoke them first.`
             });
           }
         }

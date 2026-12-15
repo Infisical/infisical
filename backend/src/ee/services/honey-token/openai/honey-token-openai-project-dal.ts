@@ -10,15 +10,22 @@ export type THoneyTokenOpenAIProjectDALFactory = ReturnType<typeof honeyTokenOpe
 export const honeyTokenOpenAIProjectDALFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.HoneyTokenOpenAIProject);
 
+  // Reads the primary: a project is listed and used right after it is created, before a replica may have it.
   const findByConnectionId = async (connectionId: string, tx?: Knex) => {
     try {
-      return await (tx || db.replicaNode())(TableName.HoneyTokenOpenAIProject)
-        .where({ connectionId })
-        .orderBy("createdAt", "desc");
+      return await (tx || db)(TableName.HoneyTokenOpenAIProject).where({ connectionId }).orderBy("createdAt", "desc");
     } catch (error) {
       throw new DatabaseError({ error, name: "FindHoneyTokenOpenAIProjectsByConnectionId" });
     }
   };
 
-  return { ...orm, findByConnectionId };
+  const findOneFromPrimary = async (filter: { connectionId: string; openaiProjectId: string }, tx?: Knex) => {
+    try {
+      return await (tx || db)(TableName.HoneyTokenOpenAIProject).where(filter).first();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindHoneyTokenOpenAIProject" });
+    }
+  };
+
+  return { ...orm, findByConnectionId, findOneFromPrimary };
 };

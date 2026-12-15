@@ -111,7 +111,10 @@ export type THoneyTokenServiceFactoryDep = {
   honeyTokenDAL: THoneyTokenDALFactory;
   honeyTokenConfigDAL: THoneyTokenConfigDALFactory;
   honeyTokenEventDAL: Pick<THoneyTokenEventDALFactory, "create" | "countByHoneyTokenId" | "findByHoneyTokenId">;
-  honeyTokenOpenAIProjectDAL: Pick<THoneyTokenOpenAIProjectDALFactory, "create" | "findOne" | "findByConnectionId">;
+  honeyTokenOpenAIProjectDAL: Pick<
+    THoneyTokenOpenAIProjectDALFactory,
+    "create" | "findOneFromPrimary" | "findByConnectionId"
+  >;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
@@ -153,7 +156,7 @@ export type THoneyTokenServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "find">;
 };
 
-type TTriggeredHoneyToken = THoneyTokens & { orgId: string; folderId: string };
+type TTriggeredHoneyToken = Omit<THoneyTokens, "encryptedCredentials"> & { orgId: string; folderId: string };
 
 type TSendTriggerNotificationInput = {
   orgId: string;

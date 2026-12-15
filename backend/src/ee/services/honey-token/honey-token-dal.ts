@@ -1,11 +1,15 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { TableName } from "@app/db/schemas";
+import { HoneyTokensSchema, TableName, THoneyTokens } from "@app/db/schemas";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
 import { HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
 import { getHoneyTokenConfig } from "./honey-token-types";
+
+const POLLED_HONEY_TOKEN_COLUMNS = Object.keys(HoneyTokensSchema.shape).filter(
+  (column) => column !== "encryptedCredentials"
+);
 
 export type THoneyTokenDALFactory = ReturnType<typeof honeyTokenDALFactory>;
 
@@ -237,7 +241,11 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
       .whereNotNull(`${TableName.HoneyToken}.folderId`)
       .whereNotNull(`${TableName.HoneyToken}.tokenIdentifier`)
       .whereIn(`${TableName.HoneyToken}.status`, [HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])
-      .select(selectAllTableCols(TableName.HoneyToken), db.ref("orgId").withSchema(TableName.Project).as("orgId"));
+      .select<(Omit<THoneyTokens, "encryptedCredentials"> & { orgId: string })[]>(
+        // The decoy credentials stay out of the poll, which never needs them.
+        ...POLLED_HONEY_TOKEN_COLUMNS.map((column) => `${TableName.HoneyToken}.${column}`),
+        db.ref("orgId").withSchema(TableName.Project).as("orgId")
+      );
 
   // OpenAI tokens are polled per connection and project, which each token records in its config.
   const findPollableOpenAIProjects = async (tx?: Knex) =>

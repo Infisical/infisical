@@ -37,6 +37,7 @@ export async function up(knex: Knex): Promise<void> {
       t.uuid("id", { primaryKey: true }).defaultTo(knex.fn.uuid());
       t.uuid("orgId").notNullable();
       t.foreign("orgId").references("id").inTable(TableName.Organization).onDelete("CASCADE");
+      t.index("orgId");
       t.uuid("connectionId").notNullable();
       t.foreign("connectionId").references("id").inTable(TableName.AppConnection).onDelete("CASCADE");
       t.string("openaiProjectId", 128).notNullable();
@@ -50,8 +51,10 @@ export async function up(knex: Knex): Promise<void> {
 }
 
 export async function down(knex: Knex): Promise<void> {
-  await knex.schema.dropTableIfExists(TableName.HoneyTokenOpenAIProject);
-  await dropOnUpdateTrigger(knex, TableName.HoneyTokenOpenAIProject);
+  if (await knex.schema.hasTable(TableName.HoneyTokenOpenAIProject)) {
+    await dropOnUpdateTrigger(knex, TableName.HoneyTokenOpenAIProject);
+    await knex.schema.dropTable(TableName.HoneyTokenOpenAIProject);
+  }
 
   if (!(await hasConstraint(knex, TOKEN_IDENTIFIER_UNIQUE))) {
     await knex.schema.alterTable(TableName.HoneyToken, (t) => {
