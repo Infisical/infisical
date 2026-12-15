@@ -93,67 +93,76 @@ const PROVIDERS: {
   name: string;
   description: string;
   image?: string;
-  keywords?: string[];
+  keywords: string[];
 }[] = [
   {
     type: CaType.ACME,
     name: "ACME",
-    description: "Any ACME directory, such as Let's Encrypt or ZeroSSL."
+    description: "Any ACME directory, such as Let's Encrypt or ZeroSSL.",
+    keywords: ["acme", "lets encrypt", "zerossl"]
   },
   {
     type: CaType.ADCS,
     name: "Microsoft ADCS",
     description: "Active Directory Certificate Services over the Gateway.",
-    image: "Windows.png"
+    image: "Windows.png",
+    keywords: ["microsoft", "windows", "adcs"]
   },
   {
     type: CaType.AZURE_AD_CS,
     name: "Azure ADCS (Web Enrollment)",
     description: "ADCS Web Enrollment over HTTPS.",
-    image: "Microsoft Azure.png"
+    image: "Microsoft Azure.png",
+    keywords: ["azure", "microsoft", "adcs"]
   },
   {
     type: CaType.AWS_PCA,
     name: "AWS Private CA",
     description: "AWS Private Certificate Authority.",
-    image: "Amazon Web Services.png"
+    image: "Amazon Web Services.png",
+    keywords: ["aws", "pca", "private ca"]
   },
   {
     type: CaType.AWS_ACM_PUBLIC_CA,
     name: "AWS ACM Public CA",
     description: "Publicly trusted certificates through AWS Certificate Manager.",
-    image: "Amazon Web Services.png"
+    image: "Amazon Web Services.png",
+    keywords: ["aws", "acm", "public ca"]
   },
   {
     type: CaType.GCP_CAS,
     name: "Google Cloud CA Service",
     description: "A CA pool in Google Cloud Certificate Authority Service.",
     image: "Google Cloud Platform.png",
-    keywords: ["gcp", "cas"]
+    keywords: ["gcp", "cas", "google"]
   },
   {
     type: CaType.DIGICERT,
     name: "DigiCert CertCentral",
     description: "Orders placed through the CertCentral API.",
-    image: "DigiCert.png"
+    image: "DigiCert.png",
+    keywords: ["digicert", "certcentral"]
   },
   {
     type: CaType.VENAFI_TPP,
     name: "Venafi TPP",
     description: "Venafi Trust Protection Platform.",
-    image: "Venafi.png"
+    image: "Venafi.png",
+    keywords: ["venafi", "tpp"]
   },
   {
     type: CaType.GODADDY,
     name: "GoDaddy",
     description: "Domain validated SSL orders.",
-    image: "GoDaddy.png"
+    image: "GoDaddy.png",
+    keywords: ["godaddy"]
   },
   {
     type: CaType.ZEROSSL,
     name: "ZeroSSL",
     description: "Domain validated SSL orders through the ZeroSSL API.",
-    image: "ZeroSSL.png"
+    image: "ZeroSSL.png",
+    keywords: ["zerossl"]
   }
 ];
 

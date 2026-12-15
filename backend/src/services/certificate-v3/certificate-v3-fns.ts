@@ -442,9 +442,18 @@ type TExternalCaIssuancePreflightInput = {
   ttl?: string | null;
 };
 
-const EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS: Partial<
-  Record<CaType, (input: TExternalCaIssuancePreflightInput) => void>
+const EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS: Record<
+  CaType,
+  ((input: TExternalCaIssuancePreflightInput) => void) | null
 > = {
+  [CaType.INTERNAL]: null,
+  [CaType.ACME]: null,
+  [CaType.AZURE_AD_CS]: null,
+  [CaType.AWS_PCA]: null,
+  [CaType.ADCS]: null,
+  [CaType.DIGICERT]: null,
+  [CaType.VENAFI_TPP]: null,
+  [CaType.AWS_ACM_PUBLIC_CA]: null,
   [CaType.GODADDY]: validateGoDaddyIssuanceInputs,
   [CaType.ZEROSSL]: validateZeroSslIssuanceInputs,
   [CaType.GCP_CAS]: validateGcpCasIssuanceInputs
