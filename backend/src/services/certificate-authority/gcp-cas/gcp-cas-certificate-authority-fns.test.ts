@@ -1568,7 +1568,7 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
   });
 
   describe("review edge cases", () => {
-    const certificateName = `${POOL}/certificates/infisical-${REQUEST_SEED}`;
+    const edgeCertName = `${POOL}/certificates/infisical-${REQUEST_SEED}`;
 
     it("throws RetryableCaError on transient token fetch failure before create and ExternalCaPendingError when resuming", async () => {
       const { getGcpConnectionAuthToken } = await import("@app/services/app-connection/gcp/gcp-connection-fns");
@@ -1581,7 +1581,7 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       tokenMock.mockRejectedValueOnce(
         new BadRequestError({ message: "GCP's IAM Service Account Credentials API could not complete the request" })
       );
-      await expect(order(fns, { resume: { sentToPool: POOL, certificateName } })).rejects.toBeInstanceOf(
+      await expect(order(fns, { resume: { sentToPool: POOL, certificateName: edgeCertName } })).rejects.toBeInstanceOf(
         ExternalCaPendingError
       );
 
@@ -1592,15 +1592,15 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
     it("rejects a read-back certificate that was already revoked in Google", async () => {
       getMock.mockResolvedValueOnce({
         data: {
-          name: certificateName,
+          name: edgeCertName,
           pemCertificate: "-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----",
           revocationDetails: { revocationState: "REVOKED" }
         }
       });
       const { fns } = buildFns();
 
-      await expect(order(fns, { resume: { sentToPool: POOL, certificateName } })).rejects.toThrow(
-        `Google Cloud CA Service issued '${certificateName}', but it was revoked before Infisical saved it. Request the certificate again.`
+      await expect(order(fns, { resume: { sentToPool: POOL, certificateName: edgeCertName } })).rejects.toThrow(
+        `Google Cloud CA Service issued '${edgeCertName}', but it was revoked before Infisical saved it. Request the certificate again.`
       );
     });
 
@@ -1616,12 +1616,12 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       // 404 on GET -> calls onSubmitted with recheckOriginal: true, then POSTs
       getMock.mockRejectedValueOnce(googleError(404, { status: "NOT_FOUND" }));
       postMock.mockImplementationOnce(async (_url, body) => ({
-        data: await issueFor(body as Parameters<typeof issueFor>[0], certificateName)
+        data: await issueFor(body as Parameters<typeof issueFor>[0], edgeCertName)
       }));
 
       await order(fns, { onSubmitted, resume: { sentToPool: POOL, privateKey } });
 
-      expect(getMock).toHaveBeenCalledWith(`https://privateca.googleapis.com/v1/${certificateName}`, expect.anything());
+      expect(getMock).toHaveBeenCalledWith(`https://privateca.googleapis.com/v1/${edgeCertName}`, expect.anything());
       expect(onSubmitted).toHaveBeenCalledWith(expect.objectContaining({ sentToPool: POOL, recheckOriginal: true }));
       expect(postMock).toHaveBeenCalledTimes(1);
 
@@ -1631,19 +1631,19 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       onSubmitted.mockReset();
       const existingCert = await issueFor(
         { config: { publicKey: { key: publicKeyBase64 } } },
-        certificateName
+        edgeCertName
       );
       getMock.mockResolvedValueOnce({ data: existingCert });
 
       await order(fns, { onSubmitted, resume: { sentToPool: POOL, privateKey } });
 
       expect(postMock).not.toHaveBeenCalled();
-      expect(onSubmitted).toHaveBeenCalledWith({ sentToPool: POOL, certificateName });
+      expect(onSubmitted).toHaveBeenCalledWith({ sentToPool: POOL, certificateName: edgeCertName });
     });
 
     it("rejects an Enterprise response that omits the certificate name", async () => {
       postMock.mockImplementationOnce(async (_url, body) => {
-        const issued = await issueFor(body as Parameters<typeof issueFor>[0], certificateName);
+        const issued = await issueFor(body as Parameters<typeof issueFor>[0], edgeCertName);
         return { data: { ...issued, name: undefined } };
       });
       const { fns } = buildFns();

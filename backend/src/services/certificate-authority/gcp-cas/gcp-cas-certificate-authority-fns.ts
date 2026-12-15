@@ -64,7 +64,9 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { extractDnParts, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
+
+import { extractDnParts } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   CRL_REASON_TO_GCP_CAS_REVOCATION_REASON,

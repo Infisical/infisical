@@ -397,6 +397,7 @@ const PROVIDER_REFERENCES: { [T in TExternalMetadataType]: TProviderReferencesOf
       : [])
   ],
   [CaType.GODADDY]: ({ certificateId }) => [{ label: "Certificate ID", value: certificateId }],
+  [CaType.ZEROSSL]: ({ certificateId }) => [{ label: "Certificate ID", value: certificateId }],
   [CaType.AWS_ACM_PUBLIC_CA]: ({ arn }) => [{ label: "Certificate ARN", value: arn }],
   [CaType.GCP_CAS]: ({ certificateName }) => [
     {
