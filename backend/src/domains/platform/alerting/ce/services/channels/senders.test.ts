@@ -1319,7 +1319,8 @@ describe("IncidentIoChannelSender.assertStoredSecretsReusable", () => {
 
   test("should keep the saved token when only the host case differs", () => {
     // Action
-    const act = () => assertReusable({ url: "https://API.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66" });
+    const act = () =>
+      assertReusable({ url: "https://API.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66" });
 
     // Assert
     expect(act).not.toThrow();
