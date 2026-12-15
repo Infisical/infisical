@@ -96,6 +96,7 @@ import type {
 } from "@app/hooks/api/secretRotationsV2/types";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
+import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
@@ -297,6 +298,39 @@ const ALL_ENVIRONMENTS: string[] = [];
 const errorText = (error: unknown) => errorMessage(error) || "Please try again.";
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
+
+function EnvironmentPager(props: EnvironmentScrollProps) {
+  const page = useEnvironmentScroll(props);
+  if (!page) return null;
+  return (
+    <div className={styles.environmentPager}>
+      <span aria-live="polite">
+        <span className={styles.bandLabel}>Environments </span>
+        {page.position}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        icon="chev-left"
+        iconOnly
+        disabledReason={page.previous ? undefined : "Already at the start"}
+        onClick={page.previous}
+      >
+        Previous environment
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        icon="chev-right"
+        iconOnly
+        disabledReason={page.next ? undefined : "Already at the end"}
+        onClick={page.next}
+      >
+        Next environment
+      </Button>
+    </div>
+  );
+}
 
 const OverviewPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
@@ -1344,7 +1378,9 @@ const OverviewPageContent = () => {
       setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
   });
   const [tableNarrow, setTableNarrow] = useState(false);
+  const tableRef = useRef<HTMLDivElement>(null);
   const measureTable = useCallback((node: HTMLDivElement | null) => {
+    tableRef.current = node;
     if (!node) return undefined;
     // Only the threshold is kept: the width changes on every frame while the sidebar animates.
     const observer = new ResizeObserver(([entry]) => setTableNarrow(entry.contentRect.width < 640));
@@ -2511,6 +2547,7 @@ const OverviewPageContent = () => {
                             )}
                             {!single && (
                               <>
+                                <EnvironmentPager tableRef={tableRef} count={columns.length} />
                                 <Button
                                   variant="ghost"
                                   size="xs"
