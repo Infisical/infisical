@@ -3,9 +3,9 @@ import { AxiosError } from "axios";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 
-import { TCipherPairSource } from "../../models/app-connection-credential-cipher";
 import { TAppConnectionCredentialRotationGeneratedCredentials } from "../../models/credential-rotation/app-connection-credential-rotation-types";
 import { TRotationTiming } from "../../models/credential-rotation/rotation-schedule";
+import { TCipherPairSource } from "../dependencies";
 
 export const rotationTiming = (): TRotationTiming => {
   const { isRotationDevelopmentMode, isTestMode } = getConfig();

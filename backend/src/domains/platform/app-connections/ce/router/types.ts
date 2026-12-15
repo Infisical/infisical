@@ -8,9 +8,9 @@ import type { TConnectionAccessService } from "../services/connection-access/ser
 
 export type TAppConnectionRouterServices = {
   appConnectionsService: TAppConnectionsService;
-  connectionAccessService: Pick<TConnectionAccessService, "listAvailable">;
+  connectionAccessService: TConnectionAccessService;
   providers: TProviderConnectionServices;
   providerRegistry: Pick<ConnectionProviderRegistry, "listOptions">;
-  auditLogRecorderService: Pick<TAuditLogRecorderService, "record">;
+  auditLogRecorderService: TAuditLogRecorderService;
   telemetry: TTelemetryRecorder;
 };

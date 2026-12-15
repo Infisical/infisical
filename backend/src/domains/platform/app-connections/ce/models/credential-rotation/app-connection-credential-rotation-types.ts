@@ -99,36 +99,3 @@ export type TCredentialRotationProviderFactory<
   mergeCredentials: TCredentialRotationMergeCredentials<C>;
   revokeCredential: TCredentialRotationRevokeCredential<S, C>;
 };
-
-export type TCreateAppConnectionCredentialRotationDTO = {
-  connectionId: string;
-  rotationInterval: number;
-  rotateAtUtc: { hours: number; minutes: number };
-};
-
-export type TUpdateAppConnectionCredentialRotationDTO = {
-  connectionId: string;
-  rotationInterval?: number;
-  rotateAtUtc?: { hours: number; minutes: number };
-  isAutoRotationEnabled?: boolean;
-};
-
-export type TTriggerAppConnectionCredentialRotationDTO = {
-  connectionId: string;
-};
-
-export type TAppConnectionCredentialRotationRotateJobPayload = {
-  rotationId: string;
-  connectionId: string;
-  queuedAt: Date;
-  isManualRotation?: boolean;
-};
-
-export type TAppConnectionCredentialRotationSendNotificationJobPayload = {
-  connectionId: string;
-  connectionName: string;
-  orgId: string;
-  projectId?: string | null;
-  strategy: string;
-  lastRotationAttemptedAt: Date;
-};

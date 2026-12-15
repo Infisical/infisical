@@ -9,6 +9,7 @@ import type {
   TGatewayReadService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
+import type { TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
 import type { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import type { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import type { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -17,7 +18,6 @@ import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import type { TAppConnectionWithFederatedCredential } from "../models/app-connection-federated-credential";
 import type { TAppConnection, TAppConnectionConfig } from "../models/app-connection-types";
-import { TConnectionUsageRows } from "../models/connection-usage";
 import {
   AppConnectionCredentialRotationStatus,
   AppConnectionCredentialRotationStrategy
@@ -25,6 +25,24 @@ import {
 import type { TCredentialRotationProviderFactory } from "../models/credential-rotation/app-connection-credential-rotation-types";
 import { CredentialRotation } from "../models/credential-rotation/credential-rotation";
 import type { ProductConnectionCatalog } from "../models/product-connection-catalog";
+
+type TUsageRow = {
+  name: string;
+  id: string;
+  projectId: string;
+  projectName: string;
+  projectSlug: string;
+  projectType: string;
+};
+
+export type TConnectionUsageRows = {
+  secretSyncs: TUsageRow[];
+  secretRotations: TUsageRow[];
+  dataSources: TUsageRow[];
+  externalCas: (TUsageRow & { appConnectionId: string | null; dnsAppConnectionId: string | null })[];
+};
+
+export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
 
 export type TConnectionListingFilter = ({ projectId: string } | { orgId: string }) & {
   provider?: AppConnectionProvider;
@@ -118,16 +136,10 @@ export type TAppConnectionsStores = {
 
 /** None of these check permissions, the caller does before attaching. */
 export type TGatewayServices = {
-  gatewayConnectionService: Pick<
-    TGatewayConnectionService,
-    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
-  >;
-  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "getGatewayById">;
-  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "runWithPoolFailover">;
-  gatewayAttachService: Pick<
-    TGatewayAttachService,
-    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
-  >;
+  gatewayConnectionService: TGatewayConnectionService;
+  gatewayReadService: TGatewayReadService;
+  gatewayRoutingService: TGatewayRoutingService;
+  gatewayAttachService: TGatewayAttachService;
 };
 
 export type TRotationFailureRecipients = { emails: string[]; userIds: string[]; projectName?: string };
@@ -142,6 +154,10 @@ export type TAppConnectionsLegacyPorts = {
     orgId: string;
     projectId?: string | null;
   }): Promise<TRotationFailureRecipients>;
+};
+
+/** What the products built after this domain tell it. Handed in via `AppConnectionsModule.register`. */
+export type TAppConnectionsDependents = {
   productConnectionCatalog: ProductConnectionCatalog;
 };
 

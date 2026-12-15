@@ -48,7 +48,12 @@ import { THerokuConnectionConfig } from "../models/providers/heroku/heroku-conne
 import { TS3CompatibleConnectionConfig } from "../models/providers/s3-compatible/s3-compatible-connection-types";
 import { TStripeConnectionConfig } from "../models/providers/stripe/stripe-connection-types";
 import { TVenafiTppConnectionConfig } from "../models/providers/venafi-tpp/venafi-tpp-connection-types";
-import { TAppConnectionsLegacyPorts, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
+import {
+  TAppConnectionsDependents,
+  TAppConnectionsLegacyPorts,
+  TConnectionProviderRegistry,
+  TGatewayServices
+} from "../services/dependencies";
 import {
   getOnePassConnectionListItem,
   validateOnePassConnectionCredentials
@@ -845,6 +850,7 @@ type TConnectionProviderRegistryDeps = {
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
   gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService">;
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
+  dependents: { get(): TAppConnectionsDependents };
 };
 
 /** The only way core services reach provider code. */
@@ -854,7 +860,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
   listOptions(projectType?: ProjectType) {
     return listAppConnectionOptions(
       this.deps.instanceConfigService,
-      this.deps.legacyPorts.get().productConnectionCatalog,
+      this.deps.dependents.get().productConnectionCatalog,
       projectType
     );
   }

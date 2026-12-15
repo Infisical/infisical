@@ -2004,7 +2004,9 @@ export const registerRoutes = async (
         emails: admins.map((admin) => admin.user.email!).filter(Boolean),
         userIds: admins.map((admin) => admin.user.id)
       };
-    },
+    }
+  });
+  domains.appConnections.register({
     productConnectionCatalog: ProductConnectionCatalog.create({
       [ProjectType.SecretManager]: [
         ...Object.values(SECRET_SYNC_CONNECTION_MAP),

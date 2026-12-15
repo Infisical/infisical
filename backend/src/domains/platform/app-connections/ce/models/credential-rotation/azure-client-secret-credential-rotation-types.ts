@@ -14,23 +14,6 @@ export type TAzureClientSecretGeneratedCredential = {
   createdAt: string;
 };
 
-export type AzureErrorResponse = { error: { message: string } };
-
-export type AzureAddPasswordResponse = {
-  keyId: string;
-  secretText: string;
-  displayName: string;
-  endDateTime: string;
-};
-
-export type TCreateAzureClientSecretDTO = {
-  accessToken: string;
-  connectionName: string;
-  config: TAzureClientSecretStrategyConfig;
-  rotationInterval: number;
-  activeIndex: number;
-  attempt?: number;
-};
 // exact same schema as AzureKeyVaultConnectionClientSecretInputCredentialsSchema
 export const AzureClientSecretCredentialRotationCredentialsSchema =
   AzureKeyVaultConnectionClientSecretInputCredentialsSchema;

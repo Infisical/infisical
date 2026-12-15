@@ -17,4 +17,12 @@ export class LegacyPorts {
     if (!this.ports) throw new Error("AppConnectionsModule.registerLegacyPorts has not been called");
     return this.ports;
   }
+
+  /** For code built before registration: each call reads the registered port. */
+  deferred(): Pick<TAppConnectionsLegacyPorts, "gitHubAppDAL" | "oidcIssuerService"> {
+    return {
+      gitHubAppDAL: { findOne: (filter, tx) => this.get().gitHubAppDAL.findOne(filter, tx) },
+      oidcIssuerService: { signToken: (dto) => this.get().oidcIssuerService.signToken(dto) }
+    };
+  }
 }

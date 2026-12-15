@@ -21,27 +21,20 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
 import { AppConnection } from "../../models/app-connection";
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionConfiguration,
-  encryptAppConnectionCredentials
-} from "../../models/app-connection-credential-cipher";
 import { VALIDATE_APP_CONNECTION_CREDENTIALS_SCHEMA_MAP } from "../../models/app-connection-credential-schema-map";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
+import { TAppConnectionWithFederatedCredential } from "../../models/app-connection-federated-credential";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import {
   TAppConnection,
   TAppConnectionConfig,
+  TAppConnectionInput,
   TAppConnectionRaw,
-  TAppConnectionScope,
-  TCreateAppConnectionDTO,
-  TGetAppConnectionByNameDTO,
-  TUpdateAppConnectionDTO
+  TAppConnectionScope
 } from "../../models/app-connection-types";
 import { ConnectionMethod } from "../../models/connection-method";
 import { ConnectionScope } from "../../models/connection-scope";
-import { groupConnectionUsageByProject } from "../../models/connection-usage";
 import { GatewayRoute } from "../../models/gateway-route";
 import { TCredentialRotationService } from "../credential-rotation/service";
 import {
@@ -51,6 +44,12 @@ import {
   TGatewayServices
 } from "../dependencies";
 import {
+  decryptAppConnectionCredentials,
+  encryptAppConnectionConfiguration,
+  encryptAppConnectionCredentials
+} from "../helpers/app-connection-credential-cipher";
+import { AppConnectionsDependents } from "../helpers/app-connections-dependents";
+import {
   createCredentialRotation,
   TCredentialRotationChangeDeps,
   updateCredentialRotation
@@ -58,6 +57,39 @@ import {
 import { decryptAppConnection, hashEncryptedCredentials } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 import { LegacyPorts } from "../helpers/legacy-ports";
+import { groupConnectionUsageByProject, TConnectionProjectUsage } from "./connection-usage";
+
+export type TCreateAppConnectionDTO = Pick<
+  TAppConnectionInput,
+  | "credentials"
+  | "method"
+  | "name"
+  | "app"
+  | "description"
+  | "isPlatformManagedCredentials"
+  | "gatewayId"
+  | "gatewayPoolId"
+  | "projectId"
+  | "rotation"
+  | "isAutoRotationEnabled"
+> & {
+  configuration?: Record<string, unknown>;
+};
+
+export type TUpdateAppConnectionDTO = Partial<
+  Omit<TCreateAppConnectionDTO, "method" | "app" | "projectId" | "rotation">
+> & {
+  connectionId: string;
+  rotation?: {
+    rotationInterval?: number;
+    rotateAtUtc?: { hours: number; minutes: number };
+  };
+};
+
+export type TGetAppConnectionByNameDTO = {
+  connectionName: string;
+  projectId?: string;
+};
 
 const PENDING_DCV_REQUESTS_SHOWN = 3;
 
@@ -91,32 +123,66 @@ const DELETE_BLOCKERS: Record<string, string> = {
     "Cannot delete this App Connection because Microsoft Autoenrollment on an application's certificate profile looks up computers through it. Turn off Microsoft Autoenrollment there, or pick another LDAP connection, first."
 };
 
-export type TAppConnectionsService = Pick<
-  AppConnectionsService,
-  | "listAppConnections"
-  | "findAppConnectionById"
-  | "findAppConnectionByName"
-  | "createAppConnection"
-  | "updateAppConnection"
-  | "deleteAppConnection"
-  | "findAppConnectionUsageById"
-  | "triggerCredentialRotation"
->;
+export type TAppConnectionsService = {
+  listAppConnections(
+    actor: TActorContext,
+    provider?: AppConnectionProvider,
+    projectId?: string
+  ): Promise<TAppConnectionWithFederatedCredential[]>;
+  findAppConnectionById(
+    provider: AppConnectionProvider,
+    connectionId: string,
+    actor: TActorContext,
+    scope?: TAppConnectionScope
+  ): Promise<TAppConnectionWithFederatedCredential>;
+  findAppConnectionByName(
+    provider: AppConnectionProvider,
+    dto: TGetAppConnectionByNameDTO,
+    actor: TActorContext
+  ): Promise<TAppConnectionWithFederatedCredential>;
+  createAppConnection(
+    dto: TCreateAppConnectionDTO,
+    actor: TActorContext
+  ): Promise<TAppConnectionWithFederatedCredential>;
+  updateAppConnection(
+    app: AppConnectionProvider,
+    dto: TUpdateAppConnectionDTO,
+    actor: TActorContext,
+    scope?: TAppConnectionScope
+  ): Promise<TAppConnectionWithFederatedCredential>;
+  deleteAppConnection(
+    provider: AppConnectionProvider,
+    connectionId: string,
+    actor: TActorContext,
+    scope?: TAppConnectionScope
+  ): Promise<TAppConnectionWithFederatedCredential>;
+  findAppConnectionUsageById(
+    provider: AppConnectionProvider,
+    connectionId: string,
+    actor: TActorContext
+  ): Promise<TConnectionProjectUsage[]>;
+  triggerCredentialRotation(
+    dto: { app: AppConnectionProvider; connectionId: string },
+    actor: TActorContext,
+    scope?: TAppConnectionScope
+  ): Promise<void>;
+};
 
-export class AppConnectionsService {
+export class AppConnectionsService implements TAppConnectionsService {
   constructor(
     private readonly stores: Omit<TAppConnectionsStores, "locks">,
     private readonly transactionRunner: TTransactionRunner<TAppConnectionsStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly projectPermissionService: TProjectPermissionService,
-    private readonly projectsService: Pick<TProjectsService, "findProject">,
+    private readonly projectsService: TProjectsService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly licenseService: TLicenseService,
     private readonly credentialRotationService: TCredentialRotationService,
     private readonly rotationProviders: TCredentialRotationProviders,
     private readonly providers: TConnectionProviderRegistry,
     private readonly gateway: TGatewayServices,
-    private readonly legacyPorts: LegacyPorts
+    private readonly legacyPorts: LegacyPorts,
+    private readonly dependents: AppConnectionsDependents
   ) {}
 
   private rotationChangeDeps(stores: TAppConnectionsStores, tx: TTransaction): TCredentialRotationChangeDeps {
@@ -206,7 +272,7 @@ export class AppConnectionsService {
     actor: TActorContext
   ) {
     GatewayRoute.assertSingleTarget({ gatewayId, gatewayPoolId });
-    const ports = this.legacyPorts.get();
+    const { productConnectionCatalog } = this.dependents.get();
     const connectionMethod = ConnectionMethod.of(app, method);
     connectionMethod.assertRoutable(GatewayRoute.of({ gatewayId, gatewayPoolId }));
     const { usesGitHubApp } = connectionMethod;
@@ -221,7 +287,7 @@ export class AppConnectionsService {
         subject: ProjectPermissionSub.AppConnections
       });
 
-      if (projectType && ports.productConnectionCatalog.refusesOnCreate(app, projectType)) {
+      if (projectType && productConnectionCatalog.refusesOnCreate(app, projectType)) {
         const supported = (await this.providers.listOptions(projectType)).map((option) => option.name);
         throw new RuleViolationError({
           message: `${APP_CONNECTION_NAME_MAP[app]} Connections can't be used in this project. It supports: ${supported.join(", ")}.`

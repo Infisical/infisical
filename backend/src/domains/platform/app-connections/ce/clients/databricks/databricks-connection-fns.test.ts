@@ -26,7 +26,6 @@ vi.mock("@app/lib/validator/safe-request", () => ({
   getSharedHttpsAgent: () => "https-agent",
   safeRequest: { request: safeSendRequest }
 }));
-vi.mock("../../models/app-connection-credential-cipher", () => ({ encryptAppConnectionCredentials: vi.fn() }));
 vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async ({ host }: { host: string }) => [host]
 }));

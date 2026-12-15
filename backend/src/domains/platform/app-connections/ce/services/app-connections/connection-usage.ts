@@ -1,20 +1,6 @@
 import { ProjectType } from "@app/db/schemas";
 
-type TUsageRow = {
-  name: string;
-  id: string;
-  projectId: string;
-  projectName: string;
-  projectSlug: string;
-  projectType: string;
-};
-
-export type TConnectionUsageRows = {
-  secretSyncs: TUsageRow[];
-  secretRotations: TUsageRow[];
-  dataSources: TUsageRow[];
-  externalCas: TUsageRow[];
-};
+import { TConnectionUsageRows } from "../dependencies";
 
 type TResourceSummary = {
   name: string;

@@ -23,9 +23,6 @@ vi.mock("@app/lib/fn", () => ({ removeTrailingSlash: (url: string) => url.replac
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("../../models/app-connection-credential-cipher", () => ({
-  encryptAppConnectionCredentials: vi.fn()
-}));
 
 describe("GitLab list retry handling", () => {
   const connection = {

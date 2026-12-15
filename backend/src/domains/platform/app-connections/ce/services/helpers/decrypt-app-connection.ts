@@ -1,15 +1,12 @@
 import { TAppConnections } from "@app/db/schemas";
 import { crypto } from "@app/lib/crypto/cryptography";
 
-import {
-  decryptAppConnectionConfiguration,
-  decryptAppConnectionCredentials,
-  TCipherPairSource
-} from "../../models/app-connection-credential-cipher";
 import { TAppConnection } from "../../models/app-connection-types";
 import { ConnectionScope } from "../../models/connection-scope";
 import { AppConnectionCredentialRotationStatus } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
 import { decryptRotationMessage } from "../credential-rotation/app-connection-credential-rotation-fns";
+import { TCipherPairSource } from "../dependencies";
+import { decryptAppConnectionConfiguration, decryptAppConnectionCredentials } from "./app-connection-credential-cipher";
 
 export const hashEncryptedCredentials = (encryptedCredentials: Buffer) =>
   crypto.nativeCrypto.createHash("sha256").update(encryptedCredentials).digest("hex");

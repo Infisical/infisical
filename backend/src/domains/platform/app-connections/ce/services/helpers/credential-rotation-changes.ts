@@ -1,19 +1,10 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionCredentials,
-  TCipherPairSource
-} from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TAppConnection } from "../../models/app-connection-types";
 import { ConnectionScope } from "../../models/connection-scope";
 import { AppConnectionCredentialRotationStrategy } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
-import {
-  TCreateAppConnectionCredentialRotationDTO,
-  TCredentialRotationProviderServices,
-  TUpdateAppConnectionCredentialRotationDTO
-} from "../../models/credential-rotation/app-connection-credential-rotation-types";
+import { TCredentialRotationProviderServices } from "../../models/credential-rotation/app-connection-credential-rotation-types";
 import { CredentialRotation } from "../../models/credential-rotation/credential-rotation";
 import { AzureAppConfigurationConnectionMethod } from "../../models/providers/azure-app-configuration/azure-app-configuration-connection-enums";
 import { AzureClientSecretsConnectionMethod } from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-enums";
@@ -27,7 +18,21 @@ import {
   encryptStrategyConfig,
   rotationTiming
 } from "../credential-rotation/app-connection-credential-rotation-fns";
-import { TAppConnectionsStores, TCredentialRotationProviders } from "../dependencies";
+import { TAppConnectionsStores, TCipherPairSource, TCredentialRotationProviders } from "../dependencies";
+import { decryptAppConnectionCredentials, encryptAppConnectionCredentials } from "./app-connection-credential-cipher";
+
+export type TCreateAppConnectionCredentialRotationDTO = {
+  connectionId: string;
+  rotationInterval: number;
+  rotateAtUtc: { hours: number; minutes: number };
+};
+
+export type TUpdateAppConnectionCredentialRotationDTO = {
+  connectionId: string;
+  rotationInterval?: number;
+  rotateAtUtc?: { hours: number; minutes: number };
+  isAutoRotationEnabled?: boolean;
+};
 
 type TRotationStores = Pick<TAppConnectionsStores, "appConnectionStore" | "credentialRotationStore">;
 

@@ -92,7 +92,7 @@ type TProviderConnectionServicesDeps = {
   licenseService: TLicenseService;
   keyStore: TDomainKeyStore;
   gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService" | "gatewayRoutingService">;
-  legacyPorts: TAppConnectionsLegacyPorts;
+  legacyPorts: Pick<TAppConnectionsLegacyPorts, "gitHubAppDAL" | "oidcIssuerService">;
 };
 
 export type TProviderConnectionServices = ReturnType<typeof buildProviderConnectionServices>;

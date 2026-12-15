@@ -8,11 +8,14 @@ import {
   AppConnectionCredentialRotationStatus,
   AppConnectionCredentialRotationStrategy
 } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
-import { TUpdateAppConnectionCredentialRotationDTO } from "../../models/credential-rotation/app-connection-credential-rotation-types";
 import { LdapConnectionMethod, LdapProvider } from "../../models/providers/ldap/ldap-connection-enums";
 import { buildAppConnections } from "../../testing/build-app-connections";
 import { TAppConnectionsStores } from "../dependencies";
-import { createCredentialRotation, updateCredentialRotation } from "../helpers/credential-rotation-changes";
+import {
+  createCredentialRotation,
+  TUpdateAppConnectionCredentialRotationDTO,
+  updateCredentialRotation
+} from "../helpers/credential-rotation-changes";
 
 const provider = {
   validateConnectionMethod: vi.fn(),
@@ -51,7 +54,7 @@ const build = ({ credentials = STORED_CREDENTIALS }: { credentials?: object } = 
   const built = buildAppConnections({
     gateway: { gatewayConnectionService: {} as never, gatewayRoutingService: {} as never },
     keyStore: { acquireLock },
-    queueService: { queue }
+    queueService: { queue, start: vi.fn(), upsertJobScheduler: vi.fn() }
   });
   const connection = built.state.seed({
     app: AppConnectionProvider.LDAP,

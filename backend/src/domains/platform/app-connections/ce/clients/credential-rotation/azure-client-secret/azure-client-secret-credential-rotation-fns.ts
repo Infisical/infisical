@@ -15,14 +15,29 @@ import {
   TCredentialRotationValidateMethod
 } from "../../../models/credential-rotation/app-connection-credential-rotation-types";
 import {
-  AzureAddPasswordResponse,
-  AzureErrorResponse,
   TAzureClientSecretCredentialRotationCredentials,
   TAzureClientSecretGeneratedCredential,
-  TAzureClientSecretStrategyConfig,
-  TCreateAzureClientSecretDTO
+  TAzureClientSecretStrategyConfig
 } from "../../../models/credential-rotation/azure-client-secret-credential-rotation-types";
 import { AzureKeyVaultConnectionMethod } from "../../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
+
+export type AzureErrorResponse = { error: { message: string } };
+
+export type AzureAddPasswordResponse = {
+  keyId: string;
+  secretText: string;
+  displayName: string;
+  endDateTime: string;
+};
+
+export type TCreateAzureClientSecretDTO = {
+  accessToken: string;
+  connectionName: string;
+  config: TAzureClientSecretStrategyConfig;
+  rotationInterval: number;
+  activeIndex: number;
+  attempt?: number;
+};
 
 const sleep = async (ms: number) => {
   return new Promise<void>((resolve) => {

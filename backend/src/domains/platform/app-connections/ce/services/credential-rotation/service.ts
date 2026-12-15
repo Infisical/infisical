@@ -9,20 +9,19 @@ import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName } from "@app/queue";
 
 import { TAppConnectionRecord } from "../../models/app-connection";
-import { decryptAppConnectionCredentials } from "../../models/app-connection-credential-cipher";
 import { TAppConnection } from "../../models/app-connection-types";
 import { ConnectionScope } from "../../models/connection-scope";
 import { AppConnectionCredentialRotationStrategy } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
 import {
   TAppConnectionCredentialCredentials,
   TAppConnectionCredentialRotationStrategyConfig,
-  TCredentialRotationProviderServices,
-  TTriggerAppConnectionCredentialRotationDTO
+  TCredentialRotationProviderServices
 } from "../../models/credential-rotation/app-connection-credential-rotation-types";
 import { AzureClientSecretCredentialRotationCredentialsSchema } from "../../models/credential-rotation/azure-client-secret-credential-rotation-types";
 import { CredentialRotation } from "../../models/credential-rotation/credential-rotation";
 import { LdapCredentialRotationCredentialsSchema } from "../../models/credential-rotation/ldap-credential-rotation-types";
 import { TAppConnectionsStores, TCredentialRotationProviders, TGatewayServices } from "../dependencies";
+import { decryptAppConnectionCredentials } from "../helpers/app-connection-credential-cipher";
 import { storeConnectionCredentials } from "../helpers/credential-rotation-changes";
 import {
   decryptCredentialRotationGeneratedCredentials,
@@ -32,6 +31,10 @@ import {
   parseRotationErrorMessage,
   rotationTiming
 } from "./app-connection-credential-rotation-fns";
+
+export type TTriggerAppConnectionCredentialRotationDTO = {
+  connectionId: string;
+};
 
 const CREDENTIAL_ROTATION_CREDENTIALS_SCHEMA_MAP: Record<
   AppConnectionCredentialRotationStrategy,
@@ -53,21 +56,27 @@ export const CredentialRotationQueues = {
     "app-connection-credential-rotation-send-notification" as QueueJobs.AppConnectionCredentialRotationSendNotification
 };
 
-export type TCredentialRotationService = Pick<CredentialRotationService, "triggerRotation" | "rotateCredentials">;
+export type TCredentialRotationService = {
+  triggerRotation(dto: TTriggerAppConnectionCredentialRotationDTO): Promise<void>;
+  rotateCredentials(
+    rotationId: string,
+    options: { jobId: string; shouldSendNotification: boolean; isFinalAttempt: boolean; isManualRotation?: boolean }
+  ): Promise<void>;
+};
 
 /**
  * Runs rotations. No permission checks here: only `AppConnectionsService` and the rotation worker call this.
  * Creating, pausing and rescheduling a rotation happen inside the connection's own transaction, through
  * `services/helpers/credential-rotation-changes.ts`.
  */
-export class CredentialRotationService {
+export class CredentialRotationService implements TCredentialRotationService {
   constructor(
     private readonly stores: Omit<TAppConnectionsStores, "locks">,
     private readonly transactionRunner: TTransactionRunner<TAppConnectionsStores>,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly keyStore: Pick<TDomainKeyStore, "acquireLock">,
-    private readonly queueService: Pick<TDomainQueue, "queue">,
-    private readonly gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayRoutingService">,
+    private readonly keyStore: TDomainKeyStore,
+    private readonly queueService: TDomainQueue,
+    private readonly gateway: TGatewayServices,
     private readonly rotationProviders: TCredentialRotationProviders
   ) {}
 

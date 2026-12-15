@@ -5,8 +5,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
 
-import { TConnectionUsageRows } from "../models/connection-usage";
-import { TConnectionUsageStore } from "../services/dependencies";
+import { TConnectionUsageRows, TConnectionUsageStore } from "../services/dependencies";
 
 /** Reads other products' tables directly since none of them offers this lookup yet. Move a query out once one does. */
 export class ConnectionUsageStore implements TConnectionUsageStore {

@@ -277,7 +277,7 @@ describe("deleteAppConnection", () => {
 
   test("refuses to delete a connection an external CA validates domains through", async () => {
     const built = build({}, canDelete);
-    built.stores.connectionUsageStore.externalCaConnectionIds.add(CONNECTION_ID);
+    built.stores.connectionUsageStore.dnsZoneCas.push({ type: "digicert", connectionId: CONNECTION_ID });
 
     const result = remove(built);
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);
@@ -287,7 +287,9 @@ describe("deleteAppConnection", () => {
 
   test("refuses to delete a connection a pending request still has DNS validation records on", async () => {
     const built = build({}, canDelete);
-    built.stores.connectionUsageStore.pendingCertificateRequestIds = ["request-1"];
+    built.stores.connectionUsageStore.certificateRequests.push(
+      ...["request-1"].map((id) => ({ id, status: "pending_validation", dcvConnectionId: CONNECTION_ID }))
+    );
 
     await expect(remove(built)).rejects.toThrow(
       /a pending certificate request still has DNS validation records created through it \(request-1\)/
@@ -297,14 +299,20 @@ describe("deleteAppConnection", () => {
 
   test("names three pending requests and says there are more", async () => {
     const built = build({}, canDelete);
-    built.stores.connectionUsageStore.pendingCertificateRequestIds = ["r1", "r2", "r3", "r4", "r5"];
+    built.stores.connectionUsageStore.certificateRequests.push(
+      ...["r1", "r2", "r3", "r4", "r5"].map((id) => ({
+        id,
+        status: "pending_validation",
+        dcvConnectionId: CONNECTION_ID
+      }))
+    );
 
     await expect(remove(built)).rejects.toThrow(/created through it \(r1, r2, r3, and more\)/);
   });
 
   test("checks linked external CA DNS zones by the stored connection ID, not the spelling in the request", async () => {
     const built = build({}, canDelete);
-    built.stores.connectionUsageStore.externalCaConnectionIds.add(CONNECTION_ID);
+    built.stores.connectionUsageStore.dnsZoneCas.push({ type: "digicert", connectionId: CONNECTION_ID });
 
     await expect(remove(built, CONNECTION_ID.toUpperCase())).rejects.toBeInstanceOf(RuleViolationError);
     expect(built.state.connections.has(CONNECTION_ID)).toBe(true);
@@ -312,7 +320,10 @@ describe("deleteAppConnection", () => {
 
   test("refuses a SentinelOne connection a PAM account template checks devices with", async () => {
     const built = build({ app: AppConnectionProvider.SentinelOne }, canDelete);
-    built.stores.connectionUsageStore.devicePostureTemplateNames = ["prod-db", "prod-ssh"];
+    built.stores.connectionUsageStore.devicePostureTemplates.push(
+      { name: "prod-db", connectionId: CONNECTION_ID },
+      { name: "prod-ssh", connectionId: CONNECTION_ID }
+    );
 
     await expect(
       built.appConnectionsService.deleteAppConnection(AppConnectionProvider.SentinelOne, CONNECTION_ID, actor)

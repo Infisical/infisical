@@ -1,9 +1,6 @@
-import { TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
-
-import { TAppConnection, TAppConnectionConfiguration } from "./app-connection-types";
-import { ConnectionScope } from "./connection-scope";
-
-export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
+import { TAppConnection, TAppConnectionConfiguration } from "../../models/app-connection-types";
+import { ConnectionScope } from "../../models/connection-scope";
+import { TCipherPairSource } from "../dependencies";
 
 export const encryptAppConnectionCredentials = async ({
   scope,

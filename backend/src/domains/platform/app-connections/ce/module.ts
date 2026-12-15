@@ -20,13 +20,21 @@ import { buildProviderConnectionServices, TProviderConnectionServices } from "./
 import { AppConnectionStore } from "./data-access/app-connection-store";
 import { ConnectionUsageStore } from "./data-access/connection-usage-store";
 import { CredentialRotationStore } from "./data-access/credential-rotation-store";
-import { TAppConnectionCredentialRotationSendNotificationJobPayload } from "./models/credential-rotation/app-connection-credential-rotation-types";
 import { AppConnectionsService, TAppConnectionsService } from "./services/app-connections/service";
 import { ConnectionAccessService, TConnectionAccessService } from "./services/connection-access/service";
-import { CredentialRotationWorkerService } from "./services/credential-rotation-worker/service";
 import { CredentialRotationQueues, CredentialRotationService } from "./services/credential-rotation/service";
-import { TAppConnectionsLegacyPorts, TAppConnectionsStores, TGatewayServices } from "./services/dependencies";
+import {
+  TAppConnectionsDependents,
+  TAppConnectionsLegacyPorts,
+  TAppConnectionsStores,
+  TGatewayServices
+} from "./services/dependencies";
+import { AppConnectionsDependents } from "./services/helpers/app-connections-dependents";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
+import {
+  ScheduledRotationService,
+  TAppConnectionCredentialRotationSendNotificationJobPayload
+} from "./services/scheduled-rotation/service";
 
 export * from "./models/app-connection-enums";
 export * from "./models/credential-rotation/app-connection-credential-rotation-enums";
@@ -150,7 +158,6 @@ export * from "./models/providers/shared-azure/azure-managed-identity-schemas";
 export * from "./models/providers/shared-sql/sql-connection-schemas";
 export * from "./models/providers/shared-sql/sql-connection-types";
 export * from "./models/app-connection";
-export * from "./models/connection-usage";
 export * from "./models/credential-rotation/app-connection-credential-rotation-schemas";
 export * from "./models/credential-rotation/app-connection-credential-rotation-types";
 export * from "./models/credential-rotation/azure-client-secret-credential-rotation-types";
@@ -568,6 +575,10 @@ export * from "./services/app-connections/service";
 export * from "./services/connection-access/service";
 export * from "./services/credential-rotation/service";
 export * from "./services/dependencies";
+export type {
+  TAppConnectionCredentialRotationRotateJobPayload,
+  TAppConnectionCredentialRotationSendNotificationJobPayload
+} from "./services/scheduled-rotation/service";
 export * from "./services/helpers/enterprise-app-check";
 export * from "./router/app-connection-router";
 export * from "./router/index";
@@ -597,11 +608,13 @@ export class AppConnectionsModule {
 
   readonly providerRegistry: ConnectionProviderRegistry;
 
-  private readonly credentialRotationWorkerService: CredentialRotationWorkerService;
+  private readonly scheduledRotationService: ScheduledRotationService;
+
+  readonly providerConnectionServices: TProviderConnectionServices;
 
   private readonly legacyPorts = new LegacyPorts();
 
-  private providerServices?: TProviderConnectionServices;
+  private readonly dependents = new AppConnectionsDependents();
 
   constructor(private readonly deps: TAppConnectionsDeps) {
     const { db } = deps;
@@ -631,7 +644,8 @@ export class AppConnectionsModule {
       kmsDataKeyService: deps.kmsDataKeyService,
       keyStore: deps.keyStore,
       gateway: deps.gateway,
-      legacyPorts: this.legacyPorts
+      legacyPorts: this.legacyPorts,
+      dependents: this.dependents
     });
     this.connectionAccessService = new ConnectionAccessService(
       stores.appConnectionStore,
@@ -654,9 +668,20 @@ export class AppConnectionsModule {
       CREDENTIAL_ROTATION_PROVIDERS,
       this.providerRegistry,
       deps.gateway,
-      this.legacyPorts
+      this.legacyPorts,
+      this.dependents
     );
-    this.credentialRotationWorkerService = new CredentialRotationWorkerService(
+    this.providerConnectionServices = buildProviderConnectionServices({
+      connect: (provider, connectionId, actor) => this.connectionAccessService.connect(provider, connectionId, actor),
+      connectionAccessService: this.connectionAccessService,
+      kmsDataKeyService: deps.kmsDataKeyService,
+      instanceConfigService: deps.instanceConfigService,
+      licenseService: deps.licenseService,
+      keyStore: deps.keyStore,
+      gateway: deps.gateway,
+      legacyPorts: this.legacyPorts.deferred()
+    });
+    this.scheduledRotationService = new ScheduledRotationService(
       stores.credentialRotationStore,
       credentialRotationService,
       deps.queueService,
@@ -670,25 +695,16 @@ export class AppConnectionsModule {
   // start() refuses to run without it.
   registerLegacyPorts(ports: TAppConnectionsLegacyPorts): void {
     this.legacyPorts.register(ports);
-    this.providerServices = buildProviderConnectionServices({
-      connect: (provider, connectionId, actor) => this.connectionAccessService.connect(provider, connectionId, actor),
-      connectionAccessService: this.connectionAccessService,
-      kmsDataKeyService: this.deps.kmsDataKeyService,
-      instanceConfigService: this.deps.instanceConfigService,
-      licenseService: this.deps.licenseService,
-      keyStore: this.deps.keyStore,
-      gateway: this.deps.gateway,
-      legacyPorts: ports
-    });
   }
 
-  get providerConnectionServices(): TProviderConnectionServices {
-    if (!this.providerServices) throw new Error("AppConnectionsModule.registerLegacyPorts has not been called");
-    return this.providerServices;
+  // Which providers each product's projects may use. start() refuses to run without it.
+  register(dependents: TAppConnectionsDependents): void {
+    this.dependents.register(dependents);
   }
 
   start(): void {
     this.legacyPorts.assertRegistered();
+    this.dependents.assertRegistered();
     const { queueService, cronJob } = this.deps;
     const appCfg = getConfig();
 
@@ -696,13 +712,13 @@ export class AppConnectionsModule {
       logger.warn("App Connection Credential Rotation is in development mode.");
     }
 
-    queueService.start(CredentialRotationQueues.rotate, (job) => this.credentialRotationWorkerService.rotate(job));
+    queueService.start(CredentialRotationQueues.rotate, (job) => this.scheduledRotationService.rotate(job));
 
     queueService.start(CredentialRotationQueues.schedule, async (job) => {
       if (job.name === CredentialRotationQueues.queueRotationsJob) {
-        await this.credentialRotationWorkerService.queueDueRotations();
+        await this.scheduledRotationService.queueDueRotations();
       } else if (job.name === CredentialRotationQueues.sendNotificationJob) {
-        await this.credentialRotationWorkerService.sendFailureNotification(
+        await this.scheduledRotationService.sendFailureNotification(
           job.data as TAppConnectionCredentialRotationSendNotificationJobPayload
         );
       }

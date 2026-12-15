@@ -10,7 +10,7 @@ catalog, and the code that talks to each provider.
   `@app/domains/domains`, which re-exports `ee/module`. `ce/module` exports the module class and every provider
   enum, schema, type and function, so a consumer never names a file inside the domain. It does not export the
   stores, the credential cipher, the decrypt helpers, the rotation workers or the route files: they are internal.
-- Take `connectionAccessService: Pick<TConnectionAccessService, ...>` to use a connection. `connect` and
+- Take `connectionAccessService: TConnectionAccessService` to use a connection. `connect` and
   `connectForProject` check the actor's Connect permission and return it decrypted. Workers, which have no actor,
   use `findById`, `findByIds` and `listAvailable` for the connection without its credentials, and `reveal` (one id)
   or `revealMany` (with an `orgId` or `provider` filter) for it decrypted. Run your org or app checks on the summary
@@ -28,8 +28,8 @@ catalog, and the code that talks to each provider.
   error with `causeOf(error)`: it is on `cause`, not `error`, and `error.name` is the domain class name.
 - Anything that stores a connection id without a foreign key (inside a JSON column, for example) needs a guard in
   `AppConnectionsService.deleteAppConnection`, run under the row lock, with its query in `ConnectionUsageStore`.
-- A product declares which providers it accepts in the `productConnectionCatalog` passed to `registerLegacyPorts`
-  (`ProductConnectionCatalog`), not with a branch in this domain.
+- A product declares which providers it accepts in the `productConnectionCatalog` passed to
+  `AppConnectionsModule.register` (`ProductConnectionCatalog`), not with a branch in this domain.
 - Never import this domain's module from a file the module itself imports, directly or through other files:
   `module.ts` re-exports its files in dependency order, and a cycle leaves some of them `undefined` at load.
 
@@ -37,17 +37,21 @@ catalog, and the code that talks to each provider.
 
 - `models/`: `AppConnection` (the entity: scope, gateway route, credential and rotation changes), `ConnectionScope`,
   `GatewayRoute`, `ConnectionMethod` (what a provider and auth method require: a gateway, re-entered credentials on
-  a gateway move, a GitHub App), `ProductConnectionCatalog`, and each provider's enums, schemas and types under `providers/<name>/`.
+  a gateway move, a GitHub App), `ProductConnectionCatalog`, and each provider's enums, schemas and types under
+  `providers/<name>/`. Request types (DTOs) live in the `service.ts` that takes them, queue payloads in
+  `services/scheduled-rotation/service.ts`, and the credential cipher in `services/helpers/`.
   `models/credential-rotation/`: `CredentialRotation` (one method per change: `pause`, `resume`, `reschedule`,
   `recordSuccess`, `recordFailure`) and `RotationSchedule` (when the next run is). The connection's
   `isAutoRotationEnabled` lives on `app_connections`, so a service writes it beside `pause` and `resume` and passes
   it to `recordSuccess` and `recordFailure`.
 - `services/app-connections/service.ts`: create, update, delete, list and usage, for the API.
   `services/connection-access/service.ts`: what other code uses. `services/credential-rotation/` runs and queues
-  rotations, `credential-rotation-worker/` holds the two queue workers, and
+  rotations, `services/scheduled-rotation/` holds what the two queues and the daily cron run, and
   `services/helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation with the stores of
   the connection's transaction.
-- `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, and `ConnectionUsageStore`.
+- `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, and `ConnectionUsageStore`, each with a contract
+  suite in `testing/` that runs on its in-memory double and on Postgres. Seed the in-memory doubles like the tables
+  (`InMemoryConnectionUsageStore.usageRows`), so they filter by connection the way the queries do.
 - `clients/<provider>/`: the calls to each external service. `<provider>-connection-service.ts` is a class
   (`GithubConnectionService`) with the lookups that provider's routes offer; `clients/provider-connection-services.ts`
   builds them. `<provider>-connection-fns.ts` holds the functions syncs, rotations and PKI call with a connection
@@ -61,8 +65,9 @@ catalog, and the code that talks to each provider.
   ordered so that a file comes after the files it imports. Keep that order when adding a file.
 - `testing/build-app-connections.ts` builds the real services on in-memory stores for unit tests.
 
-`domains.appConnections.start()` runs from `server/routes/index.ts`, not `server/app.ts`, because the rotation
-workers need the legacy ports registered first.
+`domains.appConnections.start()` runs from `server/routes/index.ts`, not `server/app.ts`, because it refuses to
+start until `registerLegacyPorts` and `register` have run, and both are called there. `providerConnectionServices`
+can be read before that: it reads the legacy ports on each call.
 
 Gateways come from the Gateway domain: the module takes `gateway: TGatewayServices` (`services/dependencies.ts`), the
 four `ce/module` services of `domains/platform/gateway`. A provider that tunnels takes `gatewayConnectionService` and
@@ -100,9 +105,17 @@ exception goes.
 - **`ce/` imports the three `ee/` providers** (Chef, OCI, OracleDB) in the type union, the credential schema map, the
   provider registry, `provider-connection-services.ts` and `router/index.ts`, because the API lists every provider
   whatever the license and the license check runs per request (`enterpriseAppCheck`).
-- **Legacy DALs join `app_connections`** (secret syncs, secret rotations, secret scanning data sources) and hand
-  the joined row, ciphertext included, to their services, which decrypt it with
-  `connectionAccessService.revealStored(row)`. Move each to `findById` plus `reveal` when its owner stops joining.
+- **Legacy DALs query `app_connections`.** Secret syncs, PKI syncs, secret rotations and secret scanning data
+  sources join it and hand the joined row, ciphertext included, to their services, which decrypt it with
+  `connectionAccessService.revealStored(row)`. PAM accounts read a recording connection's provider, GitHub Apps
+  filter their links by org, and telemetry counts rows. Move each to `findById` plus `reveal` (or a count on this domain) when its owner stops joining.
+- **`AppConnectionStore` joins the Projects table** (`listWithDetails`, `listByGateway`) for the project name and
+  type a list shows, and to drop projects pending deletion. Move it to Projects Core once that offers a batch lookup.
+- **`updateAppConnection` calls `transitionCredentialsToPlatform` inside its transaction**, as the legacy update did,
+  so the password the provider sets and the row commit together. Create makes the same call outside its transaction;
+  bring update in line when the provider call can be split from the save.
+- **`AppConnectionsModule.providerRegistry` is the concrete `ConnectionProviderRegistry`**, because the options
+  route needs the precise option types `listOptions` returns, which `TConnectionProviderRegistry` doesn't declare.
 - **`router/types.ts` imports `clients/`** for the types of the provider services the routes call.
 
 The overrides for this domain in `backend/.oxlintrc.json` list exactly the files those last two need. Shrink them as

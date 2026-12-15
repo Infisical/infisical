@@ -6,10 +6,6 @@ import { NotificationType, TInAppNotificationService } from "@app/domains/platfo
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 
-import {
-  TAppConnectionCredentialRotationRotateJobPayload,
-  TAppConnectionCredentialRotationSendNotificationJobPayload
-} from "../../models/credential-rotation/app-connection-credential-rotation-types";
 import { RotationSchedule } from "../../models/credential-rotation/rotation-schedule";
 import {
   getCredentialRotationJobOptions,
@@ -19,6 +15,22 @@ import { CredentialRotationQueues, TCredentialRotationService } from "../credent
 import { TCredentialRotationStore } from "../dependencies";
 import { LegacyPorts } from "../helpers/legacy-ports";
 
+export type TAppConnectionCredentialRotationRotateJobPayload = {
+  rotationId: string;
+  connectionId: string;
+  queuedAt: Date;
+  isManualRotation?: boolean;
+};
+
+export type TAppConnectionCredentialRotationSendNotificationJobPayload = {
+  connectionId: string;
+  connectionName: string;
+  orgId: string;
+  projectId?: string | null;
+  strategy: string;
+  lastRotationAttemptedAt: Date;
+};
+
 type TRotateJob = {
   id?: string;
   data: TAppConnectionCredentialRotationRotateJobPayload;
@@ -26,13 +38,20 @@ type TRotateJob = {
   opts: { attempts?: number };
 };
 
-export class CredentialRotationWorkerService {
+/** Runs queued rotations, queues the ones that are due, and tells admins when one keeps failing. */
+export type TScheduledRotationService = {
+  rotate(job: TRotateJob): Promise<void>;
+  queueDueRotations(): Promise<void>;
+  sendFailureNotification(payload: TAppConnectionCredentialRotationSendNotificationJobPayload): Promise<void>;
+};
+
+export class ScheduledRotationService implements TScheduledRotationService {
   constructor(
-    private readonly credentialRotationStore: Pick<TCredentialRotationStore, "findByIdWithConnection" | "listDue">,
-    private readonly credentialRotationService: Pick<TCredentialRotationService, "rotateCredentials">,
-    private readonly queueService: Pick<TDomainQueue, "queue">,
-    private readonly mailer: Pick<TDomainMailer, "sendMail">,
-    private readonly inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">,
+    private readonly credentialRotationStore: TCredentialRotationStore,
+    private readonly credentialRotationService: TCredentialRotationService,
+    private readonly queueService: TDomainQueue,
+    private readonly mailer: TDomainMailer,
+    private readonly inAppNotificationService: TInAppNotificationService,
     private readonly legacyPorts: LegacyPorts
   ) {}
 

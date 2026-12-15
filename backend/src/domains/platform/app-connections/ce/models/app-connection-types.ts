@@ -867,43 +867,6 @@ export type TSqlConnectionInput =
   | TMySqlConnectionInput
   | TOracleDBConnectionInput;
 
-export type TCreateAppConnectionDTO = Pick<
-  TAppConnectionInput,
-  | "credentials"
-  | "method"
-  | "name"
-  | "app"
-  | "description"
-  | "isPlatformManagedCredentials"
-  | "gatewayId"
-  | "gatewayPoolId"
-  | "projectId"
-  | "rotation"
-  | "isAutoRotationEnabled"
-> & {
-  configuration?: Record<string, unknown>;
-};
-
-export type TUpdateAppConnectionDTO = Partial<
-  Omit<TCreateAppConnectionDTO, "method" | "app" | "projectId" | "rotation">
-> & {
-  connectionId: string;
-  rotation?: {
-    rotationInterval?: number;
-    rotateAtUtc?: { hours: number; minutes: number };
-  };
-};
-
-export type TGetAppConnectionByNameDTO = {
-  connectionName: string;
-  projectId?: string;
-};
-
-export type TValidateAppConnectionUsageByIdDTO = {
-  connectionId: string;
-  projectId: string;
-};
-
 export type TAppConnectionScope = { projectId: string };
 
 export type TAppConnectionConfig =

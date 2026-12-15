@@ -4,12 +4,12 @@ import { randomUUID } from "node:crypto";
 import { TSnapshotState } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
-import { TConnectionUsageRows } from "../models/connection-usage";
 import { CredentialRotation, TCredentialRotationRecord } from "../models/credential-rotation/credential-rotation";
 import {
   TAppConnectionListing,
   TAppConnectionStore,
   TConnectionListingFilter,
+  TConnectionUsageRows,
   TConnectionUsageStore,
   TCredentialRotationStore
 } from "../services/dependencies";
@@ -191,33 +191,50 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
 }
 
 /** Usage lives in other products' tables, so tests just set it. */
+type TUsageKind = keyof TConnectionUsageRows;
+type TUsageRow = TConnectionUsageRows[TUsageKind][number];
+
+/** Holds what other products would have pointing at a connection. Seed it with the `seed*` methods. */
 export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
-  usage: TConnectionUsageRows | null = null;
+  readonly usageRows: { kind: TUsageKind; connectionIds: string[]; row: TUsageRow }[] = [];
 
-  devicePostureTemplateNames: string[] = [];
+  readonly devicePostureTemplates: { name: string; connectionId: string }[] = [];
 
-  externalCaConnectionIds = new Set<string>();
+  readonly dnsZoneCas: { type: string; connectionId: string }[] = [];
 
-  pendingCertificateRequestIds: string[] = [];
+  readonly certificateRequests: { id: string; status: string; dcvConnectionId: string }[] = [];
 
   constructor(private readonly state: InMemoryAppConnectionsState) {}
 
-  async findUsage() {
-    if (!this.usage) throw new Error("InMemoryConnectionUsageStore: set `usage` before reading it");
-    return this.usage;
+  async findUsage(connectionId: string) {
+    const rows = (kind: TUsageKind) =>
+      this.usageRows
+        .filter((usage) => usage.kind === kind && usage.connectionIds.includes(connectionId))
+        .map((usage) => usage.row);
+    return {
+      secretSyncs: rows("secretSyncs"),
+      secretRotations: rows("secretRotations"),
+      dataSources: rows("dataSources"),
+      externalCas: rows("externalCas")
+    } as TConnectionUsageRows;
   }
 
-  async findDevicePostureTemplateNames() {
-    return this.devicePostureTemplateNames;
+  async findDevicePostureTemplateNames(connectionId: string) {
+    return this.devicePostureTemplates
+      .filter((template) => template.connectionId === connectionId)
+      .map((template) => template.name);
   }
 
   async hasExternalCaValidatingThrough(connectionId: string) {
     this.state.calls.push("external-ca-guard");
-    return this.externalCaConnectionIds.has(connectionId);
+    return this.dnsZoneCas.some((ca) => ["digicert", "zerossl"].includes(ca.type) && ca.connectionId === connectionId);
   }
 
-  async findPendingCertificateRequestIdsValidatingThrough(_connectionId: string, limit: number) {
-    return this.pendingCertificateRequestIds.slice(0, limit);
+  async findPendingCertificateRequestIdsValidatingThrough(connectionId: string, limit: number) {
+    return this.certificateRequests
+      .filter((request) => request.status === "pending_validation" && request.dcvConnectionId === connectionId)
+      .slice(0, limit)
+      .map((request) => request.id);
   }
 }
 

@@ -18,21 +18,27 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 
 import { AppConnection } from "../../models/app-connection";
-import { encryptAppConnectionCredentials, TCipherPairSource } from "../../models/app-connection-credential-cipher";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { TAppConnection, TValidateAppConnectionUsageByIdDTO } from "../../models/app-connection-types";
+import { TAppConnection } from "../../models/app-connection-types";
 import {
   TAppConnectionsStores,
   TAppConnectionStore,
   TAppConnectionSummary,
+  TCipherPairSource,
   TGatewayConnectionSummary,
   TPlaintextCredentials,
   TRefreshedCredentialsCondition,
   TRevealedAppConnection
 } from "../dependencies";
+import { encryptAppConnectionCredentials } from "../helpers/app-connection-credential-cipher";
 import { decryptAppConnection, hashEncryptedCredentials } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
+
+export type TValidateAppConnectionUsageByIdDTO = {
+  connectionId: string;
+  projectId: string;
+};
 
 type TGatewayTarget = { gatewayId: string } | { gatewayPoolId: string };
 
@@ -138,7 +144,7 @@ export class ConnectionAccessService implements TConnectionAccessService {
     private readonly transactionRunner: TTransactionRunner<TAppConnectionsStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly projectPermissionService: TProjectPermissionService,
-    private readonly projectsService: Pick<TProjectsService, "findProject">,
+    private readonly projectsService: TProjectsService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly licenseService: TLicenseService
   ) {}

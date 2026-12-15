@@ -14,6 +14,7 @@ import { AppConnectionsService } from "../services/app-connections/service";
 import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
 import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
+import { AppConnectionsDependents } from "../services/helpers/app-connections-dependents";
 import { LegacyPorts } from "../services/helpers/legacy-ports";
 import {
   InMemoryAppConnectionsState,
@@ -34,7 +35,7 @@ type TBuildOptions = {
   providers?: Partial<TConnectionProviderRegistry>;
   projectExists?: boolean;
   keyStore?: Partial<TDomainKeyStore>;
-  queueService?: Pick<TDomainQueue, "queue">;
+  queueService?: TDomainQueue;
 };
 
 const unused = <T extends object>(name: string, overrides: Partial<T> = {}) =>
@@ -82,7 +83,7 @@ export const buildAppConnections = ({
   } as unknown as TProjectPermissionService;
   const projectsService = {
     findProject: async (id: string) => (projectExists ? { id, type: "cert-manager" } : null)
-  } as unknown as Pick<TProjectsService, "findProject">;
+  } as unknown as TProjectsService;
   const cipherPairSource = {
     createCipherPairWithDataKey: async () => ({
       encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }),
@@ -103,9 +104,10 @@ export const buildAppConnections = ({
     gitHubAppDAL: unused("gitHubAppDAL"),
     identityUaDAL: unused("identityUaDAL"),
     oidcIssuerService: unused("oidcIssuerService"),
-    findRotationFailureRecipients: async () => ({ emails: [], userIds: [] }),
-    productConnectionCatalog: unused("productConnectionCatalog")
+    findRotationFailureRecipients: async () => ({ emails: [], userIds: [] })
   });
+  const dependents = new AppConnectionsDependents();
+  dependents.register({ productConnectionCatalog: unused("productConnectionCatalog") });
 
   const keyStore = unused<TDomainKeyStore>("keyStore", keyStoreOverrides);
   const credentialRotationService = new CredentialRotationService(
@@ -122,7 +124,8 @@ export const buildAppConnections = ({
     kmsDataKeyService,
     keyStore: unused<TKeyStoreFactory>("keyStore"),
     gateway: gatewayServices,
-    legacyPorts
+    legacyPorts,
+    dependents
   });
   // Real registry, with whatever methods a test overrides.
   const providerRegistry: TConnectionProviderRegistry = {
@@ -154,7 +157,8 @@ export const buildAppConnections = ({
     CREDENTIAL_ROTATION_PROVIDERS,
     providerRegistry,
     gatewayServices,
-    legacyPorts
+    legacyPorts,
+    dependents
   );
 
   return {
