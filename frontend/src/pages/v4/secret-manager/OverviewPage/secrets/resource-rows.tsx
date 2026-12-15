@@ -571,7 +571,10 @@ function EnvironmentTable({
                 const rowActions = actions(entry);
                 return (
                   <RowContextMenu key={environment.value} {...rowActions}>
-                    <TableRow className={styles.row}>
+                    <TableRow
+                      className={styles.row}
+                      data-has-selection={ctx.selected.includes(selectionKey(entry)) || undefined}
+                    >
                       <ChildSelectCell
                         resource={entry}
                         label={`${label} in ${environment.label}`}
@@ -629,7 +632,11 @@ function KindRowView({
     const rowActions = actions(first);
     return (
       <RowContextMenu {...rowActions}>
-        <TableRow data-recent={ctx.recent.includes(rowKey) || undefined} className={styles.row}>
+        <TableRow
+          data-recent={ctx.recent.includes(rowKey) || undefined}
+          data-has-selection={ctx.selected.includes(selectionKey(first)) || undefined}
+          className={styles.row}
+        >
           <SelectCell
             kind={kind}
             keys={[selectionKey(first)]}
@@ -809,6 +816,9 @@ function FolderRowView({
       <TableRow
         data-recent={ctx.recent.includes(rowKey) || undefined}
         data-pending={ctx.pending?.[first.id]}
+        data-has-selection={
+          entries.some((entry) => ctx.selected.includes(selectionKey(entry))) || undefined
+        }
         className={styles.row}
       >
         <SelectCell

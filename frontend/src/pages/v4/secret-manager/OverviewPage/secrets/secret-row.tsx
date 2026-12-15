@@ -1070,6 +1070,7 @@ function SecretActionsRow({
   return (
     <RowContextMenu {...rowActions}>
       <TableRow
+        data-has-selection={ctx.selected.includes(selectionKey(secret)) || undefined}
         {...row}
         focused={Boolean(popover)}
         onFocus={(event) => {

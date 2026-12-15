@@ -53,7 +53,8 @@ import {
   TABLE_ROW_ACTION_BUTTON_VISIBLE_CLASS_NAME,
   TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
   TABLE_ROW_NAME_CELL_COLUMN_CLASS_NAME,
-  TABLE_ROW_NAME_HEADER_COLUMN_CLASS_NAME
+  TABLE_ROW_NAME_HEADER_COLUMN_CLASS_NAME,
+  TABLE_ROW_SELECTED_CLASS_NAME
 } from "../tableRowActionStyles";
 import type { TableRowActivityChangeHandler, TableRowActivityId } from "../tableRowActivity";
 
@@ -342,7 +343,8 @@ export const SecretRotationTableRow = ({
         onClick={isSingleEnvView ? undefined : () => onExpandedChange(!isExpanded)}
         className={twMerge(
           "group hover:z-10",
-          (isExpanded || isSelected) && TABLE_ROW_ACTIVE_FILTER_CLASS_NAME
+          (isExpanded || isSelected) && TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
+          isSelected && !isExpanded && TABLE_ROW_SELECTED_CLASS_NAME
         )}
       >
         <TableCell

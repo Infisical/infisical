@@ -63,7 +63,8 @@ import {
   TABLE_CELL_ACTION_BAR_CLASS_NAME,
   TABLE_CELL_ACTION_BUTTON_CLASS_NAME,
   TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
-  TABLE_ROW_NAME_COLUMN_CLASS_NAME
+  TABLE_ROW_NAME_COLUMN_CLASS_NAME,
+  TABLE_ROW_SELECTED_CLASS_NAME
 } from "../tableRowActionStyles";
 import type { TableRowActivityChangeHandler, TableRowActivityId } from "../tableRowActivity";
 import { getUnsavedDraftKey, useUnsavedDraftKeys } from "../UnsavedEditsBar";
@@ -452,6 +453,7 @@ export const SecretTableRow = ({
           "group hover:z-10",
           (isSingleEnvView ? isSingleEnvBaseActive || isSelected : isRowActive || isSelected) &&
             TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
+          isSelected && !isExpanded && TABLE_ROW_SELECTED_CLASS_NAME,
           pendingActionRowClass(singleEnvPendingAction)
         )}
       >
