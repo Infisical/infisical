@@ -1,22 +1,23 @@
 import type { Knex } from "knex";
 
-import { PkiResourceRole, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { RESOURCE_SCOPE, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import {
   PKI_RESOURCE_PERMISSION_SUB,
   PkiResourcePermissionActions,
   TPkiManagedResourceType,
-  TPkiResourcePermissionService
+  TPkiResourcePermissionService,
+  TPkiResourceRole
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   Membership,
-  TemporaryAccess,
   TMembershipService,
   TRetainRole,
   TRoleInput
 } from "@app/domains/platform/access-control/ce/module";
+import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
@@ -45,6 +46,7 @@ type TPkiResourceAccessServiceFactoryDep = {
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
   userDAL: Pick<TUserDALFactory, "find">;
   identityDAL: Pick<TIdentityDALFactory, "find">;
+  groupDAL: Pick<TGroupDALFactory, "find">;
 };
 
 export interface TPkiResourceAccessService {
@@ -61,6 +63,7 @@ export interface TPkiResourceAccessService {
       resourceId: string;
       userIds?: string[];
       identityIds?: string[];
+      groupIds?: string[];
     },
     tx: Knex
   ): Promise<void>;
@@ -70,12 +73,15 @@ export interface TPkiResourceAccessService {
   ): Promise<void>;
 }
 
-const BUILTIN_PKI_RESOURCE_ROLES: readonly string[] = [PkiResourceRole.Edit, PkiResourceRole.FullAccess];
+const BUILTIN_PKI_RESOURCE_ROLES: readonly string[] = [
+  ResourceMembershipRole.Operator,
+  ResourceMembershipRole.Admin
+];
 
-const LAST_FULL_ACCESS_REFUSAL = (resourceType: TPkiManagedResourceType) =>
-  `At least one permanent Full Access holder must remain on this ${PKI_RESOURCE_LABELS[resourceType].singular}.`;
+const LAST_ADMIN_REFUSAL = (resourceType: TPkiManagedResourceType) =>
+  `At least one Admin must remain on this ${PKI_RESOURCE_LABELS[resourceType].singular}.`;
 
-const buildRetainFullAccess = ({
+const buildRetainAdmin = ({
   projectId,
   resourceType,
   resourceId
@@ -84,56 +90,23 @@ const buildRetainFullAccess = ({
   resourceType: TPkiManagedResourceType;
   resourceId: string;
 }): TRetainRole => ({
-  role: PkiResourceRole.FullAccess,
+  role: ResourceMembershipRole.Admin,
   scope: { scope: "resource", projectId, resourceType, resourceId },
   holders: { usersOnly: false, countsUnexpiredTemporary: false },
   enforced: "when-losing-a-holder",
-  refusal: LAST_FULL_ACCESS_REFUSAL(resourceType)
+  refusal: LAST_ADMIN_REFUSAL(resourceType)
 });
 
-const buildRoleInput = ({
-  role,
-  isTemporary = false,
-  temporaryRange,
-  temporaryAccessStartTime
-}: {
-  role: PkiResourceRole;
-  isTemporary?: boolean;
-  temporaryRange?: string;
-  temporaryAccessStartTime?: string;
-}): TRoleInput => {
-  if (role === PkiResourceRole.FullAccess && isTemporary) {
-    throw new BadRequestError({
-      message: "Full Access must be permanent. Choose Edit for temporary access."
-    });
-  }
-  if (isTemporary) {
-    if (!temporaryRange) {
-      throw new BadRequestError({
-        message: "Temporary access requires a duration (temporaryRange)."
-      });
-    }
-    const startTime = temporaryAccessStartTime ?? new Date().toISOString();
-    const { endsAt } = TemporaryAccess.window(
-      { temporaryRange, temporaryAccessStartTime: startTime },
-      "Temporary access requires a valid start time and duration."
-    );
-    if (endsAt <= new Date()) {
-      throw new BadRequestError({
-        message: "The temporary access window has already expired."
-      });
-    }
-    return {
-      role,
-      isTemporary: true,
-      temporaryRange,
-      temporaryAccessStartTime: startTime
-    };
-  }
-  return {
-    role,
-    isTemporary: false
-  };
+const toActor = (actorType: PkiResourceMemberKind, actorId: string): Actor => {
+  if (actorType === PkiResourceMemberKind.User) return Actor.user(actorId);
+  if (actorType === PkiResourceMemberKind.Identity) return Actor.identity(actorId);
+  return Actor.group(actorId);
+};
+
+const toMemberKind = (actorType: ActorType): PkiResourceMemberKind => {
+  if (actorType === ActorType.USER) return PkiResourceMemberKind.User;
+  if (actorType === ActorType.IDENTITY) return PkiResourceMemberKind.Identity;
+  return PkiResourceMemberKind.Group;
 };
 
 export const pkiResourceAccessServiceFactory = ({
@@ -143,7 +116,8 @@ export const pkiResourceAccessServiceFactory = ({
   certificatePolicyDAL,
   certificateProfileDAL,
   userDAL,
-  identityDAL
+  identityDAL,
+  groupDAL
 }: TPkiResourceAccessServiceFactoryDep): TPkiResourceAccessService => {
   const $assertResourceExistsInProject = async ({
     resourceType,
@@ -183,10 +157,14 @@ export const pkiResourceAccessServiceFactory = ({
     const identityIds = [
       ...new Set(memberships.filter((m) => m.actor.type === ActorType.IDENTITY).map((m) => m.actor.id))
     ];
+    const groupIds = [
+      ...new Set(memberships.filter((m) => toMemberKind(m.actor.type as ActorType) === PkiResourceMemberKind.Group).map((m) => m.actor.id))
+    ];
 
-    const [users, identities] = await Promise.all([
+    const [users, identities, groups] = await Promise.all([
       userIds.length ? userDAL.find({ $in: { id: userIds } }) : Promise.resolve([]),
-      identityIds.length ? identityDAL.find({ $in: { id: identityIds } }) : Promise.resolve([])
+      identityIds.length ? identityDAL.find({ $in: { id: identityIds } }) : Promise.resolve([]),
+      groupIds.length ? groupDAL.find({ $in: { id: groupIds } }) : Promise.resolve([])
     ]);
 
     const userMap = new Map(
@@ -196,7 +174,8 @@ export const pkiResourceAccessServiceFactory = ({
       })
     );
     const identityMap = new Map(identities.map((i) => [i.id, { name: i.name, authMethod: i.authMethod ?? null }]));
-    return { userMap, identityMap };
+    const groupMap = new Map(groups.map((g) => [g.id, { name: g.name, slug: g.slug }]));
+    return { userMap, identityMap, groupMap };
   };
 
   const $toGrant = (
@@ -204,31 +183,34 @@ export const pkiResourceAccessServiceFactory = ({
     details: {
       userMap: Map<string, { name: string | null; email: string | null; username: string | null }>;
       identityMap: Map<string, { name: string; authMethod: string | null }>;
+      groupMap: Map<string, { name: string; slug: string }>;
     },
     now: Date
   ): TPkiResourceAccessGrant | null => {
-    if (!membership.isActive || membership.viaGroupId) return null;
+    if (!membership.isActive) return null;
     const activeRole = membership
       .activeRoles(now)
       .find(
-        (r) => !r.customRoleId && (r.role === PkiResourceRole.FullAccess || r.role === PkiResourceRole.Edit)
+        (r) =>
+          !r.customRoleId &&
+          (r.role === ResourceMembershipRole.Admin || r.role === ResourceMembershipRole.Operator)
       );
     if (!activeRole) return null;
-    const json = activeRole.toJSON();
-    const isUser = membership.actor.type === ActorType.USER;
+    const actorType = toMemberKind(membership.actor.type);
+    let memberDetails: TPkiResourceAccessGrant["details"] = null;
+    if (actorType === PkiResourceMemberKind.User) {
+      memberDetails = details.userMap.get(membership.actor.id) ?? null;
+    } else if (actorType === PkiResourceMemberKind.Identity) {
+      memberDetails = details.identityMap.get(membership.actor.id) ?? null;
+    } else {
+      memberDetails = details.groupMap.get(membership.actor.id) ?? null;
+    }
     return {
       id: membership.id,
-      actorType: isUser ? PkiResourceMemberKind.User : PkiResourceMemberKind.Identity,
+      actorType,
       actorId: membership.actor.id,
-      role: activeRole.role as PkiResourceRole,
-      isTemporary: Boolean(json.isTemporary),
-      temporaryMode: json.temporaryMode ?? null,
-      temporaryRange: json.temporaryRange ?? null,
-      temporaryAccessStartTime: json.temporaryAccessStartTime ?? null,
-      temporaryAccessEndTime: json.temporaryAccessEndTime ?? null,
-      details: isUser
-        ? (details.userMap.get(membership.actor.id) ?? null)
-        : (details.identityMap.get(membership.actor.id) ?? null),
+      role: activeRole.role as TPkiResourceRole,
+      details: memberDetails,
       createdAt: membership.createdAt,
       updatedAt: membership.updatedAt
     };
@@ -268,12 +250,12 @@ export const pkiResourceAccessServiceFactory = ({
       if (grant) grants.push(grant);
     }
 
-    const fullAccessCount = grants.filter((g) => g.role === PkiResourceRole.FullAccess).length;
-    const editCount = grants.filter((g) => g.role === PkiResourceRole.Edit).length;
+    const adminCount = grants.filter((g) => g.role === ResourceMembershipRole.Admin).length;
+    const operatorCount = grants.filter((g) => g.role === ResourceMembershipRole.Operator).length;
 
     return {
-      fullAccessCount,
-      editCount,
+      adminCount,
+      operatorCount,
       callerCapabilities,
       grants
     };
@@ -286,10 +268,7 @@ export const pkiResourceAccessServiceFactory = ({
     resourceId,
     actorType,
     actorId,
-    role,
-    isTemporary,
-    temporaryRange,
-    temporaryAccessStartTime
+    role
   }: TGrantPkiResourceAccessDTO): Promise<TPkiResourceAccessGrant> => {
     await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
 
@@ -302,8 +281,8 @@ export const pkiResourceAccessServiceFactory = ({
       subject: PKI_RESOURCE_PERMISSION_SUB[resourceType]
     });
 
-    const roleInput = buildRoleInput({ role, isTemporary, temporaryRange, temporaryAccessStartTime });
-    const targetActor = actorType === PkiResourceMemberKind.User ? Actor.user(actorId) : Actor.identity(actorId);
+    const roleInput: TRoleInput = { role, isTemporary: false };
+    const targetActor = toActor(actorType, actorId);
     const scope = {
       scope: RESOURCE_SCOPE,
       orgId: actor.org.id,
@@ -312,26 +291,27 @@ export const pkiResourceAccessServiceFactory = ({
       resourceId
     } as const;
 
-    // Check if an existing membership row (including one with an expired temporary role) already exists.
     const existing = await membershipService.getMember(scope, targetActor, { readFrom: ReadFrom.Primary });
     let saved: Membership;
     if (existing) {
-      const orgAccess = await membershipService.findEffectiveOrgMembership({
-        actor: targetActor,
-        orgId: actor.org.id
-      });
-      if (!orgAccess?.isActive) {
-        throw new BadRequestError({
-          message: "The target member is no longer an active member of this organization, so access was not granted."
+      if (actorType !== PkiResourceMemberKind.Group) {
+        const orgAccess = await membershipService.findEffectiveOrgMembership({
+          actor: targetActor,
+          orgId: actor.org.id
         });
+        if (!orgAccess?.isActive) {
+          throw new BadRequestError({
+            message: "The target member is no longer an active member of this organization, so access was not granted."
+          });
+        }
       }
       const res = await membershipService.changeMembership({
         membershipId: existing.id,
         roles: [roleInput],
         builtInRoles: BUILTIN_PKI_RESOURCE_ROLES,
-        plan: { customRoles: false, temporaryAccess: true },
+        plan: { customRoles: false, temporaryAccess: false },
         isActive: true,
-        mustRetainRole: buildRetainFullAccess({ projectId, resourceType, resourceId })
+        mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
       });
       saved = res.membership;
     } else {
@@ -340,7 +320,7 @@ export const pkiResourceAccessServiceFactory = ({
         actors: [targetActor],
         roles: [roleInput],
         builtInRoles: BUILTIN_PKI_RESOURCE_ROLES,
-        plan: { customRoles: false, temporaryAccess: true },
+        plan: { customRoles: false, temporaryAccess: false },
         ifAlreadyMember: "refuse",
         parentAccess: { rootOrgId: actor.org.rootOrgId }
       });
@@ -350,7 +330,7 @@ export const pkiResourceAccessServiceFactory = ({
     const details = await $buildDetailsMap([saved]);
     const grant = $toGrant(saved, details, new Date());
     if (!grant) {
-      throw new BadRequestError({ message: "The temporary access window has already expired." });
+      throw new BadRequestError({ message: "Could not save access grant." });
     }
     return grant;
   };
@@ -361,10 +341,7 @@ export const pkiResourceAccessServiceFactory = ({
     resourceType,
     resourceId,
     membershipId,
-    role,
-    isTemporary,
-    temporaryRange,
-    temporaryAccessStartTime
+    role
   }: TUpdatePkiResourceAccessDTO): Promise<TPkiResourceAccessGrant> => {
     await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
 
@@ -385,23 +362,23 @@ export const pkiResourceAccessServiceFactory = ({
       resourceId
     } as const;
     const existing = await membershipService.getMemberById(membershipId, { readFrom: ReadFrom.Primary });
-    if (!existing || !existing.isInScope(scope) || existing.viaGroupId) {
+    if (!existing || !existing.isInScope(scope)) {
       throw new NotFoundError({ message: `Access grant with ID '${membershipId}' not found.` });
     }
 
-    const roleInput = buildRoleInput({ role, isTemporary, temporaryRange, temporaryAccessStartTime });
+    const roleInput: TRoleInput = { role, isTemporary: false };
     const { membership: saved } = await membershipService.changeMembership({
       membershipId,
       roles: [roleInput],
       builtInRoles: BUILTIN_PKI_RESOURCE_ROLES,
-      plan: { customRoles: false, temporaryAccess: true },
-      mustRetainRole: buildRetainFullAccess({ projectId, resourceType, resourceId })
+      plan: { customRoles: false, temporaryAccess: false },
+      mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
     });
 
     const details = await $buildDetailsMap([saved]);
     const grant = $toGrant(saved, details, new Date());
     if (!grant) {
-      throw new BadRequestError({ message: "The temporary access window has already expired." });
+      throw new BadRequestError({ message: "Could not update access grant." });
     }
     return grant;
   };
@@ -433,32 +410,33 @@ export const pkiResourceAccessServiceFactory = ({
     } as const;
 
     const existing = await membershipService.getMemberById(membershipId, { readFrom: ReadFrom.Primary });
-    if (!existing || !existing.isInScope(scope) || existing.viaGroupId) {
+    if (!existing || !existing.isInScope(scope)) {
       throw new NotFoundError({ message: `Access grant with ID '${membershipId}' not found.` });
     }
 
     await membershipService.removeMembers({
       scope,
       membershipIds: [membershipId],
-      mustRetainRole: buildRetainFullAccess({ projectId, resourceType, resourceId })
+      mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
     });
 
     return { membershipId };
   };
 
   const grantActorsFullAccess: TPkiResourceAccessService["grantActorsFullAccess"] = async (
-    { orgId, projectId, resourceType, resourceId, userIds = [], identityIds = [] },
+    { orgId, projectId, resourceType, resourceId, userIds = [], identityIds = [], groupIds = [] },
     tx
   ) => {
     const actors: Actor[] = [
       ...[...new Set(userIds)].map((id) => Actor.user(id)),
-      ...[...new Set(identityIds)].map((id) => Actor.identity(id))
+      ...[...new Set(identityIds)].map((id) => Actor.identity(id)),
+      ...[...new Set(groupIds)].map((id) => Actor.group(id))
     ];
     if (!actors.length) return;
     await membershipService.within(sealKnexTransaction(tx)).addMembers({
       scope: { scope: RESOURCE_SCOPE, orgId, projectId, resourceType, resourceId },
       actors,
-      roles: [{ role: PkiResourceRole.FullAccess, isTemporary: false }],
+      roles: [{ role: ResourceMembershipRole.Admin, isTemporary: false }],
       customRoleIds: new Map(),
       ifAlreadyMember: "skip"
     });

@@ -1,4 +1,4 @@
-import { PkiResourceRole, ResourceType } from "@app/db/schemas";
+import { ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Grant } from "@app/domains/platform/access-control/ce/module";
 
@@ -12,7 +12,10 @@ describe("PkiResourceRoles", () => {
   test("defines implicit member Read and Product Admin Read+ManageAccess fallback", () => {
     const roles = new PkiResourceRoles(ResourceType.CertificateAuthority);
     expect(roles.projectMemberRules()).toEqual([
-      { action: PkiResourcePermissionActions.Read, subject: PKI_RESOURCE_PERMISSION_SUB[ResourceType.CertificateAuthority] }
+      {
+        action: PkiResourcePermissionActions.Read,
+        subject: PKI_RESOURCE_PERMISSION_SUB[ResourceType.CertificateAuthority]
+      }
     ]);
     expect(roles.projectAdminRules()).toEqual([
       {
@@ -22,18 +25,18 @@ describe("PkiResourceRoles", () => {
     ]);
   });
 
-  test("grants CA-specific Revoke and ManageDeleteProtection only on FullAccess for CertificateAuthority", () => {
+  test("grants CA-specific Revoke and ManageDeleteProtection only on Admin for CertificateAuthority", () => {
     const caRoles = new PkiResourceRoles(ResourceType.CertificateAuthority);
-    const fullAccessGrant = Grant.restore({ slug: PkiResourceRole.FullAccess });
-    const editGrant = Grant.restore({ slug: PkiResourceRole.Edit });
+    const adminGrant = Grant.restore({ slug: ResourceMembershipRole.Admin });
+    const operatorGrant = Grant.restore({ slug: ResourceMembershipRole.Operator });
 
-    expect(caRoles.rulesFor(editGrant)).toEqual([
+    expect(caRoles.rulesFor(operatorGrant)).toEqual([
       {
         action: [PkiResourcePermissionActions.Read, PkiResourcePermissionActions.Edit],
         subject: PKI_RESOURCE_PERMISSION_SUB[ResourceType.CertificateAuthority]
       }
     ]);
-    expect(caRoles.rulesFor(fullAccessGrant)[0]?.action).toEqual(
+    expect(caRoles.rulesFor(adminGrant)[0]?.action).toEqual(
       expect.arrayContaining([
         PkiResourcePermissionActions.Delete,
         PkiResourcePermissionActions.ManageAccess,
@@ -43,7 +46,7 @@ describe("PkiResourceRoles", () => {
     );
 
     const policyRoles = new PkiResourceRoles(ResourceType.CertificatePolicy);
-    expect(policyRoles.rulesFor(fullAccessGrant)[0]?.action).not.toContain(PkiResourcePermissionActions.Revoke);
+    expect(policyRoles.rulesFor(adminGrant)[0]?.action).not.toContain(PkiResourcePermissionActions.Revoke);
   });
 
   test("rejects custom roles and unknown built-in roles", () => {
@@ -51,7 +54,7 @@ describe("PkiResourceRoles", () => {
     const customGrant = Grant.custom([]);
     expect(() => roles.rulesFor(customGrant)).toThrow(RuleViolationError);
 
-    const unknownGrant = Grant.restore({ slug: "operator" });
+    const unknownGrant = Grant.restore({ slug: "auditor" });
     expect(() => roles.rulesFor(unknownGrant)).toThrow(EntityNotFoundError);
   });
 });

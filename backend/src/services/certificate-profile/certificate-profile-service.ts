@@ -555,7 +555,7 @@ export const certificateProfileServiceFactory = ({
       ) {
         const caLabel = ca?.name ?? caId;
         throw new ForbiddenRequestError({
-          message: `You need Edit or Full Access on certificate authority '${caLabel}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${caLabel}'.`
+          message: `You need Admin or Operator access on certificate authority '${caLabel}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${caLabel}'.`
         });
       }
     }
@@ -576,7 +576,7 @@ export const certificateProfileServiceFactory = ({
         })
       ) {
         throw new ForbiddenRequestError({
-          message: `You need Edit or Full Access on certificate policy '${policy.name}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${policy.name}'.`
+          message: `You need Admin or Operator access on certificate policy '${policy.name}' to use it in a certificate profile. Request access or add yourself through Manage Access on '${policy.name}'.`
         });
       }
     }

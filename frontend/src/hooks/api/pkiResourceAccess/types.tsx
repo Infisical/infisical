@@ -5,29 +5,26 @@ export enum PkiResourceType {
 }
 
 export enum PkiResourceRole {
-  Edit = "edit",
-  FullAccess = "full-access"
+  Admin = "admin",
+  Operator = "operator"
 }
 
 export enum PkiResourceMemberKind {
   User = "user",
-  Identity = "identity"
+  Identity = "identity",
+  Group = "group"
 }
 
 export type TPkiResourceMemberDetails =
   | { name: string | null; email: string | null; username: string | null }
-  | { name: string; authMethod: string | null };
+  | { name: string; authMethod: string | null }
+  | { name: string; slug: string };
 
 export type TPkiResourceAccessGrant = {
   id: string;
   actorType: PkiResourceMemberKind;
   actorId: string;
   role: PkiResourceRole;
-  isTemporary: boolean;
-  temporaryMode: string | null;
-  temporaryRange: string | null;
-  temporaryAccessStartTime: string | null;
-  temporaryAccessEndTime: string | null;
   details: TPkiResourceMemberDetails | null;
   createdAt: string;
   updatedAt: string;
@@ -42,12 +39,12 @@ export type TPkiResourceCallerCapabilities = {
   canManageAccess: boolean;
   isProjectAdmin: boolean;
   isImplicitAdmin: boolean;
-  tier: "read" | "edit" | "full-access";
+  role: "read" | "operator" | "admin";
 };
 
 export type TPkiResourceAccessSummary = {
-  fullAccessCount: number;
-  editCount: number;
+  adminCount: number;
+  operatorCount: number;
   callerCapabilities: TPkiResourceCallerCapabilities;
   grants: TPkiResourceAccessGrant[];
 };
@@ -58,9 +55,6 @@ export type TGrantPkiResourceAccessDTO = {
   actorType: PkiResourceMemberKind;
   actorId: string;
   role: PkiResourceRole;
-  isTemporary?: boolean;
-  temporaryRange?: string;
-  temporaryAccessStartTime?: string;
 };
 
 export type TUpdatePkiResourceAccessDTO = {
@@ -68,9 +62,6 @@ export type TUpdatePkiResourceAccessDTO = {
   resourceId: string;
   membershipId: string;
   role: PkiResourceRole;
-  isTemporary?: boolean;
-  temporaryRange?: string;
-  temporaryAccessStartTime?: string;
 };
 
 export type TRevokePkiResourceAccessDTO = {

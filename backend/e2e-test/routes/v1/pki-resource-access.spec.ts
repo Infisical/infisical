@@ -1,4 +1,4 @@
-import { OrgMembershipRole, PkiResourceRole, ProjectMembershipRole } from "@app/db/schemas";
+import { OrgMembershipRole, ProjectMembershipRole, ResourceMembershipRole } from "@app/db/schemas";
 import { CaStatus, InternalCaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { EnrollmentType, IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
@@ -91,7 +91,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     return (JSON.parse(res.payload) as { certificatePolicy: { id: string; name: string } }).certificatePolicy;
   };
 
-  test("enforces creator Full Access, member implicit Read, Edit vs Full Access tiers, last-holder lock, and unowned Product Admin self-grant", async () => {
+  test("enforces creator Admin, member implicit Read, Operator vs Admin roles, last-Admin lock, and unowned Product Admin self-grant", async () => {
     const member = await createProjectMemberUser({
       label: "member",
       orgId,
@@ -102,7 +102,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
 
     const ca = await createInternalCa("pki618-root-ca", InternalCaType.ROOT, creatorToken);
 
-    // 1. Creator starts as sole permanent Full Access holder.
+    // 1. Creator starts as sole Admin.
     const creatorAccessRes = await testServer.inject({
       method: "GET",
       url: `/api/v1/cert-manager/ca/${ca.id}/access?projectId=${projectId}`,
@@ -110,13 +110,13 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     });
     expect(creatorAccessRes.statusCode).toBe(200);
     const creatorAccess = JSON.parse(creatorAccessRes.payload) as {
-      fullAccessCount: number;
-      editCount: number;
-      callerCapabilities: { canEdit: boolean; canDelete: boolean; canManageAccess: boolean; tier: string };
+      adminCount: number;
+      operatorCount: number;
+      callerCapabilities: { canEdit: boolean; canDelete: boolean; canManageAccess: boolean; role: string };
       grants: { id: string; role: string }[];
     };
-    expect(creatorAccess.fullAccessCount).toBe(1);
-    expect(creatorAccess.callerCapabilities.tier).toBe("full-access");
+    expect(creatorAccess.adminCount).toBe(1);
+    expect(creatorAccess.callerCapabilities.role).toBe("admin");
 
     // 2. Member has implicit Read, cannot edit, cannot manage access.
     const memberRead = await testServer.inject({
@@ -134,7 +134,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     });
     expect(memberEditDenied.statusCode).toBe(403);
 
-    // 3. Unowned Product Admin cannot edit until granting themselves access via Manage Access.
+    // 3. Unowned Product Admin cannot edit until adding themselves via Manage Access.
     const adminEditDenied = await testServer.inject({
       method: "PATCH",
       url: `/api/v1/cert-manager/ca/internal/${ca.id}`,
@@ -143,37 +143,21 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     });
     expect(adminEditDenied.statusCode).toBe(403);
 
-    // 4. Unowned Product Admin can grant temporary Edit to member, and rejects temporary Full Access.
-    const tempFullAccessDenied = await testServer.inject({
+    // 4. Unowned Product Admin can grant Operator to member.
+    const grantOperatorRes = await testServer.inject({
       method: "POST",
       url: `/api/v1/cert-manager/ca/${ca.id}/access`,
       headers: { authorization: `Bearer ${otherAdmin.token}` },
       body: {
         actorType: PkiResourceMemberKind.User,
         actorId: member.userId,
-        role: PkiResourceRole.FullAccess,
-        isTemporary: true,
-        temporaryRange: "1h"
+        role: ResourceMembershipRole.Operator
       }
     });
-    expect(tempFullAccessDenied.statusCode).toBe(400);
+    expect(grantOperatorRes.statusCode).toBe(200);
+    const operatorGrantId = (JSON.parse(grantOperatorRes.payload) as { grant: { id: string } }).grant.id;
 
-    const grantEditRes = await testServer.inject({
-      method: "POST",
-      url: `/api/v1/cert-manager/ca/${ca.id}/access`,
-      headers: { authorization: `Bearer ${otherAdmin.token}` },
-      body: {
-        actorType: PkiResourceMemberKind.User,
-        actorId: member.userId,
-        role: PkiResourceRole.Edit,
-        isTemporary: true,
-        temporaryRange: "1h"
-      }
-    });
-    expect(grantEditRes.statusCode).toBe(200);
-    const editGrantId = (JSON.parse(grantEditRes.payload) as { grant: { id: string } }).grant.id;
-
-    // 5. Member with Edit can update CA status, but cannot toggle delete protection or delete CA.
+    // 5. Operator can update CA status, but cannot toggle delete protection or delete CA.
     const memberEditOk = await testServer.inject({
       method: "PATCH",
       url: `/api/v1/cert-manager/ca/internal/${ca.id}`,
@@ -197,23 +181,23 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     });
     expect(memberDeleteDenied.statusCode).toBe(403);
 
-    // 6. Cannot remove the sole permanent Full Access holder.
-    const soleHolderId = creatorAccess.grants[0].id;
+    // 6. Cannot remove the sole Admin.
+    const soleAdminId = creatorAccess.grants[0].id;
     const removeSoleDenied = await testServer.inject({
       method: "DELETE",
-      url: `/api/v1/cert-manager/ca/${ca.id}/access/${soleHolderId}`,
+      url: `/api/v1/cert-manager/ca/${ca.id}/access/${soleAdminId}`,
       headers: { authorization: `Bearer ${creatorToken}` }
     });
     expect(removeSoleDenied.statusCode).toBe(400);
-    expect(removeSoleDenied.payload).toContain("At least one permanent Full Access holder must remain");
+    expect(removeSoleDenied.payload).toContain("At least one Admin must remain");
 
-    // 7. Revert member to Read works.
-    const revertMember = await testServer.inject({
+    // 7. Removing Operator returns member to default Read.
+    const removeMember = await testServer.inject({
       method: "DELETE",
-      url: `/api/v1/cert-manager/ca/${ca.id}/access/${editGrantId}`,
+      url: `/api/v1/cert-manager/ca/${ca.id}/access/${operatorGrantId}`,
       headers: { authorization: `Bearer ${creatorToken}` }
     });
-    expect(revertMember.statusCode).toBe(200);
+    expect(removeMember.statusCode).toBe(200);
   });
 
   test("enforces cross-entity rules on profile create/edit and generate-intermediate with actionable errors", async () => {
@@ -230,7 +214,6 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     const policyA = await createPolicy("pki618-policy-a", creatorToken);
     const policyB = await createPolicy("pki618-policy-b", creatorToken);
 
-    // Create a profile as creator using parentCa + policyA.
     const createProfileRes = await testServer.inject({
       method: "POST",
       url: "/api/v1/cert-manager/certificate-profiles",
@@ -249,7 +232,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     const profileId = (JSON.parse(createProfileRes.payload) as { certificateProfile: { id: string } })
       .certificateProfile.id;
 
-    // Grant member Edit on the profile ONLY (not on parentCa, otherCa, policyA, or policyB).
+    // Grant member Operator on the profile ONLY.
     await testServer.inject({
       method: "POST",
       url: `/api/v1/cert-manager/certificate-profiles/${profileId}/access`,
@@ -257,11 +240,11 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
       body: {
         actorType: PkiResourceMemberKind.User,
         actorId: member.userId,
-        role: PkiResourceRole.Edit
+        role: ResourceMembershipRole.Operator
       }
     });
 
-    // Editing profile description without changing CA or policy succeeds!
+    // Editing profile description without changing CA or policy succeeds.
     const editUnchangedRes = await testServer.inject({
       method: "PATCH",
       url: `/api/v1/cert-manager/certificate-profiles/${profileId}`,
@@ -270,7 +253,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     });
     expect(editUnchangedRes.statusCode).toBe(200);
 
-    // Creating a profile as an unowned Product Admin targeting otherCa fails with specific error naming otherCa.
+    // Creating a profile as an unowned Product Admin targeting otherCa fails naming otherCa.
     const otherAdmin = await createProjectAdminUser("cross-admin");
     const createProfileCaDenied = await testServer.inject({
       method: "POST",
@@ -289,7 +272,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     expect(createProfileCaDenied.statusCode, createProfileCaDenied.payload).toBe(403);
     expect(createProfileCaDenied.payload).toContain(otherCa.name);
 
-    // Grant otherAdmin Edit on otherCa ONLY; creating profile with policyB fails naming policyB.
+    // Grant otherAdmin Operator on otherCa ONLY; creating profile with policyB fails naming policyB.
     await testServer.inject({
       method: "POST",
       url: `/api/v1/cert-manager/ca/${otherCa.id}/access`,
@@ -297,7 +280,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
       body: {
         actorType: PkiResourceMemberKind.User,
         actorId: otherAdmin.userId,
-        role: PkiResourceRole.Edit
+        role: ResourceMembershipRole.Operator
       }
     });
     const createProfilePolicyDenied = await testServer.inject({
@@ -317,7 +300,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     expect(createProfilePolicyDenied.statusCode, createProfilePolicyDenied.payload).toBe(403);
     expect(createProfilePolicyDenied.payload).toContain(policyB.name);
 
-    // Grant member Edit on interCa ONLY, then try generate-intermediate with parentCa: must name parentCa.
+    // Grant member Operator on interCa ONLY, then try generate-intermediate with parentCa: must name parentCa.
     await testServer.inject({
       method: "POST",
       url: `/api/v1/cert-manager/ca/${interCa.id}/access`,
@@ -325,7 +308,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
       body: {
         actorType: PkiResourceMemberKind.User,
         actorId: member.userId,
-        role: PkiResourceRole.Edit
+        role: ResourceMembershipRole.Operator
       }
     });
 
@@ -343,7 +326,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     expect(genInterDenied.statusCode, genInterDenied.payload).toBe(403);
     expect(genInterDenied.payload).toContain(parentCa.name);
 
-    // Filtered list endpoints (?editableOnly=true) return only CAs/policies member has Edit or Full Access on.
+    // Filtered list endpoints (?editableOnly=true) return only CAs/policies member has Admin or Operator on.
     const editableCasRes = await testServer.inject({
       method: "GET",
       url: `/api/v1/cert-manager/ca?projectId=${projectId}&editableOnly=true`,

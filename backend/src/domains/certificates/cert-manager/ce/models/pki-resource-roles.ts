@@ -1,6 +1,6 @@
 import { AbilityBuilder, createMongoAbility, MongoAbility } from "@casl/ability";
 
-import { PkiResourceRole, ResourceType } from "@app/db/schemas";
+import { ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Grant, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import { TResourceRoles } from "@app/domains/platform/projects/ce/module";
@@ -29,6 +29,8 @@ export type TPkiManagedResourceType =
   | ResourceType.CertificatePolicy
   | ResourceType.CertificateProfile;
 
+export type TPkiResourceRole = ResourceMembershipRole.Admin | ResourceMembershipRole.Operator;
+
 export const PKI_RESOURCE_PERMISSION_SUB: Record<TPkiManagedResourceType, PkiResourcePermissionSub> = {
   [ResourceType.CertificateAuthority]: PkiResourcePermissionSub.CertificateAuthority,
   [ResourceType.CertificatePolicy]: PkiResourcePermissionSub.CertificatePolicy,
@@ -41,13 +43,13 @@ const buildMemberReadRules = (subject: PkiResourcePermissionSub): TPkiResourceRu
   return rules;
 };
 
-const buildEditRules = (subject: PkiResourcePermissionSub): TPkiResourceRule[] => {
+const buildOperatorRules = (subject: PkiResourcePermissionSub): TPkiResourceRule[] => {
   const { can, rules } = new AbilityBuilder<MongoAbility<PkiResourcePermissionSet>>(createMongoAbility);
   can([PkiResourcePermissionActions.Read, PkiResourcePermissionActions.Edit], subject);
   return rules;
 };
 
-const buildFullAccessRules = (resourceType: TPkiManagedResourceType): TPkiResourceRule[] => {
+const buildAdminRules = (resourceType: TPkiManagedResourceType): TPkiResourceRule[] => {
   const subject = PKI_RESOURCE_PERMISSION_SUB[resourceType];
   const { can, rules } = new AbilityBuilder<MongoAbility<PkiResourcePermissionSet>>(createMongoAbility);
   const actions: PkiResourcePermissionActions[] = [
@@ -63,8 +65,8 @@ const buildFullAccessRules = (resourceType: TPkiManagedResourceType): TPkiResour
   return rules;
 };
 
-// Product Admins can always view and open Manage Access (so they can grant themselves Edit or Full Access),
-// but do not receive implicit Edit/Delete/Revoke on items they hold no direct grant on.
+// Product Admins can always view and open Manage Access (so they can add themselves as Admin or Operator),
+// but do not receive implicit Edit/Delete/Revoke on items they hold no grant on.
 const buildProjectAdminFallbackRules = (subject: PkiResourcePermissionSub): TPkiResourceRule[] => {
   const { can, rules } = new AbilityBuilder<MongoAbility<PkiResourcePermissionSet>>(createMongoAbility);
   can([PkiResourcePermissionActions.Read, PkiResourcePermissionActions.ManageAccess], subject);
@@ -81,8 +83,8 @@ export class PkiResourceRoles implements TResourceRoles<PkiResourcePermissionSet
   constructor(readonly resourceType: TPkiManagedResourceType) {
     const subject = PKI_RESOURCE_PERMISSION_SUB[resourceType];
     this.builtInRoles = new Map<string, TPkiResourceRule[]>([
-      [PkiResourceRole.Edit, buildEditRules(subject)],
-      [PkiResourceRole.FullAccess, buildFullAccessRules(resourceType)]
+      [ResourceMembershipRole.Operator, buildOperatorRules(subject)],
+      [ResourceMembershipRole.Admin, buildAdminRules(resourceType)]
     ]);
     this.adminRules = buildProjectAdminFallbackRules(subject);
     this.memberRules = buildMemberReadRules(subject);

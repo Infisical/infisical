@@ -1,5 +1,5 @@
 category: breaking
 impactLevel: medium
-title: Certificate Authorities, Policies, and Profiles require per-resource access grants
-description: Certificate Manager Product Admins no longer receive implicit Edit or Full Access on Certificate Authorities, Certificate Policies, and Certificate Profiles they do not hold a grant on. Existing active direct Product Admins (users and machine identities) are backfilled with permanent Full Access on existing items during the migration, while group-inherited admins, temporary admins, and newly added Product Admins or Terraform machine identities start with implicit Read access.
-action: After upgrading, grant Edit or Full Access through Manage Access (or the resource access API) to any newly added Product Admins, group-inherited admins, or Terraform machine identities that need to modify existing Certificate Authorities, Policies, or Profiles.
+title: Certificate Authorities, Policies, and Profiles require per-resource Admin or Operator access
+description: Certificate Manager Product Admins no longer receive implicit Admin or Operator access on Certificate Authorities, Certificate Policies, and Certificate Profiles they do not hold a role on. Existing active Product Admins (users, machine identities, and groups) are backfilled as Admins on existing items during the migration, while newly added Product Admins or Terraform machine identities start with default Read access.
+action: After upgrading, assign Admin or Operator access through Manage Access (or the resource access API) to any newly added Product Admins or Terraform machine identities that need to modify existing Certificate Authorities, Policies, or Profiles.

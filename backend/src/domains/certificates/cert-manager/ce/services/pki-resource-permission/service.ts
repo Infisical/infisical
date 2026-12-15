@@ -1,4 +1,4 @@
-import { PkiResourceRole, ProjectType, ResourceType } from "@app/db/schemas";
+import { ProjectType, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
@@ -33,7 +33,7 @@ export type TPkiResourcePermissionService = {
     input: TGetPkiResourcePermissionInput,
     options?: TReadOptions
   ): Promise<ProjectResourcePermission<PkiResourcePermissionSet>>;
-  getEditableResourceIds(input: TGetEditableResourceIdsInput, options?: TReadOptions): Promise<Set<string>>;
+  getEditableResourceIds(input: TGetEditableResourceIdsInput): Promise<Set<string>>;
   getCallerCapabilities(
     input: TGetPkiResourcePermissionInput,
     options?: TReadOptions
@@ -46,7 +46,7 @@ export type TPkiResourcePermissionService = {
     canManageAccess: boolean;
     isProjectAdmin: boolean;
     isImplicitAdmin: boolean;
-    tier: "read" | "edit" | "full-access";
+    role: "read" | "operator" | "admin";
   }>;
 };
 
@@ -92,10 +92,14 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
     const now = new Date();
     const editableIds = new Set<string>();
     for (const membership of memberships) {
-      if (!membership.isActive || !membership.resourceId || membership.viaGroupId) continue;
+      if (!membership.isActive || !membership.resourceId) continue;
       const hasEditableRole = membership
         .activeRoles(now)
-        .some((r) => !r.customRoleId && (r.role === PkiResourceRole.Edit || r.role === PkiResourceRole.FullAccess));
+        .some(
+          (r) =>
+            !r.customRoleId &&
+            (r.role === ResourceMembershipRole.Operator || r.role === ResourceMembershipRole.Admin)
+        );
       if (hasEditableRole) {
         editableIds.add(membership.resourceId);
       }
@@ -115,10 +119,10 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
       subject
     });
     const canManageAccess = permission.can({ action: PkiResourcePermissionActions.ManageAccess, subject });
-    const tier: "read" | "edit" | "full-access" = permission.hasRole({ slug: PkiResourceRole.FullAccess })
-      ? "full-access"
-      : permission.hasRole({ slug: PkiResourceRole.Edit })
-        ? "edit"
+    const role: "read" | "operator" | "admin" = permission.hasRole({ slug: ResourceMembershipRole.Admin })
+      ? "admin"
+      : permission.hasRole({ slug: ResourceMembershipRole.Operator })
+        ? "operator"
         : "read";
 
     return {
@@ -130,7 +134,7 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
       canManageAccess,
       isProjectAdmin: permission.isProjectAdmin,
       isImplicitAdmin: permission.isImplicitAdmin,
-      tier
+      role
     };
   }
 }

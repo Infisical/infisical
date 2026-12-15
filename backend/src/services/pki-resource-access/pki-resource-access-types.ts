@@ -1,34 +1,34 @@
-import { PkiResourceRole, ResourceType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
+import type {
+  TPkiManagedResourceType,
+  TPkiResourceRole
+} from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TPkiManagedResourceType } from "@app/domains/certificates/cert-manager/ce/module";
 
 export enum PkiResourceMemberKind {
   User = "user",
-  Identity = "identity"
+  Identity = "identity",
+  Group = "group"
 }
 
 export type TPkiResourceMemberDetails =
   | { name: string | null; email: string | null; username: string | null }
-  | { name: string; authMethod: string | null };
+  | { name: string; authMethod: string | null }
+  | { name: string; slug: string };
 
 export type TPkiResourceAccessGrant = {
   id: string;
   actorType: PkiResourceMemberKind;
   actorId: string;
-  role: PkiResourceRole;
-  isTemporary: boolean;
-  temporaryMode: string | null;
-  temporaryRange: string | null;
-  temporaryAccessStartTime: Date | null;
-  temporaryAccessEndTime: Date | null;
+  role: TPkiResourceRole;
   details: TPkiResourceMemberDetails | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
 export type TPkiResourceAccessSummary = {
-  fullAccessCount: number;
-  editCount: number;
+  adminCount: number;
+  operatorCount: number;
   callerCapabilities: {
     canRead: boolean;
     canEdit: boolean;
@@ -38,7 +38,7 @@ export type TPkiResourceAccessSummary = {
     canManageAccess: boolean;
     isProjectAdmin: boolean;
     isImplicitAdmin: boolean;
-    tier: "read" | "edit" | "full-access";
+    role: "read" | "operator" | "admin";
   };
   grants: TPkiResourceAccessGrant[];
 };
@@ -57,10 +57,7 @@ export type TGrantPkiResourceAccessDTO = {
   resourceId: string;
   actorType: PkiResourceMemberKind;
   actorId: string;
-  role: PkiResourceRole;
-  isTemporary?: boolean;
-  temporaryRange?: string;
-  temporaryAccessStartTime?: string;
+  role: TPkiResourceRole;
 };
 
 export type TUpdatePkiResourceAccessDTO = {
@@ -69,10 +66,7 @@ export type TUpdatePkiResourceAccessDTO = {
   resourceType: TPkiManagedResourceType;
   resourceId: string;
   membershipId: string;
-  role: PkiResourceRole;
-  isTemporary?: boolean;
-  temporaryRange?: string;
-  temporaryAccessStartTime?: string;
+  role: TPkiResourceRole;
 };
 
 export type TRevokePkiResourceAccessDTO = {

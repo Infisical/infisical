@@ -15,9 +15,8 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
+import { List, ListRow } from "@infisical/cipher/ui/list";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
-import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import {
   Sheet,
@@ -31,6 +30,8 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
 
+import { useUser } from "@app/context";
+import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import {
   PkiResourceMemberKind,
   PkiResourceRole,
@@ -38,10 +39,6 @@ import {
   type TPkiResourceAccessGrant,
   type TPkiResourceAccessSummary
 } from "@app/hooks/api/pkiResourceAccess/types";
-import {
-  formatExpirationTime,
-  formatExpiryFull
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -52,58 +49,50 @@ const RESOURCE_LABEL: Record<PkiResourceType, string> = {
   [PkiResourceType.CertificateProfile]: "certificate profile"
 };
 
-const TIER_OPTIONS: Record<
+const ROLE_OPTIONS: Record<
   PkiResourceType,
   { value: PkiResourceRole; label: string; description: string }[]
 > = {
   [PkiResourceType.CertificateAuthority]: [
     {
-      value: PkiResourceRole.Edit,
-      label: "Edit",
+      value: PkiResourceRole.Operator,
+      label: "Operator",
       description:
         "Edit CA settings and auto-renewal, renew CA certificate, regenerate CRL, sign intermediate CSRs, cross-sign, and select in profiles."
     },
     {
-      value: PkiResourceRole.FullAccess,
-      label: "Full access",
+      value: PkiResourceRole.Admin,
+      label: "Admin",
       description:
-        "Everything in Edit, plus delete CA, toggle deletion protection, CA revocation, and Manage Access. Permanent only."
+        "Everything in Operator, plus delete CA, toggle deletion protection, CA revocation, and Manage access."
     }
   ],
   [PkiResourceType.CertificatePolicy]: [
     {
-      value: PkiResourceRole.Edit,
-      label: "Edit",
+      value: PkiResourceRole.Operator,
+      label: "Operator",
       description:
         "Edit policy rules, SAN, validity, and key constraints, and select this policy in profile pickers."
     },
     {
-      value: PkiResourceRole.FullAccess,
-      label: "Full access",
-      description: "Everything in Edit, plus delete policy and Manage Access. Permanent only."
+      value: PkiResourceRole.Admin,
+      label: "Admin",
+      description: "Everything in Operator, plus delete policy and Manage access."
     }
   ],
   [PkiResourceType.CertificateProfile]: [
     {
-      value: PkiResourceRole.Edit,
-      label: "Edit",
+      value: PkiResourceRole.Operator,
+      label: "Operator",
       description: "Edit profile defaults, enrollment configuration, and rotate ACME EAB secrets."
     },
     {
-      value: PkiResourceRole.FullAccess,
-      label: "Full access",
-      description: "Everything in Edit, plus delete profile and Manage Access. Permanent only."
+      value: PkiResourceRole.Admin,
+      label: "Admin",
+      description: "Everything in Operator, plus delete profile and Manage access."
     }
   ]
 };
-
-const DURATION_PRESETS = [
-  { value: "permanent", label: "Permanent" },
-  { value: "1h", label: "1 hour" },
-  { value: "24h", label: "24 hours" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" }
-];
 
 const grantTitle = (grant: TPkiResourceAccessGrant): string => {
   if (!grant.details) return grant.actorId;
@@ -116,7 +105,26 @@ const grantTitle = (grant: TPkiResourceAccessGrant): string => {
 const grantDescription = (grant: TPkiResourceAccessGrant): string | undefined => {
   if (!grant.details) return undefined;
   if ("email" in grant.details) return grant.details.email ?? grant.details.username ?? undefined;
+  if ("slug" in grant.details) return grant.details.slug;
   return grant.details.authMethod ? `Machine identity · ${grant.details.authMethod}` : "Machine identity";
+};
+
+const actorIconName = (actorType: PkiResourceMemberKind) => {
+  if (actorType === PkiResourceMemberKind.User) return "user" as const;
+  if (actorType === PkiResourceMemberKind.Identity) return "key" as const;
+  return "users" as const;
+};
+
+const actorSingularLabel = (kind: PkiResourceMemberKind) => {
+  if (kind === PkiResourceMemberKind.User) return "user";
+  if (kind === PkiResourceMemberKind.Identity) return "machine identity";
+  return "group";
+};
+
+const actorPluralLabel = (kind: PkiResourceMemberKind) => {
+  if (kind === PkiResourceMemberKind.User) return "users";
+  if (kind === PkiResourceMemberKind.Identity) return "machine identities";
+  return "groups";
 };
 
 export const unownedAdminReason = (
@@ -124,16 +132,16 @@ export const unownedAdminReason = (
   isImplicitAdmin?: boolean
 ): string =>
   isImplicitAdmin
-    ? `Add yourself via Manage Access to change this ${RESOURCE_LABEL[resourceType]}.`
-    : `You need Edit or Full Access on this ${RESOURCE_LABEL[resourceType]}.`;
+    ? `Add yourself as an Admin to change this ${RESOURCE_LABEL[resourceType]}.`
+    : `You need Admin or Operator access on this ${RESOURCE_LABEL[resourceType]}.`;
 
 export const fullAccessRequiredReason = (
   resourceType: PkiResourceType,
   isImplicitAdmin?: boolean
 ): string =>
   isImplicitAdmin
-    ? `Add yourself with Full Access via Manage Access to perform this action on this ${RESOURCE_LABEL[resourceType]}.`
-    : `You need Full Access on this ${RESOURCE_LABEL[resourceType]}.`;
+    ? `Add yourself as an Admin to perform this action on this ${RESOURCE_LABEL[resourceType]}.`
+    : `You need Admin access on this ${RESOURCE_LABEL[resourceType]}.`;
 
 const ManageResourceAccessSheet = ({
   open,
@@ -160,19 +168,29 @@ const ManageResourceAccessSheet = ({
 
   const { data: orgUsers = [] } = accessAdapter.useOrgUsers(orgId, { enabled: open });
   const { data: orgIdentitiesData } = accessAdapter.useSearchOrgIdentities(
-    { organizationId: orgId, limit: 200, offset: 0 },
+    {
+      orgId,
+      offset: 0,
+      limit: 200,
+      scope: [SearchIdentitiesScope.OrganizationScope],
+      search: {}
+    },
     { enabled: open }
   );
+  const { data: orgGroupsData } = accessAdapter.useOrgGroups({
+    organizationId: orgId,
+    limit: 200,
+    offset: 0
+  });
 
   const [tab, setTab] = useState<PkiResourceMemberKind>(PkiResourceMemberKind.User);
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState("");
-  const [newRole, setNewRole] = useState<PkiResourceRole>(PkiResourceRole.Edit);
-  const [newDuration, setNewDuration] = useState("permanent");
+  const [newRole, setNewRole] = useState<PkiResourceRole>(PkiResourceRole.Operator);
 
   const canManage = summary.callerCapabilities.canManageAccess;
-  const tierOptions = TIER_OPTIONS[resourceType];
+  const roleOptions = ROLE_OPTIONS[resourceType];
 
   const existingActorIds = useMemo(
     () => new Set(summary.grants.filter((g) => g.actorType === tab).map((g) => g.actorId)),
@@ -192,15 +210,25 @@ const ManageResourceAccessSheet = ({
           };
         });
     }
-    const identities = orgIdentitiesData?.identityMemberships ?? [];
-    return identities
-      .filter((m) => m.identity?.id && !existingActorIds.has(m.identity.id))
-      .map((m) => ({
-        value: m.identity.id,
-        label: m.identity.name,
-        description: m.identity.authMethods?.join(", ") || "Machine identity"
+    if (tab === PkiResourceMemberKind.Identity) {
+      const identities = orgIdentitiesData?.identities ?? [];
+      return identities
+        .filter((m) => m.identity?.id && !existingActorIds.has(m.identity.id))
+        .map((m) => ({
+          value: m.identity.id,
+          label: m.identity.name,
+          description: m.identity.authMethods?.join(", ") || "Machine identity"
+        }));
+    }
+    const groups = orgGroupsData?.groups ?? [];
+    return groups
+      .filter((g) => g.id && !existingActorIds.has(g.id))
+      .map((g) => ({
+        value: g.id,
+        label: g.name,
+        description: g.slug
       }));
-  }, [tab, orgUsers, orgIdentitiesData, existingActorIds]);
+  }, [tab, orgUsers, orgIdentitiesData, orgGroupsData, existingActorIds]);
 
   const filteredGrants = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -215,21 +243,17 @@ const ManageResourceAccessSheet = ({
 
   const handleGrant = async () => {
     if (!selectedActorId) return;
-    const isTemporary = newRole === PkiResourceRole.Edit && newDuration !== "permanent";
     try {
       await grantMutation.mutateAsync({
         resourceType,
         resourceId,
         actorType: tab,
         actorId: selectedActorId,
-        role: newRole,
-        isTemporary,
-        ...(isTemporary ? { temporaryRange: newDuration } : {})
+        role: newRole
       });
       saved("Access granted");
       setSelectedActorId("");
-      setNewRole(PkiResourceRole.Edit);
-      setNewDuration("permanent");
+      setNewRole(PkiResourceRole.Operator);
       setAdding(false);
     } catch (error) {
       failed(error, "Could not grant access");
@@ -242,31 +266,33 @@ const ManageResourceAccessSheet = ({
         resourceType,
         resourceId,
         membershipId: grant.id,
-        role,
-        isTemporary: false
+        role
       });
-      saved("Access updated");
+      saved("Role updated");
     } catch (error) {
-      failed(error, "Could not update access");
+      failed(error, "Could not update role");
     }
   };
 
-  const handleRevoke = async (grant: TPkiResourceAccessGrant) => {
+  const handleRemove = async (grant: TPkiResourceAccessGrant) => {
     try {
       await revokeMutation.mutateAsync({
         resourceType,
         resourceId,
         membershipId: grant.id
       });
-      saved("Reverted to implicit Read access");
+      saved("Removed role");
     } catch (error) {
-      failed(error, "Could not revert access");
+      failed(error, "Could not remove role");
     }
   };
 
   const userCount = summary.grants.filter((g) => g.actorType === PkiResourceMemberKind.User).length;
   const identityCount = summary.grants.filter(
     (g) => g.actorType === PkiResourceMemberKind.Identity
+  ).length;
+  const groupCount = summary.grants.filter(
+    (g) => g.actorType === PkiResourceMemberKind.Group
   ).length;
 
   return (
@@ -275,8 +301,8 @@ const ManageResourceAccessSheet = ({
         <SheetHeader>
           <SheetTitle>Manage access</SheetTitle>
           <SheetDescription>
-            {resourceName} · All Certificate Manager members have implicit Read access. Add Edit or
-            Full Access overrides below.
+            {resourceName} · All Certificate Manager members have Read access by default. Assign
+            Admin or Operator roles below.
           </SheetDescription>
         </SheetHeader>
         <SheetBody>
@@ -294,44 +320,47 @@ const ManageResourceAccessSheet = ({
                     Users ({userCount})
                   </TabsTrigger>
                   <TabsTrigger value={PkiResourceMemberKind.Identity}>
-                    Machine identities ({identityCount})
+                    Identities ({identityCount})
+                  </TabsTrigger>
+                  <TabsTrigger value={PkiResourceMemberKind.Group}>
+                    Groups ({groupCount})
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
               {canManage && !adding && (
                 <Button variant="primary" size="sm" icon="plus" onClick={() => setAdding(true)}>
-                  Grant access
+                  Add member
                 </Button>
               )}
             </Inline>
 
             {adding && canManage && (
-              <Card variant="framed" title={`Grant ${tab === PkiResourceMemberKind.User ? "user" : "machine identity"} access`}>
+              <Card variant="framed" title={`Add ${actorSingularLabel(tab)}`}>
                 <Stack gap={16}>
-                  <Field label={tab === PkiResourceMemberKind.User ? "User" : "Machine identity"}>
+                  <Field
+                    label={
+                      tab === PkiResourceMemberKind.User
+                        ? "User"
+                        : tab === PkiResourceMemberKind.Identity
+                          ? "Machine identity"
+                          : "Group"
+                    }
+                  >
                     <Combobox
-                      label={tab === PkiResourceMemberKind.User ? "User" : "Machine identity"}
-                      placeholder={
-                        tab === PkiResourceMemberKind.User
-                          ? "Select a user..."
-                          : "Select a machine identity..."
-                      }
+                      label={actorSingularLabel(tab)}
+                      placeholder={`Select a ${actorSingularLabel(tab)}...`}
                       options={candidateOptions}
                       value={selectedActorId}
                       onChange={setSelectedActorId}
                     />
                   </Field>
-                  <Field label="Access tier">
+                  <Field label="Role">
                     <RadioGroup
-                      aria-label="Access tier"
+                      aria-label="Role"
                       value={newRole}
-                      onValueChange={(next) => {
-                        const role = next as PkiResourceRole;
-                        setNewRole(role);
-                        if (role === PkiResourceRole.FullAccess) setNewDuration("permanent");
-                      }}
+                      onValueChange={(next) => setNewRole(next as PkiResourceRole)}
                     >
-                      {tierOptions.map((option) => (
+                      {roleOptions.map((option) => (
                         <RadioGroupCard
                           key={option.value}
                           value={option.value}
@@ -341,19 +370,6 @@ const ManageResourceAccessSheet = ({
                       ))}
                     </RadioGroup>
                   </Field>
-                  {newRole === PkiResourceRole.Edit && (
-                    <Field
-                      label="Duration"
-                      description="Temporary access is supported for Edit. Full Access is permanent only."
-                    >
-                      <Select
-                        aria-label="Duration"
-                        value={newDuration}
-                        options={DURATION_PRESETS}
-                        onValueChange={(val) => val && setNewDuration(val)}
-                      />
-                    </Field>
-                  )}
                   <Inline justify="end" gap={8}>
                     <Button
                       variant="outline"
@@ -371,7 +387,7 @@ const ManageResourceAccessSheet = ({
                       disabled={!selectedActorId || grantMutation.isPending}
                       onClick={handleGrant}
                     >
-                      Save grant
+                      Save
                     </Button>
                   </Inline>
                 </Stack>
@@ -379,8 +395,8 @@ const ManageResourceAccessSheet = ({
             )}
 
             <Input
-              aria-label="Search access overrides"
-              placeholder={`Search ${tab === PkiResourceMemberKind.User ? "users" : "machine identities"}...`}
+              aria-label="Search members"
+              placeholder={`Search ${actorPluralLabel(tab)}...`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -391,51 +407,34 @@ const ManageResourceAccessSheet = ({
                 icon="users"
                 title={
                   search.trim()
-                    ? "No matching access overrides"
-                    : `No ${tab === PkiResourceMemberKind.User ? "user" : "machine identity"} overrides`
+                    ? `No matching ${actorPluralLabel(tab)}`
+                    : `No ${actorPluralLabel(tab)} assigned`
                 }
-                description="All Certificate Manager members still have implicit Read access."
+                description="All Certificate Manager members still have Read access by default."
               />
             ) : (
-              <List aria-label="Resource access overrides">
+              <List aria-label="Resource access members">
                 {filteredGrants.map((grant) => {
-                  const isSoleFullAccess =
-                    grant.role === PkiResourceRole.FullAccess &&
-                    !grant.isTemporary &&
-                    summary.fullAccessCount <= 1;
-                  const soleReason = isSoleFullAccess
-                    ? `At least one permanent Full Access holder must remain on this ${RESOURCE_LABEL[resourceType]}.`
+                  const isSoleAdmin =
+                    grant.role === PkiResourceRole.Admin && summary.adminCount <= 1;
+                  const soleReason = isSoleAdmin
+                    ? `At least one Admin must remain on this ${RESOURCE_LABEL[resourceType]}.`
                     : undefined;
                   return (
                     <ListRow
                       key={grant.id}
                       value={grant.id}
                       label={grantTitle(grant)}
-                      media={
-                        <Icon
-                          name={grant.actorType === PkiResourceMemberKind.User ? "user" : "key"}
-                        />
-                      }
+                      media={<Icon name={actorIconName(grant.actorType)} />}
                       title={grantTitle(grant)}
                       description={grantDescription(grant)}
                       badge={
-                        <Inline gap={4}>
-                          <Badge
-                            size="sm"
-                            tone={grant.role === PkiResourceRole.FullAccess ? "info" : "neutral"}
-                          >
-                            {grant.role === PkiResourceRole.FullAccess ? "Full access" : "Edit"}
-                          </Badge>
-                          {grant.isTemporary && grant.temporaryAccessEndTime && (
-                            <Badge
-                              size="sm"
-                              tone="warn"
-                              title={formatExpiryFull(grant.temporaryAccessEndTime)}
-                            >
-                              {formatExpirationTime(grant.temporaryAccessEndTime)}
-                            </Badge>
-                          )}
-                        </Inline>
+                        <Badge
+                          size="sm"
+                          tone={grant.role === PkiResourceRole.Admin ? "info" : "neutral"}
+                        >
+                          {grant.role === PkiResourceRole.Admin ? "Admin" : "Operator"}
+                        </Badge>
                       }
                       actions={
                         canManage ? (
@@ -446,33 +445,31 @@ const ManageResourceAccessSheet = ({
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              {grant.role !== PkiResourceRole.Edit && (
+                              {grant.role !== PkiResourceRole.Operator && (
                                 <DropdownMenuItem
                                   disabledReason={soleReason}
-                                  onSelect={() => handleRoleChange(grant, PkiResourceRole.Edit)}
+                                  onSelect={() => handleRoleChange(grant, PkiResourceRole.Operator)}
                                 >
                                   <Icon name="pencil" />
-                                  Switch to Edit
+                                  Switch to Operator
                                 </DropdownMenuItem>
                               )}
-                              {grant.role !== PkiResourceRole.FullAccess && (
+                              {grant.role !== PkiResourceRole.Admin && (
                                 <DropdownMenuItem
-                                  onSelect={() =>
-                                    handleRoleChange(grant, PkiResourceRole.FullAccess)
-                                  }
+                                  onSelect={() => handleRoleChange(grant, PkiResourceRole.Admin)}
                                 >
                                   <Icon name="shield" />
-                                  Switch to Full access
+                                  Switch to Admin
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 variant="destructive"
                                 disabledReason={soleReason}
-                                onSelect={() => handleRevoke(grant)}
+                                onSelect={() => handleRemove(grant)}
                               >
-                                <Icon name="undo" />
-                                Revert to Read
+                                <Icon name="trash" />
+                                Remove
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -507,13 +504,32 @@ export const PkiResourceAccessCard = ({
   resourceId: string;
   resourceName: string;
 }) => {
-  const { data: summary, isPending } = useV4Adapter("pkiPolicies").useResourceAccess({
+  const { user } = useUser();
+  const pkiAdapter = useV4Adapter("pkiPolicies");
+  const { data: summary, isPending } = pkiAdapter.useResourceAccess({
     resourceType,
     resourceId
   });
+  const grantMutation = pkiAdapter.useGrantResourceAccess();
   const [open, setOpen] = useState(false);
 
   if (isPending || !summary) return null;
+
+  const handleAddMyselfAsAdmin = async () => {
+    if (!user?.id) return;
+    try {
+      await grantMutation.mutateAsync({
+        resourceType,
+        resourceId,
+        actorType: PkiResourceMemberKind.User,
+        actorId: user.id,
+        role: PkiResourceRole.Admin
+      });
+      saved("Added as Admin");
+    } catch (error) {
+      failed(error, "Could not add yourself as Admin");
+    }
+  };
 
   return (
     <>
@@ -526,21 +542,23 @@ export const PkiResourceAccessCard = ({
           </Button>
         }
       >
-        <Stack gap={8}>
-          <DataList
-            variant="props"
-            density="compact"
-            items={[
-              ["Full access", String(summary.fullAccessCount)],
-              ["Edit overrides", String(summary.editCount)],
-              ["Default", "Read (all members)"]
-            ]}
-          />
-          {summary.callerCapabilities.isImplicitAdmin && (
-            <SmallText muted>
-              You are a Product Admin with Read access. Use Manage access to add yourself before
-              making changes.
-            </SmallText>
+        <Stack gap={12}>
+          <SmallText muted>
+            All Certificate Manager members can view this {RESOURCE_LABEL[resourceType]}. Use
+            Manage access to assign Admin or Operator roles.
+          </SmallText>
+          {summary.callerCapabilities.isImplicitAdmin && user?.id && (
+            <Inline>
+              <Button
+                variant="outline"
+                size="sm"
+                icon="shield"
+                disabled={grantMutation.isPending}
+                onClick={handleAddMyselfAsAdmin}
+              >
+                Add myself as admin
+              </Button>
+            </Inline>
           )}
         </Stack>
       </Card>

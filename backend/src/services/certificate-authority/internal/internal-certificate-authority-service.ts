@@ -1949,7 +1949,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       ca: intermediateCa,
       action: PkiResourcePermissionActions.Edit,
       legacyAction: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-      deniedMessage: `You need Edit or Full Access on intermediate certificate authority '${intermediateCa.name}' to generate its certificate. Request access or add yourself through Manage Access on '${intermediateCa.name}'.`
+      deniedMessage: `You need Admin or Operator access on intermediate certificate authority '${intermediateCa.name}' to generate its certificate. Request access or add yourself through Manage Access on '${intermediateCa.name}'.`
     });
 
     await $assertCaAccess({
@@ -1957,7 +1957,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       ca: parentCa,
       action: PkiResourcePermissionActions.Edit,
       legacyAction: ProjectPermissionCertificateAuthorityActions.SignIntermediate,
-      deniedMessage: `You need Edit or Full Access on parent certificate authority '${parentCa.name}' to sign an intermediate certificate. Request access or add yourself through Manage Access on '${parentCa.name}'.`
+      deniedMessage: `You need Admin or Operator access on parent certificate authority '${parentCa.name}' to sign an intermediate certificate. Request access or add yourself through Manage Access on '${parentCa.name}'.`
     });
 
     await $validatePqcLicense(intermediateCa.internalCa.keyAlgorithm, intermediateCa.projectId);

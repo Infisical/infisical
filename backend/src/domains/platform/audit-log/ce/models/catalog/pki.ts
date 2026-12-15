@@ -1181,8 +1181,6 @@ type GrantPkiResourceAccessEvent = {
     actorType: string;
     actorId: string;
     role: string;
-    isTemporary: boolean;
-    temporaryRange?: string;
   };
 };
 
@@ -1195,8 +1193,6 @@ type UpdatePkiResourceAccessEvent = {
     actorType: string;
     actorId: string;
     role: string;
-    isTemporary: boolean;
-    temporaryRange?: string;
   };
 };
 

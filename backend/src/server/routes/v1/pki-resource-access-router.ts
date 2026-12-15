@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PkiResourceRole, ResourceType } from "@app/db/schemas";
+import { ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { TPkiManagedResourceType } from "@app/domains/certificates/cert-manager/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
@@ -9,16 +9,13 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PkiResourceMemberKind } from "@app/services/pki-resource-access/pki-resource-access-types";
 
+const PkiResourceRoleSchema = z.enum([ResourceMembershipRole.Admin, ResourceMembershipRole.Operator]);
+
 const PkiResourceAccessGrantSchema = z.object({
   id: z.string().uuid(),
   actorType: z.nativeEnum(PkiResourceMemberKind),
   actorId: z.string().uuid(),
-  role: z.nativeEnum(PkiResourceRole),
-  isTemporary: z.boolean(),
-  temporaryMode: z.string().nullable(),
-  temporaryRange: z.string().nullable(),
-  temporaryAccessStartTime: z.date().nullable(),
-  temporaryAccessEndTime: z.date().nullable(),
+  role: PkiResourceRoleSchema,
   details: z
     .union([
       z.object({
@@ -29,6 +26,10 @@ const PkiResourceAccessGrantSchema = z.object({
       z.object({
         name: z.string(),
         authMethod: z.string().nullable()
+      }),
+      z.object({
+        name: z.string(),
+        slug: z.string()
       })
     ])
     .nullable(),
@@ -45,43 +46,19 @@ const PkiResourceCallerCapabilitiesSchema = z.object({
   canManageAccess: z.boolean(),
   isProjectAdmin: z.boolean(),
   isImplicitAdmin: z.boolean(),
-  tier: z.enum(["read", "edit", "full-access"])
+  role: z.enum(["read", "operator", "admin"])
 });
 
 const GrantBodySchema = z.object({
-  actorType: z.nativeEnum(PkiResourceMemberKind).describe("Whether the grantee is a user or machine identity."),
-  actorId: z.string().uuid().describe("The ID of the user or machine identity."),
-  role: z.nativeEnum(PkiResourceRole).describe("The access tier to grant: 'edit' or 'full-access'."),
-  isTemporary: z.boolean().default(false).describe("Whether the grant is temporary (supported for Edit only)."),
-  temporaryRange: z
-    .string()
-    .trim()
-    .min(1)
-    .max(32)
-    .optional()
-    .describe("Relative duration for temporary Edit access (e.g. '1h', '24h', '7d')."),
-  temporaryAccessStartTime: z
-    .string()
-    .datetime()
-    .optional()
-    .describe("ISO 8601 start time for temporary Edit access. Defaults to now.")
+  actorType: z
+    .nativeEnum(PkiResourceMemberKind)
+    .describe("Whether the grantee is a user, machine identity, or group."),
+  actorId: z.string().uuid().describe("The ID of the user, machine identity, or group."),
+  role: PkiResourceRoleSchema.describe("The role to grant: 'admin' or 'operator'.")
 });
 
 const UpdateBodySchema = z.object({
-  role: z.nativeEnum(PkiResourceRole).describe("The updated access tier: 'edit' or 'full-access'."),
-  isTemporary: z.boolean().default(false).describe("Whether the grant is temporary (supported for Edit only)."),
-  temporaryRange: z
-    .string()
-    .trim()
-    .min(1)
-    .max(32)
-    .optional()
-    .describe("Relative duration for temporary Edit access (e.g. '1h', '24h', '7d')."),
-  temporaryAccessStartTime: z
-    .string()
-    .datetime()
-    .optional()
-    .describe("ISO 8601 start time for temporary Edit access. Defaults to now.")
+  role: PkiResourceRoleSchema.describe("The updated role: 'admin' or 'operator'.")
 });
 
 type TRegisterPkiResourceAccessRouterOpts = {
@@ -112,13 +89,13 @@ const registerPkiResourceAccessSubRouter = async (
     schema: {
       hide: false,
       operationId: `list${operationPrefix}Access`,
-      description: `List access overrides and caller capabilities for a ${label}.`,
+      description: `List access roles and caller capabilities for a ${label}.`,
       tags: [tag],
       params: resourceParamsSchema,
       response: {
         200: z.object({
-          fullAccessCount: z.number().int().nonnegative(),
-          editCount: z.number().int().nonnegative(),
+          adminCount: z.number().int().nonnegative(),
+          operatorCount: z.number().int().nonnegative(),
           callerCapabilities: PkiResourceCallerCapabilitiesSchema,
           grants: z.array(PkiResourceAccessGrantSchema)
         })
@@ -143,7 +120,7 @@ const registerPkiResourceAccessSubRouter = async (
     schema: {
       hide: false,
       operationId: `grant${operationPrefix}Access`,
-      description: `Grant Edit or Full Access on a ${label} to a user or machine identity.`,
+      description: `Grant Admin or Operator access on a ${label} to a user, machine identity, or group.`,
       tags: [tag],
       params: resourceParamsSchema,
       body: GrantBodySchema,
@@ -163,10 +140,7 @@ const registerPkiResourceAccessSubRouter = async (
         resourceId,
         actorType: req.body.actorType,
         actorId: req.body.actorId,
-        role: req.body.role,
-        isTemporary: req.body.isTemporary,
-        temporaryRange: req.body.temporaryRange,
-        temporaryAccessStartTime: req.body.temporaryAccessStartTime
+        role: req.body.role
       });
 
       await server.services.auditLog.createAuditLog({
@@ -180,9 +154,7 @@ const registerPkiResourceAccessSubRouter = async (
             membershipId: grant.id,
             actorType: grant.actorType,
             actorId: grant.actorId,
-            role: grant.role,
-            isTemporary: grant.isTemporary,
-            temporaryRange: grant.temporaryRange ?? undefined
+            role: grant.role
           }
         }
       });
@@ -198,7 +170,7 @@ const registerPkiResourceAccessSubRouter = async (
     schema: {
       hide: false,
       operationId: `update${operationPrefix}Access`,
-      description: `Update an existing access grant on a ${label}.`,
+      description: `Update an existing access role on a ${label}.`,
       tags: [tag],
       params: membershipParamsSchema,
       body: UpdateBodySchema,
@@ -218,10 +190,7 @@ const registerPkiResourceAccessSubRouter = async (
         resourceType,
         resourceId,
         membershipId: params.membershipId,
-        role: req.body.role,
-        isTemporary: req.body.isTemporary,
-        temporaryRange: req.body.temporaryRange,
-        temporaryAccessStartTime: req.body.temporaryAccessStartTime
+        role: req.body.role
       });
 
       await server.services.auditLog.createAuditLog({
@@ -235,9 +204,7 @@ const registerPkiResourceAccessSubRouter = async (
             membershipId: grant.id,
             actorType: grant.actorType,
             actorId: grant.actorId,
-            role: grant.role,
-            isTemporary: grant.isTemporary,
-            temporaryRange: grant.temporaryRange ?? undefined
+            role: grant.role
           }
         }
       });
@@ -253,7 +220,7 @@ const registerPkiResourceAccessSubRouter = async (
     schema: {
       hide: false,
       operationId: `revoke${operationPrefix}Access`,
-      description: `Revoke an access override on a ${label}, reverting the member to implicit Read access.`,
+      description: `Remove an Admin or Operator role on a ${label}, returning the member to default Read access.`,
       tags: [tag],
       params: membershipParamsSchema,
       response: {

@@ -2,10 +2,10 @@ import type { Knex } from "knex";
 
 import {
   AccessScope,
-  PkiResourceRole,
   ProjectMembershipRole,
   ProjectType,
   RESOURCE_SCOPE,
+  ResourceMembershipRole,
   ResourceType,
   TableName
 } from "../schemas";
@@ -22,35 +22,45 @@ export async function up(knex: Knex): Promise<void> {
   const projectIds = certManagerProjects.map((p) => p.id);
   const orgByProject = new Map(certManagerProjects.map((p) => [p.id, p.orgId]));
 
-  // Active direct Product Admins (users and machine identities) with a permanent built-in admin role.
-  // Group-inherited and temporary admins are intentionally skipped so dynamic/temporary roles are not
-  // converted into permanent resource grants.
-  const directAdmins = (await knex(TableName.Membership)
+  // Active Product Admins (users, machine identities, and groups) with a permanent built-in admin role.
+  const productAdmins = (await knex(TableName.Membership)
     .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
     .where(`${TableName.Membership}.scope`, AccessScope.Project)
     .whereIn(`${TableName.Membership}.scopeProjectId`, projectIds)
     .where(`${TableName.Membership}.isActive`, true)
-    .whereNull(`${TableName.Membership}.actorGroupId`)
     .where(`${TableName.MembershipRole}.role`, ProjectMembershipRole.Admin)
     .whereNull(`${TableName.MembershipRole}.customRoleId`)
     .where(`${TableName.MembershipRole}.isTemporary`, false)
     .select(
       `${TableName.Membership}.scopeProjectId as projectId`,
       `${TableName.Membership}.actorUserId`,
-      `${TableName.Membership}.actorIdentityId`
-    )) as { projectId: string; actorUserId: string | null; actorIdentityId: string | null }[];
+      `${TableName.Membership}.actorIdentityId`,
+      `${TableName.Membership}.actorGroupId`
+    )) as {
+    projectId: string;
+    actorUserId: string | null;
+    actorIdentityId: string | null;
+    actorGroupId: string | null;
+  }[];
 
-  if (!directAdmins.length) return;
+  if (!productAdmins.length) return;
 
-  const adminsByProject = new Map<string, { actorUserId: string | null; actorIdentityId: string | null }[]>();
+  const adminsByProject = new Map<
+    string,
+    { actorUserId: string | null; actorIdentityId: string | null; actorGroupId: string | null }[]
+  >();
   const seenAdminKeys = new Set<string>();
-  for (const admin of directAdmins) {
-    if (!admin.actorUserId && !admin.actorIdentityId) continue;
-    const key = `${admin.projectId}:${admin.actorUserId ?? ""}:${admin.actorIdentityId ?? ""}`;
+  for (const admin of productAdmins) {
+    if (!admin.actorUserId && !admin.actorIdentityId && !admin.actorGroupId) continue;
+    const key = `${admin.projectId}:${admin.actorUserId ?? ""}:${admin.actorIdentityId ?? ""}:${admin.actorGroupId ?? ""}`;
     if (seenAdminKeys.has(key)) continue;
     seenAdminKeys.add(key);
     const list = adminsByProject.get(admin.projectId) ?? [];
-    list.push({ actorUserId: admin.actorUserId, actorIdentityId: admin.actorIdentityId });
+    list.push({
+      actorUserId: admin.actorUserId,
+      actorIdentityId: admin.actorIdentityId,
+      actorGroupId: admin.actorGroupId
+    });
     adminsByProject.set(admin.projectId, list);
   }
 
@@ -82,7 +92,6 @@ export async function up(knex: Knex): Promise<void> {
 
   if (!resources.length) return;
 
-  // Skip any (resourceType, resourceId, actor) that already has a resource membership row.
   const existingRows = (await knex(TableName.Membership)
     .where("scope", RESOURCE_SCOPE)
     .whereIn("scopeProjectId", projectIds)
@@ -91,16 +100,18 @@ export async function up(knex: Knex): Promise<void> {
       ResourceType.CertificatePolicy,
       ResourceType.CertificateProfile
     ])
-    .select("scopeResourceType", "scopeResourceId", "actorUserId", "actorIdentityId")) as {
+    .select("scopeResourceType", "scopeResourceId", "actorUserId", "actorIdentityId", "actorGroupId")) as {
     scopeResourceType: string;
     scopeResourceId: string;
     actorUserId: string | null;
     actorIdentityId: string | null;
+    actorGroupId: string | null;
   }[];
 
   const existingKeys = new Set(
     existingRows.map(
-      (row) => `${row.scopeResourceType}:${row.scopeResourceId}:${row.actorUserId ?? ""}:${row.actorIdentityId ?? ""}`
+      (row) =>
+        `${row.scopeResourceType}:${row.scopeResourceId}:${row.actorUserId ?? ""}:${row.actorIdentityId ?? ""}:${row.actorGroupId ?? ""}`
     )
   );
 
@@ -112,7 +123,7 @@ export async function up(knex: Knex): Promise<void> {
     scopeResourceId: string;
     actorUserId: string | null;
     actorIdentityId: string | null;
-    actorGroupId: null;
+    actorGroupId: string | null;
     isActive: boolean;
   }[] = [];
 
@@ -122,7 +133,7 @@ export async function up(knex: Knex): Promise<void> {
     if (!admins?.length || !orgId) continue;
 
     for (const admin of admins) {
-      const key = `${resource.resourceType}:${resource.resourceId}:${admin.actorUserId ?? ""}:${admin.actorIdentityId ?? ""}`;
+      const key = `${resource.resourceType}:${resource.resourceId}:${admin.actorUserId ?? ""}:${admin.actorIdentityId ?? ""}:${admin.actorGroupId ?? ""}`;
       if (existingKeys.has(key)) continue;
       existingKeys.add(key);
       membershipsToInsert.push({
@@ -133,7 +144,7 @@ export async function up(knex: Knex): Promise<void> {
         scopeResourceId: resource.resourceId,
         actorUserId: admin.actorUserId,
         actorIdentityId: admin.actorIdentityId,
-        actorGroupId: null,
+        actorGroupId: admin.actorGroupId,
         isActive: true
       });
     }
@@ -145,7 +156,7 @@ export async function up(knex: Knex): Promise<void> {
     const inserted = (await knex(TableName.Membership).insert(chunk).returning("id")) as { id: string }[];
     const roleRows = inserted.map((row) => ({
       membershipId: row.id,
-      role: PkiResourceRole.FullAccess,
+      role: ResourceMembershipRole.Admin,
       isTemporary: false
     }));
     // eslint-disable-next-line no-await-in-loop

@@ -321,23 +321,18 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
     const key = grantStoreKey(resourceType, resourceId);
     const grants = all[key] ?? [
       {
-        id: "demo-owner-1",
+        id: "demo-admin-1",
         actorType: PkiResourceMemberKind.User,
         actorId: "demo-user-1",
-        role: PkiResourceRole.FullAccess,
-        isTemporary: false,
-        temporaryMode: null,
-        temporaryRange: null,
-        temporaryAccessStartTime: null,
-        temporaryAccessEndTime: null,
+        role: PkiResourceRole.Admin,
         details: { name: "Alex Admin", email: "alex@acme.internal", username: "alex" },
         createdAt: daysAgo(30),
         updatedAt: daysAgo(30)
       }
     ];
     return ok({
-      fullAccessCount: grants.filter((g) => g.role === PkiResourceRole.FullAccess).length,
-      editCount: grants.filter((g) => g.role === PkiResourceRole.Edit).length,
+      adminCount: grants.filter((g) => g.role === PkiResourceRole.Admin).length,
+      operatorCount: grants.filter((g) => g.role === PkiResourceRole.Operator).length,
       callerCapabilities: {
         canRead: true,
         canEdit: true,
@@ -347,27 +342,27 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
         canManageAccess: true,
         isProjectAdmin: true,
         isImplicitAdmin: false,
-        tier: "full-access" as const
+        role: "admin" as const
       },
       grants
     });
   },
   useGrantResourceAccess: fixtureMutation((dto) => {
     const now = new Date().toISOString();
+    let details: TPkiResourceAccessGrant["details"];
+    if (dto.actorType === PkiResourceMemberKind.User) {
+      details = { name: "Demo User", email: "member@acme.internal", username: "member" };
+    } else if (dto.actorType === PkiResourceMemberKind.Identity) {
+      details = { name: "terraform-pki", authMethod: "universal-auth" };
+    } else {
+      details = { name: "PKI Team", slug: "pki-team" };
+    }
     const grant: TPkiResourceAccessGrant = {
       id: crypto.randomUUID(),
       actorType: dto.actorType,
       actorId: dto.actorId,
       role: dto.role,
-      isTemporary: Boolean(dto.isTemporary),
-      temporaryMode: dto.isTemporary ? "relative" : null,
-      temporaryRange: dto.temporaryRange ?? null,
-      temporaryAccessStartTime: dto.isTemporary ? (dto.temporaryAccessStartTime ?? now) : null,
-      temporaryAccessEndTime: null,
-      details:
-        dto.actorType === PkiResourceMemberKind.User
-          ? { name: "Demo User", email: "member@acme.internal", username: "member" }
-          : { name: "terraform-pki", authMethod: "universal-auth" },
+      details,
       createdAt: now,
       updatedAt: now
     };
@@ -385,8 +380,6 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
         updated = {
           ...g,
           role: dto.role,
-          isTemporary: Boolean(dto.isTemporary),
-          temporaryRange: dto.temporaryRange ?? null,
           updatedAt: new Date().toISOString()
         };
         return updated;

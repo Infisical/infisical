@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import {
   AccessScope,
   OrgMembershipRole,
-  PkiResourceRole,
   ProjectMembershipRole,
   ProjectType,
   RESOURCE_SCOPE,
+  ResourceMembershipRole,
   ResourceType
 } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
@@ -22,7 +22,8 @@ import { buildProjects } from "@app/domains/platform/projects/ce/testing/build-p
 import {
   PKI_RESOURCE_PERMISSION_SUB,
   PkiResourcePermissionActions,
-  TPkiManagedResourceType
+  TPkiManagedResourceType,
+  TPkiResourceRole
 } from "../../models/pki-resource-roles";
 import { PkiResourcePermissionService } from "./service";
 
@@ -33,6 +34,7 @@ const arrange = () => {
   const projectId = projects.projectStore.add({ orgId, type: ProjectType.CertificateManager }).id;
   const userId = randomUUID();
   const identityId = randomUUID();
+  const groupId = randomUUID();
   const service = new PkiResourcePermissionService(
     projects.projectResourcePermissionService,
     projects.actorGrantsService
@@ -41,7 +43,7 @@ const arrange = () => {
   const userActor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
   const identityActor = () => actorContext({ principal: identityPrincipal({ id: identityId }), org });
 
-  const addOrgRole = (actor: { userId?: string; identityId?: string }) =>
+  const addOrgRole = (actor: { userId?: string; identityId?: string; groupId?: string }) =>
     projects.seed.membership({
       scope: AccessScope.Organization,
       orgId,
@@ -49,7 +51,10 @@ const arrange = () => {
       roles: [{ role: OrgMembershipRole.Member }]
     });
 
-  const addProjectRole = (actor: { userId?: string; identityId?: string }, role: ProjectMembershipRole) =>
+  const addProjectRole = (
+    actor: { userId?: string; identityId?: string; groupId?: string },
+    role: ProjectMembershipRole
+  ) =>
     projects.seed.membership({
       scope: AccessScope.Project,
       orgId,
@@ -63,16 +68,12 @@ const arrange = () => {
     resourceType,
     resourceId,
     role,
-    isTemporary = false,
-    temporaryAccessEndTime,
     isActive = true
   }: {
     actor: { userId?: string; identityId?: string; groupId?: string };
     resourceType: TPkiManagedResourceType;
     resourceId: string;
-    role: PkiResourceRole;
-    isTemporary?: boolean;
-    temporaryAccessEndTime?: Date;
+    role: TPkiResourceRole;
     isActive?: boolean;
   }) =>
     projects.seed.membership({
@@ -83,7 +84,7 @@ const arrange = () => {
       resourceId,
       actor,
       isActive,
-      roles: [{ role, isTemporary, temporaryAccessEndTime }]
+      roles: [{ role }]
     });
 
   return {
@@ -92,6 +93,7 @@ const arrange = () => {
     projectId,
     userId,
     identityId,
+    groupId,
     service,
     userActor,
     identityActor,
@@ -127,7 +129,7 @@ describe("PkiResourcePermissionService", () => {
       canManageAccess: false,
       isProjectAdmin: false,
       isImplicitAdmin: false,
-      tier: "read"
+      role: "read"
     });
   });
 
@@ -152,11 +154,11 @@ describe("PkiResourcePermissionService", () => {
       canManageAccess: true,
       isProjectAdmin: true,
       isImplicitAdmin: true,
-      tier: "read"
+      role: "read"
     });
   });
 
-  test("gives a Member with permanent Edit grant Read + Edit, not Delete/Revoke/DeleteProtection/ManageAccess", async () => {
+  test("gives a Member with Operator role Read + Edit, not Delete/Revoke/DeleteProtection/ManageAccess", async () => {
     const { service, userActor, userId, projectId, addProjectRole, addResourceGrant } = arrange();
     await addProjectRole({ userId }, ProjectMembershipRole.Member);
     const resourceId = randomUUID();
@@ -164,7 +166,7 @@ describe("PkiResourcePermissionService", () => {
       actor: { userId },
       resourceType: ResourceType.CertificateAuthority,
       resourceId,
-      role: PkiResourceRole.Edit
+      role: ResourceMembershipRole.Operator
     });
 
     const caps = await service.getCallerCapabilities({
@@ -180,62 +182,41 @@ describe("PkiResourcePermissionService", () => {
     expect(caps.canRevoke).toBe(false);
     expect(caps.canManageDeleteProtection).toBe(false);
     expect(caps.canManageAccess).toBe(false);
-    expect(caps.tier).toBe("edit");
+    expect(caps.role).toBe("operator");
   });
 
-  test("gives a Member with unexpired temporary Edit grant Read + Edit, and drops to implicit Read once expired", async () => {
-    const { service, userActor, userId, projectId, addProjectRole, addResourceGrant } = arrange();
+  test("grants a user Admin capabilities and editable IDs through a Group resource grant", async () => {
+    const { projects, service, userActor, userId, groupId, projectId, addProjectRole, addResourceGrant } = arrange();
     await addProjectRole({ userId }, ProjectMembershipRole.Member);
-
-    const activeCaId = randomUUID();
+    await projects.seed.groupMember({ groupId, userId });
+    const caId = randomUUID();
     await addResourceGrant({
-      actor: { userId },
+      actor: { groupId },
       resourceType: ResourceType.CertificateAuthority,
-      resourceId: activeCaId,
-      role: PkiResourceRole.Edit,
-      isTemporary: true,
-      temporaryAccessEndTime: new Date(Date.now() + 60 * 60 * 1000)
+      resourceId: caId,
+      role: ResourceMembershipRole.Admin
     });
 
-    const expiredCaId = randomUUID();
-    await addResourceGrant({
-      actor: { userId },
-      resourceType: ResourceType.CertificateAuthority,
-      resourceId: expiredCaId,
-      role: PkiResourceRole.Edit,
-      isTemporary: true,
-      temporaryAccessEndTime: new Date(Date.now() - 60 * 1000)
-    });
-
-    const activeCaps = await service.getCallerCapabilities({
+    const caps = await service.getCallerCapabilities({
       actor: userActor(),
       projectId,
       resourceType: ResourceType.CertificateAuthority,
-      resourceId: activeCaId
+      resourceId: caId
     });
-    expect(activeCaps.canEdit).toBe(true);
-    expect(activeCaps.tier).toBe("edit");
-
-    const expiredCaps = await service.getCallerCapabilities({
-      actor: userActor(),
-      projectId,
-      resourceType: ResourceType.CertificateAuthority,
-      resourceId: expiredCaId
-    });
-    expect(expiredCaps.canRead).toBe(true);
-    expect(expiredCaps.canEdit).toBe(false);
-    expect(expiredCaps.tier).toBe("read");
+    expect(caps.canEdit).toBe(true);
+    expect(caps.canDelete).toBe(true);
+    expect(caps.canManageAccess).toBe(true);
+    expect(caps.role).toBe("admin");
 
     const editableIds = await service.getEditableResourceIds({
       actor: userActor(),
       projectId,
       resourceType: ResourceType.CertificateAuthority
     });
-    expect(editableIds.has(activeCaId)).toBe(true);
-    expect(editableIds.has(expiredCaId)).toBe(false);
+    expect(editableIds.has(caId)).toBe(true);
   });
 
-  test("gives a machine identity with Full Access full CA capabilities", async () => {
+  test("gives a machine identity with Admin role full CA capabilities", async () => {
     const { service, identityActor, identityId, projectId, addProjectRole, addResourceGrant } = arrange();
     await addProjectRole({ identityId }, ProjectMembershipRole.Member);
     const resourceId = randomUUID();
@@ -243,7 +224,7 @@ describe("PkiResourcePermissionService", () => {
       actor: { identityId },
       resourceType: ResourceType.CertificateAuthority,
       resourceId,
-      role: PkiResourceRole.FullAccess
+      role: ResourceMembershipRole.Admin
     });
 
     const caps = await service.getCallerCapabilities({
@@ -259,7 +240,7 @@ describe("PkiResourcePermissionService", () => {
     expect(caps.canRevoke).toBe(true);
     expect(caps.canManageDeleteProtection).toBe(true);
     expect(caps.canManageAccess).toBe(true);
-    expect(caps.tier).toBe("full-access");
+    expect(caps.role).toBe("admin");
   });
 
   test("refuses an org member who is not in the Certificate Manager project and has no resource grant", async () => {

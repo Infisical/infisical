@@ -3,11 +3,11 @@ import { Knex } from "knex";
 
 import {
   AccessScope,
-  PkiResourceRole,
   ProjectMembershipRole,
   ProjectType,
   ProjectVersion,
   RESOURCE_SCOPE,
+  ResourceMembershipRole,
   ResourceType,
   TProjects
 } from "@app/db/schemas";
@@ -306,7 +306,7 @@ export const bootstrapCertManagerProject = async (
       await membershipRoleDAL.create(
         {
           membershipId: resourceMembership.id,
-          role: PkiResourceRole.FullAccess
+          role: ResourceMembershipRole.Admin
         },
         tx
       );
@@ -330,7 +330,7 @@ export const bootstrapCertManagerProject = async (
       await membershipRoleDAL.create(
         {
           membershipId: resourceMembership.id,
-          role: PkiResourceRole.FullAccess
+          role: ResourceMembershipRole.Admin
         },
         tx
       );

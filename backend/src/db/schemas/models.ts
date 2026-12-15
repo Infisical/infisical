@@ -477,10 +477,6 @@ export enum ResourceType {
   AgentVaultSkill = "agent-vault-skill"
 }
 
-export enum PkiResourceRole {
-  Edit = "edit",
-  FullAccess = "full-access"
-}
 
 export enum SecretEncryptionAlgo {
   AES_256_GCM = "aes-256-gcm"

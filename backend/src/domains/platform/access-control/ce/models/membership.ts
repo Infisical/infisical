@@ -79,12 +79,8 @@ export class Membership {
 
   // Runs before custom roles resolve. Keep it there: callers rely on which refusal comes first.
   // Only the label is read, to word the refusal, so a member kind can stand in for an actor.
-  static assertValidRoles(
-    actor: Pick<Actor, "label">,
-    roles: TRoleInput[],
-    options?: { allowTemporaryOnly?: boolean }
-  ): void {
-    if (!roles.length || (!options?.allowTemporaryOnly && roles.every((role) => role.isTemporary))) {
+  static assertValidRoles(actor: Pick<Actor, "label">, roles: TRoleInput[]): void {
+    if (roles.every((role) => role.isTemporary)) {
       throw new RuleViolationError({ message: `${actor.label} must have at least one permanent role` });
     }
     if (roles.some((role) => role.isTemporary && (!role.temporaryAccessStartTime || !role.temporaryRange))) {
@@ -109,7 +105,7 @@ export class Membership {
     { scope, actor, roles, customRoleIds, status = null, inviteEmail = null, isActive = true }: TNewMembership,
     now: Date = new Date()
   ): Membership {
-    Membership.assertValidRoles(actor, roles, { allowTemporaryOnly: scope.scope === RESOURCE_SCOPE });
+    Membership.assertValidRoles(actor, roles);
     if (status && scope.scope !== AccessScope.Organization) {
       throw new RuleViolationError({ message: "Only an organization membership can be invited or accepted" });
     }
@@ -232,7 +228,7 @@ export class Membership {
 
   // Replaces every role assignment.
   changeRoles(roles: TRoleInput[], customRoleIds: TCustomRoleIds, now: Date = new Date()): void {
-    Membership.assertValidRoles(this.actor, roles, { allowTemporaryOnly: this.record.scope === RESOURCE_SCOPE });
+    Membership.assertValidRoles(this.actor, roles);
     this.roleAssignments = roles.map((role) => RoleAssignment.create(role, customRoleIds.get(role.role) ?? null, now));
     this.rolesChanged = true;
   }

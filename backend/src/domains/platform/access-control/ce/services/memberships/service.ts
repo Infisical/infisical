@@ -441,7 +441,7 @@ export class MembershipService implements TMembershipService {
     builtInRoles,
     plan
   }: TResolveMembershipRolesInput): Promise<TCustomRoleIds> {
-    Membership.assertValidRoles(actor, roles, { allowTemporaryOnly: scope.scope === RESOURCE_SCOPE });
+    Membership.assertValidRoles(actor, roles);
     if (!plan.temporaryAccess && roles.some((role) => role.isTemporary)) {
       throw new RuleViolationError({
         message: "Temporary access is not available on your current plan. Please upgrade to continue."
