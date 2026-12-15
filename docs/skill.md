@@ -28,6 +28,43 @@ the CLI. Don't hold up the task for them: continue with the CLI and the document
    future sessions this skill and both MCP servers. Most clients load a new plugin or MCP server only in a new
    session, so the plugin won't help with the current task.
 
+## Set up a repository
+
+When the user asks you to connect a codebase to Infisical or import its `.env` files, follow these steps yourself,
+without asking the user to run them. The
+[local development guide](https://infisical.com/docs/documentation/guides/local-development.md) covers the cases they
+leave out.
+
+1. **Install the CLI:** If `infisical --version` fails, run `npm install -g @infisical/cli`, which doesn't need
+   `sudo`. Use the steps in [Install the CLI](https://infisical.com/docs/cli/install.md) only if npm isn't available.
+2. **Log in:** Run `infisical login status --json`. If it shows no session, tell the user that a browser is about to
+   open where they can log in or sign up, then run `infisical login --domain https://app.infisical.com` yourself, with
+   a subprocess timeout of at least 10 minutes. Use another URL only if the instance rule below names one. Don't run
+   `infisical login` without `--domain`, because it prompts. If the command can't open a browser, ask the user to run
+   it (in Claude Code, the user types `! infisical login --domain <instance-url>`). Then run
+   `infisical login status --json` again, and stop if it still shows no session.
+3. **Link the project:** If the directory has no `.infisical.yaml`, create a project named after the repository and
+   link it, without asking first:
+
+   ```bash
+   infisical secrets-manager projects create --name <repository-name> -o json
+   infisical init --project-id <id>
+   ```
+
+   Don't run `infisical init` without `--project-id`, because it prompts. If the directory is already linked, confirm
+   the project with the user, using the guide's steps.
+4. **Import `.env` files:** Find them by file name only, and skip templates such as `.env.example`. Tell the user
+   which file goes to which environment (`.env` to `dev`, `.env.staging` to `staging`, `.env.production` to `prod`),
+   and wait for them to say yes. Then upload each file:
+
+   ```bash
+   infisical secrets-manager secrets create --file=<file> --env=<environment-slug>
+   ```
+
+   Don't add `-o` or `--show-values`, because on success both print the secret values. If keys already exist, follow
+   the guide's steps for existing keys.
+5. **Run the app:** Give the user their start command wrapped in `infisical secrets-manager run --env=dev -- <command>`.
+
 ## Find the page for the request
 
 Read the page for the user's request before you answer or run anything. Every page has a Markdown version at its URL
