@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { InfraSettingsPage } from "./InfraSettingsPage";
 
+const SETTINGS_TABS = ["execution", "version-control", "general"] as const;
+
 export const Route = createFileRoute(
   "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings"
 )({
@@ -13,7 +15,14 @@ export const Route = createFileRoute(
     z.object({
       connectionId: z.string().optional(),
       connectionName: z.string().optional(),
-      selectedTab: z.enum(["execution", "version-control", "general"]).optional()
+      // The v4 UI names its tabs tab-execution, tab-version-control and tab-project-general, and its "classic UI"
+      // link carries that value here.
+      selectedTab: z
+        .string()
+        .optional()
+        .transform((tab) =>
+          SETTINGS_TABS.find((known) => known === tab?.replace(/^tab-(project-)?/, ""))
+        )
     })
   ),
   beforeLoad: ({ context }) => {

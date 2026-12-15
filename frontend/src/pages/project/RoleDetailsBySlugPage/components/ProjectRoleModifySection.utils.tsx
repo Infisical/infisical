@@ -303,7 +303,8 @@ const AgentVaultAccessBundlePolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultAccessBundleActions.Create]: z.boolean().optional(),
   [ProjectPermissionAgentVaultAccessBundleActions.Edit]: z.boolean().optional(),
   [ProjectPermissionAgentVaultAccessBundleActions.Delete]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultAccessBundleActions.ManageMembers]: z.boolean().optional()
+  [ProjectPermissionAgentVaultAccessBundleActions.ManageMembers]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const AgentVaultSessionPolicyActionSchema = z.object({
@@ -315,7 +316,8 @@ const AgentVaultSessionPolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultSessionActions.EditAny]: z.boolean().optional(),
   [ProjectPermissionAgentVaultSessionActions.RevokeAny]: z.boolean().optional(),
   [ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills]: z.boolean().optional()
+  [ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const AgentVaultProxyPolicyActionSchema = z.object({
@@ -324,35 +326,40 @@ const AgentVaultProxyPolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultProxyActions.Edit]: z.boolean().optional(),
   [ProjectPermissionAgentVaultProxyActions.Delete]: z.boolean().optional(),
   [ProjectPermissionAgentVaultProxyActions.IssueToken]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultProxyActions.Revoke]: z.boolean().optional()
+  [ProjectPermissionAgentVaultProxyActions.Revoke]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const AgentVaultSkillPolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultSkillActions.Read]: z.boolean().optional(),
   [ProjectPermissionAgentVaultSkillActions.Create]: z.boolean().optional(),
   [ProjectPermissionAgentVaultSkillActions.Edit]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultSkillActions.Delete]: z.boolean().optional()
+  [ProjectPermissionAgentVaultSkillActions.Delete]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const AgentVaultHookPolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultHookActions.Read]: z.boolean().optional(),
   [ProjectPermissionAgentVaultHookActions.Create]: z.boolean().optional(),
   [ProjectPermissionAgentVaultHookActions.Edit]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultHookActions.Delete]: z.boolean().optional()
+  [ProjectPermissionAgentVaultHookActions.Delete]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const IacRunsPolicyActionSchema = z.object({
   [ProjectPermissionIacRunActions.Read]: z.boolean().optional(),
   [ProjectPermissionIacRunActions.Plan]: z.boolean().optional(),
   [ProjectPermissionIacRunActions.Apply]: z.boolean().optional(),
-  [ProjectPermissionIacRunActions.Cancel]: z.boolean().optional()
+  [ProjectPermissionIacRunActions.Cancel]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const IacVariablesPolicyActionSchema = z.object({
   [ProjectPermissionIacVariableActions.Read]: z.boolean().optional(),
   [ProjectPermissionIacVariableActions.Create]: z.boolean().optional(),
   [ProjectPermissionIacVariableActions.Edit]: z.boolean().optional(),
-  [ProjectPermissionIacVariableActions.Delete]: z.boolean().optional()
+  [ProjectPermissionIacVariableActions.Delete]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const IacStatePolicyActionSchema = z.object({
@@ -360,12 +367,14 @@ const IacStatePolicyActionSchema = z.object({
   [ProjectPermissionIacStateActions.ReadRaw]: z.boolean().optional(),
   [ProjectPermissionIacStateActions.Lock]: z.boolean().optional(),
   [ProjectPermissionIacStateActions.ForceUnlock]: z.boolean().optional(),
-  [ProjectPermissionIacStateActions.Import]: z.boolean().optional()
+  [ProjectPermissionIacStateActions.Import]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const IacSettingsPolicyActionSchema = z.object({
   [ProjectPermissionIacSettingsActions.Read]: z.boolean().optional(),
-  [ProjectPermissionIacSettingsActions.Edit]: z.boolean().optional()
+  [ProjectPermissionIacSettingsActions.Edit]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const AgentVaultVariablePolicyActionSchema = z.object({
@@ -373,7 +382,8 @@ const AgentVaultVariablePolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultVariableActions.Create]: z.boolean().optional(),
   [ProjectPermissionAgentVaultVariableActions.Edit]: z.boolean().optional(),
   [ProjectPermissionAgentVaultVariableActions.Delete]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultVariableActions.ReadValue]: z.boolean().optional()
+  [ProjectPermissionAgentVaultVariableActions.ReadValue]: z.boolean().optional(),
+  inverted: z.boolean().optional()
 });
 
 const ProjectFolderGrantPolicyActionSchema = z.object({
@@ -2054,11 +2064,26 @@ export const rolePermission2Form = (permissions: TProjectPermission[] = []) => {
 
     if (AGENT_VAULT_FORM_SUBJECTS.has(subject)) {
       const agentVaultForm = formVal as Record<string, Record<string, boolean>[]>;
-      agentVaultForm[subject] ??= [{}];
-      // These rules carry no conditions, so a later rule overrides an earlier one outright and a denial unchecks the box.
+      agentVaultForm[subject] ??= [];
+      const rules = agentVaultForm[subject];
+      const ruleFor = (isForbid: boolean) => {
+        let rule = rules.find((el) => Boolean(el.inverted) === isForbid);
+        if (!rule) {
+          rule = isForbid ? { inverted: true } : {};
+          rules.push(rule);
+        }
+        return rule;
+      };
+      // These rules carry no conditions, so a later rule overrides an earlier one outright. A denial stays a Forbid
+      // rule of its own: dropping it on save would hand the action back to a member allowed it by another role.
       [action].flat().forEach((value) => {
-        agentVaultForm[subject][0][value] = !inverted;
+        ruleFor(Boolean(inverted))[value] = true;
+        const overridden = rules.find((el) => Boolean(el.inverted) !== Boolean(inverted));
+        if (overridden) delete overridden[value];
       });
+      agentVaultForm[subject] = rules.filter((el) =>
+        Object.keys(el).some((key) => key !== "inverted")
+      );
     }
   });
 

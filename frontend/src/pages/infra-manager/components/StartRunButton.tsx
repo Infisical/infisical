@@ -25,7 +25,11 @@ export const StartRunButton = ({ variant = "project" }: { variant?: "project" | 
       <Tooltip>
         <TooltipTrigger asChild>
           <span>
-            <Button variant={variant} isDisabled={Boolean(reason)} onClick={() => setIsOpen(true)}>
+            <Button
+              variant={variant}
+              isDisabled={isPending || Boolean(reason)}
+              onClick={() => setIsOpen(true)}
+            >
               <PlayIcon />
               Start Run
             </Button>

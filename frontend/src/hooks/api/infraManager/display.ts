@@ -124,13 +124,16 @@ export type TInfraRunSection = {
 
 // The run page reads top to bottom in the order a run happens. Each section opens when the run reaches it.
 export const getInfraRunSections = (
-  run: Pick<TInfraRun, "status" | "applyLog">
+  run: Pick<TInfraRun, "status" | "applyLog" | "changeCounts">
 ): TInfraRunSection[] => {
   const { status } = run;
   const reachedApply = Boolean(run.applyLog);
+  // A run can fail or be canceled after its plan finished without ever applying, e.g. when its lock is force-unlocked.
   const hasPlan =
     ![InfraRunStatus.Pending, InfraRunStatus.Planning].includes(status) &&
-    (reachedApply || ![InfraRunStatus.Errored, InfraRunStatus.Canceled].includes(status));
+    (reachedApply ||
+      Boolean(run.changeCounts) ||
+      ![InfraRunStatus.Errored, InfraRunStatus.Canceled].includes(status));
 
   const plan: TInfraRunSection = {
     id: "plan",
@@ -260,11 +263,12 @@ export const getInfraSetupSteps = ({
   settings,
   runs,
   isPending,
-  loadError
-}: Pick<TInfraProject, "settings" | "runs" | "isPending" | "loadError">):
+  loadError,
+  settingsLoadError
+}: Pick<TInfraProject, "settings" | "runs" | "isPending" | "loadError" | "settingsLoadError">):
   | TInfraSetupStep[]
   | null => {
-  if (isPending || loadError) return null;
+  if (isPending || loadError || settingsLoadError) return null;
   const steps = [
     {
       step: InfraSetupStep.Repository,

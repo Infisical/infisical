@@ -294,7 +294,7 @@ export const projectToApi = (permissions: RolePermissions): TProjectPermission[]
           ...Object.fromEntries(rule.actions.map((action) => [action, true])),
           ...(isConditionalSubjects(subject as Parameters<typeof isConditionalSubjects>[0])
             ? { inverted: rule.inverted, conditions: rule.conditions }
-            : {})
+            : rule.inverted && { inverted: true })
         }))
       ])
     ) as TFormSchema["permissions"]
