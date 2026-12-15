@@ -329,7 +329,7 @@ On each Infisical node:
     </Tip>
   </Step>
   <Step>
-    On the first Infisical node, create the configuration file `/etc/infisical/infisical.rb`. The following command generates the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values, and writes them to the file. The file is created readable only by root before any key is written to it:
+    On the first Infisical node, create the configuration file `/etc/infisical/infisical.rb`. The following command generates the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values, then writes them to the file. The file is created readable only by root before any key is written to it:
 
     ```bash
     sudo mkdir -p /etc/infisical
