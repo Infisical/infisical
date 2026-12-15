@@ -19,6 +19,7 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
@@ -444,7 +445,7 @@ const SyncDetails = ({
   );
 };
 
-export const SecretSyncDetailsByIDPage = () => {
+const SecretSyncDetailsByIDPageContent = () => {
   const { destination, syncId } = useParams({ from: route });
   const { orgId, projectId } = useProjectScope();
   const go = useGo();
@@ -491,3 +492,10 @@ export const SecretSyncDetailsByIDPage = () => {
     />
   );
 };
+
+export const SecretSyncDetailsByIDPage = () => (
+  <>
+    <PageTitle title="Secret sync" />
+    <SecretSyncDetailsByIDPageContent />
+  </>
+);

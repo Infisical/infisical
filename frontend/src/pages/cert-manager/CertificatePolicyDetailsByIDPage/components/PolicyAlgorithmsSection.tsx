@@ -11,6 +11,7 @@ import {
   DetailValue
 } from "@app/components/v3";
 import { TCertificatePolicy } from "@app/hooks/api/certificatePolicies";
+import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
 
 type Props = {
   policy: TCertificatePolicy;
@@ -38,7 +39,7 @@ export const PolicyAlgorithmsSection = ({ policy }: Props) => {
               <DetailValue className="flex flex-wrap gap-1">
                 {signatures.map((sig) => (
                   <Badge key={sig} variant="neutral">
-                    {sig}
+                    {getAlgorithmDisplayName(sig)}
                   </Badge>
                 ))}
               </DetailValue>
@@ -51,7 +52,7 @@ export const PolicyAlgorithmsSection = ({ policy }: Props) => {
               <DetailValue className="flex flex-wrap gap-1">
                 {keys.map((key) => (
                   <Badge key={key} variant="neutral">
-                    {key}
+                    {getAlgorithmDisplayName(key)}
                   </Badge>
                 ))}
               </DetailValue>

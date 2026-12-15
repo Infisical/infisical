@@ -301,7 +301,10 @@ describe("pool validation runs only on members that support the connection's met
         ...connection
       },
       { org: canManageOrgConnections },
-      { gatewayPoolService: { resolveAttachableGatewayFromPool: vi.fn(), runWithPoolFailover } }
+      {
+        gatewayRoutingService: { runWithPoolFailover },
+        gatewayAttachService: { resolveAttachableGatewayFromPool: vi.fn() }
+      }
     );
     return { service, runWithPoolFailover };
   };
@@ -496,9 +499,9 @@ describe("a connection that authenticates as its gateway", () => {
       { org: canEditAndAttach },
       {
         licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { gateway: true }),
-        gatewayV2DAL: { find: vi.fn(async () => [{ id: "gw-2" }]) },
-        orgDAL: { findById: vi.fn(async () => ({ requireGatewayPools: false })) },
-        gatewayV2Service: { getPlatformConnectionDetailsByGatewayId }
+        gatewayReadService: { findGatewayById: vi.fn(async () => ({ id: "gw-2" })) },
+        gatewayAttachService: { assertIndividualGatewayAllowed: vi.fn(async () => undefined) },
+        gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId }
       }
     );
     return { ...built, getPlatformConnectionDetailsByGatewayId };
@@ -582,9 +585,9 @@ describe("a connection whose credentials go to its gateway", () => {
       { org: canEditAndAttach },
       {
         licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { gateway: true }),
-        gatewayV2DAL: { find: vi.fn(async () => [{ id: "gw-2" }]) },
-        orgDAL: { findById: vi.fn(async () => ({ requireGatewayPools: false })) },
-        gatewayV2Service: { getPlatformConnectionDetailsByGatewayId }
+        gatewayReadService: { findGatewayById: vi.fn(async () => ({ id: "gw-2" })) },
+        gatewayAttachService: { assertIndividualGatewayAllowed: vi.fn(async () => undefined) },
+        gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId }
       }
     );
     return { ...built, getPlatformConnectionDetailsByGatewayId };

@@ -13,7 +13,7 @@ import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/
 import { MCP_ENDPOINT_PATH, OauthDelegationMode } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, ScimRequestError, UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError, NotFoundError, ScimRequestError, UnauthorizedError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
@@ -180,6 +180,12 @@ export const extractAuth = async (req: FastifyRequest, jwtSecret: string) => {
       if ("mcp" in decodedToken) {
         throw new UnauthorizedError({
           message: "This token was issued for the removed Agent Sentinel (MCP) product and is no longer accepted"
+        });
+      }
+
+      if (decodedToken?.oauthResourceKind) {
+        throw new UnauthorizedError({
+          message: "This token was issued for another server and can't be used with the Infisical API."
         });
       }
 
@@ -516,7 +522,10 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.GATEWAY_ACCESS_TOKEN: {
-          const gateway = await server.services.gatewayV2.getGatewayById({ gatewayId: token.gatewayId });
+          const gateway = await server.services.gatewayRead.findGatewayForToken(token.gatewayId);
+          if (!gateway) {
+            throw new NotFoundError({ message: `Gateway ${token.gatewayId} not found` });
+          }
 
           if (gateway.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({ message: "Gateway token has been revoked" });
@@ -537,7 +546,10 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.RELAY_ACCESS_TOKEN: {
-          const relay = await server.services.relay.getRelayById({ relayId: token.relayId });
+          const relay = await server.services.gatewayRead.findRelayForToken(token.relayId);
+          if (!relay) {
+            throw new NotFoundError({ message: `Relay with ID ${token.relayId} not found` });
+          }
 
           if (relay.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({ message: "Relay token has been revoked" });
@@ -592,7 +604,7 @@ export const injectIdentity = fp(
           if (!proxy || proxy.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({
               name: "ProxyTokenRejected",
-              message: "Agent Vault proxy token has been revoked"
+              message: "This Agent Vault token has been revoked"
             });
           }
 

@@ -30,6 +30,7 @@
     "sha.js": "2.4.12",
     "flatted": "^3.4.2",
     "rollup": "^4.59.0",
+    "cross-spawn": "^7.1.2",
     "qs": "^6.14.2",
     "mdast-util-to-hast": "^13.2.1",
     "js-yaml": "$js-yaml",

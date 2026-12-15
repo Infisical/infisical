@@ -122,6 +122,7 @@ export enum ApiDocsTags {
   AgentVaultHooks = "Agent Vault Hooks",
   AgentVaultSessions = "Agent Vault Sessions",
   AgentVaultProxies = "Agent Vault Proxies",
+  AgentVaultMcpGateways = "Agent Vault MCP Gateways",
   AgentVaultMembers = "Agent Vault Members",
   AgentVaultDelegations = "Agent Vault Delegations",
   AgentVaultSessionLogs = "Agent Vault Session Logs",
@@ -3005,7 +3006,7 @@ export const ALERTING = {
     enabled: "Whether the alert is enabled. Defaults to true.",
     projectId: "The ID of the project to create the alert in. Optional when the resource belongs to a project.",
     channels:
-      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `webhook`, or `pagerduty`."
+      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`."
   },
   TEST_CHANNEL: {
     resourceType: "The type of resource the alert watches.",
@@ -3224,6 +3225,10 @@ export const PKI_APPLICATIONS = {
     orderDirection: "The direction to order applications in.",
     isMember: "Set to true to only list applications you are a member of, directly or through a group.",
     isMemberField: "Whether you are a member of the application, directly or through a group."
+  },
+  ENROLLMENT_STATE: {
+    scepUnsupportedReason:
+      "A message saying why this profile can't use SCEP, for example because its certificate authority has a composite key or a composite certificate in its chain. Null when nothing about the certificate authority rules out SCEP. Whether SCEP is set up for the profile is in `scepConfigured`."
   }
 };
 
@@ -3540,7 +3545,7 @@ export const CertificateAuthorities = {
       maxPathLength:
         "The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.",
       keyAlgorithm:
-        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.",
+        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.",
       dn: "The CA's distinguished name, built from its subject fields. Not user-supplied.",
       parentCaId:
         "The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.",
@@ -3560,6 +3565,8 @@ export const CertificateAuthorities = {
         "The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.",
       externalKeyId:
         "The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.",
+      postQuantumExternalKeyId:
+        "For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.",
       crlDistributionPointUrls:
         "Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.",
       disableManagedCrlDistributionPointUrl:
@@ -5415,7 +5422,7 @@ export const ENCRYPTION_KEY_ROTATION = {
   }
 };
 
-const AGENT_VAULT_VARIABLE_REFERENCES = `Can use up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references to Agent Vault's variables, written as \`{{KEY}}\`. A reference that repeats counts each time.`;
+const AGENT_VAULT_VARIABLE_REFERENCES = `A project that already has text variables can refer to them here as \`{{KEY}}\` (up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references, counting each repeat) until variables are retired.`;
 
 export const AGENT_VAULT = {
   projectId: "The ID of the Agent Vault project.",
@@ -5651,7 +5658,7 @@ export const AGENT_VAULT = {
       "Your personal variables that this value uses. Left out when a machine identity lists services on a user's behalf.",
     values:
       "The values to set, at most one per field the service leaves to its members. A field you leave out keeps its saved value, so after a field becomes member provided you only need to send that one.",
-    value: `The value. Can use up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references to your personal variables, written as \`{{KEY}}\`. Never returned once saved.`,
+    value: `The value. A project that already has text variables can refer to your personal variables here as \`{{KEY}}\` (up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references, counting each repeat) until variables are retired. Never returned once saved.`,
     oauth:
       "For the credential-value field of a service that leaves its OAuth sign-in to members: your connection's status, or null if you haven't connected. Null for every other field.",
     serviceOauth:
@@ -5715,7 +5722,7 @@ export const AGENT_VAULT = {
       "The value the proxy puts in place of each `{{KEY}}`. Omit to keep the stored value. On an OAuth variable only `null` is accepted, which disconnects it: its tokens and client secret are deleted until the next sign-in or import.",
     type: "`text` for a value services put in place of `{{KEY}}`, or `oauth` for a sign-in whose access token a service sends as its credential. Fixed when the variable is created.",
     createType:
-      "`text` (the default) for a value services put in place of `{{KEY}}`. `oauth` for a sign-in with an OAuth provider, which needs `oauth`. OAuth variables are always global and count toward the project's limit of 500 global variables.",
+      "`text` (the default) for a value services put in place of `{{KEY}}`, which only a project that already has text variables can create. `oauth` for a sign-in with an OAuth provider, which needs `oauth`. OAuth variables are always global and count toward the project's limit of 500 global variables.",
     typeFilter: "Return only the variables of this type.",
     createValue:
       "The value the proxy puts in place of each `{{KEY}}`. Required for a `text` variable; leave it out for an `oauth` one.",
@@ -5992,6 +5999,11 @@ export const AGENT_VAULT = {
   },
   PROXY: {
     proxyId: "The ID of the proxy.",
+    type: "What the token is for: `proxy` for the forward proxy agents use, or `mcp-gateway` for an MCP gateway apps connect to.",
+    accessToken:
+      "The access token an app sent to an MCP gateway. Sent instead of a session token; send exactly one. Only an MCP gateway may send it.",
+    mcpConfig:
+      "An MCP gateway's settings: its public URL and the authorization server apps sign in at. Null for a proxy.",
     name: "The name of the proxy.",
     description: "A description of what this proxy is for.",
     orderBy: "What to sort proxies by: name or createdAt.",
@@ -6004,12 +6016,14 @@ export const AGENT_VAULT = {
     proxyToken:
       "The token the proxy starts with, on as many machines as you need. Shown once, and works until it is rotated or the proxy's access is revoked.",
     rootCa:
-      "The certificate authority Infisical keeps for this proxy: a PEM certificate and its PKCS#8 PEM private key.",
+      "The certificate authority Infisical keeps for this proxy: a PEM certificate and its PKCS#8 PEM private key. Null for an MCP gateway, which has none.",
     rootCaCertificatePem: "The certificate authority's certificate, in PEM form.",
     ca: "The certificate authority the proxy serves, with its certificate in PEM form. Agents trust it to accept the proxy's certificates.",
     rootCaPrivateKey: "The certificate authority's private key, in PKCS#8 PEM form.",
     servedCaCertificate:
       "The certificate authority the proxy serves, in PEM form, when it uses its own instead of Infisical's. Infisical records its fingerprint and returns no `rootCa`.",
+    bootstrapType:
+      "Which command the token was started with, `proxy` or `mcp-gateway`. When it doesn't match what the token belongs to, Infisical refuses with a 403 and records nothing.",
     rootCaFingerprint:
       "The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.",
     rootCaExpiresAt: "When the proxy's certificate authority expires.",
@@ -6024,6 +6038,26 @@ export const AGENT_VAULT = {
     pollInterval: "How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.",
     sessionToken: "The session an agent is running with. A selector, not a second credential.",
     createdAt: "When the proxy was registered."
+  },
+  MCP_GATEWAY: {
+    mcpGatewayId: "The ID of the MCP gateway.",
+    name: "The name of the MCP gateway. Unique among the project's MCP gateways. A proxy may have the same name.",
+    description: "A description of what this MCP gateway is for.",
+    publicUrl:
+      "The public HTTPS address apps reach the MCP gateway at, as an origin with no path, such as `https://mcp.example.com`. Unique within your organization.",
+    mcpUrl: "The MCP URL members paste into an app: the public URL followed by `/mcp`.",
+    pollInterval: "How often, in seconds, the MCP gateway refreshes its settings. Between 10 and 300.",
+    orderBy: "What to sort MCP gateways by: name or createdAt.",
+    orderDirection: "Which way to sort: asc or desc.",
+    search: "Match MCP gateways by name or description.",
+    limit: "The maximum number of MCP gateways to return.",
+    offset: "How many MCP gateways to skip.",
+    heartbeat: "When the MCP gateway last checked in, or `null` if it never has.",
+    isHealthy: "Whether the MCP gateway has checked in recently enough to be considered up.",
+    mcpGatewayToken:
+      "The token the MCP gateway starts with, on as many machines as you need. Shown once, and works until it is rotated or the MCP gateway's access is revoked.",
+    createdAt: "When the MCP gateway was created.",
+    updatedAt: "When the MCP gateway was last changed."
   },
   SESSION_LOGS: {
     chunkId: "The ID of the chunk.",
@@ -6105,6 +6139,12 @@ export const AGENT_VAULT = {
   },
 
   SESSION: {
+    source:
+      "How the session was created: `token` for a session minted with a session token, `app` for one an app signed in to through an MCP gateway.",
+    sourceFilter:
+      "Return only sessions created this way: `token`, `app`, or both separated by commas. Leave it out to return both.",
+    client:
+      "The app a session from an MCP gateway was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), and `key`, the app Infisical recognises it as (`claude`, `claude-code`, `chatgpt`, `codex` or `vscode`), or null when it recognises none. Null for a session minted with a token.",
     proxyCaFingerprints:
       "The SHA-256 fingerprints of the certificate authorities the Agent Vault proxies in the session's project serve, as `SHA256:AA:BB:...`.",
     sessionId: "The ID of the session.",
@@ -6236,7 +6276,7 @@ export const AGENT_VAULT = {
     status:
       "Filter by session status: `active`, `revoked` or `expired`. Separate several with commas to match any of them.",
     search:
-      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, or access bundle name.",
+      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, access bundle name, or the name or client ID of the app a session was signed in from.",
     metadataFilter:
       "Filter by metadata, as `key=value`, such as `metadata=runId=8812`. Repeat the parameter to filter by several entries; a session must match all of them. Keys and values match exactly, after trimming, and a value can't be empty. Up to 20 entries.",
     limit: "The maximum number of sessions to return.",

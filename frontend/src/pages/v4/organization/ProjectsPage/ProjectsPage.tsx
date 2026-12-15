@@ -13,10 +13,10 @@ import { TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import type { TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { PreviewBadge } from "../../agent-vault/preview-badge";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, v4Path } from "../../links";
@@ -106,6 +106,7 @@ export const ProjectsPage = () => {
   return (
     <TooltipProvider>
       <Stack gap={32}>
+        <PageTitle title="Projects" />
         <PageHeader
           title={`${organization.isSubOrganization ? "Sub-organization" : "Organization"} overview`}
         />
@@ -140,12 +141,9 @@ export const ProjectsPage = () => {
                 title={
                   <Stack gap={12} className={styles.productTitle}>
                     <Icon name={product.icon} size={40} motion="draw" />
-                    <Inline gap={8} align="center">
-                      <CardLink disabled={blocked.has(product.type)} link={link}>
-                        {product.label}
-                      </CardLink>
-                      {product.type === ProjectType.AgentVault && <PreviewBadge />}
-                    </Inline>
+                    <CardLink disabled={blocked.has(product.type)} link={link}>
+                      {product.label}
+                    </CardLink>
                   </Stack>
                 }
                 footer={

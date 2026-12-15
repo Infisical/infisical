@@ -29,7 +29,11 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
-import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import {
+  getAlgorithmDisplayName,
+  isAlgorithmUnavailableInFips,
+  isPqcAlgorithm
+} from "@app/hooks/api/certificates/constants";
 import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useOrgId } from "../../access/permissions";
@@ -788,9 +792,11 @@ const AlgorithmsStep = ({
   restrict,
   setErrors,
   pqcLocked,
+  fipsEnabled,
   onPqcBlocked
 }: Pick<StepProps, "draft" | "errors" | "change" | "restrict" | "setErrors"> & {
   pqcLocked: boolean;
+  fipsEnabled?: boolean;
   onPqcBlocked: () => void;
 }) => {
   const selected = {
@@ -815,6 +821,7 @@ const AlgorithmsStep = ({
       },
       clear
     );
+    if (key === "keyAlgorithms") setErrors((current) => ({ ...current, keyUsages: undefined }));
   };
   const algorithmGrid = (
     options: readonly string[],
@@ -822,25 +829,32 @@ const AlgorithmsStep = ({
     clear: keyof PolicyErrors
   ) => (
     <Grid columns={2} gap={12}>
-      {options.map((algorithm) => (
-        <Checkbox
-          key={algorithm}
-          label={
-            pqcLocked && isPqcAlgorithm(algorithm) ? (
-              <Inline gap={8} align="center">
-                {algorithm}
-                <Badge size="sm" tone="info">
-                  Enterprise
-                </Badge>
-              </Inline>
-            ) : (
-              algorithm
-            )
-          }
-          checked={selected[key].has(algorithm)}
-          onCheckedChange={(checked) => toggleAlgorithm(key, algorithm, checked === true, clear)}
-        />
-      ))}
+      {options.map((algorithm) => {
+        const isSelected = selected[key].has(algorithm);
+        const fipsUnavailable = isAlgorithmUnavailableInFips(algorithm, fipsEnabled);
+        const labelText = getAlgorithmDisplayName(algorithm);
+        return (
+          <Checkbox
+            key={algorithm}
+            label={
+              pqcLocked && isPqcAlgorithm(algorithm) ? (
+                <Inline gap={8} align="center">
+                  {labelText}
+                  <Badge size="sm" tone="info">
+                    Enterprise
+                  </Badge>
+                </Inline>
+              ) : (
+                labelText
+              )
+            }
+            description={fipsUnavailable ? "Not available in FIPS mode" : undefined}
+            checked={isSelected}
+            disabled={!isSelected && fipsUnavailable}
+            onCheckedChange={(checked) => toggleAlgorithm(key, algorithm, checked === true, clear)}
+          />
+        );
+      })}
     </Grid>
   );
   return (
@@ -880,25 +894,28 @@ const AlgorithmsStep = ({
 
 const UsagesStep = ({
   draft,
+  errors,
   change,
   restrict
-}: Pick<StepProps, "draft" | "change" | "restrict">) => {
+}: Pick<StepProps, "draft" | "errors" | "change" | "restrict">) => {
   return (
     <div className={styles.sections}>
       <SectionToggle
         label="Restrict key usages"
         checked={draft.restrict.keyUsages}
-        onCheckedChange={(on) =>
+        onCheckedChange={(on) => {
           restrict("keyUsages", on, {
             keyUsages: { required: [], allowed: [] }
-          })
-        }
+          });
+          change({}, "keyUsages");
+        }}
       >
         <UsageGrid
           options={KEY_USAGES}
           rules={draft.keyUsages}
-          onChange={(keyUsages) => change({ keyUsages })}
+          onChange={(keyUsages) => change({ keyUsages }, "keyUsages")}
         />
+        {errors.keyUsages && <FieldError>{errors.keyUsages}</FieldError>}
       </SectionToggle>
       <Separator />
       <SectionToggle
@@ -1170,6 +1187,7 @@ export const CertificatePolicySheet = ({
   onClose: () => void;
 }) => {
   const adapter = useV4Adapter("pkiPolicies");
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
   const create = adapter.useCreatePolicy();
   const update = adapter.useUpdatePolicy();
   const { data: subscription } = adapter.useSubscription(useOrgId());
@@ -1286,7 +1304,8 @@ export const CertificatePolicySheet = ({
             title: STEP_TITLES[2],
             summary: restrictionSummary(draft.restrict, ["signature", "keyAlgorithm"]),
             aside: stepAside(
-              "With no restriction, any signature and key algorithm is accepted. Turn one on to allow only the algorithms you choose."
+              "With no restriction, any signature and key algorithm is accepted. Turn one on to allow only the algorithms you choose.",
+              "To require that every certificate under this policy has a composite key and a composite signature, enable both the signature and key restrictions and allow only composite algorithms in each."
             ),
             validate: () => check(2),
             content: (
@@ -1297,6 +1316,7 @@ export const CertificatePolicySheet = ({
                 restrict={restrict}
                 setErrors={setErrors}
                 pqcLocked={!subscription?.pkiPqc}
+                fipsEnabled={serverConfig?.fipsEnabled}
                 onPqcBlocked={onPqcBlocked}
               />
             )
@@ -1307,7 +1327,10 @@ export const CertificatePolicySheet = ({
             aside: stepAside(
               "With no restriction, certificates can carry any key usage or extended key usage. Turn one on to mark each usage as required, allowed or denied."
             ),
-            content: <UsagesStep draft={draft} change={change} restrict={restrict} />
+            validate: () => check(3),
+            content: (
+              <UsagesStep draft={draft} errors={errors} change={change} restrict={restrict} />
+            )
           },
           {
             title: STEP_TITLES[4],

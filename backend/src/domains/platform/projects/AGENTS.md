@@ -25,7 +25,8 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
 - **Caching:** the project row in `ProjectCache` (fingerprint: `updatedAt` plus its deletion state) and the actor's
   grants in Access Control's cache, both read per request through `ActorContextMemo`.
 - **Reads:** `findProject` and `findProjectBySlug` read a live `Project` for a caller that need not be a member;
-  `getProjectBySlug`, `findProjectNames`, `listOrgProjects`; the projects behind Project Management's listings
+  `getProjectBySlug`, `findProjectNames`, `listLiveProjectIds` (of these ids, the live projects in any org),
+  `listOrgProjects`; the projects behind Project Management's listings
   (`listProjectsByIds`, `searchProjects`), which never check access: the caller picks the ids or checks the actor
   first. `searchProjects` flags each project `isMember`/`isDirectMember` for the given member in its own query, a
   declared read of Access Control's `memberships` and group member tables, so a search never loads an org's

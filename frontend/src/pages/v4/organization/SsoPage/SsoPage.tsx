@@ -5,6 +5,8 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
+
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
@@ -16,7 +18,7 @@ const tabs = [
   { value: "provisioning", label: "Provisioning" }
 ];
 
-export const SsoPage = () => {
+const SsoPageContent = () => {
   const scope = useOrgPageScope();
   const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/sso" });
   const { orgId } = useParams({ from: "/v4/organizations/$orgId/sso" });
@@ -59,3 +61,10 @@ export const SsoPage = () => {
     </TooltipProvider>
   );
 };
+
+export const SsoPage = () => (
+  <>
+    <PageTitle title="SSO & provisioning" />
+    <SsoPageContent />
+  </>
+);

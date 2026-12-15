@@ -30,10 +30,7 @@ import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/app
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import {
-  assertCaInProfileProject,
-  getCaCertChain
-} from "@app/services/certificate-authority/certificate-authority-fns";
+import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
   assertCaSupportsCustomExtensions,
   caSignsCsrAsSent
@@ -44,8 +41,10 @@ import {
   CertSubjectAlternativeNameType
 } from "@app/services/certificate-common/certificate-constants";
 import {
+  assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  parseCsr
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
@@ -89,6 +88,7 @@ import {
   evaluateScepRenewalAuthorization,
   extractScepChallengePassword,
   getScepCapabilities,
+  inspectScepCa,
   isSignerCertIssuedByCa,
   ScepRenewalDenyReason,
   TScepRenewalAuthResult
@@ -244,6 +244,17 @@ export const pkiScepServiceFactory = ({
       });
     }
 
+    const { unsupportedReason: scepUnsupportedReason, activeCaCertChain } = await inspectScepCa(ca, {
+      certificateAuthorityDAL,
+      certificateAuthorityCertDAL,
+      kmsDataKeyService,
+      kmsKeyService
+    });
+    if (scepUnsupportedReason) {
+      logger.warn(`SCEP request refused [profileId=${profileId}] [caId=${ca.id}]: ${scepUnsupportedReason}`);
+      throw new BadRequestError({ message: "SCEP enrollment is not available for this profile." });
+    }
+
     const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(profile.projectId);
     const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
     const raPrivateKeyDer = await kmsDecryptor({ cipherTextBlob: scepConfig.encryptedRaPrivateKey });
@@ -251,7 +262,7 @@ export const pkiScepServiceFactory = ({
     const raCert = new x509.X509Certificate(scepConfig.raCertificate);
     const raCertDer = Buffer.from(raCert.rawData);
 
-    return { profile, scepConfig, project, ca, caType, raPrivateKeyDer, raCertDer } as const;
+    return { profile, scepConfig, project, ca, caType, raPrivateKeyDer, raCertDer, activeCaCertChain } as const;
   };
 
   const getCaCaps = async ({ profileId, applicationId }: TGetCaCapsDTO): Promise<string> => {
@@ -286,21 +297,15 @@ export const pkiScepServiceFactory = ({
   };
 
   const getCaCert = async ({ profileId, applicationId }: TGetCaCertDTO): Promise<Buffer> => {
-    const { scepConfig, ca, caType } = await loadScepContext(profileId, applicationId);
+    const { scepConfig, caType, activeCaCertChain } = await loadScepContext(profileId, applicationId);
 
     const raCert = new x509.X509Certificate(scepConfig.raCertificate);
     const rawCerts: ArrayBuffer[] = [raCert.rawData];
 
     // For internal CAs, include the CA certificate chain if configured.
     // External CAs don't have a local CA chain, so only the RA cert is returned.
-    if (caType === CaType.INTERNAL && scepConfig.includeCaCertInResponse && ca?.internalCa?.activeCaCertId) {
-      const { caCert, caCertChain } = await getCaCertChain({
-        caCertId: ca.internalCa.activeCaCertId,
-        certificateAuthorityDAL,
-        certificateAuthorityCertDAL,
-        kmsDataKeyService,
-        kmsKeyService
-      });
+    if (caType === CaType.INTERNAL && scepConfig.includeCaCertInResponse && activeCaCertChain) {
+      const { caCert, caCertChain } = activeCaCertChain;
 
       const caCertObj = new x509.X509Certificate(caCert);
       rawCerts.push(caCertObj.rawData);
@@ -1004,6 +1009,8 @@ export const pkiScepServiceFactory = ({
     if (!profile.certificatePolicyId) {
       throw new BadRequestError({ message: "Certificate policy is required for external CA issuance" });
     }
+
+    await assertCsrKeyIssuable({ caKeyAlgorithm: undefined, csr: parseCsr(csrPem), hideCaName: true });
 
     const certRequest = extractCertificateRequestFromCSR(csrPem);
     const { keyAlgorithm, signatureAlgorithm } = extractAlgorithmsFromCSR(csrPem);

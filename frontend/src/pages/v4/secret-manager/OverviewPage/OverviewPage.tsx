@@ -70,6 +70,7 @@ import {
   GitCommitIcon
 } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
   ProjectPermissionDynamicSecretActions,
@@ -297,7 +298,7 @@ const errorText = (error: unknown) => errorMessage(error) || "Please try again."
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
 
-export const OverviewPage = () => {
+const OverviewPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
   const routerNavigate = useNavigate({ from: ROUTE });
@@ -1340,15 +1341,16 @@ export const OverviewPage = () => {
     onRevertPending: (id) =>
       setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
   });
-  const [tableWidth, setTableWidth] = useState<number | null>(null);
+  const [tableNarrow, setTableNarrow] = useState(false);
   const measureTable = useCallback((node: HTMLDivElement | null) => {
     if (!node) return undefined;
-    const observer = new ResizeObserver(([entry]) => setTableWidth(entry.contentRect.width));
+    // Only the threshold is kept: the width changes on every frame while the sidebar animates.
+    const observer = new ResizeObserver(([entry]) => setTableNarrow(entry.contentRect.width < 640));
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
   const columns = visibleEnvironments;
-  const narrow = !single && tableWidth !== null && tableWidth < 640;
+  const narrow = !single && tableNarrow;
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -3278,3 +3280,10 @@ export const OverviewPage = () => {
     </BreadthContext>
   );
 };
+
+export const OverviewPage = () => (
+  <>
+    <PageTitle title="Secrets" />
+    <OverviewPageContent />
+  </>
+);

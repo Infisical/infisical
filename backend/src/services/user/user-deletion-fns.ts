@@ -1,20 +1,19 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { AlertPrincipalType, TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TAccountDeletionService, User } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { AlertPrincipalType } from "@app/services/alert/alert-types";
 
 type TDeleteUsersInTransactionDep = {
   accountDeletionService: Pick<TAccountDeletionService, "within">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
 };
 
@@ -23,9 +22,9 @@ type TDeleteUsersInTransactionDep = {
 export const deleteUsersInTransaction = async (
   {
     accountDeletionService,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     pamSessionDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService
   }: TDeleteUsersInTransactionDep,
   { userIds, orgIds, tx }: { userIds: string[]; orgIds: string[]; tx: Knex }
@@ -34,17 +33,16 @@ export const deleteUsersInTransaction = async (
     orgIds,
     userIds,
     pamSessionDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService,
     tx
   });
 
   const deletedUsers = await accountDeletionService.within(sealKnexTransaction(tx)).deleteUsers(userIds);
   // principalId carries no FK, so the user rows going away leave recipient rows behind.
-  await alertChannelRecipientDAL.deleteByPrincipals(
-    { principalType: AlertPrincipalType.USER, principalIds: userIds },
-    tx
-  );
+  await alertRecipientService
+    .within(sealKnexTransaction(tx))
+    .deleteByPrincipals({ principalType: AlertPrincipalType.User, principalIds: userIds });
 
   return { deletedUsers, sendPamCancellations };
 };
