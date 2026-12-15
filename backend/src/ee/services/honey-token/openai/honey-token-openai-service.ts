@@ -76,11 +76,7 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
     return {
       target: { managedBy: HoneyTokenManagedBy.Organization, appConnection },
       orgConnection: null,
-      config: {
-        managedBy: HoneyTokenManagedBy.Organization,
-        connectionId,
-        openaiProjectId
-      }
+      providerConfig: { connectionId, openaiProjectId }
     };
   },
   // Revokes through the connection and project the token was created in.

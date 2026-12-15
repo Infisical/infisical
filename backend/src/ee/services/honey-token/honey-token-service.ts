@@ -293,11 +293,12 @@ export const honeyTokenServiceFactory = ({
 
     assertMappableCredentialFields(providerType, secretsMapping);
 
-    const { target, orgConnection, config } = await providerHooks.prepareCreate({
+    const { target, orgConnection, providerConfig } = await providerHooks.prepareCreate({
       config: requestConfig,
       orgId: actor.org.id,
       getAppConnection: $getOrgAppConnection({ type: providerType, projectId, actor })
     });
+    const config = { managedBy: target.managedBy, ...providerConfig };
 
     const existingHoneyToken = await honeyTokenDAL.findOne({ name, folderId: folder.id });
 

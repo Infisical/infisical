@@ -72,7 +72,7 @@ describe("OpenAI honey token create", () => {
 
     expect(getAppConnection).toHaveBeenCalledWith(CONNECTION_ID);
     expect(getOpenAIProject).toHaveBeenCalledWith("sk-admin-test", PROJECT_ID);
-    expect(prepared.config).toEqual(config);
+    expect(prepared.providerConfig).toEqual({ connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID });
   });
 
   test("refuses a project whose name lacks the honey token prefix", async () => {

@@ -156,11 +156,7 @@ export const honeyTokenAwsProviderHooksFactory = ({
             message: `Infisical-managed honey tokens are not available on this instance: ${MANAGED_UNAVAILABLE_MESSAGES[managedUnavailableReason]} Create the honey token in your own AWS account instead.`
           });
         }
-        return {
-          target: { managedBy: HoneyTokenManagedBy.Instance },
-          orgConnection: null,
-          config: { managedBy: HoneyTokenManagedBy.Instance }
-        };
+        return { target: { managedBy: HoneyTokenManagedBy.Instance }, orgConnection: null };
       }
 
       const orgConfig = await $getCompleteOrganizationConfig(orgId);
@@ -172,8 +168,7 @@ export const honeyTokenAwsProviderHooksFactory = ({
           appConnection,
           connectionId: orgConfig.connectionId,
           encryptedConfig: orgConfig.encryptedConfig
-        },
-        config: { managedBy: HoneyTokenManagedBy.Organization }
+        }
       };
     },
     getRevokeTarget: async ({ honeyToken, orgId, getAppConnection }) => {

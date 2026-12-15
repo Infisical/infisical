@@ -59,8 +59,8 @@ export type THoneyTokenTriggerAuthentication =
 
 export type THoneyTokenProviderHooks = {
   // Throws when the requested configuration cannot be used. orgConnection is set when the credentials live
-  // behind the organization's own connection, whose deployment the service verifies. config is what the
-  // token stores in its config column.
+  // behind the organization's own connection, whose deployment the service verifies. providerConfig is what the
+  // provider stores on the token besides target.managedBy.
   prepareCreate: (input: {
     config: THoneyTokenCreateInput["config"];
     orgId: string;
@@ -68,7 +68,7 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<{
     target: THoneyTokenCredentialTarget;
     orgConnection: { appConnection: TAppConnection; connectionId: string; encryptedConfig?: Buffer | null } | null;
-    config: THoneyTokenRowConfig;
+    providerConfig?: Omit<THoneyTokenRowConfig, "managedBy">;
   }>;
   getRevokeTarget: (input: {
     honeyToken: { config?: unknown };
