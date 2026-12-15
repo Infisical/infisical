@@ -5,6 +5,7 @@ export type ResourceApplyOptions = {
   shouldOverwrite?: boolean;
   quiet?: boolean;
   failureTitle?: string;
+  onSecretApplied?: (secret: Secret) => void;
 };
 
 export type ResourceKind =

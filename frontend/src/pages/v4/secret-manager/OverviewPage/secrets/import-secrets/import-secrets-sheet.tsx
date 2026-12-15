@@ -102,6 +102,8 @@ type TReviewRow =
 
 const MAX_BATCH_REQUEST_BYTES = 1024 * 1024;
 const PASTE_SECRETS_FORM_ID = "import-paste-secrets-form";
+const uploadKey = (environment: string, path: string, name: string) =>
+  `${environment}\u0000${path}\u0000${name}`;
 const NONE = "none";
 const mask = "••••••••••••••••••••••";
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -201,6 +203,7 @@ function ImportSecretsContent({
 }: Props & { request: ImportSecretsRequest }) {
   const initialParsedSecrets = request.parsed;
   const [uploading, setUploading] = useState(false);
+  const [completed, setCompleted] = useState(() => new Set<string>());
   const [parsedSecrets, setParsedSecrets] = useState<TParsedEnv | null>(null);
   const [importMethod, setImportMethod] = useState(request.step);
   const tabsId = useId();
@@ -416,6 +419,7 @@ function ImportSecretsContent({
     allSecretKeys.length > 0 && allSecretKeys.every((key) => visibleSecretKeys.has(key));
 
   const handleBack = () => {
+    setCompleted(new Set());
     setParsedSecrets(null);
     setNestedJson(null);
     setShouldImportNested(false);
@@ -441,7 +445,7 @@ function ImportSecretsContent({
       );
       return Object.entries(secrets).flatMap(([key, data]) => {
         const name = (data.isFileSecret ? (keyOverrides[key] ?? key) : key).trim();
-        return existing.has(name)
+        return existing.has(name) && !completed.has(uploadKey(environment, path, name))
           ? [
               {
                 id: `${environment}:${rowPrefix}${key}`,
@@ -496,6 +500,7 @@ function ImportSecretsContent({
           );
           Object.entries(secrets).forEach(([key, data]) => {
             const name = (data.isFileSecret ? (keyOverrides[key] ?? key) : key).trim();
+            if (completed.has(uploadKey(environment, path, name))) return;
             const comment = data.comments.join("\n");
             const metadata = data.secretMetadata?.map((entry) => ({ ...entry, encrypted: false }));
             const multiline =
@@ -569,6 +574,7 @@ function ImportSecretsContent({
     });
     if (counts.created || counts.updated || counts.folders) {
       setUploading(true);
+      const applied = new Set(completed);
       const saved = await onApply(
         (current) => plan(current).next,
         (held) => {
@@ -590,9 +596,17 @@ function ImportSecretsContent({
             share: true
           };
         },
-        { failureTitle: "Upload incomplete. Check the target environments before retrying." }
+        {
+          failureTitle: "Upload incomplete. Check the target environments before retrying.",
+          onSecretApplied: ({ environment, path, name }) => {
+            applied.add(uploadKey(environment, path, name));
+          }
+        }
       ).finally(() => setUploading(false));
-      if (!saved) return;
+      if (!saved) {
+        setCompleted(applied);
+        return;
+      }
     } else {
       onToast("neutral", noneUploaded(counts));
     }

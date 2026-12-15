@@ -93,7 +93,7 @@ export const useResourceApply = ({
   return async (
     before: readonly Resource[],
     after: readonly Resource[],
-    { shouldOverwrite = false, quiet = false }: ResourceApplyOptions = {}
+    { shouldOverwrite = false, quiet = false, onSecretApplied }: ResourceApplyOptions = {}
   ): Promise<ApplyResult> => {
     const createSecret = quiet ? quietCreateSecret : loudCreateSecret;
     const updateSecret = quiet ? quietUpdateSecret : loudUpdateSecret;
@@ -334,8 +334,8 @@ export const useResourceApply = ({
     );
 
     await waitForSecretWrites(
-      Object.values(groupBy(createdSecrets, scopeOf)).map((group) =>
-        record(
+      Object.values(groupBy(createdSecrets, scopeOf)).map(async (group) => {
+        await record(
           group[0].environment,
           group[0].path,
           createSecretBatch.mutateAsync({
@@ -356,8 +356,9 @@ export const useResourceApply = ({
               type: SecretType.Shared
             }))
           })
-        )
-      )
+        );
+        if (onSecretApplied) group.forEach(onSecretApplied);
+      })
     );
 
     await waitForSecretWrites(
@@ -387,12 +388,14 @@ export const useResourceApply = ({
             ? { skipMultilineEncoding: Boolean(to.skipMultilineEncoding) }
             : {})
         };
-        if (Object.keys(patch).length)
+        if (Object.keys(patch).length) {
           await record(
             to.environment,
             to.path,
             updateSecret.mutateAsync({ ...scope, ...patch, type: SecretType.Shared })
           );
+          onSecretApplied?.(to);
+        }
         const personal = { ...scope, secretKey: to.name };
         if (from.override === undefined && to.override !== undefined)
           await record(
