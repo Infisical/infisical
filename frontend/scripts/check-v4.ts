@@ -1138,7 +1138,7 @@ export const v4Checks: readonly V4Check[] = [
     id: "row-activate",
     rule: "row-button",
     message:
-      "A row that opens a sheet or dialog puts RowButton (ui/row-link) in its primary cell and drops onRowActivate: the button names the action for the keyboard and screen readers, covers the row, keeps the default cursor and shows the panel glyph on hover and focus. A row that opens a page uses RowLink.",
+      "A row that opens a sheet or dialog puts RowButton (ui/row-link) in its primary cell and drops onRowActivate: the button names the action for the keyboard and screen readers, covers the row, keeps the default cursor and shows the expand glyph on hover and focus. A row that opens a page uses RowLink.",
     appliesTo: isComposition,
     markup: [/\bonRowActivate=\{/g]
   },
@@ -1146,7 +1146,7 @@ export const v4Checks: readonly V4Check[] = [
     id: "row-affordance-override",
     rule: "row-affordance-from-cipher",
     message:
-      "What a row click does is signalled by Cipher alone: the chevron and pointer of RowLink, the panel glyph and default cursor of RowButton. A page stylesheet never restyles them or sets a cursor on a table row.",
+      "What a row click does is signalled by Cipher alone: the chevron and pointer of RowLink, the expand glyph and default cursor of RowButton. A page stylesheet never restyles them or sets a cursor on a table row.",
     appliesTo: (file) => isPage(file) && isCss(file),
     css: [
       /\[data-(?:row-link-chevron|row-button-glyph|row-button|row-button-host|activatable)\b[^\]]*\]/g,
