@@ -39,7 +39,8 @@ leave out.
    `sudo`. Use the steps in [Install the CLI](https://infisical.com/docs/cli/install.md) only if npm isn't available.
 2. **Log in:** Run `infisical login status --json`. If it shows no session, tell the user that a browser is about to
    open where they can log in or sign up, then run `infisical login --domain https://app.infisical.com` yourself, with
-   a subprocess timeout of at least 10 minutes. Use another URL only if the instance rule below names one. Don't run
+   a subprocess timeout of at least 10 minutes. Run it in the foreground and wait for it to exit, rather than running
+   it in the background and ending your turn, because the login finishes only when the command does. Use another URL only if the instance rule below names one. Don't run
    `infisical login` without `--domain`, because it prompts. If the command can't open a browser, ask the user to run
    it (in Claude Code, the user types `! infisical login --domain <instance-url>`). Then run
    `infisical login status --json` again, and stop if it still shows no session.
