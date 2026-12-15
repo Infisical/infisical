@@ -1,9 +1,33 @@
+// Every occurrence of every secret is found in the original text first, and overlapping ones are replaced as one, so a
+// secret that overlaps another is hidden whole instead of left partly showing once the other is replaced. An empty
+// secret would match between every character, so it is skipped.
 export const maskSecretsInText = (text: string, secrets: string[], replacement: string): string => {
-  let masked = text;
+  const ranges: [number, number][] = [];
   for (const secret of secrets) {
-    if (masked.includes(secret)) masked = masked.split(secret).join(replacement);
+    if (secret.length === 0) continue;
+    let last: [number, number] | undefined;
+    for (let at = text.indexOf(secret); at !== -1; at = text.indexOf(secret, at + 1)) {
+      if (last && at < last[1]) last[1] = at + secret.length;
+      else {
+        last = [at, at + secret.length];
+        ranges.push(last);
+      }
+    }
   }
-  return masked;
+  if (ranges.length === 0) return text;
+  ranges.sort((a, b) => a[0] - b[0]);
+  let masked = "";
+  let cursor = 0;
+  for (let index = 0; index < ranges.length;) {
+    const [start] = ranges[index];
+    let [, end] = ranges[index];
+    for (index += 1; index < ranges.length && ranges[index][0] < end; index += 1) {
+      end = Math.max(end, ranges[index][1]);
+    }
+    masked += text.slice(cursor, start) + replacement;
+    cursor = end;
+  }
+  return masked + text.slice(cursor);
 };
 
 // For text that holds values in quoted, escaped form: a resource address (`aws_x.y["a\"b"]`), or a JSON value already
@@ -14,13 +38,13 @@ export const createEscapedTextMasker = (secrets: string[], replacement: string):
   if (secrets.length === 0) return (text) => text;
   const forms = new Set(secrets);
   for (const secret of secrets) forms.add(JSON.stringify(secret).slice(1, -1));
-  const ordered = [...forms].sort((a, b) => b.length - a.length);
-  return (text) => maskSecretsInText(text, ordered, replacement);
+  const all = [...forms];
+  return (text) => maskSecretsInText(text, all, replacement);
 };
 
 // Replaces every occurrence of a sensitive value inside a decoded JSON value with `replacement`. It runs on the parsed
 // value, not the raw bytes, so a value that was JSON-escaped in the document (a newline in a PEM key, an embedded
-// quote) still matches. The caller orders `secrets` longest first so a value that contains another is replaced whole.
+// quote) still matches.
 // Keys are masked too, since a secret used in `for_each` or as a map key becomes one, and a number is replaced whole
 // when its digits hold a secret, since a sensitive variable's value can be numeric.
 export const maskSecretsInValue = (value: unknown, secrets: string[], replacement: string): unknown => {
@@ -35,11 +59,11 @@ export const maskSecretsInValue = (value: unknown, secrets: string[], replacemen
     // No prototype, so a `__proto__` key in the document stays an entry instead of setting the object's prototype.
     const masked = Object.create(null) as Record<string, unknown>;
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-      let maskedKey = maskSecretsInText(key, secrets, replacement);
-      // Two keys masked to the same text would otherwise drop one of the entries from what a reviewer sees.
-      for (let suffix = 2; maskedKey !== key && Object.hasOwn(masked, maskedKey); suffix += 1) {
-        maskedKey = `${maskSecretsInText(key, secrets, replacement)} (${suffix})`;
-      }
+      const base = maskSecretsInText(key, secrets, replacement);
+      // A key masked to the same text as another, including a key that already reads as the replacement, would
+      // otherwise overwrite that entry and drop it from what a reviewer sees.
+      let maskedKey = base;
+      for (let suffix = 2; Object.hasOwn(masked, maskedKey); suffix += 1) maskedKey = `${base} (${suffix})`;
       masked[maskedKey] = maskSecretsInValue(item, secrets, replacement);
     }
     return masked;
