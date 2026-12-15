@@ -40,13 +40,8 @@ export default defineConfig({
     setupFiles: ["./e2e-test/setup/reset-shared-org-flags.ts", "./e2e-test/setup/reset-fakes.ts"],
     sequence: { sequencer: PathSequencer },
     pool: "forks",
-    poolOptions: {
-      forks: {
-        singleFork: true,
-        minForks: 1,
-        maxForks: 1
-      }
-    },
+    maxWorkers: 1,
+    isolate: false,
     fileParallelism: false,
 
     // The AWS IAM user secret rotation provider and the AWS app connection are replaced by fakes
@@ -64,6 +59,10 @@ export default defineConfig({
     // An ordered array rather than an object so the exact @app/… entry is matched before the
     // generic "@app" prefix alias in resolve.alias below.
     alias: [
+      // Vite resolves a bare built-in name through node_modules before treating it as a built-in, so with the npm
+      // polyfills installed as transitive dependencies, `import { EventEmitter } from "events"` would load the
+      // CommonJS polyfill, which has no named EventEmitter export, and every spec would fail to start.
+      { find: /^(buffer|events|process|punycode|string_decoder)$/, replacement: "node:$1" },
       {
         find: /^\.\/default-features$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/default-features")

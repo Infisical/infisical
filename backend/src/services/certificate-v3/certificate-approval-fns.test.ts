@@ -1,5 +1,5 @@
 import * as x509 from "@peculiar/x509";
-import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, test, vi } from "vitest";
 
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { encodeCustomExtensionValue, resolveCustomExtensions } from "../certificate-common/certificate-extension-fns";
@@ -55,7 +55,7 @@ const buildCsrPem = async (commonName?: string) => {
 };
 
 describe("certificateApprovalService issuing an approved request", () => {
-  let deps: Record<string, Record<string, ReturnType<typeof vi.fn>>>;
+  let deps: Record<string, Record<string, Mock<(...args: never[]) => unknown>>>;
 
   const profile = {
     id: "profile-id",
