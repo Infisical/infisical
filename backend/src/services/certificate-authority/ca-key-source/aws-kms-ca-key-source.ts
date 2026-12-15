@@ -361,7 +361,7 @@ export const awsKmsCaKeySourceFactory = ({
 
     describeKey: async ({ reference }) => {
       const { appConnectionId, externalKeyId: keyArn } = reference;
-      const appConnection = appConnectionId ? await connectionAccessService.reveal(appConnectionId) : undefined;
+      const appConnection = appConnectionId ? await connectionAccessService.findById(appConnectionId) : undefined;
       return {
         appConnectionId: appConnectionId ?? undefined,
         appConnectionName: appConnection?.name,

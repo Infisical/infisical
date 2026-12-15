@@ -215,6 +215,7 @@ const opensslVerifySelfSigned = (certificate: x509.X509Certificate) => {
 const buildDeps = (plan: Record<string, unknown> = { pkiAwsKmsSigning: true }) => ({
   connectionAccessService: {
     reveal: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })),
+    findById: vi.fn(async () => ({ id: "conn", name: "prod-aws", app: "aws", orgId: "org" })),
     connectForProject: vi.fn()
   } as never,
   kmsDataKeyService: {} as never,
@@ -402,6 +403,24 @@ describe("AWS KMS CA key source", () => {
         input: { appConnectionId: "conn", region: AWSRegion.US_EAST_1 }
       })
     ).rejects.toThrow(/kms:CreateKey/);
+  });
+
+  test("describes a key without decrypting its connection, so a KMS outage can't block reading the CA", async () => {
+    // Setup
+    const deps = buildDeps();
+    const provider = awsKmsCaKeySourceFactory(deps);
+    const keyArn = "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+
+    // Action
+    const described = await provider.describeKey({
+      reference: { appConnectionId: "conn", externalKeyId: keyArn } as never
+    });
+
+    // Assert
+    const access = deps.connectionAccessService as unknown as Record<"reveal" | "findById", ReturnType<typeof vi.fn>>;
+    expect(described).toMatchObject({ appConnectionId: "conn", appConnectionName: "prod-aws", externalKeyId: keyArn });
+    expect(access.findById).toHaveBeenCalledWith("conn");
+    expect(access.reveal).not.toHaveBeenCalled();
   });
 
   test("releasing a key schedules its deletion with a 30-day window", async () => {
