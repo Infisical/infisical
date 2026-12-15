@@ -14,9 +14,9 @@ import { addSeconds, formatISO } from "date-fns";
 import DOMPurify from "dompurify";
 import rehypeRaw from "rehype-raw";
 
+import { CloudConsent } from "@app/components/analytics/consent/CloudConsent";
 import { SessionStorageKeys } from "@app/const";
 import { useServerConfig } from "@app/context";
-import { GtmHead } from "@app/hooks/useGtm";
 
 const readConsent = () => {
   const consentInfo = sessionStorage.getItem(SessionStorageKeys.AUTH_CONSENT);
@@ -43,7 +43,7 @@ export const AuthLayout = () => {
 
   return (
     <>
-      <GtmHead />
+      <CloudConsent />
       <Outlet />
       <Dialog open={Boolean(config.authConsentContent) && !hasConsented}>
         <DialogContent

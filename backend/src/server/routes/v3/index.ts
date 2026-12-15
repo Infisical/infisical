@@ -3,9 +3,16 @@ import {
   registerSignInRouter,
   registerSignupRouter as registerDomainSignupRouter
 } from "@app/domains/platform/user-accounts/ce/module";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
+import {
+  CONSENT_COOKIE_NAME,
+  FIRST_TOUCH_COOKIE_NAME,
+  parseFirstTouchCookie,
+  parseMarketingConsent
+} from "@app/services/telemetry/signup-attribution";
 import { PostHogEventTypes, SignupAttributionType } from "@app/services/telemetry/telemetry-types";
 
 import { registerCertificatesRouter } from "./deprecated-certificates-router";
@@ -79,6 +86,20 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
               attributionType: SignupAttributionType.UserProvided
             }
           });
+
+          // The email comes from the signed-in user, never the request, so a caller can only update their own contact.
+          if (req.auth.authMode === AuthMode.JWT && req.auth.user.email) {
+            void server.services.telemetry.sendHubSpotSignupAttribution({
+              userId: req.auth.user.id,
+              email: req.auth.user.email,
+              userCreatedAt: req.auth.user.createdAt,
+              attributionSource,
+              attributionType: SignupAttributionType.UserProvided,
+              ipAddress: req.realIp,
+              marketingConsent: parseMarketingConsent(req.cookies?.[CONSENT_COOKIE_NAME]),
+              hasFirstTouch: Boolean(parseFirstTouchCookie(req.cookies?.[FIRST_TOUCH_COOKIE_NAME]))
+            });
+          }
         }
       }
     }

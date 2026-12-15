@@ -6,12 +6,12 @@ import { addSeconds, formatISO } from "date-fns";
 import DOMPurify from "dompurify";
 import rehypeRaw from "rehype-raw";
 
+import { CloudConsent } from "@app/components/analytics/consent/CloudConsent";
 import { Button } from "@app/components/v3";
 import { SessionStorageKeys } from "@app/const";
 import { useServerConfig } from "@app/context";
 import { LoginSignupQueryParamsSchema, restrictLoginSignup } from "@app/helpers/authRouteGuards";
 import { handoffToV4 } from "@app/helpers/v4Bridge";
-import { GtmHead } from "@app/hooks/useGtm";
 
 export const AuthConsentWrapper = () => {
   const { config } = useServerConfig();
@@ -44,7 +44,7 @@ export const AuthConsentWrapper = () => {
 
   return (
     <>
-      <GtmHead />
+      <CloudConsent />
       {config.authConsentContent && !hasConsented && (
         <div className="bg-opacity-90 fixed inset-0 z-50 flex items-center justify-center bg-surface-hover/80">
           <div className="max-h-[80vh] w-4/12 overflow-y-auto rounded-lg bg-page p-6 text-foreground-inverse">

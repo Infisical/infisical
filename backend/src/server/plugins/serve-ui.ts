@@ -117,6 +117,7 @@ export const registerServeUI = async (
           "https://td.doubleclick.net"
         ],
         "connect-src": [
+          "https://infisical.com",
           "https://www.googletagmanager.com",
           "https://www.google-analytics.com",
           "https://region1.google-analytics.com",

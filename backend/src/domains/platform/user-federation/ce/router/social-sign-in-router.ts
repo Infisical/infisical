@@ -28,6 +28,13 @@ import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt }
 import { SsoProvider } from "@app/lib/types";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
+import {
+  CONSENT_COOKIE_NAME,
+  FIRST_TOUCH_COOKIE_NAME,
+  parseFirstTouchCookie,
+  parseMarketingConsent,
+  sanitizeAttributionUrl
+} from "@app/services/telemetry/signup-attribution";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { TSocialSignInRouterDeps } from "./types";
@@ -82,6 +89,16 @@ const getOAuthCallbackUrl = (req: { protocol: string; host: string }, path: stri
     return null;
   }
   return `${req.protocol}://${req.host}${path}`;
+};
+
+// The page that started an OAuth login, reported to HubSpot as the signup page when the login completes a
+// signup. Only a page on one of this instance's own hosts is kept, reduced to origin, path and attribution params.
+const getOAuthStartPage = (req: { headers: Record<string, unknown> }): string | undefined => {
+  const { referer } = req.headers;
+  if (typeof referer !== "string") return undefined;
+  const sanitized = sanitizeAttributionUrl(referer, { keepAttributionParams: true });
+  if (!sanitized) return undefined;
+  return getTrustedHosts().has(new URL(sanitized).host) ? sanitized : undefined;
 };
 
 const registerOauthMiddlewares = (
@@ -513,6 +530,10 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         };
         // ensure fresh session state per login attempt
         await req.session.regenerate();
+        const signupPageUri = deps.telemetry.isHubSpotSignupAttributionEnabled() ? getOAuthStartPage(req) : undefined;
+        if (signupPageUri) {
+          req.session.set("signupPageUri", signupPageUri);
+        }
         if (callbackPort) {
           req.session.set("callbackPort", callbackPort);
         }
@@ -539,6 +560,7 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
   // Shared redirect logic for all OAuth provider callbacks
   const handleOAuthCallbackRedirect = async (req: any, res: any) => {
     const isAdminLogin = req.session.get("isAdminLogin");
+    const signupPageUri = req.session.get("signupPageUri");
     await req.session.destroy();
     if (res.sent) return res;
     const passportResult = req.passportUser;
@@ -556,13 +578,17 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         const signupMethod = passportResult.wasInvited ? "invite" : passportResult.authMethod;
         if (user.email) {
           void deps.telemetry.sendLoopsEvent(user.email, user.firstName || "", user.lastName || "");
-          void deps.telemetry.sendHubSpotSignupEvent(
-            user.email,
+          void deps.telemetry.sendHubSpotSignupEvent({
+            email: user.email,
             signupMethod,
-            user.firstName || "",
-            user.lastName || "",
-            typeof req.cookies?.hubspotutk === "string" ? req.cookies.hubspotutk.slice(0, 512) : undefined
-          );
+            firstName: user.firstName || "",
+            lastName: user.lastName || "",
+            hubspotUtk: typeof req.cookies?.hubspotutk === "string" ? req.cookies.hubspotutk.slice(0, 512) : undefined,
+            firstTouch: parseFirstTouchCookie(req.cookies?.[FIRST_TOUCH_COOKIE_NAME]),
+            signupPageUri,
+            ipAddress: req.realIp,
+            marketingConsent: parseMarketingConsent(req.cookies?.[CONSENT_COOKIE_NAME])
+          });
         }
         void deps.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.UserSignedUp,
@@ -655,6 +681,10 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         };
         // ensure fresh session state per login attempt
         await req.session.regenerate();
+        const signupPageUri = deps.telemetry.isHubSpotSignupAttributionEnabled() ? getOAuthStartPage(req) : undefined;
+        if (signupPageUri) {
+          req.session.set("signupPageUri", signupPageUri);
+        }
         if (callbackPort) {
           req.session.set("callbackPort", callbackPort);
         }
@@ -790,6 +820,10 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         };
         // ensure fresh session state per login attempt
         await req.session.regenerate();
+        const signupPageUri = deps.telemetry.isHubSpotSignupAttributionEnabled() ? getOAuthStartPage(req) : undefined;
+        if (signupPageUri) {
+          req.session.set("signupPageUri", signupPageUri);
+        }
         if (callbackPort) {
           req.session.set("callbackPort", callbackPort);
         }

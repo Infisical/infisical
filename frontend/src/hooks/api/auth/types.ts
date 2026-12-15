@@ -1,3 +1,5 @@
+import type { TFirstTouch } from "@app/helpers/firstTouch";
+
 export type GetAuthTokenAPI = {
   token: string;
   refreshToken?: string;
@@ -87,11 +89,15 @@ export type CompleteAccountSignupDTO =
       attributionSource?: string;
       organizationName?: string;
       hubspotUtk?: string;
+      firstTouch?: TFirstTouch;
+      signupPageUri?: string;
     }
   | {
       type: "alias";
       code: string;
       hubspotUtk?: string;
+      firstTouch?: TFirstTouch;
+      signupPageUri?: string;
     };
 
 export type SignupOnboardingDTO = {
