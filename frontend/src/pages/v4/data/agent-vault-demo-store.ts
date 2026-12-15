@@ -1,6 +1,7 @@
 import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultAccessBundleListItem,
+  TAgentVaultGrantTarget,
   TAgentVaultHook,
   TAgentVaultMember,
   TAgentVaultProxy,
@@ -26,7 +27,7 @@ export type TDemoBundle = {
 };
 
 export type TDemoSkill = {
-  skill: Omit<TAgentVaultSkill, "accessBundles">;
+  skill: Omit<TAgentVaultSkill, "accessBundles" | "isGranted">;
   versions: (TAgentVaultSkillVersion & { files: TAgentVaultSkillFile[] })[];
 };
 
@@ -40,7 +41,11 @@ export type TDemoProject = {
   skills: TDemoSkill[];
   proxies: TAgentVaultProxy[];
   sessions: TAgentVaultSession[];
+  // The members of each service and skill granted on its own, by demoGrantKey.
+  directGrants: Record<string, TAgentVaultMember[]>;
 };
+
+export const demoGrantKey = ({ type, id }: TAgentVaultGrantTarget) => `${type}:${id}`;
 
 type TDemoState = { projects: Record<string, TDemoProject>; counter: number };
 
@@ -51,7 +56,8 @@ const EMPTY_PROJECT: TDemoProject = {
   variables: [],
   skills: [],
   proxies: [],
-  sessions: []
+  sessions: [],
+  directGrants: {}
 };
 
 export const agentVaultDemoStore = createFixtureStore<TDemoState>({ projects: {}, counter: 100 });

@@ -1,7 +1,7 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import type { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
+import type { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 
 import {
@@ -573,13 +573,13 @@ export const resultPolicyGatewayOptions = (account: {
 // An older gateway ignores rules it does not know, which would show the user unmasked or unlimited results. A pool
 // filters its members with resultPolicyGatewayOptions, but a gateway the account names directly is checked here.
 export const assertGatewayEnforcesResultPolicies = async (
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">,
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">,
   gatewayId: string,
   account: { accountType: string; templatePolicies: unknown }
 ) => {
   const { filter } = resultPolicyGatewayOptions(account);
   if (!filter) return;
-  const gateway = await gatewayV2DAL.findById(gatewayId);
+  const gateway = await gatewayReadService.findGatewayById({ gatewayId });
   if (!gateway || !filter(gateway)) {
     throw new BadRequestError({
       message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's ${resultPolicyNames(account)}`

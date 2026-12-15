@@ -101,7 +101,7 @@ const setup = ({
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
       }))
     },
-    gatewayPoolService: { resolveEffectiveGatewayId: vi.fn(async () => "gw-1") },
+    gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn(async () => "gw-1") },
     auditLogService: { createAuditLog: vi.fn() },
     licenseService: new FakeLicenseService().setPlan(ORG_ID, plan)
   } as never);

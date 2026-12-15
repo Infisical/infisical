@@ -23,16 +23,31 @@ import { TAcmeDnsZone } from "./AcmeFields";
 import { GcpCloudDnsZoneFields } from "./GcpCloudDnsZoneFields";
 import { FormData } from "./schema";
 
-const DIGICERT_ZONE_TOOLTIP = "The DNS zone the persistent DNS TXT record is written to.";
+const DEFAULT_ZONE_TOOLTIP = "The DNS zone the persistent DNS TXT record is written to.";
+const DEFAULT_ROUTE53_TOOLTIP =
+  "The ID of the public Route 53 hosted zone the persistent DNS TXT record is written to.";
+const DEFAULT_RFC2136_TOOLTIP =
+  "The name of the zone on your DNS server that the persistent DNS TXT record is written to.";
 
 type Props = {
   control: Control<FormData>;
   name: `configuration.dnsZones.${number}.hostedZoneId`;
   provider: AcmeDnsProvider;
   connectionId: string;
+  zoneTooltip?: string;
+  route53Tooltip?: string;
+  rfc2136Tooltip?: string;
 };
 
-export const DnsZoneField = ({ control, name, provider, connectionId }: Props) => {
+export const DnsZoneField = ({
+  control,
+  name,
+  provider,
+  connectionId,
+  zoneTooltip = DEFAULT_ZONE_TOOLTIP,
+  route53Tooltip = DEFAULT_ROUTE53_TOOLTIP,
+  rfc2136Tooltip = DEFAULT_RFC2136_TOOLTIP
+}: Props) => {
   const getZoneQueryOptions = (zoneProvider: AcmeDnsProvider) => ({
     enabled: provider === zoneProvider && Boolean(connectionId)
   });
@@ -71,10 +86,7 @@ export const DnsZoneField = ({ control, name, provider, connectionId }: Props) =
                 <TooltipTrigger asChild>
                   <Info />
                 </TooltipTrigger>
-                <TooltipContent className="max-w-md">
-                  The ID of the public Route 53 hosted zone the persistent DNS TXT record is written
-                  to.
-                </TooltipContent>
+                <TooltipContent className="max-w-md">{route53Tooltip}</TooltipContent>
               </Tooltip>
             </FieldLabel>
             <Input {...field} placeholder="Z040441124N1GOOMCQYX1" isError={Boolean(error)} />
@@ -98,10 +110,7 @@ export const DnsZoneField = ({ control, name, provider, connectionId }: Props) =
                 <TooltipTrigger asChild>
                   <Info />
                 </TooltipTrigger>
-                <TooltipContent className="max-w-md">
-                  The name of the zone on your DNS server that the persistent DNS TXT record is
-                  written to.
-                </TooltipContent>
+                <TooltipContent className="max-w-md">{rfc2136Tooltip}</TooltipContent>
               </Tooltip>
             </FieldLabel>
             <Input {...field} placeholder="example.com" isError={Boolean(error)} />
@@ -119,7 +128,7 @@ export const DnsZoneField = ({ control, name, provider, connectionId }: Props) =
         control={control}
         connectionId={connectionId}
         name={name}
-        zoneTooltip={DIGICERT_ZONE_TOOLTIP}
+        zoneTooltip={zoneTooltip}
       />
     );
   }
@@ -158,7 +167,7 @@ export const DnsZoneField = ({ control, name, provider, connectionId }: Props) =
               <TooltipTrigger asChild>
                 <Info />
               </TooltipTrigger>
-              <TooltipContent className="max-w-md">{DIGICERT_ZONE_TOOLTIP}</TooltipContent>
+              <TooltipContent className="max-w-md">{zoneTooltip}</TooltipContent>
             </Tooltip>
           </FieldLabel>
           <Combobox

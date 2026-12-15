@@ -5,6 +5,7 @@ import { AxiosError } from "axios";
 import { apiRequest } from "@app/config/request";
 import { SessionStorageKeys } from "@app/const";
 import { getMfaStepUpChallenge } from "@app/helpers/mfaSession";
+import { clearV4Flags } from "@app/helpers/v4Flags";
 import { adminQueryKeys } from "@app/hooks/api/admin/queries";
 import { getAuthToken, queryClient as qc } from "@app/hooks/api/reactQuery";
 
@@ -23,7 +24,8 @@ import {
   DeleteOrgMembershipDTO,
   OrgUser,
   RenameUserDTO,
-  TokenVersion,
+  TListMySessionsDTO,
+  TMySessionsPage,
   TOrgUserAccess,
   TUserDeletionEligibility,
   TWorkspaceUser,
@@ -373,6 +375,7 @@ export const clearSession = () => {
   localStorage.removeItem("PRIVATE_KEY");
   localStorage.removeItem("orgData.id");
   sessionStorage.removeItem(SessionStorageKeys.CLI_TERMINAL_TOKEN);
+  clearV4Flags();
 
   qc.clear();
 
@@ -422,15 +425,17 @@ export const useGetMyIp = () => {
   });
 };
 
-export const useGetMySessions = () => {
+export const useGetMySessions = ({ offset, limit }: TListMySessionsDTO) => {
   return useQuery({
-    queryKey: userKeys.mySessions,
+    queryKey: userKeys.mySessionsList({ offset, limit }),
     queryFn: async () => {
-      const { data } = await apiRequest.get<TokenVersion[]>("/api/v2/users/me/sessions");
+      const { data } = await apiRequest.get<TMySessionsPage>("/api/v2/users/me/sessions", {
+        params: { offset, limit }
+      });
 
       return data;
     },
-    enabled: true
+    placeholderData: (previousData) => previousData
   });
 };
 

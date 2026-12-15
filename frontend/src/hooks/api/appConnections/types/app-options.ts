@@ -331,6 +331,10 @@ export type TGoDaddyConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GoDaddy;
 };
 
+export type TZeroSslConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.ZeroSSL;
+};
+
 export type TTravisCIConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.TravisCI;
 };
@@ -512,6 +516,7 @@ export type TAppConnectionOption =
   | TOnaConnectionOption
   | TDigiCertConnectionOption
   | TGoDaddyConnectionOption
+  | TZeroSslConnectionOption
   | TTravisCIConnectionOption
   | TSalesforceConnectionOption
   | TSnowflakeConnectionOption
@@ -619,6 +624,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Ona]: TOnaConnectionOption;
   [AppConnection.DigiCert]: TDigiCertConnectionOption;
   [AppConnection.GoDaddy]: TGoDaddyConnectionOption;
+  [AppConnection.ZeroSSL]: TZeroSslConnectionOption;
   [AppConnection.TravisCI]: TTravisCIConnectionOption;
   [AppConnection.Salesforce]: TSalesforceConnectionOption;
   [AppConnection.Snowflake]: TSnowflakeConnectionOption;

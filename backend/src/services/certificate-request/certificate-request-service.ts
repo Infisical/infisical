@@ -38,6 +38,7 @@ import { TCertificateServiceFactory } from "@app/services/certificate/certificat
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 
 import { TDigiCertCertificateAuthorityFns } from "../certificate-authority/digicert/digicert-certificate-authority-fns";
+import { TZeroSslCertificateAuthorityFns } from "../certificate-authority/zerossl/zerossl-certificate-authority-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TUserDALFactory } from "../user/user-dal";
@@ -73,6 +74,7 @@ type TCertificateRequestServiceFactoryDep = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
   digicertFns: Pick<TDigiCertCertificateAuthorityFns, "cancelPendingRequest">;
+  zerosslFns: Pick<TZeroSslCertificateAuthorityFns, "cancelPendingRequest">;
   approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
   approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
   approvalPolicyService: TRecordCertificateRequestFailureDeps["approvalPolicyService"];
@@ -200,10 +202,18 @@ export const certificateRequestServiceFactory = ({
   certificateAuthorityDAL,
   auditLogService,
   digicertFns,
+  zerosslFns,
   approvalRequestDAL,
   approvalPolicyDAL,
   approvalPolicyService
 }: TCertificateRequestServiceFactoryDep) => {
+  const upstreamCancelHandlers: Partial<
+    Record<CaType, (args: { caId: string; metadata: string | null | undefined }) => Promise<void>>
+  > = {
+    [CaType.DIGICERT]: digicertFns.cancelPendingRequest,
+    [CaType.ZEROSSL]: zerosslFns.cancelPendingRequest
+  };
+
   const $resolveApplicationName = async (applicationId?: string | null) => {
     if (!applicationId) return null;
     const application = await pkiApplicationDAL.findById(applicationId);
@@ -740,21 +750,51 @@ export const certificateRequestServiceFactory = ({
       actorLabel = identity?.name ? `identity ${identity.name}` : "identity";
     }
 
-    if (previousStatus === CertificateRequestStatus.PENDING_VALIDATION && certificateRequest.caId) {
-      const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(certificateRequest.caId);
-      if (ca?.externalCa?.type === CaType.DIGICERT) {
-        await digicertFns.cancelPendingRequest({
-          caId: certificateRequest.caId,
-          metadata: certificateRequest.metadata
-        });
-      }
+    const ca = certificateRequest.caId
+      ? await certificateAuthorityDAL.findByIdWithAssociatedCa(certificateRequest.caId)
+      : null;
+
+    const cancelUpstream = ca?.externalCa?.type ? upstreamCancelHandlers[ca.externalCa.type as CaType] : undefined;
+
+    if (previousStatus === CertificateRequestStatus.PENDING_VALIDATION && certificateRequest.caId && cancelUpstream) {
+      await cancelUpstream({
+        caId: certificateRequest.caId,
+        metadata: certificateRequest.metadata
+      });
     }
 
-    const updated = await certificateRequestDAL.transitionFromPending(
-      certificateRequestId,
-      CertificateRequestStatus.FAILED,
-      `Cancelled by ${actorLabel}`
-    );
+    let updated: TCertificateRequests | null;
+    if (previousStatus === CertificateRequestStatus.PENDING && cancelUpstream) {
+      updated = await certificateRequestDAL.transitionFromPending(
+        certificateRequestId,
+        CertificateRequestStatus.FAILED,
+        `Cancelled by ${actorLabel}`,
+        undefined,
+        { fromStatuses: [CertificateRequestStatus.PENDING] }
+      );
+      if (!updated) {
+        const refreshed = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
+        if (refreshed?.status === CertificateRequestStatus.PENDING_VALIDATION && refreshed.caId) {
+          await cancelUpstream({
+            caId: refreshed.caId,
+            metadata: refreshed.metadata
+          });
+          updated = await certificateRequestDAL.transitionFromPending(
+            certificateRequestId,
+            CertificateRequestStatus.FAILED,
+            `Cancelled by ${actorLabel}`,
+            undefined,
+            { fromStatuses: [CertificateRequestStatus.PENDING_VALIDATION] }
+          );
+        }
+      }
+    } else {
+      updated = await certificateRequestDAL.transitionFromPending(
+        certificateRequestId,
+        CertificateRequestStatus.FAILED,
+        `Cancelled by ${actorLabel}`
+      );
+    }
 
     if (!updated) {
       const refreshed = await certificateRequestDAL.findById(certificateRequestId);

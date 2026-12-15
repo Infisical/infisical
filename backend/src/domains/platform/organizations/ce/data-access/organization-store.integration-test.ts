@@ -2,13 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import { Knex } from "knex";
 
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectType, TableName } from "@app/db/schemas";
+import { TableName } from "@app/db/schemas";
 import { poolStoreConnection, ReadFrom } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { describeOrganizationStoreContract, TOrganizationStoreFixture } from "../testing/organization-store-contract";
-import { IncidentContactStore } from "./incident-contact-store";
 import { OrganizationStore } from "./organization-store";
 
 describe("OrganizationsService organizations for License", () => {
@@ -159,7 +158,6 @@ describe("Organization stores on Postgres", () => {
     const connection = poolStoreConnection(h.db, () => h.db);
     return {
       organizationStore: new OrganizationStore(connection),
-      incidentContactStore: new IncidentContactStore(connection),
       newOrg: async ({ rootOrgId, shouldUseNewPrivilegeSystem = true } = {}) =>
         (
           await h.factories.organization({
@@ -168,21 +166,15 @@ describe("Organization stores on Postgres", () => {
           })
         ).id,
       newUser: async () => (await h.factories.user()).id,
-      addUserMembership: async ({
-        orgId,
-        userId,
-        role = OrgMembershipRole.Member,
-        status = OrgMembershipStatus.Accepted,
-        isActive = true
-      }) => {
-        const [membership] = await h
-          .db(TableName.Membership)
-          .insert({ scope: AccessScope.Organization, scopeOrgId: orgId, actorUserId: userId, status, isActive })
-          .returning("id");
-        await h.db(TableName.MembershipRole).insert({ membershipId: membership.id, role });
+      setMfaSettings: async (orgId, { enforceMfa, allowedMfaMethods, ssoMfaTrust = "none" }) => {
+        await h
+          .db(TableName.Organization)
+          .where({ id: orgId })
+          .update({ enforceMfa, allowedMfaMethods: allowedMfaMethods ?? null, ssoMfaTrust });
       },
-      addPamProject: async (orgId) =>
-        (await h.factories.project({ orgId, type: ProjectType.PAM, environments: [] })).project.id
+      setSessionSettings: async (orgId, settings) => {
+        await h.db(TableName.Organization).where({ id: orgId }).update(settings);
+      }
     };
   };
 
@@ -303,5 +295,32 @@ describe("OrganizationsService organization names", () => {
       expect(page.totalCount).toBe(3);
       expect(next.organizations.map((org) => org.name)).toEqual([`${tag} b`, `${tag} c`]);
     });
+  });
+});
+
+describe("OrganizationStore.findOldestRootOrgId", () => {
+  const h = setupIntegration({ freshDatabase: true });
+
+  const orgCreatedAt = async (createdAt: string, tree: { rootOrgId?: string } = {}) => {
+    const org = await h.factories.organization(
+      tree.rootOrgId ? { rootOrgId: tree.rootOrgId, parentOrgId: tree.rootOrgId } : {}
+    );
+    // createdAt is immutable through the typed builder, so backdate it directly.
+    await h.db.raw(`UPDATE ?? SET "createdAt" = ? WHERE id = ?`, [TableName.Organization, new Date(createdAt), org.id]);
+    return org;
+  };
+
+  test("should find the oldest top-level org, never a sub-org", async () => {
+    // Setup
+    const oldest = await orgCreatedAt("2000-01-02T00:00:00Z");
+    await orgCreatedAt("2000-01-03T00:00:00Z");
+    await orgCreatedAt("2000-01-01T00:00:00Z", { rootOrgId: oldest.id });
+    const store = new OrganizationStore(poolStoreConnection(h.db));
+
+    // Action
+    const found = await store.findOldestRootOrgId({ readFrom: ReadFrom.Primary });
+
+    // Assert
+    expect(found).toBe(oldest.id);
   });
 });

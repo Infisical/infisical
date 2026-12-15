@@ -11,7 +11,7 @@ const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
 
 // The seeded auth-token session is user-scoped, so we can reuse it while pointing the JWT at any org
-// the seeded user is an accepted member of. fnValidateJwtIdentity resolves the org from this payload.
+// the seeded user is an accepted member of. The session service resolves the org from this payload.
 const mintJwt = (orgId: string) =>
   jwt.sign(
     {

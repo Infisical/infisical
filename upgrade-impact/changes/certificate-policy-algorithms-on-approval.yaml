@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Approval-gated certificate requests need explicit algorithms
+description: Managed certificate requests that need approval are now refused at submission and at approval when the certificate policy restricts key or signature algorithms and the request neither sets nor implies the restricted one, as direct issuance already requires. Requests that submit a CSR are not affected. Pending requests without a restricted algorithm fail when they are approved.
+action: Send each algorithm the policy restricts (keyAlgorithm, signatureAlgorithm) in managed requests that need approval, then reject and resubmit pending requests that lack one.

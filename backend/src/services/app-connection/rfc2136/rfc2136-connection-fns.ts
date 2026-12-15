@@ -1,9 +1,12 @@
 import net from "net";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { isBase64 } from "@app/lib/base64";
 import {
   createDnsUpdateClient,
@@ -16,10 +19,8 @@ import {
   TsigError
 } from "@app/lib/dns-update";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { Rfc2136ConnectionMethod } from "./rfc2136-connection-enums";
@@ -29,8 +30,8 @@ export const RFC2136_REQUEST_TIMEOUT_MS = 10_000;
 const LOOPBACK_HOST = "127.0.0.1";
 
 export type TRfc2136GatewayDeps = {
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 type TRfc2136ClientTarget = Pick<TRfc2136Connection, "credentials" | "gatewayId" | "gatewayPoolId">;
@@ -101,7 +102,7 @@ const createTcpTransport =
 // Runs the operation with a client whose every message goes directly to the server or through one Gateway proxy.
 export const executeWithRfc2136Client = async <T>(
   connection: TRfc2136ClientTarget,
-  { gatewayV2Service, gatewayPoolService }: TRfc2136GatewayDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TRfc2136GatewayDeps,
   operation: (client: TDnsUpdateClient) => Promise<T>,
   abortSignal?: AbortSignal
 ): Promise<T> => {
@@ -112,15 +113,15 @@ export const executeWithRfc2136Client = async <T>(
     secret: Buffer.from(credentials.tsigSecret, "base64")
   };
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This DNS Server (RFC 2136) connection uses a Gateway pool, which is not supported on this operation"
     });
   }
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   if (!gatewayId) {
@@ -134,7 +135,7 @@ export const executeWithRfc2136Client = async <T>(
     return operation(createDnsUpdateClient({ transport, key }));
   }
 
-  if (!gatewayV2Service) {
+  if (!gatewayConnectionService) {
     throw new BadRequestError({
       message: "This DNS Server (RFC 2136) connection uses a Gateway, which is not supported on this operation"
     });
@@ -145,7 +146,7 @@ export const executeWithRfc2136Client = async <T>(
     isGateway: true,
     isDynamicSecret: false
   });
-  const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort: credentials.port
@@ -156,7 +157,7 @@ export const executeWithRfc2136Client = async <T>(
     throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     (proxyPort) => {
       const transport = createTcpTransport({ host: LOOPBACK_HOST, port: proxyPort, abortSignal });
       return operation(createDnsUpdateClient({ transport, key }));
@@ -227,7 +228,7 @@ export const getRfc2136ErrorMessage = (error: unknown, tsigSecret?: string): str
 
 export const validateRfc2136ConnectionCredentials = async (
   config: TRfc2136ConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { host, port } = config.credentials;
 
@@ -239,7 +240,7 @@ export const validateRfc2136ConnectionCredentials = async (
   };
 
   try {
-    const result = await executeWithRfc2136Client(config, { gatewayV2Service }, async (client) => {
+    const result = await executeWithRfc2136Client(config, { gatewayConnectionService }, async (client) => {
       // Mapped here: the Gateway proxy rethrows anything from inside as a BadRequestError carrying only the message
       try {
         return await client.checkKey();
@@ -253,7 +254,12 @@ export const validateRfc2136ConnectionCredentials = async (
       );
     }
   } catch (error) {
-    if (error instanceof BadRequestError || error instanceof NotFoundError || error instanceof RuleViolationError) {
+    if (
+      error instanceof BadRequestError ||
+      error instanceof NotFoundError ||
+      error instanceof RuleViolationError ||
+      error instanceof EntityNotFoundError
+    ) {
       throw error;
     }
     throw toValidationError(error);

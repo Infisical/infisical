@@ -19,6 +19,7 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { StatusText } from "@infisical/cipher/ui/text";
 
+import { getPkiSyncAllowedKeyAlgorithms } from "@app/components/pki-syncs/forms/pki-sync-filter-fns";
 import { getCertificateDisplayName } from "@app/helpers/pkiSyncs";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
@@ -119,6 +120,8 @@ export const CertificateManagementDialog = ({
     return () => clearTimeout(handle);
   }, [search]);
 
+  const allowedKeyAlgorithms = getPkiSyncAllowedKeyAlgorithms(destination);
+
   const { data, isPending } = useV4Adapter("certificates").useCertificates({
     projectId,
     offset: (page - 1) * PAGE_SIZE,
@@ -126,7 +129,8 @@ export const CertificateManagementDialog = ({
     commonName: debouncedSearch || undefined,
     friendlyName: debouncedSearch || undefined,
     forPkiSync: true,
-    applicationId
+    applicationId,
+    keyAlgorithm: allowedKeyAlgorithms
   });
   const certificates = data?.certificates ?? [];
   const totalCount = data?.totalCount ?? 0;

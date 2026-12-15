@@ -155,14 +155,14 @@ const checkProfileCaCompatibility = async (
   if (!keyAlgorithm) {
     const defaultKeyName = getKeyAlgorithmDisplayName(TEMPLATE_DEFAULT_KEY_ALGORITHM);
     return {
-      shortReason: `the profile has no default key algorithm, so Windows would request ${defaultKeyName} keys, which its certificate authority's ${caKeyName} key cannot sign`,
-      message: `Profile '${profileSlug}' has no default key algorithm, so Windows requests ${defaultKeyName} keys, but its certificate authority's ${caKeyName} key cannot sign that request. Use a certificate authority with an RSA key, or set the profile's default key algorithm.`
+      shortReason: `the profile has no default key algorithm, so Windows would request ${defaultKeyName} keys, which do not match its certificate authority's ${caKeyName} key`,
+      message: `Profile '${profileSlug}' has no default key algorithm, so Windows requests ${defaultKeyName} keys, but its certificate authority has an ${caKeyName} key, and Microsoft Autoenrollment requires both to be the same key type. Use a certificate authority with an RSA key, or set the profile's default key algorithm.`
     };
   }
   const keyName = getKeyAlgorithmDisplayName(keyAlgorithm);
   return {
-    shortReason: `the profile would ask Windows for ${keyName} keys, which its certificate authority's ${caKeyName} key cannot sign`,
-    message: `Profile '${profileSlug}' asks Windows for ${keyName} keys, but its certificate authority's ${caKeyName} key cannot sign that request. Use a certificate authority with ${keyFamily} key, or change the profile's default key algorithm.`
+    shortReason: `the profile would ask Windows for ${keyName} keys, which do not match its certificate authority's ${caKeyName} key`,
+    message: `Profile '${profileSlug}' asks Windows for ${keyName} keys, but its certificate authority has an ${caKeyName} key, and Microsoft Autoenrollment requires both to be the same key type. Use a certificate authority with ${keyFamily} key, or change the profile's default key algorithm.`
   };
 };
 

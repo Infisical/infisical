@@ -8,17 +8,18 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { escapeMarkdown } from "@app/lib/fn";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TriggerFeature } from "@app/lib/workflow-integrations/types";
@@ -89,7 +90,7 @@ import {
 import { checkAccountAccess, checkFolderPermission, verifyProductMembership } from "../pam/pam-permission";
 import { resolveAccessControls } from "../pam/pam-policies";
 import { buildPamAccessRequestEvent } from "./pam-access-request-events";
-import { buildPamAccessRequestSlackMessage, escapeMarkdown, getSlackSendTargets } from "./pam-access-request-fns";
+import { buildPamAccessRequestSlackMessage, getSlackSendTargets } from "./pam-access-request-fns";
 import { TPamAccessRequestData } from "./pam-access-request-types";
 import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notification-config-dal";
 
@@ -113,7 +114,7 @@ type TPamAccessApprovalResourceDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
@@ -188,7 +189,7 @@ export const pamAccessApprovalResourceFactory = ({
   projectPermissionService,
   pamPermissionService,
   userDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   kmsDataKeyService,
   pamFolderNotificationConfigDAL,
@@ -834,7 +835,7 @@ export const pamAccessApprovalResourceFactory = ({
       actorId,
       actorEmail: actor?.email ?? "",
       pamSessionDAL,
-      gatewayV2Service,
+      gatewayConnectionService,
       eventBusService,
       tx
     });

@@ -1,9 +1,7 @@
-import opentelemetry, { diag, DiagConsoleLogger, DiagLogLevel } from "@opentelemetry/api";
+import opentelemetry, { diag, DiagConsoleLogger } from "@opentelemetry/api";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { PrometheusExporter } from "@opentelemetry/exporter-prometheus";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
-import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
-import { RuntimeNodeInstrumentation } from "@opentelemetry/instrumentation-runtime-node";
 import { defaultResource, resourceFromAttributes } from "@opentelemetry/resources";
 import {
   AggregationTemporality,
@@ -18,12 +16,14 @@ import tracer from "dd-trace";
 import dotenv from "dotenv";
 
 import { getTelemetryConfig } from "../config/env";
+import { createNodeInstrumentations } from "./node-instrumentations";
 import {
   HIGH_CARDINALITY_METER_NAMES,
   HTTP_INSTRUMENTATION_METER_ATTRIBUTES,
   HTTP_INSTRUMENTATION_METER_NAME,
   INFISICAL_CORE_METER_ATTRIBUTES,
   METER_AGGREGATION_CARDINALITY_LIMIT,
+  parseDiagLogLevel,
   resolveHttpSemconvOptIn
 } from "./telemetry-attributes";
 
@@ -35,16 +35,20 @@ const initTelemetryInstrumentation = ({
   otlpUser,
   otlpPassword,
   otlpPushInterval,
-  dropHighCardinalityMeters
+  logLevel,
+  dropHighCardinalityMeters,
+  httpInstrumentationEnabled
 }: {
   exportType?: string;
   otlpURL?: string;
   otlpUser?: string;
   otlpPassword?: string;
   otlpPushInterval?: number;
+  logLevel?: string;
   dropHighCardinalityMeters?: boolean;
+  httpInstrumentationEnabled: boolean;
 }) => {
-  diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
+  diag.setLogger(new DiagConsoleLogger(), parseDiagLogLevel(logLevel));
 
   const serviceVersion = process.env.INFISICAL_PLATFORM_VERSION || "unknown";
 
@@ -135,7 +139,7 @@ const initTelemetryInstrumentation = ({
   process.env.OTEL_SEMCONV_STABILITY_OPT_IN = resolvedSemconvOptIn;
 
   registerInstrumentations({
-    instrumentations: [new HttpInstrumentation(), new RuntimeNodeInstrumentation()]
+    instrumentations: createNodeInstrumentations({ httpInstrumentationEnabled })
   });
 };
 
@@ -147,7 +151,8 @@ const setupTelemetry = () => {
     console.log("Initializing telemetry instrumentation");
     initTelemetryInstrumentation({
       ...appCfg.OTEL,
-      dropHighCardinalityMeters: Boolean(appCfg.dropHighCardinalityMeters)
+      dropHighCardinalityMeters: Boolean(appCfg.dropHighCardinalityMeters),
+      httpInstrumentationEnabled: appCfg.httpInstrumentationEnabled
     });
   }
 

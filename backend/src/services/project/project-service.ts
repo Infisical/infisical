@@ -1086,7 +1086,7 @@ export const projectServiceFactory = ({
     const memberships = await actorGrantsService.listResourceMemberships({
       actor: actorType === ActorType.USER ? Actor.user(actorId) : Actor.identity(actorId),
       projectId,
-      resourceType: ResourceType.CertificateApplication
+      resourceTypes: [ResourceType.CertificateApplication]
     });
     const memberOf = new Set(memberships.filter((m) => m.isActive).map((m) => m.resourceId));
     // Stored IDs are lowercase, and the route accepts any case of a UUID.

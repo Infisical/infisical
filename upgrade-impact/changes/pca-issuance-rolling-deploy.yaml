@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: medium
-title: AWS Private CA, Azure AD CS and Venafi TPP issuance during a rolling deploy
-description: During a rolling deploy, a pod still on the previous version can pick up an AWS Private CA, Azure AD CS or Venafi TPP issuance that is waiting for the CA and submit it again with a new key, so the request can fail or end with a certificate that does not match its key.
-action: Upgrade when no certificates from AWS Private CA, Azure AD CS or Venafi TPP CAs are being issued or are due for auto-renewal, and don't request new ones until every pod runs the new version. After the rollout, for any certificate from these CAs that failed during it, check the CA for an issued certificate before requesting it again.

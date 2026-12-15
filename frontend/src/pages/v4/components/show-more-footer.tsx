@@ -9,19 +9,30 @@ export const ShowMoreFooter = ({
   status,
   label = "Show more",
   loading,
-  onShowMore
+  onShowMore,
+  onShowFewer
 }: {
   status?: ReactNode;
   label?: string;
   loading?: boolean;
   onShowMore?: () => void;
+  onShowFewer?: () => void;
 }) => (
   <Inline gap={12} align="center" justify="between" wrap={false} style={{ width: "100%" }}>
     <Meta mono={false}>{status}</Meta>
-    {onShowMore && (
-      <Button variant="ghost" loading={loading} onClick={onShowMore}>
-        {label}
-      </Button>
+    {(onShowFewer || onShowMore) && (
+      <Inline gap={4} wrap={false}>
+        {onShowFewer && (
+          <Button variant="ghost" onClick={onShowFewer}>
+            Show fewer
+          </Button>
+        )}
+        {onShowMore && (
+          <Button variant="ghost" loading={loading} onClick={onShowMore}>
+            {label}
+          </Button>
+        )}
+      </Inline>
     )}
   </Inline>
 );

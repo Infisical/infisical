@@ -52,6 +52,7 @@ const BUNDLES_SHOWN = 2;
 
 export type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
+  isGranted?: boolean;
 };
 
 const Overflow = ({ shown, hidden }: { shown: ReactNode; hidden: string[] }) => (
@@ -175,6 +176,7 @@ export const ServicesTable = ({
   pagination,
   onEdit,
   onSetUp,
+  onManageAccess,
   fromAllView = false
 }: {
   orgId: string;
@@ -189,6 +191,8 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
+  // Set for whoever can grant a service on its own. Never on a bundle's page, which manages the bundle's grants.
+  onManageAccess?: (service: TListedService) => void;
   fromAllView?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -196,6 +200,7 @@ export const ServicesTable = ({
   const removeService = resources.useRemoveAccessBundleService(projectId);
   const [removing, setRemoving] = useState<TListedService>();
   const isBundle = Boolean(accessBundleId);
+  const manageAccess = isBundle ? undefined : onManageAccess;
 
   const renderNameBadges = (service: TListedService) => (
     <>
@@ -244,26 +249,39 @@ export const ServicesTable = ({
       : [
           {
             id: "accessBundles",
-            header: "Access bundles",
+            header: fromAllView ? "Access bundles" : "Access",
             width: 200,
             render: (service: TListedService) => {
               const bundles = service.accessBundles ?? [];
-              if (!bundles.length) return null;
+              // The all-resources view describes the service, not the viewer, so it leaves out the viewer's own grant.
+              const isGranted = Boolean(service.isGranted) && !fromAllView;
+              if (!bundles.length && !isGranted) return null;
+              // The caller's own grant on the service comes first and takes one of the shown places.
+              const bundlesShown = isGranted ? BUNDLES_SHOWN - 1 : BUNDLES_SHOWN;
               return (
                 <Overflow
-                  shown={bundles.slice(0, BUNDLES_SHOWN).map((bundle) => (
-                    <Badge key={bundle.id} tone="outline" asChild>
-                      <Link
-                        to={detailRoute}
-                        params={{ orgId, projectId, accessBundleId: bundle.id }}
-                        search={fromAllView ? allResourcesSearch : undefined}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        {bundle.name}
-                      </Link>
-                    </Badge>
-                  ))}
-                  hidden={bundles.slice(BUNDLES_SHOWN).map((bundle) => bundle.name)}
+                  shown={
+                    <>
+                      {isGranted && (
+                        <TooltipText content="Granted on its own, to you or a group you're in, without an access bundle">
+                          <Badge tone="soft">Direct grant</Badge>
+                        </TooltipText>
+                      )}
+                      {bundles.slice(0, bundlesShown).map((bundle) => (
+                        <Badge key={bundle.id} tone="outline" asChild>
+                          <Link
+                            to={detailRoute}
+                            params={{ orgId, projectId, accessBundleId: bundle.id }}
+                            search={fromAllView ? allResourcesSearch : undefined}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {bundle.name}
+                          </Link>
+                        </Badge>
+                      ))}
+                    </>
+                  }
+                  hidden={bundles.slice(bundlesShown).map((bundle) => bundle.name)}
                 />
               );
             }
@@ -291,7 +309,9 @@ export const ServicesTable = ({
         ]
       : undefined,
     menuDisabledReason: (service) =>
-      canManage || service.personalValues ? undefined : "Only admins can change services",
+      canManage || service.personalValues || manageAccess
+        ? undefined
+        : "Only admins can change services",
     renderMenu: (service) => (
       <>
         {service.personalValues && (
@@ -302,9 +322,15 @@ export const ServicesTable = ({
               : "Set up my personal values"}
           </DropdownMenuItem>
         )}
+        {manageAccess && (
+          <DropdownMenuItem onSelect={() => manageAccess(service)}>
+            <Icon name="users" />
+            Manage access
+          </DropdownMenuItem>
+        )}
         {canManage && (
           <>
-            {service.personalValues && <DropdownMenuSeparator />}
+            {(service.personalValues || manageAccess) && <DropdownMenuSeparator />}
             <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(service)}>
               {isBundle ? <Icon icon={UnlinkIcon} /> : <Icon name="trash" />}
               {isBundle ? "Remove from bundle" : "Delete service"}
@@ -343,8 +369,8 @@ export const ServicesTable = ({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {isBundle
-                ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it through another bundle lose their personal values for it."
-                : "It leaves every access bundle it's in, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
+                ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it another way lose their personal values for it."
+                : "It leaves every access bundle it's in, its direct grants are revoked, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

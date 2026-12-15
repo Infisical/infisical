@@ -28,6 +28,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { formatRequestReferenceValue } from "@app/helpers/certificateConstants";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
+import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
@@ -205,10 +206,20 @@ const AlgorithmsCard = ({
       density="compact"
       items={[
         ...(signatures.length
-          ? ([["Signature algorithms", <Values key="sig" values={signatures} />]] as const)
+          ? ([
+              [
+                "Signature algorithms",
+                <Values key="sig" values={signatures} format={getAlgorithmDisplayName} />
+              ]
+            ] as const)
           : []),
         ...(keyAlgorithms.length
-          ? ([["Key algorithms", <Values key="key" values={keyAlgorithms} />]] as const)
+          ? ([
+              [
+                "Key algorithms",
+                <Values key="key" values={keyAlgorithms} format={getAlgorithmDisplayName} />
+              ]
+            ] as const)
           : [])
       ]}
     />

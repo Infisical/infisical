@@ -1,4 +1,4 @@
-import { TCertificateScanRpcFailure } from "@app/lib/gateway-v2/certificate-scan-rpc";
+import { TCertificateScanRpcFailure } from "@app/domains/platform/gateway/ce/module";
 
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import {

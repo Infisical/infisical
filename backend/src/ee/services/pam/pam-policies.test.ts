@@ -501,22 +501,22 @@ describe("assertGatewayEnforcesResultPolicies", () => {
     accountType: PamAccountType.Postgres,
     templatePolicies: { [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.Email], patterns: "" } }
   };
-  const gatewayDAL = (capabilities: Record<string, boolean>) => ({
-    findById: async () => ({ name: "edge", capabilities }) as never
+  const gatewayReadService = (capabilities: Record<string, boolean>) => ({
+    findGatewayById: async () => ({ name: "edge", capabilities }) as never
   });
 
   test("refuses a gateway that can't enforce the account's policies", async () => {
-    await expect(assertGatewayEnforcesResultPolicies(gatewayDAL({}), "gw", masked)).rejects.toThrow(
+    await expect(assertGatewayEnforcesResultPolicies(gatewayReadService({}), "gw", masked)).rejects.toThrow(
       "Gateway 'edge' must be updated to the latest version before it can enforce this account's output masking"
     );
   });
 
   test("accepts a gateway that can, and any gateway for an account without them", async () => {
     await expect(
-      assertGatewayEnforcesResultPolicies(gatewayDAL({ outputMasking: true }), "gw", masked)
+      assertGatewayEnforcesResultPolicies(gatewayReadService({ outputMasking: true }), "gw", masked)
     ).resolves.toBeUndefined();
     await expect(
-      assertGatewayEnforcesResultPolicies(gatewayDAL({}), "gw", {
+      assertGatewayEnforcesResultPolicies(gatewayReadService({}), "gw", {
         accountType: PamAccountType.Postgres,
         templatePolicies: {}
       })

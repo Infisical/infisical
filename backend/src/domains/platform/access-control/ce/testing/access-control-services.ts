@@ -10,12 +10,12 @@ export const accessControlServices = (
   db: TDbClient,
   eventEmitterService: TEventEmitterService = new FakeEventEmitterService()
 ) => {
-  const { actorGrantsService, roleService, groupService, membershipService, privilegeService } =
+  const { actorGrantsService, roleService, groupService, membershipService, privilegeService, groupMemberService } =
     new AccessControlModule({
       db,
       keyStore: new InMemoryKeyStore(),
       eventEmitterService,
       cacheMarkerTtlSeconds: 0
     });
-  return { actorGrantsService, roleService, groupService, membershipService, privilegeService };
+  return { actorGrantsService, roleService, groupService, membershipService, privilegeService, groupMemberService };
 };

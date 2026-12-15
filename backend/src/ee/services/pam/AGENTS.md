@@ -207,7 +207,8 @@ clamps every grant, break glass included, to the template's current max.
 `resultPolicyGatewayOptions` requires (`outputMasking`; `columnMasking` for column rules and for any Snowflake or
 MongoDB masking; `maxRowsReturned`). Column rules match a value's source column (Postgres table OID, Snowflake
 `rowtype` table), not its name in the result, so an alias can't skip them. A new
-gateway capability must also be added to the heartbeat body schema in `ee/routes/v2/gateway-router.ts`, which
+gateway capability must also be added to the heartbeat body schema in
+`domains/platform/gateway/ee/router/gateway-v2-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
 
 **External recording storage** is the `aws-s3` backend for both AWS and S3-Compatible Storage connections
@@ -245,7 +246,7 @@ for import into a folder. Type registry is `DISCOVERY_TYPE_CONFIGS`; providers r
 `{ validateConnection, scan }` and never touch the DB — the service owns encryption, staging, and
 fingerprint dedupe. Discovery runs everything **through the gateway** (SSH-exec / port-sweep / WinRM RPCs),
 so `ssh2` is never used on the backend and scans produce no session rows, recordings, or session audits.
-Current types: Active Directory, Unix, PostgreSQL, and Microsoft SQL Server. `withGatewayV2Proxy` rethrows a callback's
+Current types: Active Directory, Unix, PostgreSQL, and Microsoft SQL Server. `gatewayConnectionService.withProxy` rethrows a callback's
 error as a `BadRequestError` carrying only its message, so a provider maps driver error codes inside the callback.
 
 **Staleness (Windows).** After a completed scan, discovered accounts it no longer finds are reconciled:
@@ -278,9 +279,11 @@ membership lapses on its own; expiration is enforced by a delayed BullMQ job sch
 **Nothing re-checks the actor mid-session**, so every path that takes access away has to close sessions
 itself. `pam-session-access-fns.ts` holds the helpers: `terminatePamSessionsWithoutLaunchAccess` re-derives
 `LaunchSessions` after a membership or role change, `terminatePamSessionsLosingGroupAccess` runs it for group
-changes made outside PAM (removal from a group, group delete or sub-org unlink, including SCIM and IdP sync),
-and `terminatePamSessionsForUsers` drops everything a user holds when they leave the org (SCIM
-deactivate/delete, org deactivate/remove). All run inside the caller's transaction and hand back a callback
+changes made outside PAM (group delete or sub-org unlink, and removal from a group, which every route including
+SCIM and IdP sync leaves to the `group-exit-pam-session-cleanup` consumer after commit, so a session stays up until it
+runs), and `terminatePamSessionsForUsers` drops everything a user holds when they leave the org (SCIM
+deactivate/delete, org deactivate/remove). All run inside the caller's transaction (for a group removal, the
+consumer's own) and hand back a callback
 to fire after COMMIT — the row flip rolls back, the gateway signal does not.
 
 **An orphaned session (null `accountId`) is scoped to product admin.** Every

@@ -460,7 +460,9 @@ export enum ResourceType {
   Signer = "pki-signer",
   PamFolder = "pam-folder",
   PamAccount = "pam-account",
-  AgentVaultAccessBundle = "agent-vault-access-bundle"
+  AgentVaultAccessBundle = "agent-vault-access-bundle",
+  AgentVaultService = "agent-vault-service",
+  AgentVaultSkill = "agent-vault-skill"
 }
 
 export enum SecretEncryptionAlgo {
