@@ -6,6 +6,8 @@ const HCL_QUOTED = /"((?:[^"\\]|\\.)*)"/g;
 // A heredoc runs from `<<ID` or `<<-ID` to the first line holding only ID.
 const HCL_HEREDOC = /<<(-?)([A-Za-z_][A-Za-z0-9_-]*)\r?\n([\s\S]*?)^[ \t]*\2[ \t]*\r?$/gm;
 
+const HEX_DIGITS = "0123456789abcdefABCDEF";
+
 const unescapeTemplateMarkers = (text: string) => text.replace(/([$%])\1\{/g, "$1{");
 
 const decodeHclQuoted = (inner: string): string | undefined => {
@@ -21,7 +23,7 @@ const decodeHclQuoted = (inner: string): string | undefined => {
       } else if (next === "u" || next === "U") {
         const width = next === "u" ? 4 : 8;
         const hex = inner.slice(at + 2, at + 2 + width);
-        if (!new RegExp(`^[0-9A-Fa-f]{${width}}$`).test(hex)) return undefined;
+        if (hex.length !== width || ![...hex].every((digit) => HEX_DIGITS.includes(digit))) return undefined;
         const codePoint = parseInt(hex, 16);
         if (codePoint > 0x10ffff) return undefined;
         decoded += String.fromCodePoint(codePoint);
