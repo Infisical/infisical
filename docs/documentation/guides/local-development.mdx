@@ -57,7 +57,7 @@ infisical --version
 **For agents:** Don't run `infisical login` on its own, because it prompts for the instance. Run `infisical login status --json` first. If it shows a session for the user's instance, skip to [linking the codebase](#link-your-codebase-to-your-project). Otherwise, log in:
 
 1. Tell the user that a browser is about to open, where they can log in or sign up
-2. Run `infisical login --domain <instance-url>` instead of `infisical login`, so that the CLI doesn't prompt for the instance (use `https://app.infisical.com` for US Cloud, `https://eu.infisical.com` for EU Cloud, or the user's self-hosted URL, and ask the user if you don't know which one they use)
+2. Run `infisical login --domain <instance-url>` instead of `infisical login`, so that the CLI doesn't prompt for the instance (use `https://app.infisical.com` for US Cloud, `https://eu.infisical.com` for EU Cloud, or the user's self-hosted URL, and use US Cloud if nothing tells you otherwise)
 3. Give the command a subprocess timeout of at least 10 minutes, because it waits until the user finishes in the browser
 4. If the command can't open a browser, ask the user to run it so that it logs in your session (in Claude Code, the user types `! infisical login --domain <instance-url>`)
 5. Run `infisical login status --json` again, and stop if it still shows no session

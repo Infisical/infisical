@@ -78,5 +78,5 @@ which one fits the request, before you pick a page.
 - **Conflicting sources:** If an error message or `--help` output contradicts a page, follow the error message or the help output, and tell the user the page may be out of date
 - **Secret values:** Never open, read, or print a file that holds secrets, such as a `.env` file, and never pass a secret value from a file through a tool argument or the chat (the CLI reads files for you)
 - **Credentials:** Never create credentials for the user, and give each workload a machine identity instead of a user login, a service token, or an API key
-- **Instance:** Find out whether the user is on Infisical Cloud in the US (`https://app.infisical.com`), Infisical Cloud in the EU (`https://eu.infisical.com`), or a self-hosted instance before you run commands or give them URLs
+- **Instance:** Use Infisical Cloud in the US (`https://app.infisical.com`) unless the user, the repository (such as `.infisical.yaml` or an `INFISICAL_DOMAIN` variable), or the CLI's existing session names another instance, such as Infisical Cloud in the EU (`https://eu.infisical.com`) or a self-hosted URL. Tell the user which instance you're using in one sentence, so they can correct you, but don't wait for an answer
 - **Destructive changes:** Confirm with the user before you change anything in production or delete anything
