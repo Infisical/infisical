@@ -273,7 +273,7 @@ For a large tool result, the agent can call the tool again and ask for less, suc
 - The proxy doesn't decode values in other encodings, such as base64, URL encoding, or HTML entities
 - The proxy doesn't join a value that the server splits across fields or lines
 - If a pattern matches two keys in one JSON object, both keys become `[MASKED]` and the agent sees only one of the two values
-- The proxy doesn't mask the fields your agent's MCP client needs to work, such as `id`, `method`, tool names and input schemas, resource URIs, and pagination cursors (it does mask the server's `instructions`)
+- The proxy doesn't mask the server's `instructions`, or the fields your agent's MCP client needs to work, such as `id`, `method`, tool names and input schemas, resource URIs, and pagination cursors
 - An agent can still ask the server for masked data in another format, such as an export, so if an agent must never see some data, don't give the agent access to the service
 - If a proxy runs a version of the Infisical CLI without response masking, it refuses every request to a service with masking rules (update the CLI on the proxy to use the service)
 
