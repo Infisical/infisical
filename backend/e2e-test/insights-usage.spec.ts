@@ -23,7 +23,8 @@ import {
   TUsersInsert
 } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { buildIdentityReads } from "@app/domains/platform/machine-identities/ce/testing/identity-reads-integration";
+import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
+import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
 import { dynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import { insightsServiceFactory } from "@app/ee/services/insights/insights-service";
@@ -115,7 +116,10 @@ const insightsService = insightsServiceFactory({
   secretsPermissionService,
   licenseService,
   orgDAL: orgDALFactory(testDb),
-  machineIdentityService: buildIdentityReads(testDb).identityService,
+  secretManagerIdentityCount: {
+    projectsService: buildProjectsModule(testDb).projectsService,
+    membershipService: accessControlServices(testDb).membershipService
+  },
   dynamicSecretLeaseDAL: dynamicSecretLeaseDALFactory(testDb),
   insightsDAL: insightsDALFactory(testDb),
   keyStore: passThroughKeyStore

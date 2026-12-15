@@ -54,11 +54,8 @@ describe("IdentityService.deleteOwnedOrgIdentity", () => {
     expect(reaped).toMatchObject({ resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identity.id });
     expect(reaped.transaction).not.toBeNull();
     expect(services.bumpRevocationVersion).toHaveBeenCalledWith(identity.id);
-    expect(services.usageMeteringService.emitted).toEqual([
-      [ORG_ID, Meter.Identities],
-      [ORG_ID, Meter.SecretIdentities],
-      [ORG_ID, Meter.PamIdentities]
-    ]);
+    expect(services.usageMeteringService.emitted).toEqual([]);
+    expect(services.usageMeteringService.emittedAll).toEqual([ORG_ID]);
   });
 
   test("a failed alert reap rolls the revocation and the row delete back with it", async () => {

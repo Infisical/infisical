@@ -2922,7 +2922,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     keyStore,
     orgDAL,
-    machineIdentityService: domains.machineIdentities.identityService,
+    secretManagerIdentityCount: { projectsService, membershipService: domains.accessControl.membershipService },
     dynamicSecretLeaseDAL,
     insightsDAL
   });
@@ -2957,7 +2957,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     insightsDAL,
     dynamicSecretLeaseDAL,
-    machineIdentityService: domains.machineIdentities.identityService
+    secretManagerIdentityCount: { projectsService, membershipService: domains.accessControl.membershipService }
   });
 
   const pkiSyncQueue = pkiSyncQueueFactory({

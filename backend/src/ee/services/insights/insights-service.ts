@@ -3,7 +3,6 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 // import geoip from "geoip-lite";
-import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionSecretsManagementInsightsActions,
   OrgPermissionSubjects,
@@ -66,6 +65,10 @@ import {
   TSecretsUsageInsights,
   TStaticSecretsUsage
 } from "./insights-types";
+import {
+  countSecretManagerProjectIdentities,
+  TSecretManagerIdentityCountDeps
+} from "./secret-manager-identity-count-fns";
 
 export type TInsightsServiceFactoryDep = {
   orgPermissionService: TOrgPermissionService;
@@ -102,7 +105,7 @@ export type TInsightsServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItem" | "ttl">;
   orgDAL: Pick<TOrgDALFactory, "countSecretManagerProjectMembers" | "findById">;
-  machineIdentityService: Pick<TIdentityService, "countSecretManagerProjectIdentities">;
+  secretManagerIdentityCount: TSecretManagerIdentityCountDeps;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "countLeasesForOrg">;
   insightsDAL: Pick<
     TInsightsDALFactory,
@@ -165,7 +168,7 @@ export const insightsServiceFactory = ({
   kmsDataKeyService,
   keyStore,
   orgDAL,
-  machineIdentityService,
+  secretManagerIdentityCount,
   dynamicSecretLeaseDAL,
   insightsDAL
 }: TInsightsServiceFactoryDep) => {
@@ -772,7 +775,7 @@ export const insightsServiceFactory = ({
     const [activeLeases, users, identities] = await Promise.all([
       dynamicSecretLeaseDAL.countLeasesForOrg(dto.orgId),
       orgDAL.countSecretManagerProjectMembers(dto.orgId),
-      machineIdentityService.countSecretManagerProjectIdentities(dto.orgId)
+      countSecretManagerProjectIdentities(secretManagerIdentityCount, dto.orgId)
     ]);
 
     return { activeLeases, users, identities };

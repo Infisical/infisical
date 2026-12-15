@@ -1,4 +1,4 @@
-import { AccessScope, IdentityAuthMethod, OrgMembershipRole, ProjectType, ProjectVersion } from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod, OrgMembershipRole } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
@@ -18,7 +18,6 @@ import {
   TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { Identity, TIdentityRecord } from "../../models/identity";
 import { TokenAuth } from "../../models/token-auth";
@@ -66,13 +65,11 @@ export type TIdentityServiceDeps = {
     | "listOrgMembershipsReaching"
     | "listIdentitiesWithActiveOrgAccess"
     | "listDirectIdentityIds"
-    | "countIdentitiesInProjects"
   >;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission" | "getOrgPermissionByRoles">;
   licenseService: Pick<TLicenseService, "getPlan" | "getSeatCountScope" | "getSeatUsage">;
   usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit">;
   organizationsService: Pick<TOrganizationsService, "within" | "findRootOrganization">;
-  projectsService: Pick<TProjectsService, "listOrgProjects">;
   accessTokenService: Pick<TAccessTokenService, "within">;
 };
 
@@ -90,16 +87,6 @@ export class IdentityService implements TIdentityService {
   // The instance admin's search over every org's identities.
   async searchByName(input: TIdentityNameSearch): Promise<{ identities: Identity[]; total: number }> {
     return this.deps.identityStore.searchByName(input);
-  }
-
-  // Identities in the org's live V3 Secrets Management projects through an active membership, directly or through a
-  // group.
-  async countSecretManagerProjectIdentities(orgId: string): Promise<number> {
-    const { projects } = await this.deps.projectsService.listOrgProjects(orgId, {});
-    const projectIds = projects
-      .filter((project) => project.type === ProjectType.SecretManager && project.version === ProjectVersion.V3)
-      .map((project) => project.id);
-    return this.deps.membershipService.countIdentitiesInProjects(projectIds);
   }
 
   // Joins the caller's transaction. Only the identity row: the caller writes its memberships.

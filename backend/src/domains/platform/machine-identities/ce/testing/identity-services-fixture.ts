@@ -191,7 +191,6 @@ export const buildIdentityServices = ({
     licenseService,
     usageMeteringService,
     organizationsService,
-    projectsService,
     accessTokenService
   });
 

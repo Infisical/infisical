@@ -368,7 +368,6 @@ export class MachineIdentitiesModule {
       licenseService: deps.licenseService,
       usageMeteringService: deps.usageMeteringService,
       organizationsService: deps.organizationsService,
-      projectsService: deps.projectsService,
       accessTokenService: this.accessTokenService
     });
     this.projectIdentityService = new ProjectIdentityService({

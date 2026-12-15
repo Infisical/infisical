@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TClickHouseAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-clickhouse-dal";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TInsightsDALFactory } from "@app/ee/services/insights/insights-dal";
@@ -11,6 +10,10 @@ import {
   toUtcDateString,
   VALUE_EVENT_TYPES
 } from "@app/ee/services/insights/insights-fns";
+import {
+  countSecretManagerProjectIdentities,
+  TSecretManagerIdentityCountDeps
+} from "@app/ee/services/insights/secret-manager-identity-count-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { applyRowCap, NoInputsSchema } from "./audit-report-generators";
@@ -23,7 +26,7 @@ export type TOrgAuditReportGeneratorDALs = {
   >;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "countLeasesForOrg">;
   orgDAL: Pick<TOrgDALFactory, "countSecretManagerProjectMembers">;
-  machineIdentityService: Pick<TIdentityService, "countSecretManagerProjectIdentities">;
+  secretManagerIdentityCount: TSecretManagerIdentityCountDeps;
   // Undefined when the instance has no ClickHouse configured. Reports that need it are rejected at
   // request time; the run-time throw below is a defensive fallback for config changes in between.
   clickhouseAuditLogDAL?: Pick<TClickHouseAuditLogDALFactory, "countByDateForOrg" | "countByIdentityAuthMethodForOrg">;
@@ -57,7 +60,7 @@ const usageSummaryReport: TOrgReportDefinition = {
     const [activeLeases, users, machineIdentities] = await Promise.all([
       dal.dynamicSecretLeaseDAL.countLeasesForOrg(orgId),
       dal.orgDAL.countSecretManagerProjectMembers(orgId),
-      dal.machineIdentityService.countSecretManagerProjectIdentities(orgId)
+      countSecretManagerProjectIdentities(dal.secretManagerIdentityCount, orgId)
     ]);
 
     return {

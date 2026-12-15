@@ -149,8 +149,8 @@ and bumps the revocation version after it commits.
 
 Code outside Machine Identities reads identities only through `domains.machineIdentities.identityService`
 (`TIdentityService` from `ce/module.ts`), never the `identities` table: `findById` (null for a missing or non-uuid id),
-`findByIds` (unordered, unknown ids left out), `searchByName` (every org's identities, so only for an instance admin)
-and `countSecretManagerProjectIdentities`. A legacy read that must run on the caller's Knex transaction uses
+`findByIds` (unordered, unknown ids left out) and `searchByName` (every org's identities, so only for an instance
+admin). It counts no product's identities: those counts belong to the product or to Projects Core. A legacy read that must run on the caller's Knex transaction uses
 `within(sealKnexTransaction(tx)).findById`, only when `tx?.isTransaction`, since `sealKnexTransaction` throws on the
 pool. Memoize under `requestMemoKeys.identityFindById` the row (`(await findById(id))?.toJSON()`), never the
 `Identity`: other readers of that key expect the row shape. Access token types (`TIdentityAccessTokenJwtPayload`,

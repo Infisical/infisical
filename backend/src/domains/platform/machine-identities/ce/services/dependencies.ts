@@ -711,7 +711,6 @@ export type TIdentityService = TOrgIdentityMembershipService &
     findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
     findByIds(identityIds: string[], options?: TReadOptions): Promise<Identity[]>;
     searchByName(input: TIdentityNameSearch): Promise<{ identities: Identity[]; total: number }>;
-    countSecretManagerProjectIdentities(orgId: string): Promise<number>;
     within(tx: TTransaction): TIdentityTransaction;
   };
 

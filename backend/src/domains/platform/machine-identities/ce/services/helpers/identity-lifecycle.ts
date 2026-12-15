@@ -27,7 +27,7 @@ export type TIdentityLifecycleDeps = {
   membershipService: Pick<TMembershipService, "within">;
   accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
-  usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit">;
+  usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit" | "emitAll">;
   instanceConfigService: Pick<TInstanceConfigService, "isInstanceAdminIdentity">;
 };
 
@@ -160,23 +160,15 @@ export class IdentityLifecycle {
     });
     await this.deps.accessTokenService.bumpRevocationVersion(identity.id);
     await this.deps.usageMeteringService.syncSeats(meterOrgId);
-    // The delete cascades the identity's org, project and group memberships, so every identity meter moves.
-    this.emitAllIdentityMeters(meterOrgId);
+    // The delete cascades the identity's org, project and group memberships, which the products' meters count.
+    this.deps.usageMeteringService.emitAll(meterOrgId);
   }
 
   async afterCreate({ orgId, inProject }: { orgId: string; inProject: boolean }): Promise<void> {
     await this.deps.usageMeteringService.syncSeats(orgId);
-    this.deps.usageMeteringService.emit(orgId, Meter.Identities);
-    if (inProject) {
-      this.deps.usageMeteringService.emit(orgId, Meter.SecretIdentities);
-      this.deps.usageMeteringService.emit(orgId, Meter.PamIdentities);
-    }
-  }
-
-  emitAllIdentityMeters(orgId: string): void {
-    this.deps.usageMeteringService.emit(orgId, Meter.Identities);
-    this.deps.usageMeteringService.emit(orgId, Meter.SecretIdentities);
-    this.deps.usageMeteringService.emit(orgId, Meter.PamIdentities);
+    // A project identity is created with its project membership, which the products' meters count.
+    if (inProject) this.deps.usageMeteringService.emitAll(orgId);
+    else this.deps.usageMeteringService.emit(orgId, Meter.Identities);
   }
 
   static noAccessOrgRole(): TRoleAssignment {

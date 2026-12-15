@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from "vitest";
 import { AccessScope, ProjectMembershipRole, ProjectType, TemporaryPermissionMode } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { PERMISSION_BOUNDARY_ERROR_NAME } from "@app/domains/lib/errors";
-import { Meter } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
@@ -171,11 +170,8 @@ describe("ProjectIdentityService.createProjectIdentity", () => {
 
     expect(created).toMatchObject({ orgId: ORG_ID, projectId: PROJECT_ID, authMethods: [] });
     expect(await projectRolesOf(services, created.id)).toEqual([expectedRole]);
-    expect(services.usageMeteringService.emitted).toEqual([
-      [ORG_ID, Meter.Identities],
-      [ORG_ID, Meter.SecretIdentities],
-      [ORG_ID, Meter.PamIdentities]
-    ]);
+    expect(services.usageMeteringService.emitted).toEqual([]);
+    expect(services.usageMeteringService.emittedAll).toEqual([ORG_ID]);
   });
 
   test("refuses roles that are all temporary before anything is written", async () => {

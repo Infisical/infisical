@@ -2,14 +2,16 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipStatus, ProjectType, ProjectVersion, TableName } from "@app/db/schemas";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
+import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
 
-import { buildIdentityReads } from "../../testing/identity-reads-integration";
+import { countSecretManagerProjectIdentities } from "./secret-manager-identity-count-fns";
 
-// The reads IdentityService composes from Access Control, Projects and Organizations, over real Postgres.
-describe("IdentityService reads", () => {
+// Over real Postgres, with Projects and Access Control as they run.
+describe("countSecretManagerProjectIdentities", () => {
   const h = setupIntegration();
 
-  describe("IdentityService.countSecretManagerProjectIdentities", () => {
+  describe("counting", () => {
     const projectIn = async (orgId: string, overrides: { type?: ProjectType; version?: ProjectVersion } = {}) =>
       (
         await h.factories.project({
@@ -83,13 +85,16 @@ describe("IdentityService reads", () => {
       await membership(org.id, { actorIdentityId: inLegacy }, { projectId: legacyProject.id });
       await membership(org.id, { actorIdentityId: inDeleted }, { projectId: deletedProject.id });
       await membership(otherOrg.id, { actorIdentityId: inOtherOrg }, { projectId: otherOrgProject.id });
-      const { identityService } = buildIdentityReads(h.db);
+      const deps = {
+        projectsService: buildProjectsModule(h.db).projectsService,
+        membershipService: accessControlServices(h.db).membershipService
+      };
 
       // Action
       const [count, otherOrgCount, emptyOrgCount] = await Promise.all([
-        identityService.countSecretManagerProjectIdentities(org.id),
-        identityService.countSecretManagerProjectIdentities(otherOrg.id),
-        identityService.countSecretManagerProjectIdentities((await h.factories.organization()).id)
+        countSecretManagerProjectIdentities(deps, org.id),
+        countSecretManagerProjectIdentities(deps, otherOrg.id),
+        countSecretManagerProjectIdentities(deps, (await h.factories.organization()).id)
       ]);
 
       // Assert

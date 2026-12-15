@@ -63,8 +63,6 @@ export class FakeIdentityService implements TIdentityService {
     return this.identityStore.searchByName(input);
   }
 
-  readonly countSecretManagerProjectIdentities = notFaked("countSecretManagerProjectIdentities");
-
   within(tx: TTransaction): TIdentityTransaction {
     return {
       findById: async (identityId) => this.identityStore.findById(identityId),
