@@ -1,7 +1,12 @@
 import type { TChannelForm } from "@app/hooks/api/alerts/types";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
 
-export type ResourceApplyOptions = { shouldOverwrite?: boolean; quiet?: boolean };
+export type ResourceApplyOptions = {
+  shouldOverwrite?: boolean;
+  quiet?: boolean;
+  failureTitle?: string;
+  onSecretApplied?: (secret: Secret) => void;
+};
 
 export type ResourceKind =
   | "folder"
