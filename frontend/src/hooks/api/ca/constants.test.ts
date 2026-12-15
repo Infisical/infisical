@@ -30,7 +30,7 @@ describe("getCaRevokeBlockedReason", () => {
 
   it("says why a Google Cloud CA Service CA on a DevOps tier pool can't revoke", () => {
     expect(getCaRevokeBlockedReason(gcpCas(GcpCasTier.DevOps))).toBe(
-      "Google Cloud CA Service can't revoke certificates issued from a DevOps tier pool"
+      "Certificates from a DevOps tier pool can't be revoked"
     );
   });
 

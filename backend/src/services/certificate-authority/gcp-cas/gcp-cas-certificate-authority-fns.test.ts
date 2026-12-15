@@ -1615,7 +1615,9 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
 
       // 404 on GET -> calls onSubmitted with recheckOriginal: true, then POSTs
       getMock.mockRejectedValueOnce(googleError(404, { status: "NOT_FOUND" }));
-      postMock.mockImplementationOnce(async (_url, body) => ({ data: await issueFor(body, certificateName) }));
+      postMock.mockImplementationOnce(async (_url, body) => ({
+        data: await issueFor(body as Parameters<typeof issueFor>[0], certificateName)
+      }));
 
       await order(fns, { onSubmitted, resume: { sentToPool: POOL, privateKey } });
 
@@ -1641,7 +1643,7 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
 
     it("rejects an Enterprise response that omits the certificate name", async () => {
       postMock.mockImplementationOnce(async (_url, body) => {
-        const issued = await issueFor(body, certificateName);
+        const issued = await issueFor(body as Parameters<typeof issueFor>[0], certificateName);
         return { data: { ...issued, name: undefined } };
       });
       const { fns } = buildFns();

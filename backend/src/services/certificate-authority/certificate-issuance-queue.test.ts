@@ -70,7 +70,8 @@ vi.mock("./aws-pca/aws-pca-certificate-authority-fns", async (importOriginal) =>
 vi.mock("./venafi-tpp/venafi-tpp-certificate-authority-fns", () => ({
   VenafiTppCertificateAuthorityFns: () => orderFns[CaType.VENAFI_TPP]
 }));
-vi.mock("./gcp-cas/gcp-cas-certificate-authority-fns", () => ({
+vi.mock("./gcp-cas/gcp-cas-certificate-authority-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./gcp-cas/gcp-cas-certificate-authority-fns")>()),
   GcpCasCertificateAuthorityFns: () => orderFns[CaType.GCP_CAS]
 }));
 

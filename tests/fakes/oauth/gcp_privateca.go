@@ -347,6 +347,7 @@ func newGCPCAService(events fakenet.Emitter) fakenet.Fake {
 	}
 	c.mux = http.NewServeMux()
 	c.mux.HandleFunc("GET /v1/projects/{project}/locations/{location}/caPools/{pool}", c.getPool)
+	c.mux.HandleFunc("GET /v1/projects/{project}/locations/{location}/caPools/{pool}/certificateAuthorities", c.listCertificateAuthorities)
 	c.mux.HandleFunc("POST /v1/projects/{project}/locations/{location}/caPools/{pool}/certificates", c.create)
 	c.mux.HandleFunc("GET /v1/projects/{project}/locations/{location}/caPools/{pool}/certificates/{id}", c.getCertificate)
 	// The method rides on the last segment, <id>:revoke, which a pattern cannot split.
@@ -487,6 +488,26 @@ func (c *CAService) getPool(w http.ResponseWriter, r *http.Request) {
 		out["issuancePolicy"] = pool.IssuancePolicy
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (c *CAService) listCertificateAuthorities(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p := c.pathOf(r)
+	if e := c.access(p, GCPPermCaPoolsGet, p.poolName()); e != nil {
+		writeJSON(w, e.httpStatus, e.body())
+		return
+	}
+	pool, ok := c.Pools[p.poolName()]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, casNotFound(GCPCaPoolName(p.project, p.location, p.pool)).body())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"certificateAuthorities": []map[string]any{
+			{"name": pool.Name + "/certificateAuthorities/ca-1", "state": "ENABLED"},
+		},
+	})
 }
 
 func (c *CAService) getCertificate(w http.ResponseWriter, r *http.Request) {
