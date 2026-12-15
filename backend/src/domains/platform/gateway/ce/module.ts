@@ -4,6 +4,7 @@ export {
   CertificateScanRpcStatus,
   GATEWAY_ACTOR_OID,
   GATEWAY_IDENTITY_URI_PREFIX,
+  GATEWAY_PROXY_HOST,
   GATEWAY_ROUTING_INFO_OID,
   GatewayHttpProxyActions,
   GatewayProxyProtocol,
