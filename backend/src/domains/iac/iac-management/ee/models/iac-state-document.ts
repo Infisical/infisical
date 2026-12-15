@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { z } from "zod";
+
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 export const IAC_STATE_MAX_BYTES = 64 * 1024 * 1024;
@@ -37,6 +39,35 @@ type TRawState = {
   resources?: TRawResource[];
   outputs?: Record<string, { value?: unknown; type?: unknown; sensitive?: boolean }>;
 };
+
+// The parts of an imported state the product reads later. A file that passed without them would be stored and then
+// fail every time its summary is shown.
+const ImportableStateSchema = z.object({
+  serial: z.number().int().nonnegative(),
+  // Engines write a UUID. The limit is the column's, and the character set keeps it safe to put in an audit event.
+  lineage: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
+  resources: z
+    .array(
+      z.object({
+        mode: z.string(),
+        type: z.string(),
+        name: z.string(),
+        provider: z.string().optional(),
+        module: z.string().optional(),
+        instances: z
+          .array(
+            z.object({
+              index_key: z.union([z.string(), z.number()]).optional(),
+              attributes: z.record(z.unknown()).nullish(),
+              sensitive_attributes: z.array(z.unknown()).nullish()
+            })
+          )
+          .optional()
+      })
+    )
+    .optional(),
+  outputs: z.record(z.object({ sensitive: z.boolean().optional() })).optional()
+});
 
 // sensitive_attributes holds attribute paths; a path whose first step is the id marks it, or part of it, sensitive.
 const isIdSensitive = (instance: TRawInstance) =>
@@ -88,14 +119,13 @@ export class IacStateDocument {
         message: `Only state files in format version ${SUPPORTED_STATE_VERSION} can be imported. Open the state with a current Terraform or OpenTofu release to upgrade it, then export it again.`
       });
     }
-    if (!Number.isInteger(this.state.serial) || (this.state.serial as number) < 0) {
-      throw new RuleViolationError({ message: "The state file has no serial number, so it is not a complete state" });
-    }
-    if (!this.lineage) {
-      throw new RuleViolationError({ message: "The state file has no lineage, so it is not a complete state" });
-    }
-    if (this.state.resources !== undefined && !Array.isArray(this.state.resources)) {
-      throw new RuleViolationError({ message: "The state file's resources are not a list" });
+    const shape = ImportableStateSchema.safeParse(this.state);
+    if (!shape.success) {
+      const [issue] = shape.error.issues;
+      const where = issue.path.join(".");
+      throw new RuleViolationError({
+        message: `The file is not a complete state file${where ? `: '${where}' is missing or malformed` : ""}`
+      });
     }
   }
 

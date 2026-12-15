@@ -191,7 +191,7 @@ func TestIacState_Import(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, old.StatusCode())
 		require.Contains(t, apierr.Body(old.Body), "format version 4")
 		require.Equal(t, http.StatusBadRequest, incomplete.StatusCode())
-		require.Contains(t, apierr.Body(incomplete.Body), "no lineage")
+		require.Contains(t, apierr.Body(incomplete.Body), "lineage")
 		require.Equal(t, 0, proj.stateVersions(t))
 	})
 }
