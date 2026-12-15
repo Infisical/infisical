@@ -2199,6 +2199,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           };
           lockedCredentialConfig = rebuilt.config;
         }
+        // Imported tokens were prepared for the server of the first read and must never reach another one.
+        if (
+          ownOauth?.imported &&
+          getServiceServerUrl(serviceConfig ?? service.config) !==
+            getServiceServerUrl(lockedServiceConfig ?? locked.config)
+        ) {
+          throw new ConflictError({ message: CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE });
+        }
         // Worked out from the first read's own sign-in: one a save or sign-in has changed since must not be written over.
         if (ownOauth && isOwnServiceOauth(service)) {
           const settingsOf = (row: TAgentVaultServices) =>

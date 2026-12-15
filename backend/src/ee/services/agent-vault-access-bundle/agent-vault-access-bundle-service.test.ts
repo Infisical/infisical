@@ -1325,6 +1325,44 @@ describe("a service's own OAuth sign-in", () => {
     });
   });
 
+  test("imported tokens are refused when the MCP service moved to another server since it was read", async () => {
+    const mcpNotConnected = (serverUrl: string): TAgentVaultServices => ({
+      ...plainService(),
+      name: "linear",
+      type: AgentVaultServiceType.Mcp,
+      hostPattern: new URL(serverUrl).host,
+      config: { serverUrl, transport: AgentVaultMcpTransport.StreamableHttp },
+      credentialType: AgentVaultCredentialType.OAuth,
+      credentialConfig: { type: AgentVaultCredentialType.OAuth, status: "not-connected", settings: settingsOf() },
+      encryptedCredential: null
+    });
+    const importTokens = (service: ReturnType<typeof buildService>["service"]) =>
+      service.updateService({
+        projectId: PROJECT_ID,
+        ctx,
+        serviceId: SERVICE_ID,
+        type: AgentVaultServiceType.Mcp,
+        credential: { type: AgentVaultCredentialType.OAuth, ...MANUAL, accessToken: "imported-access" }
+      } as never);
+
+    const moved = buildService({
+      firstRead: mcpNotConnected("https://mcp-a.example.com/mcp"),
+      locked: mcpNotConnected("https://mcp-b.example.com/mcp")
+    });
+    await expect(importTokens(moved.service)).rejects.toBeInstanceOf(ConflictError);
+    expect(moved.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+
+    const same = buildService({
+      firstRead: mcpNotConnected("https://mcp-a.example.com/mcp"),
+      locked: mcpNotConnected("https://mcp-a.example.com/mcp")
+    });
+    await importTokens(same.service);
+    expect(writtenColumns(same.agentVaultServiceDAL).credentialConfig).toMatchObject({
+      status: "connected",
+      serverUrl: "https://mcp-a.example.com/mcp"
+    });
+  });
+
   test("a member-provided service never keeps its client secret for a new token endpoint", async () => {
     const memberRow: TAgentVaultServices = {
       ...httpOauthRow(

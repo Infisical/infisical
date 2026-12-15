@@ -57,6 +57,7 @@ import {
   isOAuthAuthorizationMissing,
   newOAuthAuthorizationId,
   OAUTH_OWN_APP_REQUIRED_ERROR,
+  OAUTH_SIGN_IN_FAILED_REJECTION,
   OAUTH_STATUS_LABELS,
   oauthAuthorizedSettingsOf,
   oauthSettingsAfterMemberSwitch,
@@ -157,7 +158,8 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
       setValue("oauthScopes", authorization.scopes, { shouldDirty: true });
       setValue("oauthAuthorizationId", authorization.id, { shouldDirty: true });
       clearErrors("oauthAuthorizationId");
-    }
+    },
+    onFailed: () => setValue("oauthAuthorizationRejection", OAUTH_SIGN_IN_FAILED_REJECTION)
   });
   const isWaiting = state.status === "starting" || state.status === "pending";
 

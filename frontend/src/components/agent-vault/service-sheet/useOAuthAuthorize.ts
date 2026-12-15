@@ -33,9 +33,12 @@ export const serverMessage = (error: unknown) => {
 };
 
 export const useOAuthAuthorize = ({
-  onAuthorized
+  onAuthorized,
+  onFailed
 }: {
   onAuthorized: (authorization: TAgentVaultOauthAuthorization) => void;
+  /** A sign-in that was started and didn't finish: refused, timed out, or never opened. Not called on cancel. */
+  onFailed?: (message: string) => void;
 }) => {
   const createAuthorization = useCreateAgentVaultOauthAuthorization();
   const startVariableSignIn = useStartAgentVaultOauthVariableSignIn();
@@ -56,6 +59,8 @@ export const useOAuthAuthorize = ({
   const attemptRef = useRef(0);
   const onAuthorizedRef = useRef(onAuthorized);
   onAuthorizedRef.current = onAuthorized;
+  const onFailedRef = useRef(onFailed);
+  onFailedRef.current = onFailed;
 
   const stop = useCallback(() => {
     attemptRef.current += 1;
@@ -72,6 +77,7 @@ export const useOAuthAuthorize = ({
     (message: string) => {
       stop();
       setState({ status: "failed", message });
+      onFailedRef.current?.(message);
     },
     [stop]
   );
@@ -115,10 +121,7 @@ export const useOAuthAuthorize = ({
 
       const popup = window.open("", POPUP_NAME, POPUP_FEATURES);
       if (!popup) {
-        setState({
-          status: "failed",
-          message: "Your browser blocked the sign-in window. Allow pop-ups for this site."
-        });
+        fail("Your browser blocked the sign-in window. Allow pop-ups for this site.");
         return;
       }
       // The authorization server, possibly an admin-entered one, gets no handle on this tab.

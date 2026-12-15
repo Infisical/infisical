@@ -22,6 +22,7 @@ import {
   isMemberSwitchBackToSaved,
   newOAuthAuthorizationId,
   OAUTH_OWN_APP_REQUIRED_ERROR,
+  OAUTH_SIGN_IN_FAILED_REJECTION,
   oauthAuthorizedSettingsOf,
   oauthFormSettingsOf,
   oauthSettingsAfterMemberSwitch,
@@ -142,7 +143,8 @@ export const ServiceOAuthSignIn = ({
         oauthScopes: authorization.scopes,
         oauthAuthorizationId: authorization.id
       });
-    }
+    },
+    onFailed: () => patch({ oauthAuthorizationRejection: OAUTH_SIGN_IN_FAILED_REJECTION })
   });
 
   useEffect(() => {

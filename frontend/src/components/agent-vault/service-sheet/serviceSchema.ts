@@ -623,8 +623,13 @@ export const storedOAuthCredential = (
   return service.credential as TAgentVaultSharedOauthCredentialSummary;
 };
 
+/** Why a save needs a choice after a sign-in that didn't finish, as both UIs offer to keep the current login. */
+export const OAUTH_SIGN_IN_FAILED_REJECTION =
+  "The sign-in didn't finish, so saving would keep the current login. Authorize again, or keep the current login.";
+
 /**
- * A sign-in for the service itself that expired or was refused while its saved login could stand in for it. Saving
+ * A sign-in for the service itself that expired, was refused, or didn't finish while its saved login could stand in
+ * for it. Saving
  * then would keep the old account without saying so, so the admin authorizes again or keeps the current login. A
  * service with no login yet just stays not connected.
  */
