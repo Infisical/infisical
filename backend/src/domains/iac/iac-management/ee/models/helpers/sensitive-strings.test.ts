@@ -49,6 +49,20 @@ describe("sensitiveStringsOf", () => {
   });
 });
 
+describe("sensitiveStringsOf on values built to backtrack", () => {
+  const size = 256 * 1024;
+  test.each([
+    ["heredocs that never close", "<<E\n".repeat(size / 4)],
+    ["a quote that never closes", '"\\'.repeat(size / 2)],
+    ["one long heredoc", `<<-E\n${"  x\n".repeat(size / 4)}E\n`],
+    ["many short heredocs", "<<E\nsecret\nE\n".repeat(size / 13)]
+  ])("stays linear for %s", (_, value) => {
+    const started = performance.now();
+    sensitiveStringsOf(value, true);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
 describe("a heredoc variable in a plan review", () => {
   test("is masked where the engine did not mark it sensitive", () => {
     const secrets = sensitiveStringsOf("<<EOT\nsecret-canary\nEOT", true).sort((a, b) => b.length - a.length);

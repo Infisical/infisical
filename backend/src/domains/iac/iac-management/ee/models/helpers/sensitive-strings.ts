@@ -2,9 +2,7 @@
 // masker's threshold so the plan and state summaries hide exactly the values the log does.
 export const MIN_MASKABLE_LENGTH = 4;
 
-const HCL_QUOTED = /"((?:[^"\\]|\\.)*)"/g;
-// A heredoc runs from `<<ID` or `<<-ID` to the first line holding only ID.
-const HCL_HEREDOC = /<<(-?)([A-Za-z_][A-Za-z0-9_-]*)\r?\n([\s\S]*?)^[ \t]*\2[ \t]*\r?$/gm;
+const HEREDOC_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 const HEX_DIGITS = "0123456789abcdefABCDEF";
 
@@ -41,17 +39,86 @@ const decodeHclQuoted = (inner: string): string | undefined => {
   return decoded;
 };
 
+// The text between every pair of quotes, escapes left as written. A value is user input of up to
+// IAC_VARIABLE_MAX_VALUE_BYTES, so this is one pass: a quote left open means no quote after it closes either.
+const quotedMembersOf = (value: string): string[] => {
+  const members: string[] = [];
+  for (let open = value.indexOf('"'); open !== -1;) {
+    let at = open + 1;
+    while (at < value.length && value[at] !== '"') at += value[at] === "\\" ? 2 : 1;
+    if (at >= value.length) break;
+    members.push(value.slice(open + 1, at));
+    open = value.indexOf('"', at + 1);
+  }
+  return members;
+};
+
+const isSpaceOrTab = (char: string) => char === " " || char === "\t";
+
+const trimSpacesAndTabs = (text: string) => {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isSpaceOrTab(text[start])) start += 1;
+  while (end > start && isSpaceOrTab(text[end - 1])) end -= 1;
+  return text.slice(start, end);
+};
+
+const indentOf = (line: string) => {
+  let width = 0;
+  while (width < line.length && isSpaceOrTab(line[width])) width += 1;
+  return width;
+};
+
+// Every heredoc, from a line ending in `<<ID` or `<<-ID` to the next line holding only ID. Each closing line is found
+// through an index of the lines, never by scanning ahead, so a value full of heredocs that never close stays linear.
 // A heredoc's string ends in a newline, which the engine drops when it prints the value as a heredoc again, so both
 // forms are returned.
-const decodeHeredoc = (indented: boolean, body: string): string[] => {
-  const lines = body.replace(/\r?\n$/, "").split(/\r?\n/);
-  if (indented) {
-    const widths = lines.filter((line) => line.trim()).map((line) => line.length - line.trimStart().length);
-    const strip = widths.length ? Math.min(...widths) : 0;
-    for (let index = 0; index < lines.length; index += 1) lines[index] = lines[index].slice(strip);
+const heredocsOf = (value: string): string[] => {
+  const lines = value.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+  const linesByText = new Map<string, number[]>();
+  lines.forEach((line, index) => {
+    const text = trimSpacesAndTabs(line);
+    const indexes = linesByText.get(text);
+    if (indexes) indexes.push(index);
+    else linesByText.set(text, [index]);
+  });
+  const nextLineHolding = (text: string, after: number) => {
+    const indexes = linesByText.get(text);
+    if (!indexes) return -1;
+    let low = 0;
+    let high = indexes.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (indexes[middle] <= after) low = middle + 1;
+      else high = middle;
+    }
+    return low < indexes.length ? indexes[low] : -1;
+  };
+
+  const found: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const opener = line.lastIndexOf("<<");
+    const indented = line[opener + 2] === "-";
+    const identifier = opener === -1 ? "" : line.slice(opener + (indented ? 3 : 2));
+    const closer = HEREDOC_IDENTIFIER.test(identifier) ? nextLineHolding(identifier, index) : -1;
+    if (closer !== -1) {
+      const body = lines.slice(index + 1, closer);
+      if (indented) {
+        let strip = -1;
+        for (const bodyLine of body) {
+          if (trimSpacesAndTabs(bodyLine) && (strip === -1 || indentOf(bodyLine) < strip)) strip = indentOf(bodyLine);
+        }
+        for (let at = 0; at < body.length; at += 1) {
+          body[at] = body[at].length >= strip ? body[at].slice(Math.max(strip, 0)) : trimSpacesAndTabs(body[at]);
+        }
+      }
+      const content = unescapeTemplateMarkers(body.join("\n"));
+      found.push(`${content}\n`, content);
+      index = closer;
+    }
   }
-  const content = unescapeTemplateMarkers(lines.join("\n"));
-  return [`${content}\n`, content];
+  return found;
 };
 
 // Every string worth masking for one sensitive variable: the value itself and, for an HCL value, the strings it is
@@ -61,14 +128,12 @@ const decodeHeredoc = (indented: boolean, body: string): string[] => {
 export const sensitiveStringsOf = (value: string, isHcl: boolean): string[] => {
   const candidates = [value];
   if (isHcl) {
-    for (const [, inner] of value.matchAll(HCL_QUOTED)) {
+    for (const inner of quotedMembersOf(value)) {
       candidates.push(inner);
       const decoded = decodeHclQuoted(inner);
       if (decoded !== undefined) candidates.push(decoded);
     }
-    for (const [, indent, , body] of value.matchAll(HCL_HEREDOC)) {
-      candidates.push(...decodeHeredoc(indent === "-", body));
-    }
+    for (const heredoc of heredocsOf(value)) candidates.push(heredoc);
   }
   return [...new Set(candidates.filter((candidate) => candidate.length >= MIN_MASKABLE_LENGTH))];
 };
