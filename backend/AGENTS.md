@@ -210,6 +210,7 @@ Notes:
 - `npm run seed-dev` — run database seeds
 
 - **Every foreign-key column must be covered by an index** (its own, or as the leftmost column of a composite index). Postgres does **not** auto-index FK columns. This holds regardless of cascade behavior: an unindexed FK forces a seq-scan of the child table on every parent `DELETE`/`UPDATE` (per-row RI trigger), and the FK column is almost always also a join/filter key. Watch helper-generated FKs — `createJunctionTable` (`src/db/utils.ts`) creates CASCADE FK columns with **no index** on either side.
+- **A read, update or delete on a partitioned table opens every partition unless it filters its partition key with a value known when the query is planned.** A bound taken from a column, a subquery or `now()` does not count, and neither does a lookup by `id` alone. Each connection then caches the metadata of every partition and its indexes (about 90 KB per partition of `certificate_requests`). For `certificate_requests`, go through `certificate-request-dal.ts`: new request ids are UUID v7 taken from `createdAt` (a `CHECK` refuses a mismatch), so by-id lookups add the `[createdAt, +1 ms)` window for them. Never add an upper `createdAt` bound to a check that must see every row (a guard before a connection or CA change, a poller), since a request written by a pod whose clock runs ahead would be missed. `CertificateRequestPartitionMaintenance` creates monthly UTC partitions up to 3 months ahead; never create partitions years ahead.
 
 ### Scaffolding
 
