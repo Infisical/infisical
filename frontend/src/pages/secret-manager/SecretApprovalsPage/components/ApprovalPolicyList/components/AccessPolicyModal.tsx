@@ -225,7 +225,7 @@ const FORM_STEPS: TFormStep[] = [
   {
     key: "scope",
     name: "Scope",
-    description: "Type, path and environments",
+    description: "Type, environments and path",
     title: "Policy Scope",
     subtitle: "Choose the kind of policy and the secrets it covers.",
     fields: ["policyType", "name", "secretPath", "environments"]
@@ -1246,6 +1246,32 @@ const Form = ({
                 />
                 <Controller
                   control={control}
+                  name="environments"
+                  render={({ field: { value, onChange }, fieldState: { error } }) => (
+                    <Field>
+                      <FieldLabel>Environments</FieldLabel>
+                      <FieldContent>
+                        <Combobox
+                          multiple
+                          modal
+                          aria-label="Environments"
+                          value={value}
+                          onValueChange={onChange}
+                          placeholder="Select environments..."
+                          searchPlaceholder="Search environments..."
+                          searchAriaLabel="Search environments"
+                          options={availableEnvironments}
+                          getOptionValue={(option) => option.slug}
+                          getOptionLabel={(option) => option.name}
+                          isError={Boolean(error)}
+                        />
+                        <FieldError errors={[error]} />
+                      </FieldContent>
+                    </Field>
+                  )}
+                />
+                <Controller
+                  control={control}
                   name="secretPath"
                   defaultValue="/"
                   render={({ field, fieldState: { error } }) => (
@@ -1270,32 +1296,6 @@ const Form = ({
                           value={field.value || ""}
                           onChange={field.onChange}
                           environment={formEnvironments?.[0]?.slug || ""}
-                          isError={Boolean(error)}
-                        />
-                        <FieldError errors={[error]} />
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
-                <Controller
-                  control={control}
-                  name="environments"
-                  render={({ field: { value, onChange }, fieldState: { error } }) => (
-                    <Field>
-                      <FieldLabel>Environments</FieldLabel>
-                      <FieldContent>
-                        <Combobox
-                          multiple
-                          modal
-                          aria-label="Environments"
-                          value={value}
-                          onValueChange={onChange}
-                          placeholder="Select environments..."
-                          searchPlaceholder="Search environments..."
-                          searchAriaLabel="Search environments"
-                          options={availableEnvironments}
-                          getOptionValue={(option) => option.slug}
-                          getOptionLabel={(option) => option.name}
                           isError={Boolean(error)}
                         />
                         <FieldError errors={[error]} />
@@ -1804,10 +1804,10 @@ const Form = ({
                     {policyDetails[formPolicyType].name}
                   </ReviewDetail>
                   <ReviewDetail label="Policy Name">{watch("name") || "Not set"}</ReviewDetail>
-                  <ReviewDetail label="Secret Path">{formSecretPath}</ReviewDetail>
                   <ReviewDetail label="Environments">
                     {formEnvironments.map((env) => env.name).join(", ")}
                   </ReviewDetail>
+                  <ReviewDetail label="Secret Path">{formSecretPath}</ReviewDetail>
                 </ReviewGroup>
                 <ReviewGroup title="Approvers">
                   {isDelegatedMode && (
