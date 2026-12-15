@@ -12,7 +12,7 @@ export type TOrgSsoSettingsStore = {
   // Locks the org's row until the transaction ends, so a check against the settings and the save it guards can't
   // interleave with another change to them. Takes no key lock, so rows referencing the org can still be inserted.
   findByOrgIdForUpdate(orgId: string): Promise<OrgSsoSettings | null>;
-  // authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled and ssoMfaTrust.
+  // authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust and trustSsoEmails.
   saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null>;
   // authEnforced and scimEnabled, after the active SSO config changed or went.
   saveEnforcementDisabled(settings: OrgSsoSettings): Promise<void>;
@@ -54,6 +54,12 @@ export type TSsoMethodDirectory = {
   // Each given org's active method, SAML first, then OIDC, then LDAP when more than one is active. Orgs with none are
   // left out.
   findOrgAuthMethods(orgIds: string[]): Promise<Map<string, SsoProvider>>;
+};
+
+// Whether the instance's SMTP server answers. First-time SAML and OIDC sign-ins send a verification code unless the org
+// trusts the email addresses its identity provider sends; only OIDC checks this before it starts sending them.
+export type TSmtpHealth = {
+  verify(): Promise<boolean>;
 };
 
 export type TUserFederationDependents = {

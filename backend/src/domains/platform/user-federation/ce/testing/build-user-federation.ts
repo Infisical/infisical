@@ -1,3 +1,4 @@
+import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -41,6 +42,8 @@ export const buildUserFederation = ({
   const licenseService = new FakeLicenseService();
   const ssoMethodDirectory = new FakeSsoMethodDirectory();
   const { activeMethods } = ssoMethodDirectory;
+  const smtpHealth = new FakeMailer();
+  const instanceEnv = { isCloud: false };
 
   return {
     orgSsoSettingsStore,
@@ -49,12 +52,16 @@ export const buildUserFederation = ({
     orgPermissionService,
     licenseService,
     activeMethods,
+    smtpHealth,
+    instanceEnv,
     orgSsoSettingsService: new OrgSsoSettingsService(
       orgSsoSettingsStore,
       transactionRunner,
       orgPermissionService,
       licenseService,
-      ssoMethodDirectory
+      ssoMethodDirectory,
+      smtpHealth,
+      instanceEnv
     ),
     externalGroupRoleMappingsService: new ExternalGroupRoleMappingsService(
       externalGroupRoleMappingStore,

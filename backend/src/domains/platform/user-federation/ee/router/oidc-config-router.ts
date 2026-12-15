@@ -33,7 +33,6 @@ const SanitizedOidcConfigSchema = OidcConfigsSchema.pick({
   jwtSignatureAlgorithm: true,
   mfaClaimName: true,
   mfaAmrValues: true,
-  trustAssertedEmails: true,
   groupsClaimName: true,
   additionalScopes: true
 });
@@ -94,7 +93,6 @@ export const registerOidcConfigRouter = async (
           jwtSignatureAlgorithm: true,
           mfaClaimName: true,
           mfaAmrValues: true,
-          trustAssertedEmails: true,
           groupsClaimName: true,
           additionalScopes: true
         }).extend({
@@ -152,7 +150,6 @@ export const registerOidcConfigRouter = async (
           mfaClaimName: OidcMfaClaimNameSchema.describe(OidcSSo.UPDATE_CONFIG.mfaClaimName),
           mfaAmrValues: OidcMfaAmrValuesSchema.describe(OidcSSo.UPDATE_CONFIG.mfaAmrValues),
           manageGroupMemberships: z.boolean().optional().describe(OidcSSo.UPDATE_CONFIG.manageGroupMemberships),
-          trustAssertedEmails: z.boolean().optional().describe(OidcSSo.UPDATE_CONFIG.trustAssertedEmails),
           groupsClaimName: OidcGroupsClaimNameSchema.describe(OidcSSo.UPDATE_CONFIG.groupsClaimName),
           additionalScopes: OidcAdditionalScopesSchema.describe(OidcSSo.UPDATE_CONFIG.additionalScopes),
           jwtSignatureAlgorithm: z
@@ -178,7 +175,6 @@ export const registerOidcConfigRouter = async (
           jwtSignatureAlgorithm: true,
           mfaClaimName: true,
           mfaAmrValues: true,
-          trustAssertedEmails: true,
           groupsClaimName: true,
           additionalScopes: true
         })
@@ -269,11 +265,6 @@ export const registerOidcConfigRouter = async (
             .optional()
             .default(false)
             .describe(OidcSSo.CREATE_CONFIG.manageGroupMemberships),
-          trustAssertedEmails: z
-            .boolean()
-            .optional()
-            .default(false)
-            .describe(OidcSSo.CREATE_CONFIG.trustAssertedEmails),
           groupsClaimName: OidcGroupsClaimNameSchema.describe(OidcSSo.CREATE_CONFIG.groupsClaimName),
           additionalScopes: OidcAdditionalScopesSchema.describe(OidcSSo.CREATE_CONFIG.additionalScopes),
           jwtSignatureAlgorithm: z

@@ -16,7 +16,6 @@ export type OIDCConfigData = {
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
   mfaClaimName: string;
   mfaAmrValues?: string[] | null;
-  trustAssertedEmails: boolean;
   groupsClaimName: string;
   additionalScopes: string[] | null;
 };

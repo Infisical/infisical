@@ -16,6 +16,7 @@ export class InMemoryOrgSsoSettingsStore implements TOrgSsoSettingsStore {
       googleSsoAuthLastUsed: null,
       bypassOrgAuthEnabled: false,
       ssoMfaTrust: SsoMfaTrust.None,
+      trustSsoEmails: false,
       ...overrides
     });
   }
@@ -31,8 +32,15 @@ export class InMemoryOrgSsoSettingsStore implements TOrgSsoSettingsStore {
   }
 
   async saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null> {
-    const { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust } = settings.toJSON();
-    const row = this.update(settings.orgId, { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust });
+    const { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust, trustSsoEmails } =
+      settings.toJSON();
+    const row = this.update(settings.orgId, {
+      authEnforced,
+      googleSsoAuthEnforced,
+      bypassOrgAuthEnabled,
+      ssoMfaTrust,
+      trustSsoEmails
+    });
     return row ? OrgSsoSettings.restore(row) : null;
   }
 

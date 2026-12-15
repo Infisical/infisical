@@ -1,18 +1,22 @@
 import { ExternalSystemError } from "@app/domains/lib/errors";
 
-// The group names a token or userinfo response asserts under the config's groups claim: a single name or a list, with
-// anything that isn't a string dropped. Undefined when the claim isn't there (or isn't a name or a list), which is
-// different from an empty list: the IdP said nothing, rather than that the user is in no group.
+// The group names a token or userinfo response asserts under the config's groups claim: a single name or a list.
+// Undefined when the claim isn't there, which is different from an empty list: the IdP said nothing, rather than that
+// the user is in no group. Any other value is refused rather than partly read, because syncing part of a list would
+// remove the user from groups the IdP still asserts.
 export const readOidcGroupsClaim = (claims: Record<string, unknown>, claimName: string): string[] | undefined => {
   const value = claims[claimName];
+  if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.filter((group): group is string => typeof group === "string");
-  return undefined;
+  if (Array.isArray(value) && value.every((group): group is string => typeof group === "string")) return value;
+  throw new ExternalSystemError({
+    message: `Your identity provider sent the '${claimName}' claim in a format Infisical can't read: it must be a group name or a list of group names. Ask your organization admin to check how the identity provider sends that claim.`
+  });
 };
 
-// The groups a sign-in syncs. Some identity providers release groups only from userinfo, so it is read when group sync
-// needs the claim and the ID token lacks it. A failed read stops the sign-in: syncing nothing would remove the user from
-// every group.
+// The groups a sign-in syncs, undefined when it syncs none. Some identity providers release groups only from userinfo,
+// so it is read when the ID token lacks the claim. A failed read stops the sign-in: syncing nothing would remove the user
+// from every group.
 export const resolveOidcSignInGroups = async ({
   idTokenClaims,
   claimName,
@@ -25,16 +29,19 @@ export const resolveOidcSignInGroups = async ({
   // Absent when the issuer has no userinfo endpoint.
   readUserinfo?: () => Promise<Record<string, unknown>>;
 }): Promise<string[] | undefined> => {
+  if (!syncsGroups) return undefined;
   const idTokenGroups = readOidcGroupsClaim(idTokenClaims, claimName);
-  if (idTokenGroups !== undefined || !syncsGroups || !readUserinfo) return idTokenGroups;
+  if (idTokenGroups !== undefined || !readUserinfo) return idTokenGroups;
+  let userinfo: Record<string, unknown>;
   try {
-    return readOidcGroupsClaim(await readUserinfo(), claimName);
+    userinfo = await readUserinfo();
   } catch (error) {
     throw new ExternalSystemError({
       message: `Failed to read the '${claimName}' claim from your identity provider's userinfo endpoint. Try again, or ask your organization admin to check the OIDC SSO configuration.`,
       cause: error
     });
   }
+  return readOidcGroupsClaim(userinfo, claimName);
 };
 
 type TResolveOidcGroupMembershipChangesDTO<TGroup extends { id: string; name: string }> = {

@@ -83,20 +83,18 @@ describe("OidcConfig", () => {
     expect(extended.scope).toBe("profile email openid groups offline_access");
     expect(extended.toJSON().additionalScopes).toEqual(["groups", "offline_access"]);
     expect(plain.toJSON()).toMatchObject({
-      trustAssertedEmails: false,
       groupsClaimName: "groups",
       additionalScopes: null
     });
   });
 
-  test("should keep the last use when the trust, the groups claim or the order of the scopes change", () => {
+  test("should keep the last use when the groups claim or the order of the scopes change", () => {
     // Setup
     const config = usedConfig({ additionalScopes: ["groups", "offline_access"] });
 
     // Action
     const result = config.reconfigure(
       {
-        trustAssertedEmails: true,
         groupsClaimName: "memberof",
         additionalScopes: ["offline_access", "groups", "email"]
       },
@@ -109,21 +107,19 @@ describe("OidcConfig", () => {
     expect(config.groupsClaim).toBe("memberof");
   });
 
-  test("should trust the IdP's emails, and so send no codes, only where the instance allows it", () => {
+  test("should send verification codes only while active and the org doesn't trust its IdP's emails", () => {
     // Setup
-    const trusting = OidcConfig.create({ orgId: "org-1", ...oidcSettings({ trustAssertedEmails: true }) });
+    const active = OidcConfig.create({ orgId: "org-1", ...oidcSettings() });
     const inactive = OidcConfig.create({ orgId: "org-1", ...oidcSettings({ isActive: false }) });
 
     // Action
     const results = [
-      trusting.trustsAssertedEmails(true),
-      trusting.sendsVerificationCodes(true),
-      trusting.trustsAssertedEmails(false),
-      trusting.sendsVerificationCodes(false),
-      inactive.sendsVerificationCodes(true)
+      active.sendsVerificationCodes(false),
+      active.sendsVerificationCodes(true),
+      inactive.sendsVerificationCodes(false)
     ];
 
     // Assert
-    expect(results).toEqual([true, false, false, true, false]);
+    expect(results).toEqual([true, false, false]);
   });
 });

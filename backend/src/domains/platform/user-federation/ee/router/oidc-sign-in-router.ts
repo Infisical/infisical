@@ -24,6 +24,13 @@ import { resolveOidcSignInGroups } from "../services/helpers/oidc-group-membersh
 import { ssoCallbackUrl } from "./helpers/sso-callback";
 import { TOidcSignInRouterDeps } from "./types";
 
+// The IdP's email_verified claim, undefined when it sent none. Some IdPs send it as a string.
+const readEmailVerifiedClaim = (value: unknown): boolean | undefined => {
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  return undefined;
+};
+
 // Mounted at /api/v1/sso/oidc: the OIDC login redirect, its callback, and whether the org's config manages groups.
 export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps: TOidcSignInRouterDeps) => {
   const { oidcSignInService, signUpTelemetry } = deps;
@@ -89,6 +96,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
           .then((groups) =>
             oidcSignInService.signIn({
               email,
+              emailVerified: readEmailVerifiedClaim(claims.email_verified),
               externalId: claims.sub,
               firstName: assertedName.firstName,
               lastName: assertedName.lastName,
@@ -98,7 +106,6 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
               groups,
               callbackPort,
               manageGroupMemberships: settings.manageGroupMemberships,
-              trustsAssertedEmails: settings.trustsAssertedEmails,
               idpMfa: IdpMfaSignal.fromOidc({ claims, config: settings })
             })
           )
@@ -215,9 +222,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
         }
 
         const oidcStrategy = await getOrgAuthStrategy(identifier, domain ? "domain" : "orgSlug", callbackPort);
-        return (
-          (passport.authenticate(oidcStrategy as Strategy) as any)(req, res)
-        );
+        return (passport.authenticate(oidcStrategy as Strategy) as any)(req, res);
       }
     ],
     handler: () => {}

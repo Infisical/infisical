@@ -129,10 +129,7 @@ export const buildUserFederationEe = () => {
   const organizationsService = new FakeOrganizationsService();
   const unverifiedOrgs = new Set<string>();
   const verifiedEmailDomains = { hasVerifiedDomain: async (orgId: string) => !unverifiedOrgs.has(orgId) };
-  // Its verify answers isConnected.
-  const smtpHealth = new FakeMailer();
-  // Set isCloud to run the OIDC config service as on Infisical Cloud.
-  const instanceEnv = { isCloud: false };
+  const { smtpHealth, instanceEnv } = federation;
   const mailer = new FakeMailer();
   const urlPolicy = new FakeUrlPolicy();
   const metrics: { provider: string; action: SsoConfigChange; orgId: string }[] = [];
@@ -252,8 +249,6 @@ export const buildUserFederationEe = () => {
     kmsCore,
     organizationsService,
     unverifiedOrgs,
-    smtpHealth,
-    instanceEnv,
     mailer,
     urlPolicy,
     metrics,

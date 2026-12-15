@@ -36,7 +36,6 @@ export const OidcConfigsSchema = z.object({
   jwtSignatureAlgorithm: z.string().default("RS256"),
   mfaClaimName: z.string().default("amr"),
   mfaAmrValues: z.string().array().nullable().optional(),
-  trustAssertedEmails: z.boolean().default(false),
   groupsClaimName: z.string().default("groups"),
   additionalScopes: z.string().array().nullable().optional()
 });

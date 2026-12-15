@@ -52603,6 +52603,9 @@ type UpdateOrganizationSsoSettingsJSONBody struct {
 
 	// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 	SsoMfaTrust *UpdateOrganizationSsoSettingsJSONBodySsoMfaTrust `json:"ssoMfaTrust,omitempty"`
+
+	// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. LDAP uses the instance's Trust LDAP emails setting instead. Not available on Infisical Cloud.
+	TrustSsoEmails *bool `json:"trustSsoEmails,omitempty"`
 }
 
 // UpdateOrganizationSsoSettingsJSONBodySsoMfaTrust defines parameters for UpdateOrganizationSsoSettings.
@@ -62808,9 +62811,6 @@ type UpdateOidcConfigJSONBody struct {
 	// TokenEndpoint The token endpoint to use for OIDC token exchange.
 	TokenEndpoint *string `json:"tokenEndpoint,omitempty"`
 
-	// TrustAssertedEmails Whether to accept the email address the identity provider sends as verified, so users signing in for the first time aren't emailed a verification code and the instance doesn't need SMTP for OIDC. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
-	TrustAssertedEmails *bool `json:"trustAssertedEmails,omitempty"`
-
 	// UserinfoEndpoint The userinfo endpoint to get user information from the OIDC provider.
 	UserinfoEndpoint *string `json:"userinfoEndpoint,omitempty"`
 }
@@ -62870,9 +62870,6 @@ type CreateOidcConfigJSONBody struct {
 
 	// TokenEndpoint The token endpoint to use for OIDC token exchange.
 	TokenEndpoint *string `json:"tokenEndpoint,omitempty"`
-
-	// TrustAssertedEmails Whether to accept the email address the identity provider sends as verified, so users signing in for the first time aren't emailed a verification code and the instance doesn't need SMTP for OIDC. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
-	TrustAssertedEmails *bool `json:"trustAssertedEmails,omitempty"`
 
 	// UserinfoEndpoint The userinfo endpoint to get user information from the OIDC provider.
 	UserinfoEndpoint *string `json:"userinfoEndpoint,omitempty"`
@@ -108221,6 +108218,7 @@ type ListAdminOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                        string              `json:"slug"`
 			SsoMfaTrust                 *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails              *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                   time.Time           `json:"updatedAt"`
 			UserTokenExpiration         *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organizations"`
@@ -108284,6 +108282,7 @@ type DeleteAdminOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -127866,6 +127865,7 @@ type ListOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserJoinedAt                          time.Time           `json:"userJoinedAt"`
 			UserRole                              string              `json:"userRole"`
@@ -127993,6 +127993,7 @@ type ListAccessibleOrganizationsWithSubOrgsResponse struct {
 				Slug         string             `json:"slug"`
 				UserJoinedAt *time.Time         `json:"userJoinedAt,omitempty"`
 			} `json:"subOrganizations"`
+			TrustSsoEmails      *bool      `json:"trustSsoEmails,omitempty"`
 			UpdatedAt           time.Time  `json:"updatedAt"`
 			UserJoinedAt        *time.Time `json:"userJoinedAt,omitempty"`
 			UserTokenExpiration *string    `json:"userTokenExpiration,omitempty"`
@@ -128478,6 +128479,9 @@ type GetOrganizationSsoSettingsResponse struct {
 
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust GetOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
+
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. LDAP uses the instance's Trust LDAP emails setting instead. Not available on Infisical Cloud.
+			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
 }
@@ -128508,6 +128512,9 @@ type UpdateOrganizationSsoSettingsResponse struct {
 
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust UpdateOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
+
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way. Turn this on only if your identity provider verifies every address it sends. LDAP uses the instance's Trust LDAP emails setting instead. Not available on Infisical Cloud.
+			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
 }
@@ -128563,6 +128570,7 @@ type GetOrganizationByIdResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -128615,6 +128623,7 @@ type UpdateOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -142636,7 +142645,6 @@ type DeleteOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
-		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }
@@ -142670,7 +142678,6 @@ type GetOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
-		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }
@@ -142702,7 +142709,6 @@ type UpdateOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
-		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }
@@ -142740,7 +142746,6 @@ type CreateOidcConfigResponse struct {
 		MfaClaimName           *string            `json:"mfaClaimName,omitempty"`
 		OrgId                  openapi_types.UUID `json:"orgId"`
 		TokenEndpoint          *string            `json:"tokenEndpoint,omitempty"`
-		TrustAssertedEmails    *bool              `json:"trustAssertedEmails,omitempty"`
 		UserinfoEndpoint       *string            `json:"userinfoEndpoint,omitempty"`
 	}
 }
@@ -144570,6 +144575,7 @@ type CreateOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -144626,6 +144632,7 @@ type UpgradePrivilegeSystemResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -144724,6 +144731,7 @@ type DeleteOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -147134,6 +147142,7 @@ type ListUserOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organizations"`

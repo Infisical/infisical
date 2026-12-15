@@ -21,11 +21,9 @@ import {
   Code,
   DocumentationLinkBadge,
   Field,
-  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
-  FieldTitle,
   Input,
   InputGroup,
   InputGroupAddon,
@@ -44,11 +42,9 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-  TagsInput,
-  Toggle
+  TagsInput
 } from "@app/components/v3";
 import { OrgPermissionSsoActions, OrgPermissionSubjects, useOrganization } from "@app/context";
-import { isInfisicalCloud } from "@app/helpers/platform";
 import { useToggle } from "@app/hooks";
 import { useGetOIDCConfig } from "@app/hooks/api";
 import {
@@ -69,10 +65,12 @@ enum ConfigurationType {
 
 const SCOPE_PATTERN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
 const SCOPE_ERROR = "A scope can't contain spaces, double quotes or backslashes";
+const SCOPE_SEPARATORS = [" "];
+const SCOPE_PASTE_DELIMITER = /\s/;
 
 const validateScopeTag = (tag: string, existing: string[]) => {
   if (!SCOPE_PATTERN.test(tag)) return SCOPE_ERROR;
-  return rejectDuplicateTag(tag, existing);
+  return existing.includes(tag) ? `${tag} is already listed` : null;
 };
 
 const normalizeScopes = (scopes: string[] | null | undefined) =>
@@ -108,7 +106,6 @@ const schema = z
       .array(z.string().trim().min(1).max(64, "Value is too long"))
       .max(20, "At most 20 values")
       .optional(),
-    trustAssertedEmails: z.boolean().default(false),
     groupsClaimName: z.string().trim().max(128, "Claim name is too long").default("groups"),
     additionalScopes: z
       .array(
@@ -175,7 +172,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
   const [isClientSecretRevealed, setIsClientSecretRevealed] = useState(false);
   const [amrValueTagError, setAmrValueTagError] = useState<string | null>(null);
   const [scopeTagError, setScopeTagError] = useState<string | null>(null);
-  const isCloud = isInfisicalCloud();
 
   const { data } = useGetOIDCConfig(currentOrg?.id ?? "");
 
@@ -185,7 +181,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       configurationType: ConfigurationType.DISCOVERY_URL,
       mfaClaimName: "amr",
       mfaAmrValues: [],
-      trustAssertedEmails: false,
       groupsClaimName: "groups",
       additionalScopes: []
     }
@@ -224,7 +219,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
         jwtSignatureAlgorithm: data.jwtSignatureAlgorithm,
         mfaClaimName: data.mfaClaimName || "amr",
         mfaAmrValues: data.mfaAmrValues ?? [],
-        trustAssertedEmails: data.trustAssertedEmails ?? false,
         groupsClaimName: data.groupsClaimName || "groups",
         additionalScopes: data.additionalScopes ?? []
       });
@@ -254,7 +248,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
     jwtSignatureAlgorithm,
     mfaClaimName,
     mfaAmrValues,
-    trustAssertedEmails,
     groupsClaimName,
     additionalScopes
   }: OIDCFormData) => {
@@ -264,7 +257,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       mfaClaimName,
       mfaAmrValues: mfaAmrValues && mfaAmrValues.length > 0 ? mfaAmrValues : null
     };
-    const trustSignal = isCloud ? {} : { trustAssertedEmails };
     const groupsSignal = { groupsClaimName: groupsClaimName.trim() || "groups" };
     const payload = {
       issuer,
@@ -281,7 +273,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       jwtSignatureAlgorithm,
       additionalScopes: additionalScopes && additionalScopes.length > 0 ? additionalScopes : null,
       ...mfaSignal,
-      ...trustSignal,
       ...groupsSignal
     };
 
@@ -312,7 +303,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       await updateMutateAsync({
         organizationId: currentOrg.id,
         ...mfaSignal,
-        ...trustSignal,
         ...groupsSignal
       });
     } else {
@@ -553,30 +543,6 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
                     </Field>
                   )}
                 />
-                {!isCloud && (
-                  <Controller
-                    control={control}
-                    name="trustAssertedEmails"
-                    render={({ field: { value, onChange } }) => (
-                      <Field orientation="horizontal">
-                        <FieldContent>
-                          <FieldTitle>Trust email addresses from this identity provider</FieldTitle>
-                          <FieldDescription>
-                            New members signing in through OIDC skip the email verification code, so
-                            OIDC works without SMTP. Turn this on only if your identity provider
-                            verifies every email address it sends.
-                          </FieldDescription>
-                        </FieldContent>
-                        <Toggle
-                          id="oidc-trust-asserted-emails"
-                          variant="org"
-                          checked={value}
-                          onCheckedChange={onChange}
-                        />
-                      </Field>
-                    )}
-                  />
-                )}
               </FormSection>
 
               <FormSection
@@ -672,6 +638,8 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
                         value={value ?? []}
                         onValueChange={onChange}
                         validateTag={validateScopeTag}
+                        separators={SCOPE_SEPARATORS}
+                        pasteDelimiter={SCOPE_PASTE_DELIMITER}
                         onValidationError={setScopeTagError}
                         isError={Boolean(scopeTagError || error)}
                       />

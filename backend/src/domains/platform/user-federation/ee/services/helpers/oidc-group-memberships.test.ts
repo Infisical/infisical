@@ -81,11 +81,11 @@ describe("resolveOidcGroupMembershipChanges", () => {
 });
 
 describe("readOidcGroupsClaim", () => {
-  test("reads a single name or a list under the configured claim, dropping entries that aren't names", () => {
+  test("reads a single name or a list under the configured claim", () => {
     // Setup
     const claims = {
       memberof: "CN=Admins,OU=Groups,DC=corp,DC=example",
-      groups: ["engineering", 7, null, "design"]
+      groups: ["engineering", "design"]
     };
 
     // Action
@@ -95,16 +95,29 @@ describe("readOidcGroupsClaim", () => {
     expect(results).toEqual([["CN=Admins,OU=Groups,DC=corp,DC=example"], ["engineering", "design"]]);
   });
 
-  test("says nothing when the claim is missing or isn't a name or a list, unlike an empty list", () => {
+  test("says nothing when the claim is missing or null, unlike an empty list", () => {
     // Action
     const results = [
       readOidcGroupsClaim({}, "groups"),
-      readOidcGroupsClaim({ groups: { admin: true } }, "groups"),
+      readOidcGroupsClaim({ groups: null }, "groups"),
       readOidcGroupsClaim({ groups: [] }, "groups")
     ];
 
     // Assert
     expect(results).toEqual([undefined, undefined, []]);
+  });
+
+  test.each([
+    ["a list with entries that aren't names", ["engineering", 7, null, "design"]],
+    ["an object", { admin: true }],
+    ["a number", 42]
+  ])("refuses %s rather than reading part of it", (_, value) => {
+    // Action
+    const read = () => readOidcGroupsClaim({ memberof: value }, "memberof");
+
+    // Assert
+    expect(read).toThrow(ExternalSystemError);
+    expect(read).toThrow("Your identity provider sent the 'memberof' claim in a format Infisical can't read");
   });
 });
 
@@ -156,6 +169,36 @@ describe("resolveOidcSignInGroups", () => {
     // Assert
     expect(results).toEqual([undefined, undefined]);
     expect(readUserinfo).not.toHaveBeenCalled();
+  });
+
+  test("doesn't read the claim when groups aren't synced, so a malformed one doesn't stop the sign-in", async () => {
+    // Action
+    const groups = await resolveOidcSignInGroups({
+      idTokenClaims: { memberof: ["admins", 7] },
+      claimName: "memberof",
+      syncsGroups: false
+    });
+
+    // Assert
+    expect(groups).toBeUndefined();
+  });
+
+  test("stops the sign-in when userinfo sends a malformed claim", async () => {
+    // Setup
+    const readUserinfo = vi.fn().mockResolvedValue({ sub: "ext-1", memberof: ["admins", { cn: "devs" }] });
+
+    // Action
+    const result = resolveOidcSignInGroups({
+      idTokenClaims: { sub: "ext-1" },
+      claimName: "memberof",
+      syncsGroups: true,
+      readUserinfo
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Your identity provider sent the 'memberof' claim in a format Infisical can't read"
+    );
   });
 
   test("stops the sign-in with a readable error when userinfo can't be read", async () => {

@@ -328,8 +328,4 @@ export type TUserGroupMemberships = {
   };
 };
 
-// Whether the instance's SMTP server answers; OIDC sign-ins send new members a verification code unless the config
-// trusts the identity provider's emails.
-export type TSmtpHealth = {
-  verify(): Promise<boolean>;
-};
+export type { TSmtpHealth } from "../../ce/services/dependencies";

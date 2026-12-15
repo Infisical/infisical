@@ -59,7 +59,6 @@ export const OIDC_CONFIG_AUDIT_FIELDS = [
   "jwtSignatureAlgorithm",
   "mfaClaimName",
   "mfaAmrValues",
-  "trustAssertedEmails",
   "groupsClaimName",
   "additionalScopes"
 ] as const;

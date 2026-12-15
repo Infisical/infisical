@@ -29,12 +29,10 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Switch } from "@infisical/cipher/ui/switch";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { z } from "zod";
 
 import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/context";
-import { isInfisicalCloud } from "@app/helpers/platform";
 import { OIDCJWTSignatureAlgorithm } from "@app/hooks/api/oidcConfig/types";
 import type { OIDCConfigData } from "@app/hooks/api/oidcConfig/types";
 import { SsoMfaTrust } from "@app/hooks/api/organization/types";
@@ -54,7 +52,7 @@ const SCOPE_ERROR = "A scope can't contain spaces, double quotes or backslashes"
 
 const validateScopeTag = (tag: string, existing: string[]) => {
   if (!SCOPE_PATTERN.test(tag)) return SCOPE_ERROR;
-  return rejectDuplicateTag(tag, existing);
+  return existing.includes(tag) ? `${tag} is already listed` : null;
 };
 
 const normalizeScopes = (scopes: string[] | null | undefined) =>
@@ -83,7 +81,6 @@ const schema = z
       .array(z.string().trim().min(1).max(64, "Value is too long"))
       .max(20, "At most 20 values")
       .optional(),
-    trustAssertedEmails: z.boolean().default(false),
     groupsClaimName: z.string().trim().max(128, "Claim name is too long").default("groups"),
     additionalScopes: z
       .array(
@@ -153,7 +150,6 @@ const defaults: OIDCFormData = {
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm.RS256,
   mfaClaimName: "amr",
   mfaAmrValues: [],
-  trustAssertedEmails: false,
   groupsClaimName: "groups",
   additionalScopes: []
 };
@@ -175,7 +171,6 @@ const toFormValues = (data: OIDCConfigData | null | undefined): OIDCFormData =>
         jwtSignatureAlgorithm: data.jwtSignatureAlgorithm,
         mfaClaimName: data.mfaClaimName || "amr",
         mfaAmrValues: data.mfaAmrValues ?? [],
-        trustAssertedEmails: data.trustAssertedEmails ?? false,
         groupsClaimName: data.groupsClaimName || "groups",
         additionalScopes: data.additionalScopes ?? []
       }
@@ -204,7 +199,6 @@ export const OidcConfigDialog = ({
   const [deleting, setDeleting] = useState(false);
   const [amrValueTagError, setAmrValueTagError] = useState<string | null>(null);
   const [scopeTagError, setScopeTagError] = useState<string | null>(null);
-  const isCloud = isInfisicalCloud();
 
   const { control, handleSubmit, reset, setError, watch } = useForm<OIDCFormData>({
     resolver: zodResolver(schema),
@@ -254,7 +248,6 @@ export const OidcConfigDialog = ({
     jwtSignatureAlgorithm,
     mfaClaimName,
     mfaAmrValues,
-    trustAssertedEmails,
     groupsClaimName,
     additionalScopes
   }: OIDCFormData) => {
@@ -262,7 +255,6 @@ export const OidcConfigDialog = ({
       mfaClaimName,
       mfaAmrValues: mfaAmrValues && mfaAmrValues.length > 0 ? mfaAmrValues : null
     };
-    const trustSignal = isCloud ? {} : { trustAssertedEmails };
     const groupsSignal = { groupsClaimName: groupsClaimName.trim() || "groups" };
     const payload = {
       issuer,
@@ -279,7 +271,6 @@ export const OidcConfigDialog = ({
       jwtSignatureAlgorithm,
       additionalScopes: additionalScopes && additionalScopes.length > 0 ? additionalScopes : null,
       ...mfaSignal,
-      ...trustSignal,
       ...groupsSignal
     };
 
@@ -311,7 +302,6 @@ export const OidcConfigDialog = ({
         await update.mutateAsync({
           organizationId: orgId,
           ...mfaSignal,
-          ...trustSignal,
           ...groupsSignal
         });
       } else {
@@ -518,21 +508,6 @@ export const OidcConfigDialog = ({
                       </Field>
                     )}
                   />
-                  {!isCloud && (
-                    <Controller
-                      control={control}
-                      name="trustAssertedEmails"
-                      render={({ field: { value, onChange } }) => (
-                        <Switch
-                          layout="row"
-                          label="Trust email addresses from this identity provider"
-                          description="New members signing in through OIDC skip the email verification code, so OIDC works without SMTP. Turn this on only if your identity provider verifies every email address it sends."
-                          checked={value}
-                          onCheckedChange={onChange}
-                        />
-                      )}
-                    />
-                  )}
                 </FormSection>
 
                 <FormSection

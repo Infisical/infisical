@@ -20,7 +20,6 @@ export type TOidcConfigRecord = {
   jwtSignatureAlgorithm: string;
   mfaClaimName: string;
   mfaAmrValues?: string[] | null;
-  trustAssertedEmails: boolean;
   groupsClaimName: string;
   additionalScopes?: string[] | null;
   encryptedOidcClientId: Buffer;
@@ -45,7 +44,6 @@ export type TOidcConfigSettings = {
   jwtSignatureAlgorithm?: string;
   mfaClaimName?: string;
   mfaAmrValues?: string[] | null;
-  trustAssertedEmails?: boolean;
   groupsClaimName?: string;
   additionalScopes?: string[] | null;
   encryptedOidcClientId: Buffer;
@@ -90,7 +88,6 @@ export class OidcConfig {
     private jwtSignatureAlgorithm: string,
     private mfaClaimName: string,
     private mfaAmrValues: string[] | null | undefined,
-    private trustAssertedEmails: boolean,
     private groupsClaimName: string,
     private additionalScopes: string[] | null | undefined,
     private encryptedOidcClientId: Buffer,
@@ -117,7 +114,6 @@ export class OidcConfig {
       jwtSignatureAlgorithm: settings.jwtSignatureAlgorithm ?? "RS256",
       mfaClaimName: settings.mfaClaimName ?? "amr",
       mfaAmrValues: settings.mfaAmrValues ?? null,
-      trustAssertedEmails: settings.trustAssertedEmails ?? false,
       groupsClaimName: settings.groupsClaimName ?? "groups",
       additionalScopes: normalizeAdditionalScopes(settings.additionalScopes),
       encryptedOidcClientId: settings.encryptedOidcClientId,
@@ -145,7 +141,6 @@ export class OidcConfig {
       record.jwtSignatureAlgorithm,
       record.mfaClaimName,
       record.mfaAmrValues,
-      record.trustAssertedEmails,
       record.groupsClaimName,
       record.additionalScopes,
       record.encryptedOidcClientId,
@@ -192,16 +187,10 @@ export class OidcConfig {
     return [...BASE_SCOPES, ...(this.additionalScopes ?? [])].join(" ");
   }
 
-  // Whether a sign-in may take the email the identity provider asserts as verified, without sending a code. The caller
-  // says whether the instance allows that at all (never on Infisical Cloud).
-  trustsAssertedEmails(emailTrustAllowed: boolean): boolean {
-    return emailTrustAllowed && this.trustAssertedEmails;
-  }
-
-  // First-time sign-ins through an active config are sent a verification code by email, unless it trusts the IdP's
-  // emails, so the instance needs working SMTP.
-  sendsVerificationCodes(emailTrustAllowed: boolean): boolean {
-    return this.active && !this.trustsAssertedEmails(emailTrustAllowed);
+  // First-time sign-ins through an active config are sent a verification code by email, unless the org trusts the
+  // email addresses its identity provider sends, so the instance needs working SMTP.
+  sendsVerificationCodes(orgTrustsSsoEmails: boolean): boolean {
+    return this.active && !orgTrustsSsoEmails;
   }
 
   // No allowed domains means any email may sign in.
@@ -258,7 +247,6 @@ export class OidcConfig {
     this.jwtSignatureAlgorithm = patch.jwtSignatureAlgorithm ?? this.jwtSignatureAlgorithm;
     this.mfaClaimName = patch.mfaClaimName ?? this.mfaClaimName;
     if (patch.mfaAmrValues !== undefined) this.mfaAmrValues = patch.mfaAmrValues;
-    this.trustAssertedEmails = patch.trustAssertedEmails ?? this.trustAssertedEmails;
     this.groupsClaimName = patch.groupsClaimName ?? this.groupsClaimName;
     if (patch.additionalScopes !== undefined) this.additionalScopes = normalizeAdditionalScopes(patch.additionalScopes);
     this.encryptedOidcClientId = patch.encryptedOidcClientId ?? this.encryptedOidcClientId;
@@ -289,7 +277,6 @@ export class OidcConfig {
       jwtSignatureAlgorithm: this.jwtSignatureAlgorithm,
       mfaClaimName: this.mfaClaimName,
       mfaAmrValues: this.mfaAmrValues,
-      trustAssertedEmails: this.trustAssertedEmails,
       groupsClaimName: this.groupsClaimName,
       additionalScopes: this.additionalScopes,
       encryptedOidcClientId: this.encryptedOidcClientId,

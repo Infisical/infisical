@@ -27,7 +27,6 @@ export const useUpdateOIDCConfig = () => {
       jwtSignatureAlgorithm,
       mfaClaimName,
       mfaAmrValues,
-      trustAssertedEmails,
       groupsClaimName,
       additionalScopes
     }: {
@@ -47,7 +46,6 @@ export const useUpdateOIDCConfig = () => {
       jwtSignatureAlgorithm?: OIDCJWTSignatureAlgorithm;
       mfaClaimName?: string;
       mfaAmrValues?: string[] | null;
-      trustAssertedEmails?: boolean;
       groupsClaimName?: string;
       additionalScopes?: string[] | null;
     }) => {
@@ -67,7 +65,6 @@ export const useUpdateOIDCConfig = () => {
         jwtSignatureAlgorithm,
         mfaClaimName,
         mfaAmrValues,
-        trustAssertedEmails,
         groupsClaimName,
         additionalScopes
       });
@@ -102,7 +99,6 @@ export const useCreateOIDCConfig = () => {
       jwtSignatureAlgorithm,
       mfaClaimName,
       mfaAmrValues,
-      trustAssertedEmails,
       groupsClaimName,
       additionalScopes
     }: {
@@ -122,7 +118,6 @@ export const useCreateOIDCConfig = () => {
       jwtSignatureAlgorithm?: OIDCJWTSignatureAlgorithm;
       mfaClaimName?: string;
       mfaAmrValues?: string[] | null;
-      trustAssertedEmails?: boolean;
       groupsClaimName?: string;
       additionalScopes?: string[] | null;
     }) => {
@@ -142,7 +137,6 @@ export const useCreateOIDCConfig = () => {
         jwtSignatureAlgorithm,
         mfaClaimName,
         mfaAmrValues,
-        trustAssertedEmails,
         groupsClaimName,
         additionalScopes
       });

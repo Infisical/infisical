@@ -65,8 +65,21 @@ describe("OrgSsoSettingsService.getSettings", () => {
       authEnforced: true,
       googleSsoAuthEnforced: false,
       bypassOrgAuthEnabled: true,
-      ssoMfaTrust: SsoMfaTrust.Signal
+      ssoMfaTrust: SsoMfaTrust.Signal,
+      trustSsoEmails: false
     });
+  });
+
+  test("reports the IdP's emails as untrusted on Infisical Cloud whatever is stored", async () => {
+    // Setup
+    const { orgSsoSettingsService, instanceEnv } = setup({ ability: ssoReader, org: { trustSsoEmails: true } });
+    instanceEnv.isCloud = true;
+
+    // Action
+    const settings = await orgSsoSettingsService.getSettings(actor);
+
+    // Assert
+    expect(settings.trustSsoEmails).toBe(false);
   });
 
   test("refuses an actor without sso:read", async () => {
@@ -205,6 +218,74 @@ describe("OrgSsoSettingsService.updateSignInSettings", () => {
 
     // Assert
     await expect(result).rejects.toThrow(PermissionDeniedError);
+  });
+
+  test("trusts the IdP's emails on a self-hosted instance", async () => {
+    // Setup
+    const { orgSsoSettingsService, orgSsoSettingsStore } = setup();
+
+    // Action
+    const settings = await orgSsoSettingsService.updateSignInSettings({ actor, change: { trustSsoEmails: true } });
+
+    // Assert
+    expect(settings.trustSsoEmails).toBe(true);
+    expect((await orgSsoSettingsStore.findByOrgId(ORG_ID))?.toJSON().trustSsoEmails).toBe(true);
+  });
+
+  test("refuses trusting the IdP's emails on Infisical Cloud", async () => {
+    // Setup
+    const { orgSsoSettingsService, orgSsoSettingsStore, instanceEnv } = setup();
+    instanceEnv.isCloud = true;
+
+    // Action
+    const result = orgSsoSettingsService.updateSignInSettings({ actor, change: { trustSsoEmails: true } });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "Trusting the email addresses your identity provider sends isn't available on Infisical Cloud. Enforce SSO for your verified email domains to skip email verification instead."
+      })
+    );
+    expect((await orgSsoSettingsStore.findByOrgId(ORG_ID))?.toJSON().trustSsoEmails).toBe(false);
+  });
+
+  test("refuses to stop trusting the IdP's emails while OIDC is active and the instance can't send email", async () => {
+    // Setup
+    const { orgSsoSettingsService, orgSsoSettingsStore, activeMethods, smtpHealth } = setup({
+      org: { trustSsoEmails: true }
+    });
+    activeMethods.set(ORG_ID, [{ method: SsoProvider.Oidc, lastUsed: usedAt }]);
+    smtpHealth.isConnected = false;
+
+    // Action
+    const result = orgSsoSettingsService.updateSignInSettings({ actor, change: { trustSsoEmails: false } });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "Cannot stop trusting the email addresses your identity provider sends while the instance can't send email: new members signing in through OIDC would be sent a verification code. Fix the instance's SMTP settings and try again."
+      })
+    );
+    expect((await orgSsoSettingsStore.findByOrgId(ORG_ID))?.toJSON().trustSsoEmails).toBe(true);
+  });
+
+  test.each([
+    ["OIDC is active and the instance can send email", SsoProvider.Oidc, true, true],
+    ["only SAML is active, which never checks SMTP", SsoProvider.Saml, false, true],
+    ["trust was already off", SsoProvider.Oidc, false, false]
+  ])("turns trusting the IdP's emails off when %s", async (_case, method, smtpWorks, trusted) => {
+    // Setup
+    const { orgSsoSettingsService, activeMethods, smtpHealth } = setup({ org: { trustSsoEmails: trusted } });
+    activeMethods.set(ORG_ID, [{ method, lastUsed: usedAt }]);
+    smtpHealth.isConnected = smtpWorks;
+
+    // Action
+    const settings = await orgSsoSettingsService.updateSignInSettings({ actor, change: { trustSsoEmails: false } });
+
+    // Assert
+    expect(settings.trustSsoEmails).toBe(false);
   });
 
   test("keeps SCIM, which another writer owns, as it is", async () => {

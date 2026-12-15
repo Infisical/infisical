@@ -26,7 +26,6 @@ export type TOidcLoginSettings = {
   manageGroupMemberships: boolean | null | undefined;
   mfaClaimName: string | null | undefined;
   mfaAmrValues: string[] | null | undefined;
-  trustsAssertedEmails: boolean;
   groupsClaimName: string;
   scope: string;
 };
@@ -42,6 +41,7 @@ export type TOidcLoginClient = {
 export type TOidcSignInInput = {
   externalId: string;
   email: string;
+  emailVerified?: boolean;
   firstName: string;
   lastName?: string;
   orgId: string;
@@ -50,7 +50,6 @@ export type TOidcSignInInput = {
   callbackPort?: string;
   groups?: string[];
   manageGroupMemberships?: boolean | null;
-  trustsAssertedEmails?: boolean;
   idpMfa?: TIdpMfaSignal;
 };
 
@@ -87,8 +86,7 @@ export class OidcSignInService implements TOidcSignInService {
     private readonly userGroupMemberships: TUserGroupMemberships,
     private readonly oidcClient: Pick<TOidcClient, "discoverIssuer" | "secureIssuer" | "createClient">,
     // SITE_URL: the identity provider redirects back to it.
-    private readonly siteUrl: string | undefined,
-    private readonly config: { isCloud: boolean }
+    private readonly siteUrl: string | undefined
   ) {}
 
   async buildLoginClient({
@@ -164,7 +162,6 @@ export class OidcSignInService implements TOidcSignInService {
         manageGroupMemberships: record.manageGroupMemberships,
         mfaClaimName: record.mfaClaimName,
         mfaAmrValues: record.mfaAmrValues,
-        trustsAssertedEmails: config.trustsAssertedEmails(!this.config.isCloud),
         groupsClaimName: config.groupsClaim,
         scope: config.scope
       }
@@ -173,6 +170,7 @@ export class OidcSignInService implements TOidcSignInService {
 
   async signIn({
     email,
+    emailVerified,
     externalId,
     firstName,
     lastName,
@@ -182,7 +180,6 @@ export class OidcSignInService implements TOidcSignInService {
     callbackPort,
     groups = [],
     manageGroupMemberships,
-    trustsAssertedEmails,
     idpMfa
   }: TOidcSignInInput): Promise<TOidcSignIn> {
     const start = await this.signInFlow.begin({
@@ -195,7 +192,7 @@ export class OidcSignInService implements TOidcSignInService {
     });
 
     const { rootId: rootOrgId } = start.organization;
-    const skipEmailVerification = start.isIdpAuthoritative || Boolean(trustsAssertedEmails);
+    const skipEmailVerification = start.isIdpAuthoritative || (start.trustsSsoEmails && emailVerified !== false);
     // Provisioning may have made a placeholder keyed on the IdP identifier instead of the mailbox; the port adopts it
     // rather than stranding what it was granted on an account nobody can sign in to.
     const { resolution, user, session } = await this.signInFlow.complete(start, {
@@ -228,7 +225,7 @@ export class OidcSignInService implements TOidcSignInService {
       },
       session: {
         authMethod: AuthMethod.OIDC,
-        // The IdP is authoritative in an org that enforces SSO, or the config trusts its emails: the account is verified.
+        // The IdP is authoritative in an org that enforces SSO, or the org trusts its emails: the account is verified.
         markVerified: skipEmailVerification,
         verificationMailFailure: {
           name: "OidcAuthError",

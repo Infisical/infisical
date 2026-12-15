@@ -10,6 +10,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
+import { OrgSsoSettings } from "../../../ce/models/org-sso-settings";
 import { OidcConfig, TOidcConfigRecord, TOidcConfigSettings } from "../../models/oidc-config";
 import { SsoConfigChange, TOidcClient, TOidcConfigStore, TSmtpHealth, TSubjectTokenClient } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
@@ -41,7 +42,6 @@ export type TOidcConfigView = Pick<
   | "jwtSignatureAlgorithm"
   | "mfaClaimName"
   | "mfaAmrValues"
-  | "trustAssertedEmails"
   | "groupsClaimName"
   | "additionalScopes"
 > & { clientId: string; clientSecret: string };
@@ -99,12 +99,9 @@ const NO_OIDC_CONFIG_FOR_TOKEN_EXCHANGE =
 const OIDC_DISABLED_FOR_TOKEN_EXCHANGE =
   "Token exchange verifies user tokens against your organization's OIDC SSO issuer, and your organization's OIDC SSO is disabled. Enable it under Settings > SSO & Provisioning first.";
 
-const EMAIL_TRUST_UNAVAILABLE_ON_CLOUD =
-  "Trusting the email addresses your identity provider sends isn't available on Infisical Cloud. Enforce SSO for your verified email domains to skip email verification instead.";
-
 const smtpUnavailableMessage = (emailTrustAllowed: boolean) =>
   emailTrustAllowed
-    ? "Cannot enable OIDC while the instance can't send email: new members signing in through OIDC are sent a verification code. Fix the instance's SMTP settings, or turn on trusting the email addresses your identity provider sends."
+    ? "Cannot enable OIDC while the instance can't send email: new members signing in through OIDC are sent a verification code. Fix the instance's SMTP settings, or turn on trusting the email addresses your identity provider sends in the organization's SSO settings."
     : "Cannot enable OIDC when there are issues with the instance's SMTP configuration. Verify the instance's SMTP settings and try again.";
 
 const subjectTokenVerificationBlocker = (config: OidcConfig | null): string | null => {
@@ -188,7 +185,6 @@ export class OidcService implements TOidcService {
       jwtSignatureAlgorithm: record.jwtSignatureAlgorithm,
       mfaClaimName: record.mfaClaimName,
       mfaAmrValues: record.mfaAmrValues,
-      trustAssertedEmails: record.trustAssertedEmails,
       groupsClaimName: record.groupsClaimName,
       additionalScopes: record.additionalScopes
     };
@@ -203,8 +199,7 @@ export class OidcService implements TOidcService {
     const orgId = actor.org.id;
     return this.lifecycle.create(OIDC_CONFIG, actor, {
       isActive: settings.isActive,
-      build: async () => {
-        this.assertEmailTrustAllowed(settings.trustAssertedEmails);
+      build: async ({ org }) => {
         await this.assertEndpointsAllowed(settings);
         const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
         const config = OidcConfig.create({
@@ -213,7 +208,7 @@ export class OidcService implements TOidcService {
           encryptedOidcClientId: encrypt(clientId),
           encryptedOidcClientSecret: encrypt(clientSecret)
         });
-        await this.assertCanSendVerificationCodes(config);
+        await this.assertCanSendVerificationCodes(config, org.ssoSettings);
         return config;
       }
     });
@@ -230,13 +225,14 @@ export class OidcService implements TOidcService {
     const orgId = actor.org.id;
     return this.lifecycle.update(OIDC_CONFIG, actor, {
       isActive: settings.isActive,
-      reconfigure: async (config) => {
-        this.assertEmailTrustAllowed(settings.trustAssertedEmails);
+      reconfigure: async (config, { org }) => {
         const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
         await this.assertEndpointsAllowed(settings);
 
         const changed = (next: string | undefined, current: Buffer) => next !== undefined && next !== decrypt(current);
-        const sentVerificationCodes = config.sendsVerificationCodes(this.emailTrustAllowed);
+        const sentVerificationCodes = config.sendsVerificationCodes(
+          org.ssoSettings.trustsSsoEmails(this.emailTrustAllowed)
+        );
 
         const result = config.reconfigure(
           {
@@ -249,7 +245,7 @@ export class OidcService implements TOidcService {
               changed(clientId, config.encryptedClientId) || changed(clientSecret, config.encryptedClientSecret)
           }
         );
-        if (!sentVerificationCodes) await this.assertCanSendVerificationCodes(config);
+        if (!sentVerificationCodes) await this.assertCanSendVerificationCodes(config, org.ssoSettings);
         return result;
       }
     });
@@ -263,14 +259,8 @@ export class OidcService implements TOidcService {
     return !this.config.isCloud;
   }
 
-  private assertEmailTrustAllowed(trustAssertedEmails: boolean | undefined): void {
-    if (trustAssertedEmails && !this.emailTrustAllowed) {
-      throw new RuleViolationError({ message: EMAIL_TRUST_UNAVAILABLE_ON_CLOUD });
-    }
-  }
-
-  private async assertCanSendVerificationCodes(config: OidcConfig): Promise<void> {
-    if (!config.sendsVerificationCodes(this.emailTrustAllowed)) return;
+  private async assertCanSendVerificationCodes(config: OidcConfig, ssoSettings: OrgSsoSettings): Promise<void> {
+    if (!config.sendsVerificationCodes(ssoSettings.trustsSsoEmails(this.emailTrustAllowed))) return;
     if (!(await this.smtpHealth.verify())) {
       throw new RuleViolationError({ message: smtpUnavailableMessage(this.emailTrustAllowed) });
     }

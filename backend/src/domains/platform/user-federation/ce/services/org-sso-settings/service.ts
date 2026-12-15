@@ -11,9 +11,10 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
+import { SsoProvider } from "@app/lib/types";
 
 import { OrgSsoSettings } from "../../models/org-sso-settings";
-import { TOrgSsoSettingsStore, TSsoMethodDirectory, TUserFederationStores } from "../dependencies";
+import { TOrgSsoSettingsStore, TSmtpHealth, TSsoMethodDirectory, TUserFederationStores } from "../dependencies";
 import { OrgSsoSettingsTransaction, TOrgSsoSettingsTransaction } from "./org-sso-settings-transaction";
 
 export type TOrgSsoSettingsView = {
@@ -22,6 +23,7 @@ export type TOrgSsoSettingsView = {
   googleSsoAuthEnforced: boolean;
   bypassOrgAuthEnabled: boolean;
   ssoMfaTrust: SsoMfaTrust;
+  trustSsoEmails: boolean;
 };
 
 export type TSignInSettingsChange = {
@@ -29,6 +31,7 @@ export type TSignInSettingsChange = {
   googleSsoAuthEnforced?: boolean;
   bypassOrgAuthEnabled?: boolean;
   ssoMfaTrust?: SsoMfaTrust;
+  trustSsoEmails?: boolean;
 };
 
 export type { TOrgSsoSettingsTransaction };
@@ -48,13 +51,11 @@ export type TOrgSsoSettingsService = {
 const orgNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
-const toView = (settings: OrgSsoSettings): TOrgSsoSettingsView => ({
-  orgId: settings.orgId,
-  authEnforced: settings.isSsoEnforced,
-  googleSsoAuthEnforced: settings.isGoogleSsoEnforced,
-  bypassOrgAuthEnabled: settings.allowsAdminBypass,
-  ssoMfaTrust: settings.ssoMfaTrust
-});
+const EMAIL_TRUST_UNAVAILABLE_ON_CLOUD =
+  "Trusting the email addresses your identity provider sends isn't available on Infisical Cloud. Enforce SSO for your verified email domains to skip email verification instead.";
+
+const SMTP_REQUIRED_TO_STOP_TRUSTING_EMAILS =
+  "Cannot stop trusting the email addresses your identity provider sends while the instance can't send email: new members signing in through OIDC would be sent a verification code. Fix the instance's SMTP settings and try again.";
 
 export class OrgSsoSettingsService implements TOrgSsoSettingsService {
   constructor(
@@ -62,7 +63,9 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
     private readonly transactionRunner: TTransactionRunner<TUserFederationStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
-    private readonly ssoMethodDirectory: TSsoMethodDirectory
+    private readonly ssoMethodDirectory: TSsoMethodDirectory,
+    private readonly smtpHealth: TSmtpHealth,
+    private readonly config: { isCloud: boolean }
   ) {}
 
   async getSettings(actor: TActorContext): Promise<TOrgSsoSettingsView> {
@@ -75,7 +78,7 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
 
     const settings = await this.orgSsoSettingsStore.findByOrgId(actor.org.id);
     if (!settings) throw orgNotFound(actor.org.id);
-    return toView(settings);
+    return this.toView(settings);
   }
 
   findSettings(orgId: string): Promise<OrgSsoSettings | null> {
@@ -97,7 +100,11 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
 
-    if (!(await this.orgSsoSettingsStore.findByOrgId(orgId))) throw orgNotFound(orgId);
+    const current = await this.orgSsoSettingsStore.findByOrgId(orgId);
+    if (!current) throw orgNotFound(orgId);
+    if (change.trustSsoEmails && !this.emailTrustAllowed) {
+      throw new RuleViolationError({ message: EMAIL_TRUST_UNAVAILABLE_ON_CLOUD });
+    }
 
     // Plan checks apply only to turning a setting on, so a downgraded org can still turn its settings off.
     const plan = await this.licenseService.getPlan(orgId);
@@ -127,8 +134,18 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
       });
     }
 
+    const stopsTrustingEmails = change.trustSsoEmails === false && current.trustsSsoEmails(this.emailTrustAllowed);
     const activeMethods =
-      change.authEnforced || change.googleSsoAuthEnforced ? await this.ssoMethodDirectory.listActiveMethods(orgId) : [];
+      change.authEnforced || change.googleSsoAuthEnforced || stopsTrustingEmails
+        ? await this.ssoMethodDirectory.listActiveMethods(orgId)
+        : [];
+    if (
+      stopsTrustingEmails &&
+      activeMethods.some(({ method }) => method === SsoProvider.Oidc) &&
+      !(await this.smtpHealth.verify())
+    ) {
+      throw new RuleViolationError({ message: SMTP_REQUIRED_TO_STOP_TRUSTING_EMAILS });
+    }
 
     // The row lock keeps a concurrent change to the same settings from landing between the check and the save.
     const saved = await this.transactionRunner.run(async ({ stores }) => {
@@ -138,7 +155,7 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
       return stores.orgSsoSettingsStore.saveSignInSettings(settings);
     });
     if (!saved) throw orgNotFound(orgId);
-    return toView(saved);
+    return this.toView(saved);
   }
 
   async authorizeScimToggle({
@@ -176,5 +193,20 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
 
   within(tx: TTransaction): TOrgSsoSettingsTransaction {
     return new OrgSsoSettingsTransaction(this.transactionRunner.within(tx));
+  }
+
+  private get emailTrustAllowed(): boolean {
+    return !this.config.isCloud;
+  }
+
+  private toView(settings: OrgSsoSettings): TOrgSsoSettingsView {
+    return {
+      orgId: settings.orgId,
+      authEnforced: settings.isSsoEnforced,
+      googleSsoAuthEnforced: settings.isGoogleSsoEnforced,
+      bypassOrgAuthEnabled: settings.allowsAdminBypass,
+      ssoMfaTrust: settings.ssoMfaTrust,
+      trustSsoEmails: settings.trustsSsoEmails(this.emailTrustAllowed)
+    };
   }
 }

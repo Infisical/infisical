@@ -44,7 +44,7 @@ const setup = ({
   org = {}
 }: {
   plan?: Record<string, boolean>;
-  org?: { authEnforced?: boolean; scimEnabled?: boolean; googleSsoAuthEnforced?: boolean };
+  org?: { authEnforced?: boolean; scimEnabled?: boolean; googleSsoAuthEnforced?: boolean; trustSsoEmails?: boolean };
 } = {}) => {
   const federation = buildUserFederationEe();
   federation.orgSsoSettingsStore.addOrg(ORG_ID, org);
@@ -54,15 +54,11 @@ const setup = ({
 
 const seedConfig = async (
   federation: ReturnType<typeof setup>,
-  {
-    isActive = true,
-    lastUsed,
-    trustAssertedEmails = false
-  }: { isActive?: boolean; lastUsed?: Date; trustAssertedEmails?: boolean } = {}
+  { isActive = true, lastUsed }: { isActive?: boolean; lastUsed?: Date } = {}
 ) => {
   const config = OidcConfig.create({
     orgId: ORG_ID,
-    ...oidcSettings({ isActive, trustAssertedEmails }),
+    ...oidcSettings({ isActive }),
     encryptedOidcClientId: await federation.encryptFor(ORG_ID, input.clientId),
     encryptedOidcClientSecret: await federation.encryptFor(ORG_ID, input.clientSecret)
   });
@@ -276,26 +272,17 @@ describe("OidcService.updateConfig", () => {
     expect(updated).toMatchObject({ isActive: true, mfaClaimName: "acr" });
   });
 
-  test("keeps the last use and enforcement when only the email trust or the groups claim change", async () => {
+  test("keeps the last use and enforcement when only the groups claim changes", async () => {
     // Setup
     const usedAt = new Date("2026-01-01T00:00:00Z");
     const federation = setup({ org: { authEnforced: true } });
     await seedConfig(federation, { lastUsed: usedAt });
 
     // Action
-    const updated = await federation.oidcService.updateConfig({
-      actor,
-      trustAssertedEmails: true,
-      groupsClaimName: "memberof"
-    });
+    const updated = await federation.oidcService.updateConfig({ actor, groupsClaimName: "memberof" });
 
     // Assert
-    expect(updated).toMatchObject({
-      ssoEnforcementDisabled: false,
-      lastUsed: usedAt,
-      trustAssertedEmails: true,
-      groupsClaimName: "memberof"
-    });
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: false, lastUsed: usedAt, groupsClaimName: "memberof" });
     expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
   });
 
@@ -572,11 +559,9 @@ describe("OidcService.verifySubjectToken", () => {
 
 describe("OidcService verification codes and SMTP", () => {
   const SMTP_REFUSAL =
-    "Cannot enable OIDC while the instance can't send email: new members signing in through OIDC are sent a verification code. Fix the instance's SMTP settings, or turn on trusting the email addresses your identity provider sends.";
+    "Cannot enable OIDC while the instance can't send email: new members signing in through OIDC are sent a verification code. Fix the instance's SMTP settings, or turn on trusting the email addresses your identity provider sends in the organization's SSO settings.";
   const CLOUD_SMTP_REFUSAL =
     "Cannot enable OIDC when there are issues with the instance's SMTP configuration. Verify the instance's SMTP settings and try again.";
-  const CLOUD_TRUST_REFUSAL =
-    "Trusting the email addresses your identity provider sends isn't available on Infisical Cloud. Enforce SSO for your verified email domains to skip email verification instead.";
 
   test("refuses creating an active config that sends codes while SMTP fails, and stores nothing", async () => {
     // Setup
@@ -591,22 +576,22 @@ describe("OidcService verification codes and SMTP", () => {
     expect(await federation.oidcConfigStore.findByOrgId(ORG_ID)).toBeNull();
   });
 
-  test("creates an inactive config, or one that trusts the IdP's emails, while SMTP fails", async () => {
+  test("creates an inactive config, or an active one in an org that trusts the IdP's emails, while SMTP fails", async () => {
     // Setup
     const inactive = setup();
-    const trusting = setup();
+    const trusting = setup({ org: { trustSsoEmails: true } });
     inactive.smtpHealth.isConnected = false;
     trusting.smtpHealth.isConnected = false;
 
     // Action
     const created = await Promise.all([
       inactive.oidcService.createConfig({ actor, ...input, isActive: false }),
-      trusting.oidcService.createConfig({ actor, ...input, trustAssertedEmails: true })
+      trusting.oidcService.createConfig({ actor, ...input })
     ]);
 
     // Assert
-    expect(created[0]).toMatchObject({ isActive: false, trustAssertedEmails: false });
-    expect(created[1]).toMatchObject({ isActive: true, trustAssertedEmails: true });
+    expect(created[0]).toMatchObject({ isActive: false });
+    expect(created[1]).toMatchObject({ isActive: true });
   });
 
   test("refuses activating a config that sends codes while SMTP fails, and leaves it inactive", async () => {
@@ -623,74 +608,46 @@ describe("OidcService verification codes and SMTP", () => {
     expect((await federation.oidcConfigStore.findByOrgId(ORG_ID))?.isActive).toBe(false);
   });
 
-  test("activates a config that trusts the IdP's emails while SMTP fails", async () => {
+  test("activates a config while SMTP fails when the org trusts the IdP's emails", async () => {
     // Setup
-    const federation = setup();
+    const federation = setup({ org: { trustSsoEmails: true } });
     await seedConfig(federation, { isActive: false });
     federation.smtpHealth.isConnected = false;
 
     // Action
-    const updated = await federation.oidcService.updateConfig({ actor, isActive: true, trustAssertedEmails: true });
+    const updated = await federation.oidcService.updateConfig({ actor, isActive: true });
 
     // Assert
-    expect(updated).toMatchObject({ isActive: true, trustAssertedEmails: true });
+    expect(updated).toMatchObject({ isActive: true });
   });
 
-  test("refuses turning the trust off on an active config while SMTP fails", async () => {
+  test("checks SMTP on Infisical Cloud even when the org's row trusts the IdP's emails, on create and on update", async () => {
     // Setup
-    const federation = setup();
-    await seedConfig(federation, { trustAssertedEmails: true });
-    federation.smtpHealth.isConnected = false;
-
-    // Action
-    const result = federation.oidcService.updateConfig({ actor, trustAssertedEmails: false });
-
-    // Assert
-    await expect(result).rejects.toThrow(new RuleViolationError({ message: SMTP_REFUSAL }));
-    expect((await federation.oidcConfigStore.findByOrgId(ORG_ID))?.toJSON().trustAssertedEmails).toBe(true);
-  });
-
-  test("refuses trusting the IdP's emails on Infisical Cloud, on create and on update", async () => {
-    // Setup
-    const creating = setup();
-    const updating = setup();
-    creating.instanceEnv.isCloud = true;
-    updating.instanceEnv.isCloud = true;
-    await seedConfig(updating);
+    const creating = setup({ org: { trustSsoEmails: true } });
+    const updating = setup({ org: { trustSsoEmails: true } });
+    for (const federation of [creating, updating]) {
+      federation.instanceEnv.isCloud = true;
+      federation.smtpHealth.isConnected = false;
+    }
+    await seedConfig(updating, { isActive: false });
 
     // Action
     const results = [
-      creating.oidcService.createConfig({ actor, ...input, trustAssertedEmails: true }),
-      updating.oidcService.updateConfig({ actor, trustAssertedEmails: true })
+      creating.oidcService.createConfig({ actor, ...input }),
+      updating.oidcService.updateConfig({ actor, isActive: true })
     ];
 
     // Assert
-    await expect(results[0]).rejects.toThrow(new RuleViolationError({ message: CLOUD_TRUST_REFUSAL }));
-    await expect(results[1]).rejects.toThrow(new RuleViolationError({ message: CLOUD_TRUST_REFUSAL }));
-    expect(await creating.oidcConfigStore.findByOrgId(ORG_ID)).toBeNull();
+    await expect(results[0]).rejects.toThrow(new RuleViolationError({ message: CLOUD_SMTP_REFUSAL }));
+    await expect(results[1]).rejects.toThrow(new RuleViolationError({ message: CLOUD_SMTP_REFUSAL }));
   });
 
-  test("checks SMTP on Infisical Cloud even for a stored config that trusts the IdP's emails", async () => {
-    // Setup
-    const federation = setup();
-    federation.instanceEnv.isCloud = true;
-    await seedConfig(federation, { isActive: false, trustAssertedEmails: true });
-    federation.smtpHealth.isConnected = false;
-
-    // Action
-    const result = federation.oidcService.updateConfig({ actor, isActive: true });
-
-    // Assert
-    await expect(result).rejects.toThrow(new RuleViolationError({ message: CLOUD_SMTP_REFUSAL }));
-  });
-
-  test("shows the trust, the groups claim and the extra scopes to an admin", async () => {
+  test("shows the groups claim and the extra scopes to an admin", async () => {
     // Setup
     const federation = setup();
     await federation.oidcService.createConfig({
       actor,
       ...input,
-      trustAssertedEmails: true,
       groupsClaimName: "memberof",
       additionalScopes: ["groups"]
     });
@@ -699,10 +656,6 @@ describe("OidcService verification codes and SMTP", () => {
     const view = await federation.oidcService.getConfig(actor);
 
     // Assert
-    expect(view).toMatchObject({
-      trustAssertedEmails: true,
-      groupsClaimName: "memberof",
-      additionalScopes: ["groups"]
-    });
+    expect(view).toMatchObject({ groupsClaimName: "memberof", additionalScopes: ["groups"] });
   });
 });

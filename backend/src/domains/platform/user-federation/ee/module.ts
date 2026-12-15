@@ -211,7 +211,8 @@ export class UserFederationEeModule {
       organizationsService,
       orgSsoSettingsStore,
       orgUserMembershipService,
-      usageMeteringService
+      usageMeteringService,
+      { isCloud: envConfig.isCloud }
     );
     this.samlSignInService = new SamlSignInService(
       samlConfigStore,
@@ -247,8 +248,7 @@ export class UserFederationEeModule {
       groupService,
       userGroupMemberships,
       oidcClient,
-      envConfig.SITE_URL,
-      { isCloud: envConfig.isCloud }
+      envConfig.SITE_URL
     );
     this.ldapService = new LdapService(
       ldapConfigStore,
