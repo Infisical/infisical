@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import {
@@ -129,6 +130,17 @@ describe("CertificatePolicyService", () => {
 
   const dns = (value: string) => ({ type: CertSubjectAlternativeNameType.DNS_NAME, value });
 
+  const policyWith = (overrides: Partial<TCertificatePolicy>): TCertificatePolicy => ({
+    ...sampleTemplate,
+    subject: undefined,
+    sans: undefined,
+    keyUsages: undefined,
+    extendedKeyUsages: undefined,
+    algorithms: undefined,
+    validity: undefined,
+    ...overrides
+  });
+
   const mockPermission = {
     can: vi.fn().mockReturnValue(true),
     cannot: vi.fn().mockReturnValue(false),
@@ -181,6 +193,85 @@ describe("CertificatePolicyService", () => {
 
   afterEach(() => {
     vi.resetAllMocks();
+  });
+
+  describe("composite algorithms in FIPS mode", () => {
+    const compositePolicy = { algorithms: { keyAlgorithm: ["MLDSA65-Ed25519-SHA512"] } };
+
+    it("refuses to create a policy that allows an Ed25519 composite algorithm", async () => {
+      const fipsSpy = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+      try {
+        await expect(
+          service.createPolicy({
+            ...mockActor,
+            projectId: "project-123",
+            data: { name: "composite-policy", ...compositePolicy }
+          })
+        ).rejects.toThrow(/MLDSA65-Ed25519-SHA512 is not available because this instance runs in FIPS mode/);
+        expect(mockCertificatePolicyDAL.create).not.toHaveBeenCalled();
+      } finally {
+        fipsSpy.mockRestore();
+      }
+    });
+
+    it("refuses to update a policy to allow an Ed25519 composite algorithm", async () => {
+      const fipsSpy = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+      mockCertificatePolicyDAL.findById.mockResolvedValue(sampleTemplate);
+      try {
+        await expect(
+          service.updatePolicy({ ...mockActor, policyId: "policy-123", data: compositePolicy })
+        ).rejects.toThrow(/MLDSA65-Ed25519-SHA512 is not available because this instance runs in FIPS mode/);
+        expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+      } finally {
+        fipsSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("signature-only key allowlists", () => {
+    const signatureOnlyAlgorithms = { keyAlgorithm: ["MLDSA44-ECDSA-P256-SHA256", "ML-DSA-65"] };
+
+    it("refuses to create a policy that allows only signature-only keys but requires key encipherment", async () => {
+      await expect(
+        service.createPolicy({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            name: "signature-only-policy",
+            algorithms: signatureOnlyAlgorithms,
+            keyUsages: { required: [CertKeyUsageType.KEY_ENCIPHERMENT] }
+          }
+        })
+      ).rejects.toThrow(
+        "key_encipherment can't be required here. This policy allows only post-quantum and composite keys, and those keys can only sign. Make this usage optional, or allow an RSA or ECDSA key algorithm."
+      );
+      expect(mockCertificatePolicyDAL.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses to narrow a policy that requires key agreement to signature-only keys", async () => {
+      mockCertificatePolicyDAL.findById.mockResolvedValue({
+        ...sampleTemplate,
+        keyUsages: { required: [CertKeyUsageType.KEY_AGREEMENT] }
+      });
+      await expect(
+        service.updatePolicy({ ...mockActor, policyId: "policy-123", data: { algorithms: signatureOnlyAlgorithms } })
+      ).rejects.toThrow(/^key_agreement can't be required here\./);
+      expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+    });
+
+    it("allows signature-only keys with signing usages, and mixed allowlists with encipherment", async () => {
+      await expect(
+        service.createPolicy({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            name: "mixed-policy",
+            algorithms: { keyAlgorithm: [...signatureOnlyAlgorithms.keyAlgorithm, "RSA_2048"] },
+            keyUsages: { required: [CertKeyUsageType.KEY_ENCIPHERMENT] }
+          }
+        })
+      ).resolves.not.toThrow();
+    });
   });
 
   describe("createPolicy", () => {
@@ -353,6 +444,15 @@ describe("CertificatePolicyService", () => {
       expect(isValid(policy, "app.example.com", "other.example.com")).toBe(true);
     });
 
+    it("compares a punycode DNS SAN with an internationalized common name in punycode", () => {
+      expect(
+        isValid(sanRulePolicy({ required: [RequestReference.CommonName] }), "bücher.example", "xn--bcher-kva.example")
+      ).toBe(true);
+      expect(
+        isValid(sanRulePolicy({ allowed: [RequestReference.CommonName] }), "bücher.example", "xn--bcher-kva.example")
+      ).toBe(true);
+    });
+
     it("matches an IP address common name by address, not by spelling", () => {
       const policy = {
         id: "p",
@@ -389,19 +489,56 @@ describe("CertificatePolicyService", () => {
         buildSubjectAlternativeNamesFromTemplate(request, sans({ denied: [RequestReference.CommonName] }))
       ).toThrow(BadRequestError);
     });
+
+    it("builds punycode SANs that a Unicode rule or an internationalized common name allows", () => {
+      const sans = (rule: { allowed?: string[]; required?: string[]; denied?: string[] }) => [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, ...rule }
+      ];
+      const request = { commonName: "bücher.example", subjectAlternativeNames: [dns("xn--bcher-kva.example")] };
+
+      expect(buildSubjectAlternativeNamesFromTemplate(request, sans({ allowed: ["bücher.example"] }))).toBe(
+        "xn--bcher-kva.example"
+      );
+      expect(buildSubjectAlternativeNamesFromTemplate(request, sans({ allowed: [RequestReference.CommonName] }))).toBe(
+        "xn--bcher-kva.example"
+      );
+    });
+
+    it("builds an IP SAN that the policy check matches under another spelling", () => {
+      const ipRule = (rule: { allowed?: string[]; denied?: string[] }) => [
+        { type: CertSubjectAlternativeNameType.IP_ADDRESS, ...rule }
+      ];
+      const request = (value: string) => ({
+        subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, value }]
+      });
+
+      expect(
+        buildSubjectAlternativeNamesFromTemplate(request("010.000.000.001"), ipRule({ allowed: ["10.0.0.1"] }))
+      ).toBe("010.000.000.001");
+      expect(
+        buildSubjectAlternativeNamesFromTemplate(request("2001:db8::5"), ipRule({ allowed: ["2001:db8:*"] }))
+      ).toBe("2001:db8::5");
+      expect(() =>
+        buildSubjectAlternativeNamesFromTemplate(request("fd00::1"), ipRule({ allowed: ["*"], denied: ["fd00:*"] }))
+      ).toThrow(BadRequestError);
+    });
+
+    it("builds a URI SAN with the policy check's case rules: only the scheme and host ignore case", () => {
+      const uriRule = [{ type: CertSubjectAlternativeNameType.URI, denied: ["https://app.example.com/api"] }];
+      const request = (value: string) => ({
+        subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value }]
+      });
+
+      expect(buildSubjectAlternativeNamesFromTemplate(request("https://app.example.com/API"), uriRule)).toBe(
+        "https://app.example.com/API"
+      );
+      expect(() => buildSubjectAlternativeNamesFromTemplate(request("HTTPS://APP.example.com/api"), uriRule)).toThrow(
+        BadRequestError
+      );
+    });
   });
 
   describe("wildcard certificates", () => {
-    const policyWith = (overrides: Partial<TCertificatePolicy>): TCertificatePolicy => ({
-      ...sampleTemplate,
-      subject: undefined,
-      sans: undefined,
-      keyUsages: undefined,
-      extendedKeyUsages: undefined,
-      algorithms: undefined,
-      validity: undefined,
-      ...overrides
-    });
     const blockingPolicy = policyWith({
       allowWildcardCertificates: false,
       subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["*"] }],
@@ -508,6 +645,428 @@ describe("CertificatePolicyService", () => {
           subjectAlternativeNames: [dns("bücher.example.com")]
         }).isValid
       ).toBe(true);
+    });
+  });
+
+  describe("names as signed", () => {
+    const ip = (value: string) => ({ type: CertSubjectAlternativeNameType.IP_ADDRESS, value });
+
+    it("checks a quoted common name in the form it is signed in, naming both forms", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["workload-*"] }] }),
+        { commonName: 'workload-"admin.example.test"' }
+      );
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors.join(" ")).toContain(`'workload-"admin.example.test"' (signed as 'admin.example.test')`);
+    });
+
+    it("checks a signed subject only as it is, as an imported certificate holds it", () => {
+      const policy = policyWith({
+        subject: [{ type: CertSubjectAttributeType.ORGANIZATION, allowed: ["Acme*"] }]
+      });
+      const request = { organization: 'Acme "West" Inc' };
+
+      expect(service.validateRequestAgainstPolicy(policy, request).isValid).toBe(false);
+      expect(service.validateRequestAgainstPolicy(policy, request, { isSubjectSigned: true }).isValid).toBe(true);
+    });
+
+    it("checks a common name trimmed, as AD CS signs it", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["*"], denied: ["admin"] }] }),
+        { commonName: "admin " }
+      );
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toEqual([
+        "common_name value 'admin ' (signed as 'admin') is denied by the policy. Denied values: 'admin'"
+      ]);
+    });
+
+    it("requires every signed form of a value to match a required pattern", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ subject: [{ type: CertSubjectAttributeType.COMMON_NAME, required: ["workload-*"] }] }),
+        { commonName: 'workload-"admin.example.test"' }
+      );
+
+      expect(result.errors.join(" ")).toContain(
+        "(signed as 'admin.example.test') does not match any required patterns"
+      );
+    });
+
+    it("still accepts ordinary values unchanged by signing", () => {
+      expect(
+        service.validateRequestAgainstPolicy(
+          policyWith({ subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["Acme, Inc."] }] }),
+          { commonName: "Acme, Inc." }
+        ).isValid
+      ).toBe(true);
+    });
+
+    it("checks every common name a CSR encodes, not only the first", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["api.example.com"] }] }),
+        { commonName: "api.example.com" },
+        {
+          encodedNames: {
+            subjectAttributes: [
+              { type: CertSubjectAttributeType.COMMON_NAME, value: "api.example.com" },
+              { type: CertSubjectAttributeType.COMMON_NAME, value: "admin.example.com" }
+            ],
+            subjectAlternativeNames: []
+          }
+        }
+      );
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors.join(" ")).toContain("admin.example.com");
+    });
+
+    it("refuses an encoded attribute the policy has no rule for", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["*"] }] }),
+        { commonName: "api.example.com" },
+        {
+          encodedNames: {
+            subjectAttributes: [
+              { type: CertSubjectAttributeType.COMMON_NAME, value: "api.example.com" },
+              { type: CertSubjectAttributeType.ORGANIZATIONAL_UNIT, value: "Ops" },
+              { type: CertSubjectAttributeType.ORGANIZATIONAL_UNIT, value: "Admins" }
+            ],
+            subjectAlternativeNames: []
+          }
+        }
+      );
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors.join(" ")).toContain("organizational_unit");
+    });
+
+    it("checks a CSR SAN under its encoded type as well as its inferred one", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*"] }] }),
+        { subjectAlternativeNames: [dns("10.0.0.1")] },
+        { encodedNames: { subjectAttributes: [], subjectAlternativeNames: [dns("10.0.0.1"), ip("10.0.0.1")] } }
+      );
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors.join(" ")).toContain("ip_address");
+    });
+
+    it("refuses a wildcard in a second encoded common name", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ allowWildcardCertificates: false }),
+        { commonName: "api.example.com" },
+        {
+          encodedNames: {
+            subjectAttributes: [
+              { type: CertSubjectAttributeType.COMMON_NAME, value: "api.example.com" },
+              { type: CertSubjectAttributeType.COMMON_NAME, value: "*.example.com" }
+            ],
+            subjectAlternativeNames: []
+          }
+        }
+      );
+
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the request's common name '*.example.com' cannot contain *."
+      ]);
+    });
+
+    it("checks a required domain component sequence in the form it is signed in", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ subject: [{ type: CertSubjectAttributeType.DOMAIN_COMPONENT, required: ["a\\b,com"] }] }),
+        { domainComponents: ["a\\b", "com"] }
+      );
+
+      expect(result.errors).toEqual([expect.stringContaining("Domain components 'DC=ab,DC=com' do not match")]);
+    });
+
+    it("matches punycode domain components against a Unicode sequence", () => {
+      const policy = policyWith({
+        subject: [{ type: CertSubjectAttributeType.DOMAIN_COMPONENT, denied: ["bücher,example"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { domainComponents: ["xn--bcher-kva", "example"] }).isValid
+      ).toBe(false);
+    });
+
+    it("matches punycode names against a Unicode SAN pattern", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*.bücher.example"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [dns("www.xn--bcher-kva.example")] })
+          .isValid
+      ).toBe(true);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [dns("www.other.example")] }).isValid
+      ).toBe(false);
+    });
+
+    it("matches a Unicode label holding a wildcard against the name's Unicode spelling", () => {
+      const isAllowed = (sanValue: string) =>
+        service.validateRequestAgainstPolicy(
+          policyWith({ sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["bücher*.example"] }] }),
+          { subjectAlternativeNames: [dns(sanValue)] }
+        ).isValid;
+
+      expect(isAllowed("xn--bcher-shop-9db.example")).toBe(true);
+      expect(isAllowed("xn--bcherabc-3ya.example")).toBe(false);
+    });
+
+    it("spells a Unicode wildcard pattern the way requests are converted", () => {
+      const isDenied = (pattern: string, sanValue: string) =>
+        !service.validateRequestAgainstPolicy(
+          policyWith({
+            sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*"], denied: [pattern] }]
+          }),
+          { subjectAlternativeNames: [dns(sanValue)] }
+        ).isValid;
+
+      expect(isDenied("*\u3002example.com", "a.example.com")).toBe(true);
+      expect(isDenied("*\uff0eexample.com", "a.example.com")).toBe(true);
+      expect(isDenied("x*e\u0301.example", "xn--xab-dma.example")).toBe(true);
+      expect(isDenied("b\u00fccher*.\uff11\uff12\uff13", "xn--bcher-shop-9db.123")).toBe(true);
+      expect(isDenied("*\u3002example.com", "a.other.com")).toBe(false);
+    });
+
+    it("matches a domain component against a Unicode pattern holding a wildcard", () => {
+      const policy = policyWith({
+        subject: [{ type: CertSubjectAttributeType.DOMAIN_COMPONENT, denied: ["bücher*,example"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { domainComponents: ["xn--bcher-shop-9db", "example"] }).isValid
+      ).toBe(false);
+    });
+
+    it("matches a URI pattern with a Unicode wildcard label and a Unicode path", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.URI, denied: ["https://bücher*.example/bücher"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, {
+          subjectAlternativeNames: [
+            { type: CertSubjectAlternativeNameType.URI, value: "https://xn--bcher-shop-9db.example/b%C3%BCcher" }
+          ]
+        }).isValid
+      ).toBe(false);
+    });
+
+    it("matches a Unicode URI pattern whose host can't be located against the URI's Unicode form", () => {
+      const isDenied = (pattern: string, sanValue: string) =>
+        !service.validateRequestAgainstPolicy(
+          policyWith({ sans: [{ type: CertSubjectAlternativeNameType.URI, allowed: ["*"], denied: [pattern] }] }),
+          { subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value: sanValue }] }
+        ).isValid;
+
+      expect(isDenied("*://bücher.example/*", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("http*://bücher.example/*", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("*bücher.example/*", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("*://bücher.ex*manual", "https://xn--bcher-kva.example/manual")).toBe(true);
+      expect(isDenied("*://bücher.example/b%C3%BCcher", "https://xn--bcher-kva.example/b%C3%BCcher")).toBe(true);
+      expect(isDenied("*://bücher.example/*", "https://example.com/manual")).toBe(false);
+    });
+
+    it("matches a Unicode URI pattern whose host can't be located whatever the case of the host and percent-escapes", () => {
+      const isDenied = (sanValue: string) =>
+        !service.validateRequestAgainstPolicy(
+          policyWith({
+            sans: [{ type: CertSubjectAlternativeNameType.URI, allowed: ["*"], denied: ["*://bücher.example/*"] }]
+          }),
+          { subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value: sanValue }] }
+        ).isValid;
+
+      expect(isDenied("https://XN--BCHER-KVA.example/manual")).toBe(true);
+      expect(isDenied("https://xn--bcher-kva.EXAMPLE/manual")).toBe(true);
+      expect(isDenied("https://xn--bcher-kva.example/%c3%a9")).toBe(true);
+    });
+
+    it("matches a URI's Unicode form only when it converts back to the URI as requested", () => {
+      const isAllowed = (sanValue: string) =>
+        service.validateRequestAgainstPolicy(
+          policyWith({ sans: [{ type: CertSubjectAlternativeNameType.URI, allowed: ["*://bücher.example/bücher"] }] }),
+          { subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.URI, value: sanValue }] }
+        ).isValid;
+
+      expect(isAllowed("https://xn--bcher-kva.example/b%C3%BCcher")).toBe(true);
+      expect(isAllowed("https://xn--bcher-kva.example/b%c3%bccher")).toBe(true);
+      expect(isAllowed("https://b%C3%BCcher.example/b%C3%BCcher")).toBe(false);
+    });
+
+    it("matches a literal IP rule against every spelling of the address", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8::1"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:0db8:0:0::1")] }).isValid
+      ).toBe(false);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::2")] }).isValid
+      ).toBe(true);
+    });
+
+    it("reads an IPv6 address with an IPv4 tail as the address it spells", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8::6300:1"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::99.0.0.1")] }).isValid
+      ).toBe(false);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::99")] }).isValid
+      ).toBe(true);
+    });
+
+    it("matches an IPv6 rule written with an IPv4 tail against the same address", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["::ffff:192.0.2.1"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("::ffff:c000:201")] }).isValid
+      ).toBe(false);
+    });
+
+    it("keeps a wildcard inside an IPv6 group as written", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8::1*"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8:0:0:0:0:0:1a")] }).isValid
+      ).toBe(false);
+    });
+
+    it("matches wildcard IP rules written with leading zeros or written-out zero groups", () => {
+      const policy = policyWith({
+        sans: [
+          {
+            type: CertSubjectAlternativeNameType.IP_ADDRESS,
+            allowed: ["*"],
+            denied: ["010.0.0.*", "2001:0db8:*", "fd00:0:0:0:*"]
+          }
+        ]
+      });
+
+      for (const value of ["10.0.0.1", "2001:db8::1", "fd00::5"]) {
+        expect(
+          service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip(value)] }).isValid,
+          value
+        ).toBe(false);
+      }
+      expect(service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("fd00:1::5")] }).isValid).toBe(
+        true
+      );
+    });
+
+    it("allows an address under a wildcard rule that spells out its zero groups", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["2001:db8:0:0:*"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::1")] }).isValid
+      ).toBe(true);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8:1::1")] }).isValid
+      ).toBe(false);
+    });
+
+    it("keeps a wildcard inside an IPv6 group from matching the compressed zeros", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["2001:db8:1*"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8::1")] }).isValid
+      ).toBe(true);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("2001:db8:1::1")] }).isValid
+      ).toBe(false);
+    });
+
+    it("refuses an IP SAN under a stored CIDR rule without failing", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["10.0.0.0/8", "2001:db8::/32"] }]
+      });
+
+      for (const value of ["10.0.0.1", "2001:db8::1"]) {
+        expect(
+          service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip(value)] }).isValid,
+          value
+        ).toBe(false);
+      }
+    });
+
+    it("matches IPv4 rules against zero-padded spellings of the address", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["10.0.0.1", "192.168.1.*"] }]
+      });
+
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("010.000.000.001")] }).isValid
+      ).toBe(false);
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("192.168.001.005")] }).isValid
+      ).toBe(false);
+      expect(service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("10.0.0.10")] }).isValid).toBe(
+        true
+      );
+    });
+
+    it("matches IPv6 wildcard rules against addresses in their range", () => {
+      const denyPolicy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["fd00:*"] }]
+      });
+      expect(
+        service.validateRequestAgainstPolicy(denyPolicy, { subjectAlternativeNames: [ip("fd00::1")] }).isValid
+      ).toBe(false);
+      expect(
+        service.validateRequestAgainstPolicy(denyPolicy, { subjectAlternativeNames: [ip("2001:db8::1")] }).isValid
+      ).toBe(true);
+
+      const allowPolicy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["2001:db8:*"] }]
+      });
+      expect(
+        service.validateRequestAgainstPolicy(allowPolicy, { subjectAlternativeNames: [ip("2001:db8::5")] }).isValid
+      ).toBe(true);
+      expect(
+        service.validateRequestAgainstPolicy(allowPolicy, { subjectAlternativeNames: [ip("2001:db9::5")] }).isValid
+      ).toBe(false);
+    });
+
+    it("matches a value that isn't an address against the wildcard rule as written", () => {
+      const policy = policyWith({
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"], denied: ["fe80:0000::*"] }]
+      });
+      expect(
+        service.validateRequestAgainstPolicy(policy, { subjectAlternativeNames: [ip("fe80:0000::1%eth0")] }).isValid
+      ).toBe(false);
+    });
+
+    it("reports a domain component violation once when the signed form differs", () => {
+      const result = service.validateRequestAgainstPolicy(
+        policyWith({ subject: [{ type: CertSubjectAttributeType.DOMAIN_COMPONENT, allowed: ["example,com"] }] }),
+        { domainComponents: ["a\\b", "com"] }
+      );
+
+      expect(result.errors).toHaveLength(1);
+    });
+
+    it("trims only the common name, which is the only value a CA trims", () => {
+      const policy = policyWith({
+        subject: [{ type: CertSubjectAttributeType.ORGANIZATION, allowed: ["*"], denied: ["Acme"] }]
+      });
+
+      expect(service.validateRequestAgainstPolicy(policy, { organization: '"Acme "' }).isValid).toBe(true);
     });
   });
 

@@ -41,6 +41,7 @@ import { registerFireworksConnectionRouter } from "./fireworks-connection-router
 import { registerFlyioConnectionRouter } from "./flyio-connection-router";
 import { registerGcpConnectionRouter } from "./gcp-connection-router";
 import { registerGitHubConnectionRouter } from "./github-connection-router";
+import { registerGitHubIacConnectionRouter } from "./github-iac-connection-router";
 import { registerGitHubRadarConnectionRouter } from "./github-radar-connection-router";
 import { registerGitLabConnectionRouter } from "./gitlab-connection-router";
 import { registerGoDaddyConnectionRouter } from "./godaddy-connection-router";
@@ -105,6 +106,7 @@ import { registerVercelConnectionRouter } from "./vercel-connection-router";
 import { registerWindmillConnectionRouter } from "./windmill-connection-router";
 import { registerWinRMConnectionRouter } from "./winrm-connection-router";
 import { registerZabbixConnectionRouter } from "./zabbix-connection-router";
+import { registerZeroSslConnectionRouter } from "./zerossl-connection-router";
 
 export * from "./app-connection-router";
 
@@ -113,6 +115,7 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.AWS]: registerAwsConnectionRouter,
     [AppConnection.GitHub]: registerGitHubConnectionRouter,
     [AppConnection.GitHubRadar]: registerGitHubRadarConnectionRouter,
+    [AppConnection.GitHubIac]: registerGitHubIacConnectionRouter,
     [AppConnection.GCP]: registerGcpConnectionRouter,
     [AppConnection.AzureKeyVault]: registerAzureKeyVaultConnectionRouter,
     [AppConnection.AzureAppConfiguration]: registerAzureAppConfigurationConnectionRouter,
@@ -184,6 +187,7 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.Ona]: registerOnaConnectionRouter,
     [AppConnection.DigiCert]: registerDigiCertConnectionRouter,
     [AppConnection.GoDaddy]: registerGoDaddyConnectionRouter,
+    [AppConnection.ZeroSSL]: registerZeroSslConnectionRouter,
     [AppConnection.TravisCI]: registerTravisCIConnectionRouter,
     [AppConnection.Salesforce]: registerSalesforceConnectionRouter,
     [AppConnection.Snowflake]: registerSnowflakeConnectionRouter,

@@ -54,6 +54,7 @@ import { FireworksConnectionForm } from "./FireworksConnectionForm";
 import { FlyioConnectionForm } from "./FlyioConnectionForm";
 import { GcpConnectionForm } from "./GcpConnectionForm";
 import { GitHubConnectionForm } from "./GitHubConnectionForm";
+import { GitHubIacConnectionForm } from "./GitHubIacConnectionForm";
 import { GitHubRadarConnectionForm } from "./GitHubRadarConnectionForm";
 import { GitLabConnectionForm } from "./GitLabConnectionForm";
 import { GoDaddyConnectionForm } from "./GoDaddyConnectionForm";
@@ -120,6 +121,7 @@ import { VercelConnectionForm } from "./VercelConnectionForm";
 import { WindmillConnectionForm } from "./WindmillConnectionForm";
 import { WinRMConnectionForm } from "./WinRMConnectionForm";
 import { ZabbixConnectionForm } from "./ZabbixConnectionForm";
+import { ZeroSslConnectionForm } from "./ZeroSslConnectionForm";
 
 type AppConnectionFormData = DiscriminativePick<
   TAppConnection,
@@ -236,6 +238,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <GitHubConnectionForm projectId={projectId} onSubmit={onSubmit} />;
       case AppConnection.GitHubRadar:
         return <GitHubRadarConnectionForm projectId={projectId} />;
+      case AppConnection.GitHubIac:
+        return <GitHubIacConnectionForm projectId={projectId} />;
       case AppConnection.GCP:
         return <GcpConnectionForm onSubmit={onSubmit} />;
       case AppConnection.AzureKeyVault:
@@ -402,6 +406,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <DigiCertConnectionForm onSubmit={onSubmit} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Salesforce:
@@ -536,6 +542,13 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
       case AppConnection.GitHubRadar:
         return (
           <GitHubRadarConnectionForm
+            appConnection={appConnection}
+            projectId={appConnection.projectId}
+          />
+        );
+      case AppConnection.GitHubIac:
+        return (
+          <GitHubIacConnectionForm
             appConnection={appConnection}
             projectId={appConnection.projectId}
           />
@@ -740,6 +753,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <DigiCertConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Salesforce:

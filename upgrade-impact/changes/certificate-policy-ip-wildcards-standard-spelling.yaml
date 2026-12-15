@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: high
+title: Certificate policy IP wildcard rules match the standard address spelling
+description: Wildcard IP address SAN rules now match the address in its standard compressed or fully expanded form, ignoring leading zeros only in octets and groups without a `*`, so `010.0.0.*` covers `10.0.0.1`, but `2001:db8::01*` keeps its padding and a rule written another way, such as `2001:db8:0::1*` or `::ffff:192.0.2.*`, no longer matches anything. An existing allowed or denied wildcard IP rule can therefore start or stop applying to requests and renewals.
+action: Before upgrading, rewrite wildcard IP rules in certificate policies, including in Terraform or scripts, in the standard compressed or fully expanded hex form (`2001:db8::1*` in place of `2001:db8:0::1*`), and check rules with leading zeros next to a `*`, using exact addresses for them.

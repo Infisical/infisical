@@ -1,5 +1,6 @@
 import { ClipboardCheckIcon, CopyIcon, InfoIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -18,8 +19,8 @@ type Props = {
 export const CreateUserStatementAlert = ({ statement }: Props) => {
   const [, isCopied, setCopyState] = useTimedReset<boolean>({ initialState: false });
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(statement);
+  const handleCopy = async () => {
+    if (!(await copyToClipboardOrNotify(statement))) return;
     setCopyState(true);
   };
 

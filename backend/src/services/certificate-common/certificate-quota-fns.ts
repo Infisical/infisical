@@ -84,19 +84,22 @@ export const assertCertificateQuota = async ({
   commonName,
   altNames,
   deps,
-  isApprovedRequest = false
+  isApprovedRequest = false,
+  hasWildcard
 }: {
   orgId: string;
   commonName?: string | null;
   altNames?: string | null;
   deps: TCertificateQuotaDeps;
   isApprovedRequest?: boolean;
+  /** Set when the certificate holds names besides commonName and altNames (more than one CN). */
+  hasWildcard?: boolean;
   // quotaOrgId is the scope the cache is keyed on: the tree root, or PKI_INSTANCE_QUOTA_SCOPE when the
   // caps count the whole instance. Callers must pass it back to recordNewCertificateQuotaKey rather
   // than their own orgId.
 }): Promise<{ quotaKey: string; isNewQuotaKey: boolean; quotaOrgId: string; isWildcard: boolean }> => {
   const quotaKey = buildCertificateQuotaKey({ commonName, altNames });
-  const isWildcard = certificateHasWildcard({ commonName, altNames });
+  const isWildcard = hasWildcard ?? certificateHasWildcard({ commonName, altNames });
   const plan = await deps.licenseService.getPlan(orgId);
   const unlimited = { quotaKey, isNewQuotaKey: false, quotaOrgId: orgId, isWildcard };
 
@@ -107,12 +110,16 @@ export const assertCertificateQuota = async ({
   // either count, and this is what lets an org sitting at its cap keep renewing. Remove it and its
   // certs expire.
   const isInstanceWide = isInstanceWidePkiQuota(deps.licenseService);
-  const isAlreadyActive = await deps.certManagerService.isCertificateQuotaKeyActive(
+  const keyStatus = await deps.certManagerService.getCertificateQuotaKeyStatus(
     isInstanceWide ? undefined : orgId,
     quotaKey
   );
+  const isAlreadyActive = keyStatus.isActive;
   const quotaOrgId = isInstanceWide ? PKI_INSTANCE_QUOTA_SCOPE : await deps.certManagerService.resolveRootOrgId(orgId);
-  if (isAlreadyActive) return { quotaKey, isNewQuotaKey: false, quotaOrgId, isWildcard };
+  // A certificate whose wildcard name isn't one of the names it is keyed by (an import with several
+  // common names) can make an active ordinary key count as a wildcard, so it still faces the wildcard cap.
+  const addsWildcardToActiveKey = isAlreadyActive && isWildcard && !keyStatus.hasWildcard;
+  if (isAlreadyActive && !addsWildcardToActiveKey) return { quotaKey, isNewQuotaKey: false, quotaOrgId, isWildcard };
   const scopeNote = isInstanceWide ? " across this instance" : "";
   const holder = isInstanceWide ? "this instance" : "your organization";
 
@@ -141,7 +148,7 @@ export const assertCertificateQuota = async ({
     refuse(counts.wildcard, plan.limit(PlanLimit.WildcardCertificates), "active wildcard certificates");
   }
 
-  if (plan.exceeds(PlanLimit.Certificates, counts.total)) {
+  if (!addsWildcardToActiveKey && plan.exceeds(PlanLimit.Certificates, counts.total)) {
     refuse(counts.total, plan.limit(PlanLimit.Certificates), "active certificates");
   }
 
@@ -154,18 +161,20 @@ export const assertCertificateQuotaForProject = async ({
   commonName,
   altNames,
   deps,
-  isApprovedRequest = false
+  isApprovedRequest = false,
+  hasWildcard
 }: {
   projectId: string;
   commonName?: string | null;
   altNames?: string | null;
   deps: TCertificateQuotaDeps;
   isApprovedRequest?: boolean;
+  hasWildcard?: boolean;
 }): Promise<{ quotaKey: string; isNewQuotaKey: boolean; quotaOrgId: string; isWildcard: boolean }> => {
   const project = await deps.projectDAL.findById(projectId);
   if (!project) throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
 
-  return assertCertificateQuota({ orgId: project.orgId, commonName, altNames, deps, isApprovedRequest });
+  return assertCertificateQuota({ orgId: project.orgId, commonName, altNames, deps, isApprovedRequest, hasWildcard });
 };
 
 export const assertCertificatesPerApplicationLimit = async ({

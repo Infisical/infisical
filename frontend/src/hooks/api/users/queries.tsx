@@ -24,7 +24,8 @@ import {
   DeleteOrgMembershipDTO,
   OrgUser,
   RenameUserDTO,
-  TokenVersion,
+  TListMySessionsDTO,
+  TMySessionsPage,
   TOrgUserAccess,
   TUserDeletionEligibility,
   TWorkspaceUser,
@@ -424,15 +425,17 @@ export const useGetMyIp = () => {
   });
 };
 
-export const useGetMySessions = () => {
+export const useGetMySessions = ({ offset, limit }: TListMySessionsDTO) => {
   return useQuery({
-    queryKey: userKeys.mySessions,
+    queryKey: userKeys.mySessionsList({ offset, limit }),
     queryFn: async () => {
-      const { data } = await apiRequest.get<TokenVersion[]>("/api/v2/users/me/sessions");
+      const { data } = await apiRequest.get<TMySessionsPage>("/api/v2/users/me/sessions", {
+        params: { offset, limit }
+      });
 
       return data;
     },
-    enabled: true
+    placeholderData: (previousData) => previousData
   });
 };
 

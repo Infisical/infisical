@@ -2,6 +2,7 @@ import { useReducer } from "react";
 import { faCheck, faCopy, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Detail,
   DetailLabel,
@@ -38,9 +39,9 @@ export const CredentialDisplay = ({ children, label, isSensitive }: Props) => {
             <Tooltip hoverable delayDuration={50}>
               <TooltipTrigger asChild>
                 <IconButton
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!(await copyToClipboardOrNotify(children))) return;
                     setCopyCredential(children);
-                    navigator.clipboard.writeText(children);
                   }}
                   aria-label="Copy credential"
                   variant="ghost"

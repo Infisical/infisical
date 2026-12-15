@@ -13,9 +13,12 @@ export const buildOrganizationsModule = (
   {
     licenseService = new FakeLicenseService(),
     eventEmitterService = new FakeEventEmitterService()
-  }: { licenseService?: TLicenseService; eventEmitterService?: TEventEmitterService } = {}
-) =>
-  new OrganizationsModule({
+  }: {
+    licenseService?: TLicenseService;
+    eventEmitterService?: TEventEmitterService;
+  } = {}
+) => {
+  return new OrganizationsModule({
     db,
     ...accessControlServices(db, eventEmitterService),
     licenseService,
@@ -23,3 +26,4 @@ export const buildOrganizationsModule = (
     defaultUserTokenExpiration: "90d",
     actorOrgCacheTtlSeconds: 0
   });
+};

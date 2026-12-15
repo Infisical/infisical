@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Certificate policy IP rules refuse CIDR notation
+description: Creating or updating a certificate policy with an IP address SAN rule in CIDR notation, such as `10.0.0.0/8`, now fails with a 422. Such rules never matched a subnet, so an allowed CIDR refused every IP SAN and a denied CIDR denied nothing; saved rules keep behaving that way.
+action: Replace CIDR values in certificate policy IP rules with addresses or wildcard patterns such as `10.0.0.*`, including in Terraform or scripts that manage policies, and check any denied CIDR you relied on.

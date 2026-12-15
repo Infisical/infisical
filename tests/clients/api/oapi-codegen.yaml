@@ -212,6 +212,10 @@ output-options:
     - createInternalCertificateAuthorityV1
     - getCertificateAuthorityQuotaV1
     - importCertificate
+    - createAgentVaultProxy
+    - agentVaultProxyHeartbeat
+    - revokeAgentVaultProxyAccess
+    - rotateAgentVaultProxyToken
     - listBillableOrganizations
     - getBillingUsageBreakdown
     - getBillingOverview
@@ -398,6 +402,7 @@ output-options:
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
+    - enableEmailAuthForUser
     - enableOrgWideSecretValueTracking
     - enableProjectSecretBlindIndex
     - getAWSIAMUserSecretRotation
@@ -466,6 +471,7 @@ output-options:
     - listHoneyTokenEvents
     - listIdentityFolderAccess
     - listOrgIdentityMemberships
+    - countOrganizationAuditLogs
     - listOrganizationAuditLogs
     - listOrganizationProjects
     - listPostgreSQLCredentialsRotations
@@ -560,6 +566,47 @@ output-options:
     - patchScimUser
     - deleteScimUser
     - listScimGroups
+    - claimIacJob
+    - heartbeatIacJob
+    - getIacJobSource
+    - listIacJobVariables
+    - uploadIacJobPlan
+    - downloadIacJobPlan
+    - reportIacJobResult
+    - getIacJobState
+    - lockIacJobState
+    - unlockIacJobState
+    - appendIacJobLogs
+    - writeIacJobState
+    - receiveIacGitHubWebhook
+    - createGitHubIacAppConnection
+    - listGitHubIacRepositories
+    - listGitHubIacBranches
+    - getIacSettings
+    - updateIacSettings
+    - lockIacState
+    - unlockIacState
+    - listIacVariables
+    - createIacVariable
+    - updateIacVariable
+    - deleteIacVariable
+    - listIacRuns
+    - createIacRun
+    - getIacRun
+    - confirmIacRun
+    - discardIacRun
+    - cancelIacRun
+    - retryIacRun
+    - getIacRunLogs
+    - getIacRunPlan
+    - getIacState
+    - listIacStateVersions
+    - getIacStateVersion
+    - downloadIacStateVersion
+    - importIacState
+    - getIacVcsConnection
+    - saveIacVcsConnection
+    - deleteIacVcsConnection
     - getScimGroup
     - createScimGroup
     - replaceScimGroup
@@ -747,8 +794,23 @@ output-options:
     - getGithubOrgSyncConfig
     - listWorkflowIntegrations
     - getSlackInstallUrl
+    - getSlackReinstallUrl
+    - handleSlackOAuthCallback
+    - listSlackIntegrations
+    - getSlackIntegration
+    - updateSlackIntegration
+    - deleteSlackIntegration
+    - listSlackIntegrationChannels
+    - getSlackIntegrationAlertCount
     - listMicrosoftTeamsIntegrations
     - getMicrosoftTeamsClientId
+    - completeMicrosoftTeamsIntegration
+    - checkMicrosoftTeamsInstallationStatus
+    - listMicrosoftTeamsIntegrationTeams
+    - getProjectWorkflowIntegrationConfig
+    - updateProjectWorkflowIntegration
+    - deleteProjectWorkflowIntegration
+    - testAlertChannel
     - createAzureKeyVaultAppConnection
     - updateAzureKeyVaultAppConnection
     - createGcpAppConnection

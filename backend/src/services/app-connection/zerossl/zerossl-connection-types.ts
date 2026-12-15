@@ -1,0 +1,22 @@
+import z from "zod";
+
+import { DiscriminativePick } from "@app/lib/types";
+
+import { AppConnection } from "../app-connection-enums";
+import {
+  CreateZeroSslConnectionSchema,
+  ValidateZeroSslConnectionCredentialsSchema,
+  ZeroSslConnectionSchema
+} from "./zerossl-connection-schemas";
+
+export type TZeroSslConnection = z.infer<typeof ZeroSslConnectionSchema>;
+
+export type TZeroSslConnectionInput = z.infer<typeof CreateZeroSslConnectionSchema> & {
+  app: AppConnection.ZeroSSL;
+};
+
+export type TValidateZeroSslConnectionCredentialsSchema = typeof ValidateZeroSslConnectionCredentialsSchema;
+
+export type TZeroSslConnectionConfig = DiscriminativePick<TZeroSslConnectionInput, "method" | "app" | "credentials"> & {
+  orgId: string;
+};

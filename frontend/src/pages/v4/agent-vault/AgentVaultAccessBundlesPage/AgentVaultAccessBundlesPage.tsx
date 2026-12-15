@@ -29,6 +29,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
+import { AgentVaultGrantTargetType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultAccessBundleListItem } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
@@ -447,7 +448,13 @@ const AccessBundles = ({
       />
       <ManageAccessSheet
         projectId={projectId}
-        accessBundle={managing}
+        target={
+          managing && {
+            type: AgentVaultGrantTargetType.AccessBundle,
+            id: managing.id,
+            name: managing.name
+          }
+        }
         onOpenChange={(open) => !open && setManaging(undefined)}
       />
       {!isAll && (

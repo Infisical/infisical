@@ -1,3 +1,4 @@
+import { TGatewayConnectionService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import {
   TChefConnection,
   TChefConnectionConfig,
@@ -15,7 +16,6 @@ import {
   TOracleDBConnectionInput,
   TValidateOracleDBConnectionCredentialsSchema
 } from "@app/ee/services/app-connections/oracledb";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
@@ -249,6 +249,12 @@ import {
   TGitHubConnectionInput,
   TValidateGitHubConnectionCredentialsSchema
 } from "./github";
+import {
+  TGitHubIacConnection,
+  TGitHubIacConnectionConfig,
+  TGitHubIacConnectionInput,
+  TValidateGitHubIacConnectionCredentialsSchema
+} from "./github-iac";
 import {
   TGitHubRadarConnection,
   TGitHubRadarConnectionConfig,
@@ -622,6 +628,12 @@ import {
   TZabbixConnectionConfig,
   TZabbixConnectionInput
 } from "./zabbix";
+import {
+  TValidateZeroSslConnectionCredentialsSchema,
+  TZeroSslConnection,
+  TZeroSslConnectionConfig,
+  TZeroSslConnectionInput
+} from "./zerossl";
 
 export type TAppConnectionConfiguration = Record<string, unknown> | undefined;
 
@@ -629,6 +641,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TAwsConnection
   | TGitHubConnection
   | TGitHubRadarConnection
+  | TGitHubIacConnection
   | TGcpConnection
   | TAzureKeyVaultConnection
   | TAzureAppConfigurationConnection
@@ -699,6 +712,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TOnaConnection
   | TDigiCertConnection
   | TGoDaddyConnection
+  | TZeroSslConnection
   | TTravisCIConnection
   | TSalesforceConnection
   | TSnowflakeConnection
@@ -745,6 +759,7 @@ export type TAppConnectionInput = { id: string } & (
   | TAwsConnectionInput
   | TGitHubConnectionInput
   | TGitHubRadarConnectionInput
+  | TGitHubIacConnectionInput
   | TGcpConnectionInput
   | TAzureKeyVaultConnectionInput
   | TAzureAppConfigurationConnectionInput
@@ -815,6 +830,7 @@ export type TAppConnectionInput = { id: string } & (
   | TOnaConnectionInput
   | TDigiCertConnectionInput
   | TGoDaddyConnectionInput
+  | TZeroSslConnectionInput
   | TTravisCIConnectionInput
   | TSalesforceConnectionInput
   | TSnowflakeConnectionInput
@@ -898,6 +914,7 @@ export type TAppConnectionConfig =
   | TAwsConnectionConfig
   | TGitHubConnectionConfig
   | TGitHubRadarConnectionConfig
+  | TGitHubIacConnectionConfig
   | TGcpConnectionConfig
   | TAzureKeyVaultConnectionConfig
   | TAzureAppConfigurationConnectionConfig
@@ -965,6 +982,7 @@ export type TAppConnectionConfig =
   | TOnaConnectionConfig
   | TDigiCertConnectionConfig
   | TGoDaddyConnectionConfig
+  | TZeroSslConnectionConfig
   | TTravisCIConnectionConfig
   | TSalesforceConnectionConfig
   | TSnowflakeConnectionConfig
@@ -1002,6 +1020,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateAwsConnectionCredentialsSchema
   | TValidateGitHubConnectionCredentialsSchema
   | TValidateGitHubRadarConnectionCredentialsSchema
+  | TValidateGitHubIacConnectionCredentialsSchema
   | TValidateGcpConnectionCredentialsSchema
   | TValidateAzureKeyVaultConnectionCredentialsSchema
   | TValidateAzureAppConfigurationConnectionCredentialsSchema
@@ -1072,6 +1091,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateOnaConnectionCredentialsSchema
   | TValidateDigiCertConnectionCredentialsSchema
   | TValidateGoDaddyConnectionCredentialsSchema
+  | TValidateZeroSslConnectionCredentialsSchema
   | TValidateTravisCIConnectionCredentialsSchema
   | TValidateSalesforceConnectionCredentialsSchema
   | TValidateSnowflakeConnectionCredentialsSchema
@@ -1128,13 +1148,17 @@ export type TListAwsConnectionListeners = {
 
 export type TAppConnectionCredentialsValidator = (
   appConnection: TAppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >,
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">
 ) => Promise<TAppConnection["credentials"]>;
 
 export type TAppConnectionTransitionCredentialsToPlatform = (
   appConnection: TAppConnectionConfig,
   callback: (credentials: TAppConnection["credentials"]) => Promise<TAppConnectionRaw>,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => Promise<TAppConnectionRaw>;
 
 export type TAppConnectionBaseConfig = {

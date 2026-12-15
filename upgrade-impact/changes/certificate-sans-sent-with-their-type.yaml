@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: ACME, DigiCert and AD CS certificate authorities receive SANs with their type
+description: CSRs Infisical generates for DigiCert, AD CS and Azure AD CS certificate authorities now carry email, IP address, URI and UPN SANs as those types instead of as DNS names, and CSRs for ACME certificate authorities do the same for email, URI and UPN SANs (IP addresses were already sent as IP SANs). A certificate authority that doesn't support one of these types can now refuse requests it used to issue. DigiCert reads SANs only from its DNS list, which keeps IP addresses, so it can issue the certificate without the email, URI and UPN SANs and report no error.
+action: Before upgrading, check that profiles on these certificate authorities request only SAN types the certificate authority supports, and remove the others.

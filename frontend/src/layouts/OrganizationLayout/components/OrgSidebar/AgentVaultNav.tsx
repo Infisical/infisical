@@ -2,6 +2,7 @@ import {
   BookOpenText,
   Braces,
   FileText,
+  Globe,
   IdCard,
   Info,
   ListChecks,
@@ -41,6 +42,7 @@ import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSess
 import {
   useGetAgentVaultSessionLogHealth,
   useGetAgentVaultSessionLogSettings,
+  useListAgentVaultVariables,
   useListGrantedAgentVaultServicesRequiringSetup
 } from "@app/hooks/api/agentVault";
 
@@ -78,6 +80,9 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
   // services in the ones granted to them.
   const { data: grantedRequiringSetup } = useListGrantedAgentVaultServicesRequiringSetup(projectId);
   const needsSetup = Boolean(grantedRequiringSetup?.totalCount);
+  // Variables are being retired, so the page shows only for someone who still has variables to look after.
+  const { data: visibleVariables } = useListAgentVaultVariables(projectId, { limit: 1 });
+  const hasVariables = Boolean(visibleVariables?.totalCount);
   const setupProgress = useAgentVaultSetupProgress();
 
   const accessItems: NavItem[] = [
@@ -89,7 +94,7 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
       pathSuffix: "services",
       alertVariant: needsSetup ? "warning" : undefined
     },
-    { label: "Variables", icon: Braces, pathSuffix: "variables" },
+    { label: "Variables", icon: Braces, pathSuffix: "variables", hidden: !hasVariables },
     {
       label: "Skills",
       icon: BookOpenText,
@@ -108,7 +113,8 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
   ];
 
   const infrastructureItems: NavItem[] = [
-    { label: "Proxies", icon: Server, pathSuffix: "proxies" }
+    { label: "Proxies", icon: Server, pathSuffix: "proxies" },
+    { label: "MCP Gateways", icon: Globe, pathSuffix: "mcp-gateways" }
   ];
 
   let settingsAlert: NavItem["alertVariant"];

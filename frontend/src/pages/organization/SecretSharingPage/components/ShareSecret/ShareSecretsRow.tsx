@@ -16,6 +16,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { TSharedSecret } from "@app/hooks/api/secretSharing";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
@@ -115,7 +116,7 @@ export const ShareSecretsRow = ({
                   if (subOrganization) {
                     link.searchParams.set("subOrganization", subOrganization);
                   }
-                  await navigator.clipboard.writeText(link.toString());
+                  await copyToClipboard(link.toString());
                   createNotification({
                     text: "Shared secret link copied to clipboard.",
                     type: "success"

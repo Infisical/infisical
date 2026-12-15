@@ -31,8 +31,10 @@ export type TFindAgentVaultVariablesDTO = { projectId: string; owners: (TAgentVa
   search?: string;
   keys?: string[];
   type?: AgentVaultVariableType;
-  // Counts only the services in these bundles toward serviceCount. Omit to count every one.
+  // Counts only the services in these bundles, and those in grantedServiceIds, toward serviceCount. Omit to count every
+  // one.
   accessBundleIds?: string[];
+  grantedServiceIds?: string[];
   orderBy: TAgentVaultVariableOrderBy;
   orderDirection: "asc" | "desc";
   limit: number;
@@ -121,6 +123,7 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
       keys,
       type,
       accessBundleIds,
+      grantedServiceIds = [],
       orderBy,
       orderDirection,
       limit,
@@ -166,10 +169,16 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
           .countDistinct("refs.serviceId as count")
           .groupBy("refs.variableId");
         if (accessBundleIds) {
-          void usageCounts.whereIn(
-            "refs.serviceId",
-            conn(TableName.AgentVaultAccessBundleService).whereIn("accessBundleId", accessBundleIds).select("serviceId")
-          );
+          void usageCounts.where((reached) => {
+            void reached
+              .whereIn(
+                "refs.serviceId",
+                conn(TableName.AgentVaultAccessBundleService)
+                  .whereIn("accessBundleId", accessBundleIds)
+                  .select("serviceId")
+              )
+              .orWhereIn("refs.serviceId", grantedServiceIds);
+          });
         }
 
         void pageQuery.leftJoin(usageCounts.as("uc"), function joinUsageCount() {
@@ -202,6 +211,18 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
       )) as Pick<TAgentVaultVariables, "id" | "key" | "type">[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault variable keys" });
+    }
+  };
+
+  // Any owner's, read from the primary so a text variable created a moment ago counts.
+  const hasTextVariable = async (projectId: string, tx?: Knex) => {
+    try {
+      const row = await (tx || db)(TableName.AgentVaultVariable)
+        .where({ projectId, type: AgentVaultVariableType.Text })
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Check agent vault project for text variables" });
     }
   };
 
@@ -458,6 +479,7 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
     ...orm,
     findForList,
     findKeys,
+    hasTextVariable,
     findByIdInProject,
     findByKey,
     lockByIdInProject,

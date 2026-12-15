@@ -3,7 +3,7 @@ import { DelayedError, UnrecoverableError } from "bullmq";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { BadRequestError, DatabaseError, InternalServerError } from "@app/lib/errors";
 
-import { CaOperationFailureStage } from "../certificate-common/certificate-constants";
+import { CaOperationFailureStage, CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
 import {
   CaOrderOutcomeUnknownError,
   ExternalCaPendingError,
@@ -15,12 +15,18 @@ import { AcmeOrderFinalizedError, AcmeTransientError } from "./acme/acme-certifi
 import { AcmPendingError } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-errors";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { certificateIssuanceQueueFactory, TIssueCertificateFromProfileJobData } from "./certificate-issuance-queue";
+import { ZeroSslCancelOutcome } from "./zerossl/zerossl-certificate-authority-enums";
 
 const digicertFns = {
   orderCertificate: vi.fn(),
   reissueCertificate: vi.fn(),
   cancelReissue: vi.fn(),
   fetchAndAttachIssuedCertificate: vi.fn()
+};
+const zerosslFns = {
+  orderCertificate: vi.fn(),
+  cancelOrderBestEffort: vi.fn(),
+  provisionAndVerifyCnameDcv: vi.fn()
 };
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -32,6 +38,11 @@ vi.mock("@app/lib/config/env", async (importOriginal) => {
 vi.mock("./digicert/digicert-certificate-authority-fns", () => ({
   DigiCertCertificateAuthorityFns: () => digicertFns
 }));
+vi.mock("./zerossl/zerossl-certificate-authority-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./zerossl/zerossl-certificate-authority-fns")>()),
+  ZeroSslCertificateAuthorityFns: () => zerosslFns
+}));
+
 const digicertDomainValidation = { validateDomainsBeforeOrder: vi.fn() };
 vi.mock("./digicert/digicert-domain-validation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./digicert/digicert-domain-validation")>()),
@@ -47,7 +58,8 @@ const orderFns = {
   [CaType.AWS_PCA]: { orderCertificate: vi.fn() },
   [CaType.VENAFI_TPP]: { orderCertificate: vi.fn() }
 };
-vi.mock("./acme/acme-certificate-authority-fns", () => ({
+vi.mock("./acme/acme-certificate-authority-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./acme/acme-certificate-authority-fns")>()),
   AcmeCertificateAuthorityFns: () => acmeFns
 }));
 vi.mock("./azure-ad-cs/azure-ad-cs-certificate-authority-fns", () => ({
@@ -120,7 +132,8 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
     setPendingMessage: vi.fn(),
     transitionToPendingValidation: vi.fn().mockResolvedValue(true),
     saveExternalCaResumeState: vi.fn().mockResolvedValue({}),
-    attachCertificateIfUnlinked: vi.fn().mockResolvedValue({ id: CERTIFICATE_REQUEST_ID })
+    attachCertificateIfUnlinked: vi.fn().mockResolvedValue({ id: CERTIFICATE_REQUEST_ID }),
+    updateMetadataIfPending: vi.fn().mockResolvedValue(true)
   };
   const kmsDataKeyService = { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") };
   const kmsKeyService = {
@@ -188,7 +201,7 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
         caId: CA_ID,
         caType: CaType.DIGICERT,
         commonName: "example.com",
-        altNames: [{ type: "dns_name", value: "example.com" }],
+        altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "example.com" }],
         ttl: "90d",
         signatureAlgorithm: "RSA-SHA256",
         keyAlgorithm: "RSA_2048",
@@ -1239,6 +1252,24 @@ describe("certificate issuance queue, an order with no TTL", () => {
     );
   });
 
+  it("fails a SAN stored before names were written in punycode as an Infisical failure, before calling the CA", async () => {
+    const runJob = buildQueue();
+
+    await runJob({
+      ...newOrder,
+      ttl: "90d",
+      altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "bücher.example" }]
+    }).catch(() => undefined);
+
+    expect(digicertFns.orderCertificate).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
+    );
+  });
+
   it("sets renewBeforeDays from the issued certificate's whole days, even when the CA backdated it", async () => {
     const runJob = buildQueue({
       certificateProfileDAL: {
@@ -1278,5 +1309,232 @@ describe("certificate issuance queue, an order with no TTL", () => {
     }
 
     expect(runJob.certificateDAL.updateById).toHaveBeenCalledWith("issued-1", { renewBeforeDays: 19 });
+  });
+});
+
+describe("certificate issuance queue, ZeroSSL orders", () => {
+  const zerosslOrderResult = {
+    certificateId: "zerossl-cert-1",
+    metadata: {
+      zerossl: {
+        certificateId: "zerossl-cert-1",
+        validityDays: 90 as const,
+        orderPlacedAt: "2026-12-08T00:00:00.000Z"
+      }
+    },
+    encryptedPrivateKey: Buffer.from("enc-key"),
+    pendingMessage: "Complete domain validation in ZeroSSL for certificate zerossl-cert-1.",
+    dcvRecords: [] as Array<{
+      provider: string;
+      appConnectionId: string;
+      hostedZoneId: string;
+      zoneName: string;
+      fqdn: string;
+      target: string;
+    }>
+  };
+
+  const buildZeroSslQueue = () => {
+    const runJob = buildQueue();
+    runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: CA_ID,
+      name: "zerossl-ca",
+      status: CaStatus.ACTIVE,
+      projectId: "project-1",
+      externalCa: { id: "external-ca-1", type: CaType.ZEROSSL }
+    });
+    return runJob;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    zerosslFns.orderCertificate.mockResolvedValue(zerosslOrderResult);
+    zerosslFns.cancelOrderBestEffort.mockResolvedValue({ cancelled: true, outcome: ZeroSslCancelOutcome.Cancelled });
+  });
+
+  test("places the ZeroSSL order, transitions to pending validation, and stores the pending message", async () => {
+    const runJob = buildZeroSslQueue();
+
+    await runJob({ caType: CaType.ZEROSSL, isRenewal: false, originalCertificateId: undefined });
+
+    expect(zerosslFns.orderCertificate).toHaveBeenCalledWith(
+      expect.objectContaining({ caId: CA_ID, commonName: "example.com", ttl: "90d" })
+    );
+    expect(runJob.certificateRequestDAL.transitionToPendingValidation).toHaveBeenCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      expect.objectContaining({
+        encryptedPrivateKey: zerosslOrderResult.encryptedPrivateKey,
+        metadata: expect.stringContaining('"certificateId":"zerossl-cert-1"') as string
+      })
+    );
+    expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenLastCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      zerosslOrderResult.pendingMessage
+    );
+    expect(zerosslFns.cancelOrderBestEffort).not.toHaveBeenCalled();
+  });
+
+  test("cancels the ZeroSSL order best-effort when transitionToPendingValidation returns false", async () => {
+    const runJob = buildZeroSslQueue();
+    runJob.certificateRequestDAL.transitionToPendingValidation.mockResolvedValueOnce(false);
+
+    await runJob({ caType: CaType.ZEROSSL, isRenewal: false, originalCertificateId: undefined });
+
+    expect(zerosslFns.cancelOrderBestEffort).toHaveBeenCalledWith({
+      caId: CA_ID,
+      certificateId: "zerossl-cert-1"
+    });
+  });
+
+  test("cancels the ZeroSSL order best-effort when transitionToPendingValidation throws", async () => {
+    const runJob = buildZeroSslQueue();
+    runJob.certificateRequestDAL.transitionToPendingValidation.mockRejectedValueOnce(
+      new DatabaseError({ error: new Error("db failure"), message: "db failure" })
+    );
+
+    await expect(
+      runJob({ caType: CaType.ZEROSSL, isRenewal: false, originalCertificateId: undefined })
+    ).rejects.toThrow("db failure");
+
+    expect(zerosslFns.cancelOrderBestEffort).toHaveBeenCalledWith({
+      caId: CA_ID,
+      certificateId: "zerossl-cert-1"
+    });
+  });
+
+  test("skips duplicate ZeroSSL submission when a restarted worker sees PENDING_VALIDATION", async () => {
+    const runJob = buildZeroSslQueue();
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING_VALIDATION
+    });
+
+    await runJob({ caType: CaType.ZEROSSL, isRenewal: false, originalCertificateId: undefined });
+
+    expect(zerosslFns.orderCertificate).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestDAL.transitionToPendingValidation).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestDAL.setPendingMessage).not.toHaveBeenCalled();
+  });
+
+  test("automates CNAME DCV and persists challengeTriggered when dcvRecords are returned", async () => {
+    const runJob = buildZeroSslQueue();
+    const dcvRecords = [
+      {
+        provider: "cloudflare",
+        appConnectionId: "cf-conn-1",
+        hostedZoneId: "cf-zone-1",
+        zoneName: "example.com",
+        fqdn: "_abc.example.com",
+        target: "def.comodoca.com"
+      }
+    ];
+    zerosslFns.orderCertificate.mockResolvedValueOnce({
+      ...zerosslOrderResult,
+      metadata: {
+        zerossl: {
+          ...zerosslOrderResult.metadata.zerossl,
+          dcvRecords,
+          challengeTriggered: false
+        }
+      },
+      dcvRecords
+    });
+    zerosslFns.provisionAndVerifyCnameDcv.mockResolvedValueOnce({
+      recordsWritten: true,
+      challengeTriggered: true
+    });
+
+    await runJob({ caType: CaType.ZEROSSL, isRenewal: false, originalCertificateId: undefined });
+
+    expect(zerosslFns.provisionAndVerifyCnameDcv).toHaveBeenCalledWith(
+      expect.objectContaining({
+        caId: CA_ID,
+        certificateId: "zerossl-cert-1",
+        records: dcvRecords
+      })
+    );
+    expect(runJob.certificateRequestDAL.updateMetadataIfPending).toHaveBeenCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      expect.stringContaining('"challengeTriggered":true')
+    );
+    expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenLastCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      expect.stringContaining("DNS CNAME validation triggered")
+    );
+  });
+
+  test("strips stale dcvRecords and falls back to manual pending message when automated CNAME creation fails", async () => {
+    const runJob = buildZeroSslQueue();
+    const dcvRecords = [
+      {
+        provider: "cloudflare",
+        appConnectionId: "cf-conn-1",
+        hostedZoneId: "cf-zone-1",
+        zoneName: "example.com",
+        fqdn: "_abc.example.com",
+        target: "def.comodoca.com"
+      }
+    ];
+    zerosslFns.orderCertificate.mockResolvedValueOnce({
+      ...zerosslOrderResult,
+      metadata: {
+        zerossl: {
+          ...zerosslOrderResult.metadata.zerossl,
+          dcvRecords
+        }
+      },
+      dcvRecords
+    });
+    zerosslFns.provisionAndVerifyCnameDcv.mockResolvedValueOnce({
+      recordsWritten: false,
+      challengeTriggered: false,
+      error: "Cloudflare 403 Forbidden"
+    });
+
+    await runJob({ caType: CaType.ZEROSSL, isRenewal: false, originalCertificateId: undefined });
+
+    expect(runJob.certificateRequestDAL.updateMetadataIfPending).toHaveBeenCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      expect.not.stringContaining("dcvRecords")
+    );
+    expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenLastCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      expect.stringContaining("Cloudflare 403 Forbidden")
+    );
+  });
+
+  test("does not mark placed ZeroSSL order FAILED when post-transition DCV setup throws", async () => {
+    const runJob = buildZeroSslQueue();
+    const dcvRecords = [
+      {
+        provider: "cloudflare",
+        appConnectionId: "cf-conn-1",
+        hostedZoneId: "cf-zone-1",
+        zoneName: "example.com",
+        fqdn: "_abc.example.com",
+        target: "def.comodoca.com"
+      }
+    ];
+    zerosslFns.orderCertificate.mockResolvedValueOnce({
+      ...zerosslOrderResult,
+      metadata: {
+        zerossl: {
+          ...zerosslOrderResult.metadata.zerossl,
+          dcvRecords
+        }
+      },
+      dcvRecords
+    });
+    zerosslFns.provisionAndVerifyCnameDcv.mockRejectedValueOnce(new Error("transient KMS outage"));
+
+    await expect(
+      runJob({ caType: CaType.ZEROSSL, isRenewal: false, originalCertificateId: undefined })
+    ).resolves.toBeUndefined();
+
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenLastCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      zerosslOrderResult.pendingMessage
+    );
   });
 });

@@ -20,6 +20,7 @@ const useV4RolloutFor = (org: RolloutOrg | undefined) => {
   return {
     isInRollout,
     exposure,
+    isExposed: exposure !== undefined,
     isProminent: exposure !== undefined && !hasV4Preference(),
     rolloutBucket: rolloutOrgId ? v4RolloutBucket(rolloutOrgId) : undefined,
     rolloutPercentage: percentage

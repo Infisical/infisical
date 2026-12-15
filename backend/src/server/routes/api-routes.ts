@@ -1,23 +1,32 @@
 import { monitorEventLoopDelay } from "perf_hooks";
 import { z } from "zod";
 
-import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
+import {
+  registerBillingRouter,
+  registerIacExecutorRouter,
+  registerIacRouter,
+  registerIacWebhookRouter,
+  registerOrgPlanRouter,
+  TDomains
+} from "@app/domains/domains";
+import { registerAlertingRouter, registerAlertSlackIntegrationRouter } from "@app/domains/platform/alerting/ce/module";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { registerOauthServerMetadataRouter } from "@app/domains/platform/oauth-server/ce/module";
+import { registerWorkflowIntegrationsRouter } from "@app/domains/platform/workflow-integrations/ce/module";
 import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
 import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
 import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
 import { registerV1EERoutes } from "@app/ee/routes/v1";
+import { registerAgentVaultMcpOauthServerMetadataRouter } from "@app/ee/routes/v1/agent-vault-routers/agent-vault-mcp-oauth-router";
 import { registerV2EERoutes } from "@app/ee/routes/v2";
-import { registerV3EERoutes } from "@app/ee/routes/v3";
 import { ApiDocsTags } from "@app/lib/api-docs";
+import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
-import { registerOauthServerMetadataRouter } from "@app/server/routes/v1/oauth-router";
-import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/services/oauth-client/oauth-client-fns";
 
 import { registerV1Routes } from "./v1";
 import { registerV2Routes } from "./v2";
@@ -102,9 +111,24 @@ export const registerApiRoutes = async (
   if (isApiRunModeEnabled) {
     // register special routes
     await server.register(registerCertificateEstRouter, { prefix: "/.well-known/est" });
-    await server.register(registerOauthServerMetadataRouter, { prefix: "/.well-known/oauth-authorization-server" });
-    await server.register(registerMcpResourceMetadataRouter, { prefix: MCP_RESOURCE_METADATA_PATH });
-    await server.register(registerMcpRouter, { prefix: MCP_ENDPOINT_PATH });
+    await server.register(registerOauthServerMetadataRouter, {
+      prefix: "/.well-known/oauth-authorization-server",
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+    });
+    await server.register(registerAgentVaultMcpOauthServerMetadataRouter, {
+      prefix: "/.well-known/oauth-authorization-server",
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+    });
+    await server.register(registerMcpResourceMetadataRouter, {
+      prefix: MCP_RESOURCE_METADATA_PATH,
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+    });
+    await server.register(registerMcpRouter, {
+      prefix: MCP_ENDPOINT_PATH,
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+      mcpAccessService: domains.oauthServer.mcpAccessService,
+      sessionService: domains.userAccounts.sessionService
+    });
     await server.register(registerPkiScepRouter, { prefix: "/scep" });
     await server.register(registerMicrosoftAutoenrollmentRouter);
 
@@ -133,7 +157,60 @@ export const registerApiRoutes = async (
           },
           { prefix: "/notifications" }
         );
-        await v1Server.register(registerV1EERoutes);
+        await v1Server.register(
+          async (workflowIntegrationsServer: FastifyZodProvider) => {
+            await registerWorkflowIntegrationsRouter(workflowIntegrationsServer, {
+              workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
+              slackIntegrationService: domains.workflowIntegrations.slackIntegrationService,
+              microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
+              slackInteractionService: domains.workflowIntegrations.slackInteractionService,
+              auditLogRecorderService: domains.auditLog.auditLogRecorderService
+            });
+          },
+          { prefix: "/workflow-integrations" }
+        );
+        await v1Server.register(
+          async (alertsServer: FastifyZodProvider) => {
+            await registerAlertingRouter(alertsServer, {
+              alertService: domains.alerting.alertService,
+              alertChannelTestService: domains.alerting.alertChannelTestService,
+              auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+              telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+            });
+          },
+          { prefix: "/alerts" }
+        );
+        await v1Server.register(
+          async (slackServer: FastifyZodProvider) => {
+            await registerAlertSlackIntegrationRouter(slackServer, { alertService: domains.alerting.alertService });
+          },
+          { prefix: "/workflow-integrations/slack" }
+        );
+        await v1Server.register(
+          async (iacServer: FastifyZodProvider) => {
+            const iacServices = {
+              ...domains.iacManagement,
+              auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+              // Legacy services exist only on a running server, so this resolves per request, not at registration.
+              get iacIntegrations() {
+                return server.services.iacIntegrations;
+              }
+            };
+            await iacServer.register(async (scope: FastifyZodProvider) => registerIacRouter(scope, iacServices), {
+              prefix: "/projects"
+            });
+            await iacServer.register(
+              async (scope: FastifyZodProvider) => registerIacExecutorRouter(scope, iacServices),
+              { prefix: "/executor" }
+            );
+            await iacServer.register(
+              async (scope: FastifyZodProvider) => registerIacWebhookRouter(scope, iacServices),
+              { prefix: "/webhooks" }
+            );
+          },
+          { prefix: "/iac" }
+        );
+        await v1Server.register(registerV1EERoutes, { domains });
         await v1Server.register(registerV1Routes, { domains });
       },
       { prefix: "/api/v1" }
@@ -147,8 +224,7 @@ export const registerApiRoutes = async (
     );
     await server.register(
       async (v3Server) => {
-        await v3Server.register(registerV3EERoutes);
-        await v3Server.register(registerV3Routes);
+        await v3Server.register(registerV3Routes, { domains });
       },
       { prefix: "/api/v3" }
     );

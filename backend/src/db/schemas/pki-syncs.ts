@@ -40,7 +40,8 @@ export const PkiSyncsSchema = z.object({
   lastHealthCheckRanAt: z.date().nullable().optional(),
   lastHealthCheckStatus: z.string().nullable().optional(),
   lastHealthCheckMessage: z.string().nullable().optional(),
-  filters: z.unknown().nullable().optional()
+  filters: z.unknown().nullable().optional(),
+  destinationState: z.unknown().nullable().optional()
 });
 
 export type TPkiSyncs = z.infer<typeof PkiSyncsSchema>;

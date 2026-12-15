@@ -29,7 +29,7 @@ Infisical Certificate Management manages the lifecycle of X.509 certificates for
     Sign binaries, container images, and firmware using keys managed within Infisical.
   </Card>
   <Card title="Get alerts before certificates expire" icon="bell" href="/documentation/platform/pki/applications/alerting/overview">
-    Send alerts through Slack, PagerDuty, or webhooks when a certificate approaches its expiration date.
+    Send alerts through Slack, Microsoft Teams, PagerDuty, or webhooks when a certificate approaches its expiration date.
   </Card>
 </CardGroup>
 
@@ -49,6 +49,6 @@ Infisical Certificate Management supports three stages of the certificate lifecy
 
 - **Issuance.** Certificates can be issued from private [CA hierarchies](/documentation/platform/pki/ca/overview) managed within Infisical, or from external providers such as DigiCert, AWS Private CA, and Let's Encrypt. Requests can be submitted through the API or through the [ACME](/documentation/platform/pki/applications/enrollment-methods/acme), [EST](/documentation/platform/pki/applications/enrollment-methods/est), [SCEP](/documentation/platform/pki/applications/enrollment-methods/scep), and [Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment) enrollment methods.
 - **Delivery.** Certificates can be [synchronized](/documentation/platform/pki/applications/certificate-syncs/overview) to destinations such as AWS ACM, Azure Key Vault, and Cloudflare. The [discovery](/documentation/platform/pki/discovery/overview) feature scans infrastructure to identify certificates that were issued outside of Infisical so they can be added to the inventory.
-- **Renewal and alerting.** Certificates can be renewed automatically before they expire, and [alerts](/documentation/platform/pki/applications/alerting/overview) can be sent through Slack, PagerDuty, or webhooks when a certificate requires attention. [Approval workflows](/documentation/platform/pki/applications/approvals) can be configured so that certain certificates require review before they're issued.
+- **Renewal and alerting.** Certificates can be renewed automatically before they expire, and [alerts](/documentation/platform/pki/applications/alerting/overview) can be sent through Slack, Microsoft Teams, PagerDuty, or webhooks when a certificate requires attention. [Approval workflows](/documentation/platform/pki/applications/approvals) can be configured so that certain certificates require review before they're issued.
 
 [Code signing](/documentation/platform/pki/code-signing/overview) is available for signing binaries, container images, and firmware. Signing operations use centrally managed keys and can be gated by approval workflows. Infisical also supports PKCS#11 integration for use with existing signing tools.

@@ -141,6 +141,10 @@ import { FlyioConnectionListItemSchema, SanitizedFlyioConnectionSchema } from "@
 import { GcpConnectionListItemSchema, SanitizedGcpConnectionSchema } from "@app/services/app-connection/gcp";
 import { GitHubConnectionListItemSchema, SanitizedGitHubConnectionSchema } from "@app/services/app-connection/github";
 import {
+  GitHubIacConnectionListItemSchema,
+  SanitizedGitHubIacConnectionSchema
+} from "@app/services/app-connection/github-iac";
+import {
   GitHubRadarConnectionListItemSchema,
   SanitizedGitHubRadarConnectionSchema
 } from "@app/services/app-connection/github-radar";
@@ -336,12 +340,17 @@ import {
   WinRMConnectionListItemSchema
 } from "@app/services/app-connection/winrm/winrm-connection-schemas";
 import { SanitizedZabbixConnectionSchema, ZabbixConnectionListItemSchema } from "@app/services/app-connection/zabbix";
+import {
+  SanitizedZeroSslConnectionSchema,
+  ZeroSslConnectionListItemSchema
+} from "@app/services/app-connection/zerossl";
 
 // can't use discriminated due to multiple schemas for certain apps
 const SanitizedAppConnectionSchema = z.union([
   ...SanitizedAwsConnectionSchema.options,
   ...SanitizedGitHubConnectionSchema.options,
   ...SanitizedGitHubRadarConnectionSchema.options,
+  ...SanitizedGitHubIacConnectionSchema.options,
   ...SanitizedGcpConnectionSchema.options,
   ...SanitizedAzureKeyVaultConnectionSchema.options,
   ...SanitizedAzureAppConfigurationConnectionSchema.options,
@@ -413,6 +422,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedOnaConnectionSchema.options,
   ...SanitizedDigiCertConnectionSchema.options,
   ...SanitizedGoDaddyConnectionSchema.options,
+  ...SanitizedZeroSslConnectionSchema.options,
   ...SanitizedTravisCIConnectionSchema.options,
   ...SanitizedSalesforceConnectionSchema.options,
   ...SanitizedSnowflakeConnectionSchema.options,
@@ -450,6 +460,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   AwsConnectionListItemSchema,
   GitHubConnectionListItemSchema,
   GitHubRadarConnectionListItemSchema,
+  GitHubIacConnectionListItemSchema,
   GcpConnectionListItemSchema,
   AzureKeyVaultConnectionListItemSchema,
   AzureAppConfigurationConnectionListItemSchema,
@@ -521,6 +532,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   OnaConnectionListItemSchema,
   DigiCertConnectionListItemSchema,
   GoDaddyConnectionListItemSchema,
+  ZeroSslConnectionListItemSchema,
   TravisCIConnectionListItemSchema,
   SalesforceConnectionListItemSchema,
   SnowflakeConnectionListItemSchema,

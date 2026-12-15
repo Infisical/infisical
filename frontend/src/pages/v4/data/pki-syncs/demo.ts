@@ -5,7 +5,8 @@ import {
   CertificateSyncStatus,
   PkiSync,
   PkiSyncExportFormat,
-  PkiSyncStatus
+  PkiSyncStatus,
+  WindowsCertificateStoreName
 } from "@app/hooks/api/pkiSyncs/enums";
 import type {
   TPkiSync,
@@ -98,6 +99,13 @@ const syncOptions = createFixtureStore<TPkiSyncOption[]>([
     canRunHealthCheckCommand: true,
     defaultCertificateNameSchema: "{{commonName}}",
     unsupportedExportFormats: [PkiSyncExportFormat.Jks]
+  }),
+  option(PkiSync.WindowsCertificateStore, "Windows Server Certificate Store", {
+    canRunPostSyncCommand: true,
+    canRunHealthCheckCommand: true,
+    defaultCertificateNameSchema: "{{commonName}}",
+    maxCertificateNameLength: 200,
+    minCertificateNameLength: 1
   })
 ]);
 
@@ -256,7 +264,8 @@ const SYNC_IDS = {
   gcp: "sync-3b8e1f2a-6c4d-4e9a-b7f0-5d1c2e3a4b65",
   f5: "sync-3b8e1f2a-6c4d-4e9a-b7f0-5d1c2e3a4b66",
   secretsManager: "sync-3b8e1f2a-6c4d-4e9a-b7f0-5d1c2e3a4b67",
-  windows: "sync-3b8e1f2a-6c4d-4e9a-b7f0-5d1c2e3a4b68"
+  windows: "sync-3b8e1f2a-6c4d-4e9a-b7f0-5d1c2e3a4b68",
+  iis: "sync-3b8e1f2a-6c4d-4e9a-b7f0-5d1c2e3a4b69"
 };
 
 export const demoPkiSyncs = createFixtureStore<TPkiSync[]>([
@@ -398,6 +407,37 @@ export const demoPkiSyncs = createFixtureStore<TPkiSync[]>([
         includePrivateKey: true
       } as TPkiSync["syncOptions"]
     }
+  ),
+  sync(
+    SYNC_IDS.iis,
+    PAYMENTS,
+    "iis-checkout-bindings",
+    PkiSync.WindowsCertificateStore,
+    "iis-winrm",
+    { store: WindowsCertificateStoreName.WebHosting },
+    PkiSyncStatus.Succeeded,
+    4,
+    {
+      filters: { certificateOrderIds: ["9a1c3e5f-7b2d-4e6a-8c0f-1d3b5a7c9e02"] },
+      syncOptions: {
+        canImportCertificates: false,
+        canRemoveCertificates: true,
+        certificateNameSchema: "{{commonName}}",
+        allowPrivateKeyExport: false,
+        privateKeyAccess: [{ identity: "IIS APPPOOL\\CheckoutPool" }],
+        iisBindings: [
+          { siteName: "Checkout", ipAddress: "*", port: 443, hostname: "", sni: false },
+          {
+            siteName: "Checkout",
+            ipAddress: "*",
+            port: 443,
+            hostname: "checkout.acme.dev",
+            sni: true
+          }
+        ],
+        postSyncCommand: 'Write-Output "{{commonName}} installed"'
+      } as TPkiSync["syncOptions"]
+    }
   )
 ]);
 
@@ -479,7 +519,8 @@ const syncCertificates = createFixtureStore<TPkiSyncCertificate[]>([
   syncCertificate(SYNC_IDS.gcp, previewPool[2], CertificateSyncStatus.Succeeded, {
     syncMetadata: { isDefault: true }
   }),
-  syncCertificate(SYNC_IDS.windows, previewPool[1], CertificateSyncStatus.Succeeded)
+  syncCertificate(SYNC_IDS.windows, previewPool[1], CertificateSyncStatus.Succeeded),
+  syncCertificate(SYNC_IDS.iis, previewPool[1], CertificateSyncStatus.Succeeded)
 ]);
 
 const previewCertificates = (

@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import FileSaver from "file-saver";
 import { ClipboardListIcon, DownloadIcon, EllipsisIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   CopyButton,
   DropdownMenu,
@@ -115,9 +116,9 @@ export const CaCrlsTable = ({ caId, caName }: Props) => {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
-                        navigator.clipboard.writeText(crlUrl);
+                        await copyToClipboardOrNotify(crlUrl);
                       }}
                     >
                       <ClipboardListIcon />

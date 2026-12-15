@@ -4,10 +4,11 @@ import RE2 from "re2";
 import { TDbClient } from "@app/db";
 import { IdentityAuthMethod, TableName, TAuditLogs } from "@app/db/schemas";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { DatabaseError } from "@app/lib/errors";
+import { DatabaseError, GatewayTimeoutError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
+import { AUDIT_LOG_MATCH_COUNT_CAP, toCappedMatchCount } from "./audit-log-count-fns";
 import { TPamAuditLogScope } from "./audit-log-dal";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
@@ -105,8 +106,10 @@ const isSafeKey = (key: string): boolean => SAFE_KEY_RE.test(key);
 
 export type TClickHouseAuditLogDALFactory = ReturnType<typeof clickhouseAuditLogDALFactory>;
 
+const isClickHouseTimeout = (error: unknown) => error instanceof Error && /timeout/i.test(error.message);
+
 export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient, db: TDbClient, tableName: string) => {
-  const find = async (arg: TClickHouseFindArg): Promise<TAuditLogWithProjectName[]> => {
+  const whereOf = (arg: TClickHouseFindArg) => {
     const conditions: string[] = [];
     const params: Record<string, unknown> = {};
 
@@ -259,7 +262,11 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
       }
     }
 
-    const whereClause = conditions.join(" AND ");
+    return { whereClause: conditions.join(" AND "), params };
+  };
+
+  const find = async (arg: TClickHouseFindArg): Promise<TAuditLogWithProjectName[]> => {
+    const { whereClause, params } = whereOf(arg);
 
     const query = `
       SELECT
@@ -310,6 +317,44 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
       })) as TAuditLogWithProjectName[];
     } catch (error) {
       logger.error(error, "Failed to query audit logs from ClickHouse");
+      throw new DatabaseError({ error });
+    }
+  };
+
+  const countMatches = async (arg: TClickHouseFindArg) => {
+    const { whereClause, params } = whereOf(arg);
+    // No ORDER BY. The cap only needs any matches past the ceiling, and sorting the window
+    // keeps reading after the cap is already full.
+    const query = `
+      SELECT count() AS count
+      FROM (
+        SELECT 1
+        FROM ${tableName}
+        WHERE ${whereClause}
+        LIMIT {matchCap:UInt32}
+      )
+    `;
+
+    try {
+      const result = await clickhouseClient.query({
+        query,
+        query_params: { ...params, matchCap: AUDIT_LOG_MATCH_COUNT_CAP + 1 },
+        clickhouse_settings: {
+          max_execution_time: 10
+        },
+        format: "JSONEachRow"
+      });
+      const rows = await result.json<{ count: string | number }>();
+      const matched = Number(rows[0]?.count ?? 0);
+      return toCappedMatchCount(Number.isFinite(matched) ? matched : 0);
+    } catch (error) {
+      if (isClickHouseTimeout(error)) {
+        throw new GatewayTimeoutError({
+          error,
+          message: "Failed to count audit logs due to timeout. Add more search filters."
+        });
+      }
+      logger.error(error, "Failed to count audit logs from ClickHouse");
       throw new DatabaseError({ error });
     }
   };
@@ -528,6 +573,7 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
 
   return {
     find,
+    countMatches,
     countByDateForOrg,
     countByIdentityAuthMethodForOrg,
     countByDateAndActorForProject,

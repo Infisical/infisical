@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ClipboardCheckIcon, Copy, Info, MoreHorizontal, Trash2 } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -173,8 +173,8 @@ export const ScimTokenModal = ({ popUp, handlePopUpOpen, handlePopUpToggle }: Pr
                         <IconButton
                           variant="outline"
                           aria-label="Copy SCIM URL"
-                          onClick={() => {
-                            navigator.clipboard.writeText(scimUrl);
+                          onClick={async () => {
+                            if (!(await copyToClipboardOrNotify(scimUrl))) return;
                             setScimUrlCopied("copied");
                           }}
                         >
@@ -201,8 +201,8 @@ export const ScimTokenModal = ({ popUp, handlePopUpOpen, handlePopUpToggle }: Pr
                             <IconButton
                               variant="outline"
                               aria-label="Copy SCIM token"
-                              onClick={() => {
-                                navigator.clipboard.writeText(token);
+                              onClick={async () => {
+                                if (!(await copyToClipboardOrNotify(token))) return;
                                 setScimTokenCopied("copied");
                               }}
                             >

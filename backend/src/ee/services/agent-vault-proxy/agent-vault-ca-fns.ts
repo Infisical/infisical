@@ -1,13 +1,13 @@
 import * as x509 from "@peculiar/x509";
 
-import { crypto } from "@app/lib/crypto";
-import { BadRequestError } from "@app/lib/errors";
 import {
   createSerialNumber,
   getNotAfterWithClockSkew,
   getNotBeforeWithClockSkew,
   keyAlgorithmToAlgCfg
-} from "@app/services/certificate-authority/certificate-authority-fns";
+} from "@app/lib/certificates/x509-fns";
+import { crypto } from "@app/lib/crypto";
+import { BadRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 export type TParsedRootCa = {

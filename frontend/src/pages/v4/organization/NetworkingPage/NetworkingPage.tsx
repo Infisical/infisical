@@ -6,6 +6,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgGatewayPermissionActions,
   OrgGatewayPoolPermissionActions,
@@ -113,6 +114,7 @@ export const NetworkingPage = () => {
 
   return (
     <Stack gap={24}>
+      <PageTitle title="Networking" />
       <PageHeader
         scope={scope}
         title="Networking"

@@ -57,7 +57,16 @@ const sessions = createFixtureStore<TokenVersion[]>([
     26,
     170
   ),
-  session("e5a0c3f7-1b84-4d92-a6e3-0c9f8b2d4e65", "192.0.2.180", "cli", 72, 400)
+  session("e5a0c3f7-1b84-4d92-a6e3-0c9f8b2d4e65", "192.0.2.180", "cli", 72, 400),
+  ...Array.from({ length: 11 }, (_, index) =>
+    session(
+      `a4d7e1c0-5f3b-4c2a-8e9d-0000000000${String(index + 10)}`,
+      `192.0.2.${index + 20}`,
+      "cli",
+      96 + index * 24,
+      500 + index * 24
+    )
+  )
 ]);
 
 const totp = createFixtureStore({ isVerified: true });
@@ -105,7 +114,10 @@ export const personalDemo: PersonalAdapter = {
   useOrganizations: () => query([{ id: V4_DEMO_ORG_ID, enforceMfa: false }]),
   useTotpConfiguration: () => query(totp.use()),
   useWebAuthnCredentials: () => query({ fipsEnabled: false, credentials: passkeys.use() }),
-  useSessions: () => query(sessions.use()),
+  useSessions: ({ offset, limit }) => {
+    const all = sessions.use();
+    return query({ sessions: all.slice(offset, offset + limit), totalCount: all.length });
+  },
   getCurrentAuthMethod: () => AuthMethod.EMAIL,
   useRenameUser: fixtureMutation(({ newName }: { newName: string }) => {
     const [firstName, ...rest] = newName.split(" ");

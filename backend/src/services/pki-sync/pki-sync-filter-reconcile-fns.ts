@@ -14,6 +14,7 @@ import { hasAnyPkiSyncFilter } from "./pki-sync-filter-fns";
 import { assertPkiSyncCanHoldCertificateCount, getPkiSyncUnlinkAssertion } from "./pki-sync-fns";
 import {
   TPkiSyncCertificateDiff,
+  TPkiSyncCertificateKeyDeps,
   TPkiSyncCertificateRef,
   TPkiSyncFilters,
   TPkiSyncRemovalOptions,
@@ -116,6 +117,7 @@ export const assertPkiSyncUnlinkAllowed = async (
   pkiSync: TPkiSyncReconcileTarget,
   diff: TPkiSyncCertificateDiff,
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "primaryNode">,
+  certificateKeyDeps: TPkiSyncCertificateKeyDeps,
   removalOptions?: TPkiSyncRemovalOptions
 ) => {
   const assertion = getPkiSyncUnlinkAssertion(pkiSync.destination as PkiSync);
@@ -126,11 +128,13 @@ export const assertPkiSyncUnlinkAllowed = async (
     new Set(diff.toUnlink.map((certificate) => certificate.id)),
     certificateSyncDAL
   );
-  assertion({
+  await assertion({
     pkiSync,
     remainingCertificateCount: diff.matched.length,
+    remainingCertificateIds: diff.matched.map((certificate) => certificate.id),
     unlinkedAtDestinationCount: idsAtDestination.length,
-    removalOptions
+    removalOptions,
+    certificateKeyDeps
   });
 };
 

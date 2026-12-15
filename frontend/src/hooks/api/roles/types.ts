@@ -4,7 +4,9 @@ export enum ProjectMembershipRole {
   Custom = "custom",
   Viewer = "viewer",
   NoAccess = "no-access",
-  KmsCryptographicOperator = "cryptographic-operator"
+  KmsCryptographicOperator = "cryptographic-operator",
+  IacOperator = "iac-operator",
+  IacPlanner = "iac-planner"
 }
 
 export type TGetProjectRolesDTO = {
