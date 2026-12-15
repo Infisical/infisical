@@ -1,6 +1,7 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ProjectPermissionIacStateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IacProjectSettings } from "../../models/iac-project-settings";
@@ -9,13 +10,13 @@ import { IacStateSummary, TIacStateOutput, TIacStateResource } from "../../model
 import { IacStateVersion } from "../../models/iac-state-version";
 import {
   iacProjectLock,
-  TIacCipher,
   TIacClock,
   TIacStateVersionStore,
   TIacStores,
   TIacVariableStore,
   TIacProjectSettingsStore
 } from "../dependencies";
+import { decryptWithProjectKey, encryptWithProjectKey } from "../helpers/project-cipher";
 import { collectSensitiveVariableValues } from "../helpers/sensitive-values";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
@@ -49,7 +50,7 @@ export class IacStateService implements TIacStateService {
     private readonly variableStore: TIacVariableStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly permissionService: TIacPermissionService,
-    private readonly cipher: TIacCipher,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly clock: TIacClock
   ) {}
 
@@ -82,11 +83,11 @@ export class IacStateService implements TIacStateService {
   async importState({ actor, projectId, state }: TProjectInput & { state: Buffer }) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacStateActions.Import, subject: ProjectPermissionSub.IacState });
-    const secrets = await collectSensitiveVariableValues(this.variableStore, this.cipher, projectId);
+    const secrets = await collectSensitiveVariableValues(this.variableStore, this.kmsDataKeyService, projectId);
     const document = IacStateDocument.readForStorage(state, { importing: true, secrets });
     const [encryptedState, encryptedSummary] = await Promise.all([
-      this.cipher.encrypt(projectId, state),
-      this.cipher.encrypt(projectId, document.summary.serialize())
+      encryptWithProjectKey(this.kmsDataKeyService, projectId, state),
+      encryptWithProjectKey(this.kmsDataKeyService, projectId, document.summary.serialize())
     ]);
 
     return this.transactionRunner.run(async ({ stores }) => {
@@ -132,7 +133,7 @@ export class IacStateService implements TIacStateService {
     if (!version || !encrypted) {
       throw new EntityNotFoundError({ message: `State version '${stateVersionId}' not found` });
     }
-    return { version, state: await this.cipher.decrypt(projectId, encrypted) };
+    return { version, state: await decryptWithProjectKey(this.kmsDataKeyService, projectId, encrypted) };
   }
 
   private async summarize(projectId: string, stateVersionId: string): Promise<TIacStateSummary> {
@@ -142,8 +143,10 @@ export class IacStateService implements TIacStateService {
       throw new EntityNotFoundError({ message: `State version '${stateVersionId}' not found` });
     }
     const [summary, sensitiveValues] = await Promise.all([
-      this.cipher.decrypt(projectId, encryptedSummary).then((raw) => IacStateSummary.parse(raw)),
-      collectSensitiveVariableValues(this.variableStore, this.cipher, projectId)
+      decryptWithProjectKey(this.kmsDataKeyService, projectId, encryptedSummary).then((raw) =>
+        IacStateSummary.parse(raw)
+      ),
+      collectSensitiveVariableValues(this.variableStore, this.kmsDataKeyService, projectId)
     ]);
     return {
       version,

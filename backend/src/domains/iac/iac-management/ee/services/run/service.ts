@@ -7,6 +7,7 @@ import {
   StateConflictError
 } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ProjectPermissionIacRunActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IacPlanReview, TIacReviewableOutputChange, TIacReviewableResourceChange } from "../../models/iac-plan-review";
@@ -14,7 +15,8 @@ import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
 import { IacVcsProvider } from "../../models/iac-vcs-connection";
-import { TIacCipher, TIacClock, TIacRunJobStore, TIacRunLogStore, TIacRunStore, TIacStores } from "../dependencies";
+import { TIacClock, TIacRunJobStore, TIacRunLogStore, TIacRunStore, TIacStores } from "../dependencies";
+import { decryptManyWithProjectKey, decryptWithProjectKey } from "../helpers/project-cipher";
 import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
@@ -106,7 +108,7 @@ export class IacRunService implements TIacRunService {
     private readonly runLogStore: TIacRunLogStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly permissionService: TIacPermissionService,
-    private readonly cipher: TIacCipher,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly clock: TIacClock
   ) {}
 
@@ -331,7 +333,8 @@ export class IacRunService implements TIacRunService {
   async getLogs({ actor, projectId, runId, cursor }: TRunInput & { cursor: string | null }): Promise<TIacRunLogs> {
     const { run } = await this.getRun({ actor, projectId, runId });
     const chunks = await this.runLogStore.listByRunId({ runId, afterId: cursor, limit: MAX_LOG_CHUNKS_PER_READ });
-    const parts = await this.cipher.decryptMany(
+    const parts = await decryptManyWithProjectKey(
+      this.kmsDataKeyService,
       projectId,
       chunks.map((chunk) => chunk.encryptedChunk)
     );
@@ -347,7 +350,7 @@ export class IacRunService implements TIacRunService {
     await this.getRun({ actor, projectId, runId });
     const encryptedReview = await this.runStore.findPlanReview(runId);
     if (!encryptedReview) return null;
-    const review = IacPlanReview.parse(await this.cipher.decrypt(projectId, encryptedReview));
+    const review = IacPlanReview.parse(await decryptWithProjectKey(this.kmsDataKeyService, projectId, encryptedReview));
     return {
       resourceChanges: review.resourceChanges,
       resourceChangesOmitted: review.resourceChangesOmitted,

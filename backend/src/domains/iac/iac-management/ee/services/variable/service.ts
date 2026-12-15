@@ -1,10 +1,12 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, QuotaExceededError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ProjectPermissionIacVariableActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IAC_VARIABLE_MAX_VALUE_BYTES, IacVariable, IacVariableCategory } from "../../models/iac-variable";
-import { iacVariablesLock, TIacCipher, TIacClock, TIacStores, TIacVariableStore } from "../dependencies";
+import { iacVariablesLock, TIacClock, TIacStores, TIacVariableStore } from "../dependencies";
+import { decryptWithProjectKey, encryptWithProjectKey } from "../helpers/project-cipher";
 import { TIacPermissionService } from "../permission/service";
 
 const MAX_VARIABLES_PER_PROJECT = 1000;
@@ -67,7 +69,7 @@ export class IacVariableService implements TIacVariableService {
     private readonly variableStore: TIacVariableStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly permissionService: TIacPermissionService,
-    private readonly cipher: TIacCipher,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly clock: TIacClock
   ) {}
 
@@ -93,7 +95,7 @@ export class IacVariableService implements TIacVariableService {
       ...attributes
     });
     variable.update({
-      encryptedValue: await this.cipher.encrypt(projectId, Buffer.from(value, "utf8")),
+      encryptedValue: await encryptWithProjectKey(this.kmsDataKeyService, projectId, Buffer.from(value, "utf8")),
       now: this.clock.now()
     });
 
@@ -142,7 +144,9 @@ export class IacVariableService implements TIacVariableService {
     }
     if (value !== undefined) assertValueSize(value);
     const encryptedValue =
-      value === undefined ? undefined : await this.cipher.encrypt(projectId, Buffer.from(value, "utf8"));
+      value === undefined
+        ? undefined
+        : await encryptWithProjectKey(this.kmsDataKeyService, projectId, Buffer.from(value, "utf8"));
 
     const variable = await this.transactionRunner.run(async ({ stores }) => {
       // Also orders this read after any concurrent change to the variable's category.
@@ -190,7 +194,7 @@ export class IacVariableService implements TIacVariableService {
 
   private async view(variable: IacVariable, canRead: boolean): Promise<TIacVariableView> {
     if (variable.isSensitive || !canRead) return { variable, value: null };
-    const value = await this.cipher.decrypt(variable.projectId, variable.encryptedValue);
+    const value = await decryptWithProjectKey(this.kmsDataKeyService, variable.projectId, variable.encryptedValue);
     return { variable, value: value.toString("utf8") };
   }
 }

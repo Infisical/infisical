@@ -129,11 +129,4 @@ export type TIacStores = {
   locks: TStoreLocks;
 };
 
-// Encrypts with the project's key. Never called inside a transaction.
-export type TIacCipher = {
-  encrypt(projectId: string, plainText: Buffer): Promise<Buffer>;
-  decrypt(projectId: string, cipherText: Buffer): Promise<Buffer>;
-  decryptMany(projectId: string, cipherTexts: Buffer[]): Promise<Buffer[]>;
-};
-
 export type TIacClock = { now(): Date };

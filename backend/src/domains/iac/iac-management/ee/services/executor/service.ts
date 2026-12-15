@@ -1,6 +1,7 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 
 import { IAC_PLAN_MAX_BYTES, IacPlanDocument } from "../../models/iac-plan-document";
 import { IacPlanReview } from "../../models/iac-plan-review";
@@ -11,7 +12,6 @@ import { IacStateDocument } from "../../models/iac-state-document";
 import { IacStateVersion } from "../../models/iac-state-version";
 import { IacVariableCategory } from "../../models/iac-variable";
 import {
-  TIacCipher,
   TIacClock,
   TIacExecutorScope,
   TIacRunJobStore,
@@ -21,6 +21,7 @@ import {
   TIacVariableStore,
   TIacProjectSettingsStore
 } from "../dependencies";
+import { decryptManyWithProjectKey, decryptWithProjectKey, encryptWithProjectKey } from "../helpers/project-cipher";
 import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
 import { collectSensitiveVariableValues } from "../helpers/sensitive-values";
 
@@ -97,7 +98,7 @@ export class IacExecutorService implements TIacExecutorService {
     private readonly variableStore: TIacVariableStore,
     private readonly stateVersionStore: TIacStateVersionStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
-    private readonly cipher: TIacCipher,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly clock: TIacClock
   ) {}
 
@@ -182,7 +183,7 @@ export class IacExecutorService implements TIacExecutorService {
       if (stored < MAX_JOB_LOG_BYTES) {
         const isLast = stored + chunk.length >= MAX_JOB_LOG_BYTES;
         const kept = isLast ? Buffer.concat([chunk, Buffer.from(LOG_LIMIT_NOTICE)]) : chunk;
-        const encrypted = await this.cipher.encrypt(job.projectId, kept);
+        const encrypted = await encryptWithProjectKey(this.kmsDataKeyService, job.projectId, kept);
         await this.transactionRunner.run(({ stores }) => stores.runLogStore.append(job.id, encrypted));
       }
     }
@@ -204,7 +205,8 @@ export class IacExecutorService implements TIacExecutorService {
   async getVariables(token: string): Promise<TIacJobVariable[]> {
     const job = await this.authenticate(token);
     const variables = await this.variableStore.listByProjectId(job.projectId, FRESH);
-    const values = await this.cipher.decryptMany(
+    const values = await decryptManyWithProjectKey(
+      this.kmsDataKeyService,
       job.projectId,
       variables.map((variable) => variable.encryptedValue)
     );
@@ -229,13 +231,18 @@ export class IacExecutorService implements TIacExecutorService {
     }
     // Decrypting runs before the transaction. The plan is parsed, checked and reduced to its review with no await in
     // between, so the parsed plan is garbage before the next await and only the small review is held from here on.
-    const sensitiveValues = await collectSensitiveVariableValues(this.variableStore, this.cipher, job.projectId, FRESH);
+    const sensitiveValues = await collectSensitiveVariableValues(
+      this.variableStore,
+      this.kmsDataKeyService,
+      job.projectId,
+      FRESH
+    );
     const plan = IacPlanDocument.parse(planJson);
     plan.assertWithinStateLimit();
     const review = plan.review(sensitiveValues).serialize();
     const [encryptedPlanFile, encryptedPlanReview] = await Promise.all([
-      this.cipher.encrypt(job.projectId, planFile),
-      this.cipher.encrypt(job.projectId, review)
+      encryptWithProjectKey(this.kmsDataKeyService, job.projectId, planFile),
+      encryptWithProjectKey(this.kmsDataKeyService, job.projectId, review)
     ]);
     const { jobId, secret } = IacExecutorService.parse(token);
     await this.transactionRunner.run(async ({ stores }) => {
@@ -256,7 +263,7 @@ export class IacExecutorService implements TIacExecutorService {
     }
     const plan = await this.runStore.findPlan(job.runId, FRESH);
     if (!plan) throw new StateConflictError({ message: "This run has no saved plan" });
-    return this.cipher.decrypt(job.projectId, plan.encryptedPlanFile);
+    return decryptWithProjectKey(this.kmsDataKeyService, job.projectId, plan.encryptedPlanFile);
   }
 
   async reportResult(token: string, result: TIacJobResult): Promise<IacRun> {
@@ -265,7 +272,7 @@ export class IacExecutorService implements TIacExecutorService {
     const encryptedReview =
       peek.type === IacRunJobType.Plan ? await this.runStore.findPlanReview(peek.runId, FRESH) : null;
     const planReview = encryptedReview
-      ? IacPlanReview.parse(await this.cipher.decrypt(peek.projectId, encryptedReview))
+      ? IacPlanReview.parse(await decryptWithProjectKey(this.kmsDataKeyService, peek.projectId, encryptedReview))
       : null;
 
     return this.transactionRunner.run(async ({ stores }) => {
@@ -343,18 +350,23 @@ export class IacExecutorService implements TIacExecutorService {
     const projectSettings = await this.projectSettingsStore.findByProjectId(job.projectId, FRESH);
     if (!projectSettings?.currentStateVersionId) return null;
     const encrypted = await this.stateVersionStore.findEncryptedState(projectSettings.currentStateVersionId, FRESH);
-    return encrypted ? this.cipher.decrypt(job.projectId, encrypted) : null;
+    return encrypted ? decryptWithProjectKey(this.kmsDataKeyService, job.projectId, encrypted) : null;
   }
 
   async writeState(token: string, { state, engineLockId }: { state: Buffer; engineLockId: string | null }) {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
     IacExecutorService.assertMayWriteState(peek);
-    const secrets = await collectSensitiveVariableValues(this.variableStore, this.cipher, peek.projectId, FRESH);
+    const secrets = await collectSensitiveVariableValues(
+      this.variableStore,
+      this.kmsDataKeyService,
+      peek.projectId,
+      FRESH
+    );
     const document = IacStateDocument.readForStorage(state, { importing: false, secrets });
     const [encryptedState, encryptedSummary] = await Promise.all([
-      this.cipher.encrypt(peek.projectId, state),
-      this.cipher.encrypt(peek.projectId, document.summary.serialize())
+      encryptWithProjectKey(this.kmsDataKeyService, peek.projectId, state),
+      encryptWithProjectKey(this.kmsDataKeyService, peek.projectId, document.summary.serialize())
     ]);
 
     await this.transactionRunner.run(async ({ stores }) => {

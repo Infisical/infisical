@@ -11,7 +11,6 @@ import { IacRunStore } from "./data-access/iac-run-store";
 import { IacStateVersionStore } from "./data-access/iac-state-version-store";
 import { IacVariableStore } from "./data-access/iac-variable-store";
 import { IacVcsConnectionStore } from "./data-access/iac-vcs-connection-store";
-import { KmsIacCipher } from "./data-access/kms-iac-cipher";
 import { TIacStores } from "./services/dependencies";
 import { IacExecutorService, TIacExecutorService } from "./services/executor/service";
 import { IacGatewayUsageProvider } from "./services/gateway-usage/provider";
@@ -95,7 +94,6 @@ export class IacManagementEeModule {
         locks
       };
     });
-    const cipher = new KmsIacCipher(kmsDataKeyService);
     const clock = { now: () => new Date() };
 
     this.iacPermissionService = new IacPermissionService(projectPermissionService);
@@ -109,7 +107,7 @@ export class IacManagementEeModule {
       variableStore,
       transactionRunner,
       this.iacPermissionService,
-      cipher,
+      kmsDataKeyService,
       clock
     );
     this.iacRunService = new IacRunService(
@@ -118,7 +116,7 @@ export class IacManagementEeModule {
       runLogStore,
       transactionRunner,
       this.iacPermissionService,
-      cipher,
+      kmsDataKeyService,
       clock
     );
     this.iacStateService = new IacStateService(
@@ -127,7 +125,7 @@ export class IacManagementEeModule {
       variableStore,
       transactionRunner,
       this.iacPermissionService,
-      cipher,
+      kmsDataKeyService,
       clock
     );
     this.iacExecutorService = new IacExecutorService(
@@ -137,7 +135,7 @@ export class IacManagementEeModule {
       variableStore,
       stateVersionStore,
       transactionRunner,
-      cipher,
+      kmsDataKeyService,
       clock
     );
     this.gatewayUsageProvider = new IacGatewayUsageProvider(projectSettingsStore, projectsService);

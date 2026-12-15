@@ -1,6 +1,8 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 
-import { TIacCipher, TIacVariableStore } from "../dependencies";
+import { TIacVariableStore } from "../dependencies";
+import { decryptManyWithProjectKey } from "./project-cipher";
 
 // Below this, a value is too short to mask without turning common text into redactions. Matches the gateway run-log
 // masker's threshold so the plan and state summaries hide exactly the values the log does.
@@ -28,7 +30,7 @@ const secretsFromValue = (value: string, isHcl: boolean): string[] => {
 // value that contains another is replaced whole. Decrypts, so call it before opening a transaction.
 export const collectSensitiveVariableValues = async (
   variableStore: TIacVariableStore,
-  cipher: TIacCipher,
+  kmsDataKeyService: TKmsDataKeyService,
   projectId: string,
   options?: TReadOptions
 ): Promise<string[]> => {
@@ -36,7 +38,8 @@ export const collectSensitiveVariableValues = async (
     (variable) => variable.isSensitive
   );
   const values = (
-    await cipher.decryptMany(
+    await decryptManyWithProjectKey(
+      kmsDataKeyService,
       projectId,
       variables.map((variable) => variable.encryptedValue)
     )
