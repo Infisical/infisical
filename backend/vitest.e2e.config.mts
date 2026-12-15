@@ -130,7 +130,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@app": path.resolve(__dirname, "./src")
+      "@app": path.resolve(__dirname, "./src"),
+      "e2e-test": path.resolve(__dirname, "./e2e-test")
     }
   }
 });
