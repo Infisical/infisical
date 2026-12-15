@@ -109,6 +109,8 @@ export const InternalInstallForm = ({
     projectId,
     status: CaStatus.ACTIVE
   });
+  const { data: editableCas = [] } = adapter.useEditableCas();
+  const editableCaIds = new Set(editableCas.map((entry) => entry.id));
   const generate = adapter.useGenerateCaCertificate();
   const isCompositeCa = Boolean(
     ca?.type === CaType.INTERNAL && isCompositeAlgorithm(ca.configuration.keyAlgorithm)
@@ -118,6 +120,7 @@ export const InternalInstallForm = ({
       entry.id !== caId &&
       entry.status === CaStatus.ACTIVE &&
       entry.maxPathLength &&
+      editableCaIds.has(entry.id) &&
       (!isCompositeCa || isCompositeAlgorithm(entry.keyAlgorithm))
   );
   const [parentCaId, setParentCaId] = useState("");

@@ -17,6 +17,12 @@ import {
   useGetCertificateProfileById,
   useListCertificateProfiles
 } from "@app/hooks/api/certificateProfiles/queries";
+import {
+  useGetPkiResourceAccess,
+  useGrantPkiResourceAccess,
+  useRevokePkiResourceAccess,
+  useUpdatePkiResourceAccess
+} from "@app/hooks/api/pkiResourceAccess";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
 
 import type { PkiPoliciesAdapter } from "./contract";
@@ -34,5 +40,9 @@ export const pkiPoliciesLive: PkiPoliciesAdapter = {
   useDeleteProfile: useDeleteCertificateProfile,
   useAzureAdcsTemplates: useGetAzureAdcsTemplates,
   useAdcsTemplates: useGetAdcsTemplates,
-  useSubscription: (orgId) => useGetOrgSubscription({ orgID: orgId })
+  useSubscription: (orgId) => useGetOrgSubscription({ orgID: orgId }),
+  useResourceAccess: useGetPkiResourceAccess,
+  useGrantResourceAccess: useGrantPkiResourceAccess,
+  useUpdateResourceAccess: useUpdatePkiResourceAccess,
+  useRevokeResourceAccess: useRevokePkiResourceAccess
 };

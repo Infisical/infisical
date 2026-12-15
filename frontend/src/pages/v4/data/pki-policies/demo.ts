@@ -12,6 +12,11 @@ import {
   type TCertificateProfile,
   type TCertificateProfileWithDetails
 } from "@app/hooks/api/certificateProfiles/types";
+import {
+  PkiResourceMemberKind,
+  PkiResourceRole,
+  type TPkiResourceAccessGrant
+} from "@app/hooks/api/pkiResourceAccess/types";
 import type { SubscriptionPlan } from "@app/hooks/api/types";
 
 import { demoCreatedCas } from "../certificate-authorities/demo";
@@ -28,6 +33,9 @@ const stamp = (created: number, updated = created) => ({
   updatedAt: daysAgo(updated)
 });
 const ok = <T>(data: T) => ({ data, isPending: false, error: null });
+
+const demoResourceGrants = createFixtureStore<Record<string, TPkiResourceAccessGrant[]>>({});
+const grantStoreKey = (resourceType: string, resourceId: string) => `${resourceType}:${resourceId}`;
 
 const policies = createFixtureStore<TCertificatePolicy[]>([
   {
@@ -307,5 +315,92 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
         { id: "Machine", name: "Machine" }
       ]
     }),
-  useSubscription: () => ok({ pkiPqc: true, pkiApprovals: true } as SubscriptionPlan)
+  useSubscription: () => ok({ pkiPqc: true, pkiApprovals: true } as SubscriptionPlan),
+  useResourceAccess: ({ resourceType, resourceId }) => {
+    const all = demoResourceGrants.use();
+    const key = grantStoreKey(resourceType, resourceId);
+    const grants = all[key] ?? [
+      {
+        id: "demo-owner-1",
+        actorType: PkiResourceMemberKind.User,
+        actorId: "demo-user-1",
+        role: PkiResourceRole.FullAccess,
+        isTemporary: false,
+        temporaryMode: null,
+        temporaryRange: null,
+        temporaryAccessStartTime: null,
+        temporaryAccessEndTime: null,
+        details: { name: "Alex Admin", email: "alex@acme.internal", username: "alex" },
+        createdAt: daysAgo(30),
+        updatedAt: daysAgo(30)
+      }
+    ];
+    return ok({
+      fullAccessCount: grants.filter((g) => g.role === PkiResourceRole.FullAccess).length,
+      editCount: grants.filter((g) => g.role === PkiResourceRole.Edit).length,
+      callerCapabilities: {
+        canRead: true,
+        canEdit: true,
+        canDelete: true,
+        canRevoke: true,
+        canManageDeleteProtection: true,
+        canManageAccess: true,
+        isProjectAdmin: true,
+        isImplicitAdmin: false,
+        tier: "full-access" as const
+      },
+      grants
+    });
+  },
+  useGrantResourceAccess: fixtureMutation((dto) => {
+    const now = new Date().toISOString();
+    const grant: TPkiResourceAccessGrant = {
+      id: crypto.randomUUID(),
+      actorType: dto.actorType,
+      actorId: dto.actorId,
+      role: dto.role,
+      isTemporary: Boolean(dto.isTemporary),
+      temporaryMode: dto.isTemporary ? "relative" : null,
+      temporaryRange: dto.temporaryRange ?? null,
+      temporaryAccessStartTime: dto.isTemporary ? (dto.temporaryAccessStartTime ?? now) : null,
+      temporaryAccessEndTime: null,
+      details:
+        dto.actorType === PkiResourceMemberKind.User
+          ? { name: "Demo User", email: "member@acme.internal", username: "member" }
+          : { name: "terraform-pki", authMethod: "universal-auth" },
+      createdAt: now,
+      updatedAt: now
+    };
+    const key = grantStoreKey(dto.resourceType, dto.resourceId);
+    demoResourceGrants.update((all) => ({ ...all, [key]: [...(all[key] ?? []), grant] }));
+    return grant;
+  }),
+  useUpdateResourceAccess: fixtureMutation((dto) => {
+    const key = grantStoreKey(dto.resourceType, dto.resourceId);
+    let updated: TPkiResourceAccessGrant | undefined;
+    demoResourceGrants.update((all) => ({
+      ...all,
+      [key]: (all[key] ?? []).map((g) => {
+        if (g.id !== dto.membershipId) return g;
+        updated = {
+          ...g,
+          role: dto.role,
+          isTemporary: Boolean(dto.isTemporary),
+          temporaryRange: dto.temporaryRange ?? null,
+          updatedAt: new Date().toISOString()
+        };
+        return updated;
+      })
+    }));
+    if (!updated) throw new Error("Access grant not found");
+    return updated;
+  }),
+  useRevokeResourceAccess: fixtureMutation((dto) => {
+    const key = grantStoreKey(dto.resourceType, dto.resourceId);
+    demoResourceGrants.update((all) => ({
+      ...all,
+      [key]: (all[key] ?? []).filter((g) => g.id !== dto.membershipId)
+    }));
+    return { membershipId: dto.membershipId };
+  })
 };

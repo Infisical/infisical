@@ -7,6 +7,8 @@ import RE2 from "re2";
 import { DomainError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { ResourceType } from "@app/db/schemas";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
@@ -1127,14 +1129,17 @@ export const deleteCaAndReleaseExternalKey = async ({
   caId,
   caName,
   projectId,
+  orgId,
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
   caKeySourceService,
-  alertLifecycleService
+  alertLifecycleService,
+  pkiResourceAccessService
 }: {
   caId: string;
   caName: string;
   projectId: string;
+  orgId?: string;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "delete" | "find" | "findById" | "primaryNode" | "transaction"
@@ -1142,6 +1147,7 @@ export const deleteCaAndReleaseExternalKey = async ({
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
+  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "deleteAllResourceGrants">;
 }) => {
   const caSecret = await certificateAuthoritySecretDAL.findOne({ caId }, certificateAuthoritySecretDAL.primaryNode());
   const keyDetails = await caKeySourceService.describeKey(caSecret);
@@ -1155,6 +1161,17 @@ export const deleteCaAndReleaseExternalKey = async ({
       .delete({ id: caId, hasDeleteProtection: false }, tx)
       .catch(rethrowCaDeleteError);
     if (deleted) {
+      if (pkiResourceAccessService && orgId) {
+        await pkiResourceAccessService.deleteAllResourceGrants(
+          {
+            orgId,
+            projectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: caId
+          },
+          tx
+        );
+      }
       await deleteAlertsTargetingOnlyResource(alertLifecycleService.within(sealKnexTransaction(tx)), {
         resourceType: CERT_MANAGER_CA_RESOURCE_TYPE,
         projectId,

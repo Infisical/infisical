@@ -5,6 +5,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { buildAccessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { KnexGrantSeeder } from "@app/domains/platform/access-control/ce/testing/knex-grant-seeder";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
@@ -45,10 +46,12 @@ describe("ApplicationPermissionService.getApplicationPermission", () => {
         roles: [{ role }]
       });
     const { organizationsService } = buildOrganizationsModule(h.db);
+    const { actorGrantsService } = buildAccessControlServices(h.db);
     const { applicationPermissionService } = new CertManagerModule({
       db: h.db,
       organizationsService,
-      projectResourcePermissionService: buildProjectsModule(h.db).projectResourcePermissionService
+      projectResourcePermissionService: buildProjectsModule(h.db).projectResourcePermissionService,
+      actorGrantsService
     });
     const actor: TActorContext = {
       audit: new FakeActorAuditConfig(),

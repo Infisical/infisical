@@ -108,6 +108,11 @@ import { registerOrgRouter } from "./organization-router";
 import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
+import {
+  registerCaAccessRouter,
+  registerCertificatePolicyAccessRouter,
+  registerCertificateProfileAccessRouter
+} from "./pki-resource-access-router";
 import { registerPkiCollectionRouter } from "./pki-collection-router";
 import { registerPkiSubscriberRouter } from "./pki-subscriber-router";
 import { PKI_SYNC_REGISTER_ROUTER_MAP, registerPkiSyncRouter } from "./pki-sync-routers";
@@ -337,16 +342,24 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
           }
 
           await caRouter.register(registerGeneralCertificateAuthorityRouter);
+          await caRouter.register(registerCaAccessRouter);
         },
         {
           prefix: "/ca"
         }
       );
       await pkiRouter.register(registerCertificateRouter, { prefix: "/certificates" });
-      await pkiRouter.register(registerCertificatePolicyRouter, { prefix: "/certificate-policies" });
+      await pkiRouter.register(
+        async (policiesRouter) => {
+          await registerCertificatePolicyRouter(policiesRouter as unknown as FastifyZodProvider);
+          await registerCertificatePolicyAccessRouter(policiesRouter as unknown as FastifyZodProvider);
+        },
+        { prefix: "/certificate-policies" }
+      );
       await pkiRouter.register(
         async (profilesRouter) => {
           await registerCertificateProfilesRouter(profilesRouter as unknown as FastifyZodProvider);
+          await registerCertificateProfileAccessRouter(profilesRouter as unknown as FastifyZodProvider);
         },
         { prefix: "/certificate-profiles" }
       );

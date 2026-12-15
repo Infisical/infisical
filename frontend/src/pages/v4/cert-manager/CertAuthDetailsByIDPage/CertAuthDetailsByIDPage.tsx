@@ -43,6 +43,12 @@ import { InstallCaCertificateSheet } from "../CertificateAuthoritiesPage/install
 import { CA_DOCS, caBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge, DeleteCaDialog } from "../CertificateAuthoritiesPage/shared";
 import { CertManagerNotSetUp } from "../components/certificate";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
+import {
+  fullAccessRequiredReason,
+  PkiResourceAccessCard,
+  unownedAdminReason
+} from "../components/resource-access-card";
 import { CrossSignedCertificateCard } from "./cross-signed";
 import { CaDetailsCard } from "./details-card";
 import { GenerateRootCertificateDialog, RenewCaDialog } from "./renew-dialogs";
@@ -351,6 +357,11 @@ const CaDetail = ({
 }) => {
   const { permission } = useCaScope();
   const adapter = useV4Adapter("certificateAuthorities");
+  const pkiAdapter = useV4Adapter("pkiPolicies");
+  const { data: resourceAccess } = pkiAdapter.useResourceAccess({
+    resourceType: PkiResourceType.CertificateAuthority,
+    resourceId: ca.id
+  });
   const { parentCaId } = ca.configuration;
   const { data: parent } = adapter.useCa({
     caId: parentCaId ?? "",
@@ -365,7 +376,23 @@ const CaDetail = ({
   const { data: renewal } = adapter.useCaAutoRenewal(ca.id, { enabled: renewable });
   const [popup, setPopup] = useState<Popup>();
   const org = orgHref(orgId, "/cert-manager");
-  const block: Block = (action) => caBlock(permission, action, ca.name);
+  const caps = resourceAccess?.callerCapabilities;
+  const block: Block = (action) => {
+    if (caps) {
+      if (action === ProjectPermissionCertificateAuthorityActions.Read) {
+        return caps.canRead ? undefined : "You do not have permission to view this certificate authority.";
+      }
+      if (action === ProjectPermissionCertificateAuthorityActions.Delete) {
+        return caps.canDelete
+          ? undefined
+          : fullAccessRequiredReason(PkiResourceType.CertificateAuthority, caps.isImplicitAdmin);
+      }
+      return caps.canEdit
+        ? undefined
+        : unownedAdminReason(PkiResourceType.CertificateAuthority, caps.isImplicitAdmin);
+    }
+    return caBlock(permission, action, ca.name);
+  };
 
   return (
     <Stack gap={24}>
@@ -379,7 +406,17 @@ const CaDetail = ({
       />
       <DetailLayout
         asideLabel="Certificate authority details"
-        aside={<CaDetailsCard ca={ca} org={org} parentName={parent?.name} />}
+        aside={
+          <Stack gap={16}>
+            <CaDetailsCard ca={ca} org={org} parentName={parent?.name} />
+            <PkiResourceAccessCard
+              orgId={orgId}
+              resourceType={PkiResourceType.CertificateAuthority}
+              resourceId={ca.id}
+              resourceName={ca.name}
+            />
+          </Stack>
+        }
         secondary={
           signingConfig &&
           !pendingCertificate && <SigningConfigCard ca={ca} config={signingConfig} />

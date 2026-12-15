@@ -1,7 +1,16 @@
 import slugify from "@sindresorhus/slugify";
 import { Knex } from "knex";
 
-import { AccessScope, ProjectMembershipRole, ProjectType, ProjectVersion, TProjects } from "@app/db/schemas";
+import {
+  AccessScope,
+  PkiResourceRole,
+  ProjectMembershipRole,
+  ProjectType,
+  ProjectVersion,
+  RESOURCE_SCOPE,
+  ResourceType,
+  TProjects
+} from "@app/db/schemas";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import {
   ALGORITHM_FAMILIES,
@@ -277,7 +286,55 @@ export const bootstrapCertManagerProject = async (
 
   for (const preset of PRESET_POLICIES) {
     // eslint-disable-next-line no-await-in-loop
-    await certificatePolicyDAL.create({ ...preset, projectId: project.id }, tx);
+    const policy = await certificatePolicyDAL.create({ ...preset, projectId: project.id }, tx);
+
+    for (const userId of adminUserIds) {
+      // eslint-disable-next-line no-await-in-loop
+      const resourceMembership = await membershipDAL.create(
+        {
+          scope: RESOURCE_SCOPE,
+          scopeOrgId: orgId,
+          scopeProjectId: project.id,
+          scopeResourceType: ResourceType.CertificatePolicy,
+          scopeResourceId: policy.id,
+          actorUserId: userId,
+          isActive: true
+        },
+        tx
+      );
+      // eslint-disable-next-line no-await-in-loop
+      await membershipRoleDAL.create(
+        {
+          membershipId: resourceMembership.id,
+          role: PkiResourceRole.FullAccess
+        },
+        tx
+      );
+    }
+
+    for (const identityId of adminIdentityIds) {
+      // eslint-disable-next-line no-await-in-loop
+      const resourceMembership = await membershipDAL.create(
+        {
+          scope: RESOURCE_SCOPE,
+          scopeOrgId: orgId,
+          scopeProjectId: project.id,
+          scopeResourceType: ResourceType.CertificatePolicy,
+          scopeResourceId: policy.id,
+          actorIdentityId: identityId,
+          isActive: true
+        },
+        tx
+      );
+      // eslint-disable-next-line no-await-in-loop
+      await membershipRoleDAL.create(
+        {
+          membershipId: resourceMembership.id,
+          role: PkiResourceRole.FullAccess
+        },
+        tx
+      );
+    }
   }
 
   return { project, created: true };

@@ -987,13 +987,17 @@ export const CertificateProfileSheet = ({
   const create = adapter.useCreateProfile();
   const update = adapter.useUpdateProfile();
   const { permission } = useProjectPermission(projectId);
-  const { data: listedAuthorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
+  const { data: listedAuthorities = [] } = useV4Adapter("certificateAuthorities").useEditableCas();
   const [createdAuthorities, setCreatedAuthorities] = useState<TUnifiedCertificateAuthority[]>([]);
   const authorities = [
     ...listedAuthorities,
     ...createdAuthorities.filter((ca) => !listedAuthorities.some((listed) => listed.id === ca.id))
   ];
-  const { data: policyList } = adapter.usePolicies({ limit: 100, offset: 0 });
+  const { data: policyList } = adapter.usePolicies({
+    limit: 100,
+    offset: 0,
+    editableOnly: true
+  });
   const isEdit = mode === "edit" && Boolean(profile);
   const [initial] = useState(() =>
     profileDraftOf(profile, { clone: mode === "clone", initialSlug })

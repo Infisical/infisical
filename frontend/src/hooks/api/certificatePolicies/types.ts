@@ -141,6 +141,7 @@ export type TDeleteCertificatePolicyDTO = {
 export type TListCertificatePoliciesDTO = {
   limit?: number;
   offset?: number;
+  editableOnly?: boolean;
 };
 
 export type TGetCertificatePolicyByIdDTO = {

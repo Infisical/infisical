@@ -465,6 +465,7 @@ const install = (caId: string, maxPathLength?: number) => {
 
 export const certificateAuthoritiesDemo: CertificateAuthoritiesAdapter = {
   useCasByType: (type) => ready(cas.use().filter((ca) => ca.type === type)),
+  useEditableCas: () => ready(cas.use()),
   useExternalCas: () => ready(cas.use().filter((ca) => ca.type !== CaType.INTERNAL)),
   useProjectCas: ({ status }) =>
     ready(

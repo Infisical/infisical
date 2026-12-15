@@ -17,7 +17,8 @@ export const caKeys = {
   getCaById: (caId: string) => [{ caId }, "ca"],
   getCaByNameAndProjectId: (caName: string) => [{ caName }, "ca"],
   listCasByTypeAndProjectId: (type: CaType) => [{ type }, "cas"],
-  listCasByProjectId: () => ["cas"] as const,
+  listCasByProjectId: (editableOnly?: boolean) =>
+    editableOnly ? (["cas", { editableOnly }] as const) : (["cas"] as const),
   listExternalCasByProjectId: () => ["external-cas"] as const,
   getCaCerts: (caId: string) => [{ caId }, "ca-cert"],
   getCaCrls: (caId: string) => [{ caId }, "ca-crls"],
@@ -67,13 +68,16 @@ export const useListCasByTypeAndProjectId = (type: CaType) => {
   });
 };
 
-export const useListCasByProjectId = () => {
+export const useListCasByProjectId = (options?: { editableOnly?: boolean }) => {
+  const editableOnly = options?.editableOnly;
   return useQuery({
-    queryKey: caKeys.listCasByProjectId(),
+    queryKey: caKeys.listCasByProjectId(editableOnly),
     queryFn: async () => {
       const { data } = await apiRequest.get<{
         certificateAuthorities: TUnifiedCertificateAuthority[];
-      }>("/api/v1/cert-manager/ca");
+      }>("/api/v1/cert-manager/ca", {
+        params: editableOnly ? { editableOnly: "true" } : undefined
+      });
 
       return data.certificateAuthorities;
     }

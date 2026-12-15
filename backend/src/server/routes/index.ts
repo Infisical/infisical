@@ -400,6 +400,7 @@ import { pkiAlertServiceFactory } from "@app/services/pki-alert/pki-alert-servic
 import { pkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { pkiApplicationEnrollmentServiceFactory } from "@app/services/pki-application/pki-application-enrollment-service";
 import { pkiApplicationMembershipServiceFactory } from "@app/services/pki-application/pki-application-membership-service";
+import { pkiResourceAccessServiceFactory } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { pkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
 import { pkiApplicationServiceFactory } from "@app/services/pki-application/pki-application-service";
 import { pkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
@@ -1436,9 +1437,23 @@ export const registerRoutes = async (
     licenseService
   });
 
+  const pkiResourcePermissionService = domains.certManager.pkiResourcePermissionService;
+
+  const pkiResourceAccessService = pkiResourceAccessServiceFactory({
+    membershipService: domains.accessControl.membershipService,
+    pkiResourcePermissionService,
+    certificateAuthorityDAL,
+    certificatePolicyDAL,
+    certificateProfileDAL,
+    userDAL,
+    identityDAL
+  });
+
   const certificatePolicyService = certificatePolicyServiceFactory({
     projectPermissionService,
     applicationPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     certificatePolicyDAL,
     projectDAL
   });
@@ -2771,6 +2786,8 @@ export const registerRoutes = async (
   const certificateProfileService = certificateProfileServiceFactory({
     projectPermissionService,
     applicationPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     certificateProfileDAL,
     certificatePolicyDAL,
     certificatePolicyService,
@@ -3142,6 +3159,7 @@ export const registerRoutes = async (
 
   const certificateAuthorityCrlService = certificateAuthorityCrlServiceFactory({
     projectPermissionService,
+    pkiResourcePermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCrlDAL,
     certificateAuthorityCertDAL,
@@ -3159,6 +3177,8 @@ export const registerRoutes = async (
   const internalCertificateAuthorityService = internalCertificateAuthorityServiceFactory({
     alertLifecycleService,
     projectPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
     certificateAuthorityCrossSignedCertDAL,
@@ -3186,6 +3206,7 @@ export const registerRoutes = async (
 
   const certificateAuthorityCrossSignedCertService = certificateAuthorityCrossSignedCertServiceFactory({
     projectPermissionService,
+    pkiResourcePermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
     certificateAuthorityCrossSignedCertDAL,
@@ -3210,6 +3231,7 @@ export const registerRoutes = async (
 
   const caSigningConfigService = caSigningConfigServiceFactory({
     projectPermissionService,
+    pkiResourcePermissionService,
     caSigningConfigDAL,
     certificateAuthorityDAL,
     internalCertificateAuthorityDAL,
@@ -3313,6 +3335,8 @@ export const registerRoutes = async (
   const certificateAuthorityService = certificateAuthorityServiceFactory({
     alertLifecycleService,
     projectPermissionService,
+    pkiResourcePermissionService,
+    pkiResourceAccessService,
     oidcIssuerService,
     instanceConfigService,
     pkiApplicationDAL,
@@ -3367,6 +3391,7 @@ export const registerRoutes = async (
 
   const certManagerExportService = certManagerExportServiceFactory({
     orgPermissionService,
+    pkiResourceAccessService,
     certificateAuthorityDAL,
     internalCertificateAuthorityDAL,
     certificateAuthorityCertDAL,
@@ -4525,6 +4550,7 @@ export const registerRoutes = async (
     certificateProfile: certificateProfileService,
     pkiApplication: pkiApplicationService,
     pkiApplicationMembership: pkiApplicationMembershipService,
+    pkiResourceAccess: pkiResourceAccessService,
     signerMembership: signerMembershipService,
     signerPolicy: signerPolicyService,
     pkiApplicationEnrollment: pkiApplicationEnrollmentService,

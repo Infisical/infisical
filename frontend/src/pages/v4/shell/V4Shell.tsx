@@ -72,7 +72,7 @@ const RoutePageEndMarks = () => {
   return shown ? <PageEndMarks /> : null;
 };
 
-const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
+const adminOnlyPkiPages = ["access", "audit", "settings"];
 
 const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) => void) => {
   const anchor = (event.target as HTMLElement).closest("a");

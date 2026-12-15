@@ -76,7 +76,12 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Get Certificate Authorities",
       querystring: z.object({
-        projectId: z.string().optional().describe(openApiHidden())
+        projectId: z.string().optional().describe(openApiHidden()),
+        editableOnly: z
+          .enum(["true", "false"])
+          .optional()
+          .transform((val) => val === "true")
+          .describe("When true, return only certificate authorities the caller has Edit or Full Access on.")
       }),
       response: {
         200: z.object({
@@ -86,10 +91,12 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
     },
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
+      const { editableOnly } = req.query;
       const internalCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.INTERNAL
+          type: CaType.INTERNAL,
+          editableOnly
         },
         req.actor
       );
@@ -97,7 +104,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const acmeCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.ACME
+          type: CaType.ACME,
+          editableOnly
         },
         req.actor
       );
@@ -105,7 +113,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const azureAdCsCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.AZURE_AD_CS
+          type: CaType.AZURE_AD_CS,
+          editableOnly
         },
         req.actor
       );
@@ -113,7 +122,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const adcsCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.ADCS
+          type: CaType.ADCS,
+          editableOnly
         },
         req.actor
       );
@@ -121,7 +131,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const awsPcaCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.AWS_PCA
+          type: CaType.AWS_PCA,
+          editableOnly
         },
         req.actor
       );
@@ -129,7 +140,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const digicertCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.DIGICERT
+          type: CaType.DIGICERT,
+          editableOnly
         },
         req.actor
       );
@@ -137,7 +149,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const awsAcmPublicCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.AWS_ACM_PUBLIC_CA
+          type: CaType.AWS_ACM_PUBLIC_CA,
+          editableOnly
         },
         req.actor
       );
@@ -145,7 +158,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const venafiTppCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.VENAFI_TPP
+          type: CaType.VENAFI_TPP,
+          editableOnly
         },
         req.actor
       );
@@ -153,7 +167,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const godaddyCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.GODADDY
+          type: CaType.GODADDY,
+          editableOnly
         },
         req.actor
       );
@@ -161,7 +176,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
       const zerosslCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
         {
           projectId,
-          type: CaType.ZEROSSL
+          type: CaType.ZEROSSL,
+          editableOnly
         },
         req.actor
       );

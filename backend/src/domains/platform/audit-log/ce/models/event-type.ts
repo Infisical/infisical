@@ -865,6 +865,11 @@ export enum EventType {
   UPDATE_SECRET_FOLDER_ACCESS = "update-secret-folder-access",
   DELETE_SECRET_FOLDER_ACCESS = "delete-secret-folder-access",
 
+  // PKI per-resource access (CAs, policies, profiles)
+  GRANT_PKI_RESOURCE_ACCESS = "grant-pki-resource-access",
+  UPDATE_PKI_RESOURCE_ACCESS = "update-pki-resource-access",
+  REVOKE_PKI_RESOURCE_ACCESS = "revoke-pki-resource-access",
+
   // Alerts
   CREATE_ALERT = "create-alert",
   UPDATE_ALERT = "update-alert",

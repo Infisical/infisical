@@ -1,5 +1,6 @@
 /* eslint-disable no-await-in-loop */
-import { OrgMembershipRole, ProjectType, TableName } from "@app/db/schemas";
+import { OrgMembershipRole, ProjectType, ResourceType, TableName } from "@app/db/schemas";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
@@ -35,6 +36,7 @@ type TCertManagerExportServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   orgPermissionService: TOrgPermissionService;
+  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess">;
 };
 
 export type TCertManagerExportServiceFactory = ReturnType<typeof certManagerExportServiceFactory>;
@@ -51,7 +53,8 @@ export const certManagerExportServiceFactory = ({
   orgDAL,
   kmsDataKeyService,
   kmsKeyService,
-  orgPermissionService
+  orgPermissionService,
+  pkiResourceAccessService
 }: TCertManagerExportServiceFactoryDep) => {
   const allocateUniqueName = (desired: string, taken: Set<string>): string => {
     if (!taken.has(desired)) return desired;
@@ -212,6 +215,18 @@ export const certManagerExportServiceFactory = ({
           tx
         );
         caIdMap.set(sourceCa.id, newCa.id);
+        if (pkiResourceAccessService) {
+          await pkiResourceAccessService.grantCreatorFullAccess(
+            {
+              orgId: actor.org.id,
+              projectId: destinationProjectId,
+              resourceType: ResourceType.CertificateAuthority,
+              resourceId: newCa.id,
+              actor
+            },
+            tx
+          );
+        }
 
         const sourceSecrets = sourceSecretsByCaId.get(sourceCa.id) ?? [];
         for (const sourceSecret of sourceSecrets) {
@@ -329,6 +344,18 @@ export const certManagerExportServiceFactory = ({
           })
           .returning("id");
         policyIdMap.set(sourcePolicy.id, insertedPolicy.id);
+        if (pkiResourceAccessService) {
+          await pkiResourceAccessService.grantCreatorFullAccess(
+            {
+              orgId: actor.org.id,
+              projectId: destinationProjectId,
+              resourceType: ResourceType.CertificatePolicy,
+              resourceId: insertedPolicy.id,
+              actor
+            },
+            tx
+          );
+        }
       }
 
       const sourceProfiles = await certificateProfileDAL.find({ projectId: sourceProjectId }, { tx });
@@ -361,21 +388,35 @@ export const certManagerExportServiceFactory = ({
         }
         destProfileSlugs.add(newSlug);
 
-        await tx(TableName.PkiCertificateProfile).insert({
-          projectId: destinationProjectId,
-          caId: newCaId,
-          certificatePolicyId: newPolicyId,
-          slug: newSlug,
-          description: sourceProfile.description ?? null,
-          enrollmentType: sourceProfile.enrollmentType,
-          issuerType: sourceProfile.issuerType,
-          defaults: toJsonbValue(sourceProfile.defaults),
-          externalConfigs: sourceProfile.externalConfigs ?? null,
-          estConfigId: null,
-          apiConfigId: null,
-          acmeConfigId: null,
-          scepConfigId: null
-        });
+        const [insertedProfile] = await tx(TableName.PkiCertificateProfile)
+          .insert({
+            projectId: destinationProjectId,
+            caId: newCaId,
+            certificatePolicyId: newPolicyId,
+            slug: newSlug,
+            description: sourceProfile.description ?? null,
+            enrollmentType: sourceProfile.enrollmentType,
+            issuerType: sourceProfile.issuerType,
+            defaults: toJsonbValue(sourceProfile.defaults),
+            externalConfigs: sourceProfile.externalConfigs ?? null,
+            estConfigId: null,
+            apiConfigId: null,
+            acmeConfigId: null,
+            scepConfigId: null
+          })
+          .returning("id");
+        if (pkiResourceAccessService && insertedProfile?.id) {
+          await pkiResourceAccessService.grantCreatorFullAccess(
+            {
+              orgId: actor.org.id,
+              projectId: destinationProjectId,
+              resourceType: ResourceType.CertificateProfile,
+              resourceId: insertedProfile.id,
+              actor
+            },
+            tx
+          );
+        }
         exportedCertificateProfiles += 1;
       }
 

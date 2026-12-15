@@ -226,7 +226,12 @@ export class InMemoryMembershipStore implements TMembershipStore {
       const isInScope =
         scope.scope === "org"
           ? membership.scope === AccessScope.Organization && membership.scopeOrgId === scope.orgId
-          : membership.scope === AccessScope.Project && membership.scopeProjectId === scope.projectId;
+          : scope.scope === "project"
+            ? membership.scope === AccessScope.Project && membership.scopeProjectId === scope.projectId
+            : membership.scope === RESOURCE_SCOPE &&
+              membership.scopeProjectId === scope.projectId &&
+              membership.scopeResourceType === scope.resourceType &&
+              membership.scopeResourceId === scope.resourceId;
       if (!isInScope) return false;
       if (holders.usersOnly && !membership.actorUserId) return false;
       return [...membershipRoles.values()].some((assignment) => {
