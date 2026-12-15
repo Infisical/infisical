@@ -237,7 +237,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
       </Step>
       <Step>
-        Write a new encryption key and auth secret to a `.env` file that only you can read:
+        Write a new encryption key and auth secret to a `.env` file that only you can read. If you're adding an HSM to an existing deployment, put your current `ENCRYPTION_KEY` and `AUTH_SECRET` in `.env` instead, because a new key can't decrypt your existing data.
 
         ```bash
         touch .env && chmod 600 .env
@@ -245,14 +245,16 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
         ```
 
-        <Warning>
-          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup.
+        The base64 encryption key requires Infisical v0.167.18 or later.
 
-          Run the command only once. Each run adds another pair of keys to `.env`.
+        <Warning>
+          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup. Don't commit `.env` to version control.
+
+          Run the command only once, before you first start Infisical. Each run adds another pair of keys to `.env`.
         </Warning>
       </Step>
       <Step>
-        Run the Infisical container with the folder mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`. Use v0.167.18 or later, because earlier versions don't accept the base64 encryption key:
+        Run the Infisical container with the folder mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`.:
 
         ```bash
         docker run -p 80:8080 \
@@ -577,7 +579,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```
       </Step>
       <Step>
-        Write a new encryption key and auth secret to a `.env` file that only you can read:
+        Write a new encryption key and auth secret to a `.env` file that only you can read. If you're adding an HSM to an existing deployment, put your current `ENCRYPTION_KEY` and `AUTH_SECRET` in `.env` instead, because a new key can't decrypt your existing data.
 
         ```bash
         touch .env && chmod 600 .env
@@ -585,14 +587,16 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
         ```
 
-        <Warning>
-          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup.
+        The base64 encryption key requires Infisical v0.167.18 or later.
 
-          Run the command only once. Each run adds another pair of keys to `.env`.
+        <Warning>
+          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup. Don't commit `.env` to version control.
+
+          Run the command only once, before you first start Infisical. Each run adds another pair of keys to `.env`.
         </Warning>
       </Step>
       <Step>
-        Run the Infisical container with the folder mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`. Use v0.167.18 or later, because earlier versions don't accept the base64 encryption key:
+        Run the Infisical container with the folder mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`.:
 
         ```bash
         docker run -p 80:8080 \
@@ -886,7 +890,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         Save the issuer CA certificate that signed the cluster CSR when you [initialized the cluster](https://docs.aws.amazon.com/cloudhsm/latest/userguide/initialize-cluster.html), usually `customerCA.crt`, to the host that runs Infisical. This guide saves it as `/aws-files/customerCA.crt`.
       </Step>
       <Step>
-        Write a new encryption key and auth secret to a `.env` file that only you can read:
+        Write a new encryption key and auth secret to a `.env` file that only you can read. If you're adding an HSM to an existing deployment, put your current `ENCRYPTION_KEY` and `AUTH_SECRET` in `.env` instead, because a new key can't decrypt your existing data.
 
         ```bash
         touch .env && chmod 600 .env
@@ -894,14 +898,16 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
         ```
 
-        <Warning>
-          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup.
+        The base64 encryption key requires Infisical v0.167.18 or later.
 
-          Run the command only once. Each run adds another pair of keys to `.env`.
+        <Warning>
+          `ENCRYPTION_KEY` protects every secret in Infisical. Back up `.env` somewhere outside the host, because without the key you can't decrypt your data, even from a database backup. Don't commit `.env` to version control.
+
+          Run the command only once, before you first start Infisical. Each run adds another pair of keys to `.env`.
         </Warning>
       </Step>
       <Step>
-        Run the Infisical container with the client folder and the certificate mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`. Use v0.167.18 or later, because earlier versions don't accept the base64 encryption key:
+        Run the Infisical container with the client folder and the certificate mounted, the [HSM environment variables](#environment-variables) set, and your `.env` file passed with `--env-file`.:
 
         ```bash
         docker run -p 80:8080 \
