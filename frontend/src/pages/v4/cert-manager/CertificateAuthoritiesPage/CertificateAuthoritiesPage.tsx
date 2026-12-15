@@ -36,6 +36,7 @@ import type {
   TUnifiedCertificateAuthority
 } from "@app/hooks/api/ca/types";
 import { CertKeySource } from "@app/hooks/api/signers/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { AccessRestricted, ListToolbar, projectPermission } from "../../access/ui";
 import { ProviderLabel } from "../../components/provider-label";
@@ -43,6 +44,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { externalCaProvider, keySourceProvider } from "../components/ca-providers";
 import { CertManagerNotSetUp, shortDate } from "../components/certificate";
+import { PkiResourceRoleCell } from "../components/resource-access-card";
 import { CreateCaSheet } from "./create-ca-sheet";
 import { ExternalCaSheet } from "./external-ca-sheet";
 import { InstallCaCertificateSheet } from "./install/install-certificate-sheet";
@@ -115,6 +117,9 @@ const internalSortKey = (ca: TInternalCertificateAuthority, columnId: string) =>
 const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { permission } = useCaScope();
   const { data, isPending } = useV4Adapter("certificateAuthorities").useCasByType(CaType.INTERNAL);
+  const { data: myRoles } = useV4Adapter("pkiPolicies").useMyResourceRoles(
+    PkiResourceType.CertificateAuthority
+  );
   const cas = (data ?? []) as TInternalCertificateAuthority[];
   const list = useListState(cas, internalText, internalSortKey);
   const quota = useCaQuotaGate("internal");
@@ -178,6 +183,20 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       sortable: true,
       width: 128,
       render: (ca) => (ca.configuration.notAfter ? shortDate(ca.configuration.notAfter) : "None")
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (ca) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificateAuthority}
+          resourceId={ca.id}
+          role={myRoles?.rolesByResourceId[ca.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+        />
+      )
     }
   ];
 
@@ -314,6 +333,9 @@ const externalSortKey = (ca: TUnifiedCertificateAuthority, columnId: string) =>
 const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { permission } = useCaScope();
   const { data, isPending } = useV4Adapter("certificateAuthorities").useExternalCas();
+  const { data: myRoles } = useV4Adapter("pkiPolicies").useMyResourceRoles(
+    PkiResourceType.CertificateAuthority
+  );
   const list = useListState(data ?? [], externalText, externalSortKey);
   const quota = useCaQuotaGate("external");
   const [sheet, setSheet] = useState<{ ca?: TUnifiedCertificateAuthority }>();
@@ -358,6 +380,20 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       header: "Status",
       width: 176,
       render: (ca) => <CaStatusBadge status={ca.status} />
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (ca) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificateAuthority}
+          resourceId={ca.id}
+          role={myRoles?.rolesByResourceId[ca.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+        />
+      )
     }
   ];
 

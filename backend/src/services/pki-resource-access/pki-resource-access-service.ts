@@ -50,6 +50,11 @@ type TPkiResourceAccessServiceFactoryDep = {
 };
 
 export interface TPkiResourceAccessService {
+  listMyRoles(dto: {
+    actor: TListPkiResourceAccessDTO["actor"];
+    projectId: string;
+    resourceType: TPkiManagedResourceType;
+  }): Promise<{ isProjectAdmin: boolean; rolesByResourceId: Record<string, "admin" | "operator"> }>;
   listAccess(dto: TListPkiResourceAccessDTO): Promise<TPkiResourceAccessSummary>;
   grantAccess(dto: TGrantPkiResourceAccessDTO): Promise<TPkiResourceAccessGrant>;
   updateAccess(dto: TUpdatePkiResourceAccessDTO): Promise<TPkiResourceAccessGrant>;
@@ -215,6 +220,9 @@ export const pkiResourceAccessServiceFactory = ({
       updatedAt: membership.updatedAt
     };
   };
+
+  const listMyRoles: TPkiResourceAccessService["listMyRoles"] = ({ actor, projectId, resourceType }) =>
+    pkiResourcePermissionService.getMyResourceRoles({ actor, projectId, resourceType });
 
   const listAccess = async ({
     actor,
@@ -473,6 +481,7 @@ export const pkiResourceAccessServiceFactory = ({
   };
 
   return {
+    listMyRoles,
     listAccess,
     grantAccess,
     updateAccess,

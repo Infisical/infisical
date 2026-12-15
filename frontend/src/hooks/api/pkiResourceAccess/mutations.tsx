@@ -24,6 +24,9 @@ export const useGrantPkiResourceAccess = () => {
       queryClient.invalidateQueries({
         queryKey: pkiResourceAccessKeys.list(resourceType, resourceId)
       });
+      queryClient.invalidateQueries({
+        queryKey: pkiResourceAccessKeys.myRoles(resourceType)
+      });
     }
   });
 };
@@ -47,6 +50,9 @@ export const useUpdatePkiResourceAccess = () => {
       queryClient.invalidateQueries({
         queryKey: pkiResourceAccessKeys.list(resourceType, resourceId)
       });
+      queryClient.invalidateQueries({
+        queryKey: pkiResourceAccessKeys.myRoles(resourceType)
+      });
     }
   });
 };
@@ -63,6 +69,9 @@ export const useRevokePkiResourceAccess = () => {
     onSuccess: (_, { resourceType, resourceId }) => {
       queryClient.invalidateQueries({
         queryKey: pkiResourceAccessKeys.list(resourceType, resourceId)
+      });
+      queryClient.invalidateQueries({
+        queryKey: pkiResourceAccessKeys.myRoles(resourceType)
       });
     }
   });

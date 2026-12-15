@@ -259,6 +259,40 @@ const registerPkiResourceAccessSubRouter = async (
   });
 };
 
+export const registerPkiResourceAccessMeRouter = async (server: FastifyZodProvider) => {
+  server.route({
+    method: "GET",
+    url: "/me",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "listMyPkiResourceRoles",
+      description: "List the caller's Admin/Operator roles across CAs, certificate policies, or certificate profiles.",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      querystring: z.object({
+        resourceType: z.enum([
+          ResourceType.CertificateAuthority,
+          ResourceType.CertificatePolicy,
+          ResourceType.CertificateProfile
+        ])
+      }),
+      response: {
+        200: z.object({
+          isProjectAdmin: z.boolean(),
+          rolesByResourceId: z.record(z.string(), z.enum(["admin", "operator"]))
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) =>
+      server.services.pkiResourceAccess.listMyRoles({
+        actor: req.actor,
+        projectId: req.internalCertManagerProjectId,
+        resourceType: req.query.resourceType
+      })
+  });
+};
+
 export const registerCaAccessRouter = async (server: FastifyZodProvider) =>
   registerPkiResourceAccessSubRouter(server, {
     resourceType: ResourceType.CertificateAuthority,

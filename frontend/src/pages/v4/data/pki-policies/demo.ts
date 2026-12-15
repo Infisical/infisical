@@ -316,6 +316,7 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
       ]
     }),
   useSubscription: () => ok({ pkiPqc: true, pkiApprovals: true } as SubscriptionPlan),
+  useMyResourceRoles: () => ok({ isProjectAdmin: true, rolesByResourceId: {} }),
   useResourceAccess: ({ resourceType, resourceId }) => {
     const all = demoResourceGrants.use();
     const key = grantStoreKey(resourceType, resourceId);

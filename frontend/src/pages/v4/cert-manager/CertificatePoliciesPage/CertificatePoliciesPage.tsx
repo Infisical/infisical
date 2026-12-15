@@ -19,6 +19,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
@@ -32,6 +33,7 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeletePolicyDialog } from "../components/delete-dialogs";
 import { POLICY_DOCS } from "../components/policy-model";
 import { CertificatePolicySheet } from "../components/policy-sheet";
+import { PkiResourceRoleCell } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-policies/");
 
@@ -43,10 +45,12 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TCertificatePolicy>();
   const [deleting, setDeleting] = useState<TCertificatePolicy>();
-  const { data, isPending, error } = useV4Adapter("pkiPolicies").usePolicies({
+  const pkiAdapter = useV4Adapter("pkiPolicies");
+  const { data, isPending, error } = pkiAdapter.usePolicies({
     limit: pageSize,
     offset: (page - 1) * pageSize
   });
+  const { data: myRoles } = pkiAdapter.useMyResourceRoles(PkiResourceType.CertificatePolicy);
   const rows = data?.certificatePolicies ?? [];
   const total = data?.totalCount ?? 0;
   const canCreate = permission.can(
@@ -78,6 +82,20 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       header: "Created",
       width: 140,
       render: (policy) => formatDate(policy.createdAt)
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (policy) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificatePolicy}
+          resourceId={policy.id}
+          role={myRoles?.rolesByResourceId[policy.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+        />
+      )
     }
   ];
 

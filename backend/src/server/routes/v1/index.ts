@@ -111,7 +111,8 @@ import { registerPkiApplicationRouter } from "./pki-application-router";
 import {
   registerCaAccessRouter,
   registerCertificatePolicyAccessRouter,
-  registerCertificateProfileAccessRouter
+  registerCertificateProfileAccessRouter,
+  registerPkiResourceAccessMeRouter
 } from "./pki-resource-access-router";
 import { registerPkiCollectionRouter } from "./pki-collection-router";
 import { registerPkiSubscriberRouter } from "./pki-subscriber-router";
@@ -349,6 +350,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         }
       );
       await pkiRouter.register(registerCertificateRouter, { prefix: "/certificates" });
+      await pkiRouter.register(registerPkiResourceAccessMeRouter, { prefix: "/resource-access" });
       await pkiRouter.register(
         async (policiesRouter) => {
           await registerCertificatePolicyRouter(policiesRouter as unknown as FastifyZodProvider);

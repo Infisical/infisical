@@ -69,3 +69,8 @@ export type TRevokePkiResourceAccessDTO = {
   resourceId: string;
   membershipId: string;
 };
+
+export type TMyPkiResourceRoles = {
+  isProjectAdmin: boolean;
+  rolesByResourceId: Record<string, "admin" | "operator">;
+};

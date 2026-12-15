@@ -493,6 +493,59 @@ const ManageResourceAccessSheet = ({
   );
 };
 
+export const PkiResourceRoleCell = ({
+  resourceType,
+  resourceId,
+  role,
+  isProjectAdmin
+}: {
+  resourceType: PkiResourceType;
+  resourceId: string;
+  role?: "admin" | "operator";
+  isProjectAdmin: boolean;
+}) => {
+  const { user } = useUser();
+  const grantMutation = useV4Adapter("pkiPolicies").useGrantResourceAccess();
+
+  if (role === "admin") {
+    return (
+      <Badge tone="info" icon="check">
+        Admin
+      </Badge>
+    );
+  }
+  if (role === "operator") {
+    return <Badge tone="neutral">Operator</Badge>;
+  }
+  if (isProjectAdmin && user?.id) {
+    return (
+      <Button
+        variant="outline"
+        size="xs"
+        loading={grantMutation.isPending}
+        onClick={async (event) => {
+          event.stopPropagation();
+          try {
+            await grantMutation.mutateAsync({
+              resourceType,
+              resourceId,
+              actorType: PkiResourceMemberKind.User,
+              actorId: user.id,
+              role: PkiResourceRole.Admin
+            });
+            saved("Joined as admin");
+          } catch (error) {
+            failed(error, "Could not join as admin");
+          }
+        }}
+      >
+        Join as admin
+      </Button>
+    );
+  }
+  return <Badge tone="neutral">Read</Badge>;
+};
+
 export const PkiResourceAccessCard = ({
   orgId,
   resourceType,

@@ -19,6 +19,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
@@ -31,6 +32,7 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { PROFILE_DOCS } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
+import { PkiResourceRoleCell } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-profiles/");
 
@@ -59,6 +61,7 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
     offset: (page - 1) * pageSize,
     includeConfigs: true
   });
+  const { data: myRoles } = pki.useMyResourceRoles(PkiResourceType.CertificateProfile);
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
   const rows = data?.certificateProfiles ?? [];
   const total = data?.totalCount ?? 0;
@@ -117,6 +120,20 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
       header: "Certificate policy",
       width: 240,
       render: (profile) => <PolicyCell orgId={orgId} policyId={profile.certificatePolicyId} />
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 160,
+      align: "end",
+      render: (profile) => (
+        <PkiResourceRoleCell
+          resourceType={PkiResourceType.CertificateProfile}
+          resourceId={profile.id}
+          role={myRoles?.rolesByResourceId[profile.id]}
+          isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+        />
+      )
     }
   ];
 

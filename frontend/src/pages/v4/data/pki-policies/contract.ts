@@ -19,6 +19,7 @@ import type {
 import type {
   PkiResourceType,
   TGrantPkiResourceAccessDTO,
+  TMyPkiResourceRoles,
   TPkiResourceAccessGrant,
   TPkiResourceAccessSummary,
   TRevokePkiResourceAccessDTO,
@@ -57,6 +58,10 @@ export type PkiPoliciesAdapter = {
     resourceId: string;
     enabled?: boolean;
   }) => V4QueryResult<TPkiResourceAccessSummary>;
+  useMyResourceRoles: (
+    resourceType: PkiResourceType,
+    enabled?: boolean
+  ) => V4QueryResult<TMyPkiResourceRoles>;
   useGrantResourceAccess: V4Mutation<TGrantPkiResourceAccessDTO, TPkiResourceAccessGrant>;
   useUpdateResourceAccess: V4Mutation<TUpdatePkiResourceAccessDTO, TPkiResourceAccessGrant>;
   useRevokeResourceAccess: V4Mutation<TRevokePkiResourceAccessDTO, { membershipId: string }>;

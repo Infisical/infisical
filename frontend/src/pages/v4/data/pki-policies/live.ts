@@ -18,6 +18,7 @@ import {
   useListCertificateProfiles
 } from "@app/hooks/api/certificateProfiles/queries";
 import {
+  useGetMyPkiResourceRoles,
   useGetPkiResourceAccess,
   useGrantPkiResourceAccess,
   useRevokePkiResourceAccess,
@@ -42,6 +43,7 @@ export const pkiPoliciesLive: PkiPoliciesAdapter = {
   useAdcsTemplates: useGetAdcsTemplates,
   useSubscription: (orgId) => useGetOrgSubscription({ orgID: orgId }),
   useResourceAccess: useGetPkiResourceAccess,
+  useMyResourceRoles: useGetMyPkiResourceRoles,
   useGrantResourceAccess: useGrantPkiResourceAccess,
   useUpdateResourceAccess: useUpdatePkiResourceAccess,
   useRevokeResourceAccess: useRevokePkiResourceAccess
