@@ -28,6 +28,8 @@ import path from "node:path";
 import promptSync from "prompt-sync";
 
 import { initDbConnection } from "@app/db";
+import { createIndexConcurrently, withMigrationConnection } from "@app/db/migrations/utils/concurrent-index";
+import { TableName } from "@app/db/schemas";
 import { startStandaloneKmsCore } from "@app/domains/domains";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -50,6 +52,19 @@ import { secretVersionV2BridgeDALFactory } from "@app/services/secret-v2-bridge/
 import { secretVersionV2TagBridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
 
 const BATCH_SIZE = 50;
+
+// The upgrade reads a project's secret versions and tags by these columns, several times per project and once while
+// it holds the project's locks. Without an index each read is a sequential scan of the whole table. No migration
+// adds them, so they are built here.
+const LEGACY_READ_INDEXES = [
+  { table: TableName.SecretVersion, column: "folderId", name: "idx_secret_versions_folder_id" },
+  { table: TableName.JnSecretTag, column: "secretsId", name: "idx_secret_tag_junction_secrets_id" },
+  {
+    table: TableName.SecretVersionTag,
+    column: "secret_versionsId",
+    name: "idx_secret_version_tag_junction_secret_versions_id"
+  }
+];
 
 type TErrorSummary = { name: string; message: string; cause?: string };
 
@@ -122,6 +137,34 @@ const confirmTarget = (dbConnectionUri: string, dryRun: boolean, confirmedDataba
   if (answer !== dbName) throw new Error("The database name didn't match. Nothing was run.");
 };
 
+// A dry run may point at a live instance and must change nothing there, so it only reports what is missing.
+const ensureLegacyReadIndexes = async (db: ReturnType<typeof initDbConnection>, dryRun: boolean) => {
+  const existing = await db("pg_indexes")
+    .whereIn(
+      "indexname",
+      LEGACY_READ_INDEXES.map(({ name }) => name)
+    )
+    .select<{ indexname: string }[]>("indexname");
+  const existingNames = new Set(existing.map(({ indexname }) => indexname));
+  const missing = LEGACY_READ_INDEXES.filter(({ name }) => !existingNames.has(name));
+  if (!missing.length) return;
+
+  if (dryRun) {
+    console.log(
+      `Missing indexes: ${missing.map(({ name }) => name).join(", ")}. Every project will scan those tables in full, so this run will be slow. An upgrade run builds them.`
+    );
+    return;
+  }
+
+  await withMigrationConnection(db, async (raw) => {
+    for (const { table, column, name } of missing) {
+      console.log(`Building index ${name}...`);
+      // eslint-disable-next-line no-await-in-loop
+      await createIndexConcurrently(raw, name, `ON "${table}" ("${column}")`);
+    }
+  });
+};
+
 const main = async () => {
   const { dryRun, projectIds, confirmedDatabase } = parseArgs(process.argv.slice(2));
 
@@ -131,6 +174,8 @@ const main = async () => {
 
   const db = initDbConnection({ dbConnectionUri, dbRootCert, pool: { min: 0, max: 5 } });
   try {
+    await ensureLegacyReadIndexes(db, dryRun);
+
     const envConfig = await initEnvConfig(() => InstanceConfigCoreModule.readFipsSetting(db), logger);
     const { kmsDataKeyService } = await startStandaloneKmsCore({ db, envConfig, withRotationState: true });
 
