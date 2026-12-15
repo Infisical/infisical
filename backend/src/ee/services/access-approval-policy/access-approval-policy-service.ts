@@ -1,6 +1,6 @@
-import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Knex } from "knex";
 
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";

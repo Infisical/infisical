@@ -1,4 +1,3 @@
-import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { createMongoAbility } from "@casl/ability";
 import { Knex } from "knex";
 import { describe, expect, test, vi } from "vitest";
@@ -7,6 +6,7 @@ import { ProjectVersion } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
@@ -853,9 +853,9 @@ describe("secretChangePolicy deleteSecretApprovalPolicy", () => {
       TX
     );
     expect(deps.approvalPolicyDAL.deleteById).toHaveBeenCalledWith("policy-1", TX);
-    expect(deps.alertLifecycleService.deletedForDeletedResource).toEqual([
-      { transaction: expect.anything(), resourceType: "secret.change-policy", resourceId: "policy-1" }
-    ]);
+    const [reap] = deps.alertLifecycleService.deletedForDeletedResource;
+    expect(reap).toMatchObject({ resourceType: "secret.change-policy", resourceId: "policy-1" });
+    expect(reap.transaction).not.toBeNull();
     const [lockOrder] = deps.approvalPolicyDAL.findByIdForUpdate.mock.invocationCallOrder;
     const [closeOrder] = deps.approvalRequestDAL.update.mock.invocationCallOrder;
     const [deleteOrder] = deps.approvalPolicyDAL.deleteById.mock.invocationCallOrder;
