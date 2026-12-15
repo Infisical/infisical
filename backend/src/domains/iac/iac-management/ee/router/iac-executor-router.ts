@@ -1,10 +1,11 @@
+import type { RateLimitOptions } from "@fastify/rate-limit";
 import { FastifyRequest } from "fastify";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { DEFAULT_RATE_LIMITS, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { IAC_PLAN_MAX_BYTES } from "../models/iac-plan-document";
@@ -22,7 +23,6 @@ export const IAC_JOB_TOKEN_HEADER = "x-infisical-iac-job-token";
 const CLAIM_WAIT_MS = 25_000;
 const CLAIM_POLL_MS = 1_000;
 const LOG_CHUNK_LIMIT_BYTES = 256 * 1024;
-const WEBHOOK_BODY_LIMIT_BYTES = 25 * 1024 * 1024;
 // Base64 of a plan file and its JSON, each allowed up to the limit.
 const PLAN_BODY_LIMIT_BYTES = Math.ceil((IAC_PLAN_MAX_BYTES * 4) / 3) + 1024 * 1024;
 
@@ -263,6 +263,23 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
   });
 };
 
+// GitHub's own cap on a delivery. A smaller limit would refuse a large push GitHub signed, and GitHub does not redeliver.
+const WEBHOOK_BODY_LIMIT_BYTES = 25 * 1024 * 1024;
+// Nothing proves who sent a body until all of it is read, so this bounds what unsigned bodies can hold in memory at once
+// on one instance: a few deliveries of GitHub's maximum size, or thousands of ordinary ones.
+const WEBHOOK_BODIES_IN_FLIGHT_BYTES = 64 * 1024 * 1024;
+// GitHub gives up on a delivery after 10 seconds, so a body still arriving then is not GitHub's.
+const WEBHOOK_BODY_TIMEOUT_MS = 10_000;
+const WEBHOOK_SIGNATURE = /^sha256=[0-9a-f]{64}$/;
+const WEBHOOK_EVENTS_READ = ["push", "pull_request"];
+// Applied before the body is read, unlike writeLimit, which waits for the org's limits.
+const webhookLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "onRequest",
+  max: DEFAULT_RATE_LIMITS.writeLimit,
+  keyGenerator: (req) => req.realIp
+};
+
 // Routes under /api/v1/iac/webhooks. Unauthenticated: the signature over the raw body is the credential.
 export const registerIacWebhookRouter = async (server: FastifyZodProvider, services: TIacRouterServices) => {
   server.removeContentTypeParser("application/json");
@@ -270,21 +287,52 @@ export const registerIacWebhookRouter = async (server: FastifyZodProvider, servi
     done(null, body);
   });
 
+  let bodiesInFlightBytes = 0;
+
   server.route({
     method: "POST",
     url: "/github",
     bodyLimit: WEBHOOK_BODY_LIMIT_BYTES,
-    config: { rateLimit: writeLimit },
-    // Refused before the body is read when nothing signed it.
-    onRequest: async (req) => {
-      if (typeof req.headers["x-hub-signature-256"] !== "string") {
+    config: { rateLimit: webhookLimit },
+    // Everything that can be decided without the body is decided before it is read.
+    onRequest: async (req, reply) => {
+      const signature = req.headers["x-hub-signature-256"];
+      if (typeof signature !== "string" || !WEBHOOK_SIGNATURE.test(signature)) {
         throw new AuthenticationRefusedError({ message: "Invalid webhook signature" });
       }
+      const eventName = req.headers["x-github-event"];
+      if (typeof eventName !== "string" || !WEBHOOK_EVENTS_READ.includes(eventName)) {
+        return reply.send({ runIds: [] });
+      }
+      const declaredBytes = Number(req.headers["content-length"]);
+      if (!Number.isSafeInteger(declaredBytes) || declaredBytes < 0) {
+        return reply.code(411).send({ message: "A webhook delivery must declare its Content-Length" });
+      }
+      // Refused by the body limit without being read.
+      if (declaredBytes > WEBHOOK_BODY_LIMIT_BYTES) return;
+      if (bodiesInFlightBytes + declaredBytes > WEBHOOK_BODIES_IN_FLIGHT_BYTES) {
+        return reply.code(503).header("Retry-After", "10").send({
+          message: "Too many webhook deliveries are arriving at once. Redeliver this one from the GitHub App."
+        });
+      }
+
+      bodiesInFlightBytes += declaredBytes;
+      const timeout = setTimeout(() => req.raw.destroy(), WEBHOOK_BODY_TIMEOUT_MS);
+      req.raw.once("end", () => clearTimeout(timeout));
+      // Fires once however the request ends: answered, refused, timed out or abandoned by the sender.
+      reply.raw.once("close", () => {
+        clearTimeout(timeout);
+        bodiesInFlightBytes -= declaredBytes;
+      });
     },
     schema: {
       operationId: "receiveIacGitHubWebhook",
       body: z.instanceof(Buffer),
-      response: { 200: z.object({ runIds: z.string().array() }) }
+      response: {
+        200: z.object({ runIds: z.string().array() }),
+        411: z.object({ message: z.string() }),
+        503: z.object({ message: z.string() })
+      }
     },
     handler: async (req) => {
       const eventName = req.headers["x-github-event"];
