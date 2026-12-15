@@ -170,6 +170,7 @@ export type TRevocationDenyReason =
   | "client-secret"
   | "auth-method"
   | "org-membership"
-  | "org-membership-inactive";
+  | "org-membership-inactive"
+  | "identity-disabled";
 
 export const MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS = 315_360_000; // 10 years

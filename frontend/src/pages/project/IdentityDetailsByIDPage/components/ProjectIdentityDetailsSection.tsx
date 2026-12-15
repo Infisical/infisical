@@ -139,6 +139,22 @@ export const ProjectIdentityDetailsSection = ({
               </DetailValue>
             </Detail>
             <Detail>
+              <DetailLabel>Status</DetailLabel>
+              <DetailValue>
+                {identity.isDisabled ? (
+                  <Badge variant="danger">
+                    <BanIcon />
+                    Disabled
+                  </Badge>
+                ) : (
+                  <Badge variant="success">
+                    <CheckIcon />
+                    Active
+                  </Badge>
+                )}
+              </DetailValue>
+            </Detail>
+            <Detail>
               <DetailLabel>Managed by</DetailLabel>
               <DetailValue>
                 {isOrgIdentity ? (

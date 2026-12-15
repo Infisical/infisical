@@ -22,7 +22,8 @@ const sanitizedIdentitySchema = IdentitiesSchema.pick({
   projectId: true,
   createdAt: true,
   updatedAt: true,
-  hasDeleteProtection: true
+  hasDeleteProtection: true,
+  isDisabled: true
 }).extend({
   activeLockoutAuthMethods: z.string().array().optional(),
   authMethods: z.string().array().optional(),
@@ -60,6 +61,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       body: z.object({
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
+        isDisabled: z.boolean().optional().describe(IDENTITIES.CREATE.isDisabled),
         metadata: z.array(metadataSchema).optional().describe(IDENTITIES.CREATE.metadata),
         roles: z
           .array(
@@ -96,6 +98,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
         data: {
           name: req.body.name,
           hasDeleteProtection: req.body.hasDeleteProtection,
+          isDisabled: req.body.isDisabled,
           metadata: req.body.metadata,
           roles: req.body.roles
         }
@@ -110,6 +113,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
             identityId: identity.id,
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
+            isDisabled: req.body.isDisabled,
             metadata: req.body.metadata,
             roles: req.body.roles?.map((r) =>
               r.isTemporary
@@ -154,6 +158,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       body: z.object({
         name: z.string().trim().min(1).max(255).optional().describe(IDENTITIES.UPDATE.name),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
+        isDisabled: z.boolean().optional().describe(IDENTITIES.UPDATE.isDisabled),
         metadata: z.array(metadataSchema).optional().describe(IDENTITIES.UPDATE.metadata)
       }),
       response: {
@@ -177,6 +182,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
         data: {
           name: req.body.name,
           hasDeleteProtection: req.body.hasDeleteProtection,
+          isDisabled: req.body.isDisabled,
           metadata: req.body.metadata
         }
       });
@@ -190,6 +196,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
             identityId: req.params.identityId,
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
+            isDisabled: req.body.isDisabled,
             metadata: req.body.metadata
           }
         }

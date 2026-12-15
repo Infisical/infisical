@@ -381,6 +381,7 @@ const identity = (
   id,
   name,
   hasDeleteProtection: false,
+  isDisabled: false,
   authMethods,
   activeLockoutAuthMethods: [],
   createdAt: day(createdAt),
@@ -414,6 +415,7 @@ const identities: Identity[] = [
     { hasDeleteProtection: true, metadata: [{ id: "md-k8s-team", key: "team", value: "payments" }] }
   ),
   identity(TERRAFORM, "terraform-runner", "2025-11-30", [IdentityAuthMethod.UNIVERSAL_AUTH], {
+    isDisabled: true,
     metadata: [{ id: "md-tf-team", key: "team", value: "platform" }]
   }),
   identity("c83b5d07-2e91-4f6a-9c4d-8b0f1e7a5d22", "vercel-preview-sync", "2026-05-12", [

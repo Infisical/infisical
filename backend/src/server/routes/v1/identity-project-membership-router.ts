@@ -388,7 +388,8 @@ export const registerIdentityProjectMembershipRouter = async (server: FastifyZod
                 name: true,
                 id: true,
                 orgId: true,
-                projectId: true
+                projectId: true,
+                isDisabled: true
               }).extend({
                 authMethods: z.array(z.string()),
                 activeLockoutAuthMethods: z.array(z.string())
@@ -467,7 +468,8 @@ export const registerIdentityProjectMembershipRouter = async (server: FastifyZod
               id: true,
               orgId: true,
               projectId: true,
-              hasDeleteProtection: true
+              hasDeleteProtection: true,
+              isDisabled: true
             }).extend({
               hasDeleteProtection: z
                 .boolean()

@@ -110,6 +110,22 @@ export const IdentityDetailsSection = ({
             </DetailValue>
           </Detail>
           <Detail>
+            <DetailLabel>Status</DetailLabel>
+            <DetailValue>
+              {data.identity.isDisabled ? (
+                <Badge variant="danger">
+                  <BanIcon />
+                  Disabled
+                </Badge>
+              ) : (
+                <Badge variant="success">
+                  <CheckIcon />
+                  Active
+                </Badge>
+              )}
+            </DetailValue>
+          </Detail>
+          <Detail>
             <DetailLabel>Managed by</DetailLabel>
             <DetailValue>
               {isSubOrganization && isCurrentOrgIdentity ? (

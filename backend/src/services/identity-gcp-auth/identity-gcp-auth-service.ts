@@ -27,6 +27,7 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
+import { assertIdentityIsNotDisabled } from "../identity-access-token/identity-access-token-fns";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
@@ -245,6 +246,8 @@ export const identityGcpAuthServiceFactory = ({
         }
       }
 
+      assertIdentityIsNotDisabled(identity);
+
       await recordIdentityLastLoginDebounced({
         keyStore,
         membershipIdentityDAL,
@@ -261,6 +264,7 @@ export const identityGcpAuthServiceFactory = ({
       const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
         identityId: identityGcpAuth.identityId,
         identityName: identity.name,
+        isIdentityDisabled: identity.isDisabled,
         authMethod: IdentityAuthMethod.GCP_AUTH,
         orgId: tokenScopeOrg.id,
         rootOrgId: tokenRootOrgId,

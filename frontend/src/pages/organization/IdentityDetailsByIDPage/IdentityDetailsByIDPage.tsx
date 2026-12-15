@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 
+import { SetIdentityDisabledDialog } from "@app/components/identities/SetIdentityDisabledDialog";
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan } from "@app/components/permissions";
@@ -35,7 +36,11 @@ import {
   OrgPermissionSubjects,
   useOrganization
 } from "@app/context";
-import { useDeleteOrgIdentity, useGetOrgIdentityMembershipById } from "@app/hooks/api";
+import {
+  useDeleteOrgIdentity,
+  useGetOrgIdentityMembershipById,
+  useUpdateOrgIdentity
+} from "@app/hooks/api";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
@@ -58,6 +63,7 @@ const Page = () => {
   const orgId = currentOrg?.id || "";
   const { data } = useGetOrgIdentityMembershipById(identityId);
   const { mutateAsync: deleteIdentity } = useDeleteOrgIdentity();
+  const { mutateAsync: updateIdentity } = useUpdateOrgIdentity();
   const isAuthHidden = orgId !== data?.identity?.orgId;
 
   const { popUp, handlePopUpOpen, handlePopUpClose, handlePopUpToggle } = usePopUp([
@@ -65,8 +71,18 @@ const Page = () => {
     "deleteIdentity",
     "identityAuthMethod",
     "upgradePlan",
-    "viewAuthMethod"
+    "viewAuthMethod",
+    "setIdentityDisabled"
   ] as const);
+
+  const onSetIdentityDisabledSubmit = async (isDisabled: boolean) => {
+    await updateIdentity({ identityId, organizationId: orgId, isDisabled });
+
+    createNotification({
+      text: `Successfully ${isDisabled ? "disabled" : "enabled"} machine identity`,
+      type: "success"
+    });
+  };
 
   const onDeleteIdentitySubmit = async (id: string) => {
     await deleteIdentity({
@@ -133,6 +149,24 @@ const Page = () => {
                 >
                   Copy Machine Identity ID
                 </DropdownMenuItem>
+                {isScopeIdentity && !data.identity.projectId && (
+                  <OrgPermissionCan
+                    I={OrgPermissionIdentityActions.Edit}
+                    a={OrgPermissionSubjects.Identity}
+                  >
+                    {(isAllowed) => (
+                      <DropdownMenuItem
+                        variant={data.identity.isDisabled ? "default" : "danger"}
+                        isDisabled={!isAllowed}
+                        onClick={() => handlePopUpOpen("setIdentityDisabled")}
+                      >
+                        {data.identity.isDisabled
+                          ? "Enable Machine Identity"
+                          : "Disable Machine Identity"}
+                      </DropdownMenuItem>
+                    )}
+                  </OrgPermissionCan>
+                )}
                 <OrgPermissionCan
                   I={OrgPermissionActions.Delete}
                   a={OrgPermissionSubjects.Identity}
@@ -240,6 +274,15 @@ const Page = () => {
         handlePopUpOpen={handlePopUpOpen}
         handlePopUpToggle={handlePopUpToggle}
       />
+      {data && (
+        <SetIdentityDisabledDialog
+          open={popUp.setIdentityDisabled.isOpen}
+          onOpenChange={(isOpen) => handlePopUpToggle("setIdentityDisabled", isOpen)}
+          identityName={data.identity.name}
+          isDisabled={data.identity.isDisabled}
+          onConfirm={onSetIdentityDisabledSubmit}
+        />
+      )}
       <ConfirmationAlertDialog
         isOpen={popUp.deleteIdentity.isOpen}
         title={`Are you sure you want to delete ${

@@ -7,6 +7,7 @@ export type TCreateIdentityDTO = {
   role: string;
   name: string;
   hasDeleteProtection: boolean;
+  isDisabled?: boolean;
   metadata?: { key: string; value: string }[];
   orgId: string;
 } & TActorInput;
@@ -15,6 +16,7 @@ export type TUpdateIdentityDTO = {
   id: string;
   role?: string;
   hasDeleteProtection?: boolean;
+  isDisabled?: boolean;
   name?: string;
   metadata?: { key: string; value: string }[];
   isActorSuperAdmin?: boolean;

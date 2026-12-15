@@ -51,6 +51,33 @@ export const newProjectIdentityFactory = ({
     });
   };
 
+  const onSetIdentityDisabledGuard: TIdentityV2Factory["onSetIdentityDisabledGuard"] = async (dto) => {
+    const scope = getScopeField(dto.scopeData);
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
+    });
+
+    const targetMembership = await membershipIdentityDAL.getIdentityById({
+      scopeData: dto.scopeData,
+      identityId: dto.selector.identityId
+    });
+    const targetRoles = targetMembership ? Membership.boundedSlugsOf(targetMembership.roles) : [];
+    const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
+      projectId: scope.value,
+      roles: targetRoles,
+      ignoreUnresolvedRoles: true
+    });
+
+    permission.assertOutranks({
+      actions: ProjectPermissionIdentityActions.Edit,
+      subject: ProjectPermissionSub.Identity,
+      fields: { identityId: dto.selector.identityId },
+      held: targetPermissions,
+      message: "Failed to disable or enable a more privileged identity"
+    });
+  };
+
   const onDeleteIdentityGuard: TIdentityV2Factory["onDeleteIdentityGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
     const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
@@ -115,6 +142,7 @@ export const newProjectIdentityFactory = ({
   return {
     onCreateIdentityGuard,
     onUpdateIdentityGuard,
+    onSetIdentityDisabledGuard,
     onDeleteIdentityGuard,
     onListIdentityGuard,
     onGetIdentityByIdGuard,

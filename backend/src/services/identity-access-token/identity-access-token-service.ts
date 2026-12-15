@@ -18,6 +18,7 @@ import { TOrgDALFactory } from "../org/org-dal";
 import { TIdentityAccessTokenDALFactory } from "./identity-access-token-dal";
 import {
   assertCertificateBinding,
+  assertIdentityIsNotDisabled,
   assertJwtNotExpired,
   assertMinimalRenewClaims,
   assertRevocableClaims,
@@ -30,7 +31,7 @@ import {
   hasFullRenewClaims,
   hasLegacyTokenWithoutExpExceededMaxAge,
   hasNonWildcardTrustedIps,
-  isMembershipDenyReason,
+  isReversibleDenyReason,
   parseUsesRemaining,
   resolveTtlInputs,
   revocationDenyReasonToMessage,
@@ -53,6 +54,8 @@ import {
 export type TIssueIdentityAccessTokenInput = {
   identityId: string;
   identityName: string;
+  // Required so no login method can issue a token without reading the identity's disabled flag.
+  isIdentityDisabled: boolean;
   authMethod: IdentityAuthMethod;
   orgId: string;
   rootOrgId: string;
@@ -84,7 +87,7 @@ export type TIssueIdentityAccessTokenOutput = {
 type TIdentityAccessTokenServiceFactoryDep = {
   identityAccessTokenDAL: TIdentityAccessTokenDALFactory;
   identityAccessTokenRevocationDAL: TIdentityAccessTokenRevocationDALFactory;
-  identityDAL: Pick<TIdentityDALFactory, "getTrustedIpsByAuthMethod" | "findById">;
+  identityDAL: Pick<TIdentityDALFactory, "getTrustedIpsByAuthMethod" | "findById" | "isIdentityDisabled">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findOne">;
   keyStore: Pick<
     TKeyStoreFactory,
@@ -182,6 +185,8 @@ export const identityAccessTokenServiceFactory = ({
   // Membership denies are reversible (re-add / reactivate), so they are
   // version-stamped like allows and only trusted while the version matches;
   // restoring membership bumps the version to force an immediate re-check.
+  // A disabled identity is checked and cached the same way: enabling it bumps
+  // the version, and its old tokens work again.
   const assertTokenIsNotRevoked = async ({
     tokenId,
     identityId,
@@ -235,10 +240,10 @@ export const identityAccessTokenServiceFactory = ({
       }
 
       if (parsed?.deny) {
-        // A membership deny is only honored while its stamped version matches the
+        // A reversible deny is only honored while its stamped version matches the
         // live one; a stale one falls through to the cold path and re-checks.
         const denyIsCurrent =
-          !isMembershipDenyReason(parsed.deny) ||
+          !isReversibleDenyReason(parsed.deny) ||
           (typeof parsed.v === "number" && cachedVersion !== null && parsed.v === cachedVersion);
         if (denyIsCurrent) {
           throw new UnauthorizedError({ message: revocationDenyReasonToMessage(parsed.deny, messagePrefix) });
@@ -278,6 +283,10 @@ export const identityAccessTokenServiceFactory = ({
       orgId
     });
 
+    if (!denyReason && (await identityDAL.isIdentityDisabled(identityId))) {
+      denyReason = "identity-disabled";
+    }
+
     // Cold-path membership check. Skipped on a stamped allow hit above; after a
     // version bump every live token rechecks once, and only org-scoped markers
     // deny (other orgs re-allow and re-cache).
@@ -301,10 +310,10 @@ export const identityAccessTokenServiceFactory = ({
           KeyStoreTtls.IdentityRevocationVerdictBaseInSeconds,
           KeyStoreTtls.IdentityRevocationVerdictJitterInSeconds
         );
-        if (denyReason && !isMembershipDenyReason(denyReason)) {
+        if (denyReason && !isReversibleDenyReason(denyReason)) {
           await keyStore.setItemWithExpiry(verdictKey, ttl, JSON.stringify({ deny: denyReason }));
         } else if (denyReason) {
-          // Version-stamped so restoring membership (bump) invalidates it instantly.
+          // Version-stamped so restoring membership or enabling the identity (bump) invalidates it instantly.
           if (versionForStamp !== null) {
             await keyStore.setItemWithExpiry(verdictKey, ttl, JSON.stringify({ deny: denyReason, v: versionForStamp }));
           }
@@ -326,6 +335,13 @@ export const identityAccessTokenServiceFactory = ({
   const issueIdentityAccessToken = async (
     input: TIssueIdentityAccessTokenInput
   ): Promise<TIssueIdentityAccessTokenOutput> => {
+    assertIdentityIsNotDisabled({
+      id: input.identityId,
+      name: input.identityName,
+      orgId: input.orgId,
+      isDisabled: input.isIdentityDisabled
+    });
+
     const issuedAt = new Date();
 
     const period = Number(input.accessTokenPeriod) || 0;

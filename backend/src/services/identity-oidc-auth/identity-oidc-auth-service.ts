@@ -42,6 +42,7 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
+import { assertIdentityIsNotDisabled } from "../identity-access-token/identity-access-token-fns";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { splitCommaSeparatedPolicyValues } from "../identity/identity-auth-policy-values";
@@ -507,6 +508,8 @@ export const identityOidcAuthServiceFactory = ({
         }
       }
 
+      assertIdentityIsNotDisabled(identity);
+
       await recordIdentityLastLoginDebounced({
         keyStore,
         membershipIdentityDAL,
@@ -523,6 +526,7 @@ export const identityOidcAuthServiceFactory = ({
       const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
         identityId: identityOidcAuth.identityId,
         identityName: identity.name,
+        isIdentityDisabled: identity.isDisabled,
         authMethod: IdentityAuthMethod.OIDC_AUTH,
         orgId: tokenScopeOrg.id,
         rootOrgId: tokenRootOrgId,

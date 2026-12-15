@@ -111,6 +111,7 @@ const createService = ({
   return {
     update: (role: string) => service.updateIdentity({ id: IDENTITY_ID, role, ...actor } as never),
     remove: () => service.deleteIdentity({ id: IDENTITY_ID, ...actor } as never),
+    disable: () => service.updateIdentity({ id: IDENTITY_ID, isDisabled: true, ...actor } as never),
     membershipRoleDAL,
     identityDAL
   };
@@ -149,6 +150,16 @@ describe("identity service privilege boundary", () => {
 
     await expect(remove()).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
     expect(identityDAL.deleteById).not.toHaveBeenCalled();
+  });
+
+  test("on the legacy system, a weaker actor cannot disable an Admin identity", async () => {
+    const { disable, identityDAL } = createService({
+      actorPermission: identityEditorOnly,
+      shouldUseNewPrivilegeSystem: false
+    });
+
+    await expect(disable()).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
+    expect(identityDAL.updateById).not.toHaveBeenCalled();
   });
 
   test("nothing outranks the actor, so an ordinary no-access identity is let through", async () => {

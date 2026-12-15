@@ -26,6 +26,7 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
+import { assertIdentityIsNotDisabled } from "../identity-access-token/identity-access-token-fns";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
@@ -180,6 +181,8 @@ export const identityAzureAuthServiceFactory = ({
         }
       }
 
+      assertIdentityIsNotDisabled(identity);
+
       await recordIdentityLastLoginDebounced({
         keyStore,
         membershipIdentityDAL,
@@ -196,6 +199,7 @@ export const identityAzureAuthServiceFactory = ({
       const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
         identityId: identityAzureAuth.identityId,
         identityName: identity.name,
+        isIdentityDisabled: identity.isDisabled,
         authMethod: IdentityAuthMethod.AZURE_AUTH,
         orgId: tokenScopeOrg.id,
         rootOrgId: tokenRootOrgId,

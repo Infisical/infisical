@@ -419,6 +419,13 @@ export const identityTokenAuthServiceFactory = ({
 
     const { identity } = identityMembershipOrg;
 
+    // A 400, not the 401 a disabled login gets: the caller here is the signed-in admin creating the token.
+    if (identity.isDisabled) {
+      throw new BadRequestError({
+        message: `Machine identity '${identity.name}' is disabled. Enable it before creating a token.`
+      });
+    }
+
     const org = await requestMemoize(requestMemoKeys.orgFindById(identity.orgId), () =>
       orgDAL.findById(identity.orgId)
     );
@@ -472,6 +479,7 @@ export const identityTokenAuthServiceFactory = ({
       const issued = await identityAccessTokenService.issueIdentityAccessToken({
         identityId: identity.id,
         identityName: identity.name,
+        isIdentityDisabled: identity.isDisabled,
         authMethod: IdentityAuthMethod.TOKEN_AUTH,
         orgId: tokenScopeOrg.id,
         rootOrgId: tokenRootOrgId,

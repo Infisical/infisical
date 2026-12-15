@@ -43,7 +43,13 @@ export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZ
               createdAt: z.date(),
               updatedAt: z.date(),
               roles: z.array(MembershipRoleSchema),
-              identity: IdentitiesSchema.pick({ name: true, id: true, orgId: true, projectId: true })
+              identity: IdentitiesSchema.pick({
+                name: true,
+                id: true,
+                orgId: true,
+                projectId: true,
+                isDisabled: true
+              })
             })
             .array(),
           totalCount: z.number()
@@ -121,7 +127,8 @@ export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZ
               id: true,
               orgId: true,
               projectId: true,
-              hasDeleteProtection: true
+              hasDeleteProtection: true,
+              isDisabled: true
             }).extend({
               authMethods: z.array(z.string()),
               metadata: z

@@ -5,6 +5,9 @@ import { OrderByDirection, TActorInput } from "@app/lib/types";
 export interface TIdentityV2Factory {
   onCreateIdentityGuard: (arg: TCreateIdentityV2DTO) => Promise<void>;
   onUpdateIdentityGuard: (arg: TUpdateIdentityV2DTO) => Promise<void>;
+  // Run when an update changes isDisabled: the actor must out-rank the identity, as for a delete, so a weaker
+  // actor can neither cut off a more privileged identity nor re-enable one an admin disabled.
+  onSetIdentityDisabledGuard: (arg: TUpdateIdentityV2DTO) => Promise<void>;
   onDeleteIdentityGuard: (arg: TDeleteIdentityV2DTO) => Promise<void>;
   onListIdentityGuard: (arg: TListIdentityV2DTO) => Promise<(arg: { identityId: string }) => boolean>;
   onGetIdentityByIdGuard: (arg: TGetIdentityByIdV2DTO) => Promise<void>;
@@ -31,6 +34,7 @@ export type TCreateIdentityV2DTO = {
   data: {
     name: string;
     hasDeleteProtection: boolean;
+    isDisabled?: boolean;
     metadata?: { key: string; value: string }[];
     roles?: TCreateIdentityV2RoleDTO[];
   };
@@ -44,6 +48,7 @@ export type TUpdateIdentityV2DTO = {
   data: Partial<{
     name: string;
     hasDeleteProtection: boolean;
+    isDisabled?: boolean;
     metadata?: { key: string; value: string }[];
   }>;
   isActorSuperAdmin?: boolean;

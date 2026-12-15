@@ -19,6 +19,7 @@ import {
   hasLegacyTokenWithoutExpExceededMaxAge,
   IDENTITY_REVOCATION_MARKER_SKEW_SECONDS,
   isMembershipDenyReason,
+  isReversibleDenyReason,
   readClientCertificateHeader
 } from "./identity-access-token-fns";
 import { CERTIFICATE_THUMBPRINT_CLAIM } from "./identity-access-token-types";
@@ -481,6 +482,18 @@ describe("isMembershipDenyReason", () => {
     expect(isMembershipDenyReason("identity")).toBe(false);
     expect(isMembershipDenyReason("client-secret")).toBe(false);
     expect(isMembershipDenyReason("auth-method")).toBe(false);
+  });
+});
+
+describe("isReversibleDenyReason", () => {
+  test("marks the membership and disabled reasons as reversible, and no revocation", () => {
+    expect(isReversibleDenyReason("org-membership")).toBe(true);
+    expect(isReversibleDenyReason("org-membership-inactive")).toBe(true);
+    expect(isReversibleDenyReason("identity-disabled")).toBe(true);
+    expect(isReversibleDenyReason("token")).toBe(false);
+    expect(isReversibleDenyReason("identity")).toBe(false);
+    expect(isReversibleDenyReason("client-secret")).toBe(false);
+    expect(isReversibleDenyReason("auth-method")).toBe(false);
   });
 });
 

@@ -371,6 +371,7 @@ export const superAdminServiceFactory = ({
       const { accessToken } = await identityAccessTokenService.issueIdentityAccessToken({
         identityId: newIdentity.id,
         identityName: newIdentity.name,
+        isIdentityDisabled: newIdentity.isDisabled,
         authMethod: IdentityAuthMethod.TOKEN_AUTH,
         orgId: newOrganization.id,
         rootOrgId: newOrganization.id,

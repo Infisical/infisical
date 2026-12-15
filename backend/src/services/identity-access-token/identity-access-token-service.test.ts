@@ -41,12 +41,14 @@ vi.mock("@app/lib/logger", () => ({
 const createService = ({
   trustedIps = [],
   membership = { isActive: true },
+  isIdentityDisabled = false,
   org = { id: "org-id" },
   activeRevocations = [],
   tokenRow = null
 }: {
   trustedIps?: TIp[] | null;
   membership?: { isActive: boolean } | null;
+  isIdentityDisabled?: boolean;
   org?: { id: string; rootOrgId?: string; parentOrgId?: string };
   activeRevocations?: Array<{
     id: string;
@@ -78,7 +80,8 @@ const createService = ({
   };
   const identityDAL = {
     getTrustedIpsByAuthMethod: vi.fn().mockResolvedValue(trustedIps),
-    findById: vi.fn()
+    findById: vi.fn(),
+    isIdentityDisabled: vi.fn().mockResolvedValue(isIdentityDisabled)
   };
   const orgDAL = {
     findEffectiveOrgMembership: vi.fn().mockResolvedValue(membership),
@@ -448,6 +451,7 @@ describe("identityAccessTokenServiceFactory", () => {
     await service.issueIdentityAccessToken({
       identityId: "identity-id",
       identityName: "identity-name",
+      isIdentityDisabled: false,
       authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
       orgId: "org-id",
       rootOrgId: "root-org-id",
@@ -870,6 +874,144 @@ describe("identityAccessTokenServiceFactory", () => {
 
     await expect(service.fnValidateIdentityAccessTokenFast(createTokenClaims(), "10.0.0.1")).rejects.toThrow(
       "membership is inactive"
+    );
+  });
+
+  test("refuses to issue a token for a disabled identity", async () => {
+    const { service, keyStore } = createService();
+
+    await expect(
+      service.issueIdentityAccessToken({
+        identityId: "identity-id",
+        identityName: "identity-name",
+        isIdentityDisabled: true,
+        authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
+        orgId: "org-id",
+        rootOrgId: "root-org-id",
+        parentOrgId: "parent-org-id",
+        subOrganizationId: null,
+        accessTokenTTL: 600,
+        accessTokenMaxTTL: 0,
+        accessTokenNumUsesLimit: 1,
+        accessTokenPeriod: 0,
+        accessTokenTrustedIps: []
+      })
+    ).rejects.toMatchObject({
+      name: "UnauthorizedError",
+      message: "Failed to authenticate: this machine identity is disabled. Ask an admin to enable it.",
+      detail: { reasonCode: "identity_disabled", identityId: "identity-id" }
+    });
+    expect(keyStore.setItemWithExpiry).not.toHaveBeenCalled();
+  });
+
+  test("rejects an existing token when the identity is disabled", async () => {
+    const { service, orgDAL } = createService({ isIdentityDisabled: true });
+
+    await expect(service.fnValidateIdentityAccessTokenFast(createTokenClaims(), "10.0.0.1")).rejects.toThrow(
+      "Failed to authorize: this machine identity is disabled"
+    );
+    expect(orgDAL.findEffectiveOrgMembership).not.toHaveBeenCalled();
+  });
+
+  test("rejects renewal when the identity is disabled", async () => {
+    const { service } = createService({ isIdentityDisabled: true });
+    const { accessToken } = signIdentityAccessToken({
+      identityAccessTokenId: "token-id",
+      identityId: "identity-id",
+      identityName: "identity-name",
+      authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
+      orgId: "org-id",
+      rootOrgId: "root-org-id",
+      parentOrgId: "parent-org-id",
+      clientSecretId: "",
+      numUsesLimit: 0,
+      ipRestrictionEnabled: false,
+      ttlSeconds: 600,
+      accessTokenTTL: 600,
+      accessTokenMaxTTL: 0,
+      accessTokenPeriod: 0,
+      creationEpoch: NOW_SECONDS
+    });
+
+    await expect(service.renewAccessToken({ accessToken })).rejects.toThrow(
+      "Cannot renew: this machine identity is disabled"
+    );
+  });
+
+  test("a revocation outranks the disabled flag, so the deny stays after the identity is enabled", async () => {
+    const { service, identityDAL } = createService({
+      isIdentityDisabled: true,
+      activeRevocations: [{ id: "token-id", identityId: "identity-id", createdAt: new Date(NOW_SECONDS * 1000) }]
+    });
+
+    await expect(service.fnValidateIdentityAccessTokenFast(createTokenClaims(), "10.0.0.1")).rejects.toThrow(
+      "token has been revoked"
+    );
+    expect(identityDAL.isIdentityDisabled).not.toHaveBeenCalled();
+  });
+
+  test("caches a disabled deny stamped with the live version", async () => {
+    const { service, keyStore } = createService({ isIdentityDisabled: true });
+    keyStore.getItem.mockImplementation(async (key: string) => {
+      if (key.startsWith("identity-revocation-version:")) return "7";
+      return null;
+    });
+
+    await expect(service.fnValidateIdentityAccessTokenFast(createTokenClaims(), "10.0.0.1")).rejects.toThrow(
+      "machine identity is disabled"
+    );
+    expect(keyStore.setItemWithExpiry).toHaveBeenCalledWith(
+      expect.stringContaining("identity-revocation-verdict:identity-id:"),
+      expect.any(Number),
+      JSON.stringify({ deny: "identity-disabled", v: 7 })
+    );
+  });
+
+  test("denies via a version-current cached disabled deny without reading the identity", async () => {
+    const { service, keyStore, identityDAL } = createService();
+    keyStore.getItem.mockImplementation(async (key: string) => {
+      if (key.startsWith("identity-revocation-version:")) return "5";
+      if (key.startsWith("identity-revocation-verdict:")) return JSON.stringify({ deny: "identity-disabled", v: 5 });
+      return null;
+    });
+
+    await expect(service.fnValidateIdentityAccessTokenFast(createTokenClaims(), "10.0.0.1")).rejects.toThrow(
+      "machine identity is disabled"
+    );
+    expect(identityDAL.isIdentityDisabled).not.toHaveBeenCalled();
+  });
+
+  test("re-checks a stale cached disabled deny and allows the same token once the identity is enabled", async () => {
+    // Deny was stamped at v5; enabling the identity bumped the version to 6.
+    const { service, keyStore, identityDAL } = createService({ isIdentityDisabled: false });
+    keyStore.getItem.mockImplementation(async (key: string) => {
+      if (key.startsWith("identity-revocation-version:")) return "6";
+      if (key.startsWith("identity-revocation-verdict:")) return JSON.stringify({ deny: "identity-disabled", v: 5 });
+      return null;
+    });
+
+    await expect(service.fnValidateIdentityAccessTokenFast(createTokenClaims(), "10.0.0.1")).resolves.toMatchObject({
+      identityId: "identity-id"
+    });
+    expect(identityDAL.isIdentityDisabled).toHaveBeenCalledWith("identity-id");
+    expect(keyStore.setItemWithExpiry).toHaveBeenCalledWith(
+      expect.stringContaining("identity-revocation-verdict:identity-id:"),
+      expect.any(Number),
+      JSON.stringify({ v: 6 })
+    );
+  });
+
+  test("re-checks a cached allow after a version bump and denies once the identity is disabled", async () => {
+    // Allow was stamped at v5; disabling the identity bumped the version to 6.
+    const { service, keyStore } = createService({ isIdentityDisabled: true });
+    keyStore.getItem.mockImplementation(async (key: string) => {
+      if (key.startsWith("identity-revocation-version:")) return "6";
+      if (key.startsWith("identity-revocation-verdict:")) return JSON.stringify({ v: 5 });
+      return null;
+    });
+
+    await expect(service.fnValidateIdentityAccessTokenFast(createTokenClaims(), "10.0.0.1")).rejects.toThrow(
+      "machine identity is disabled"
     );
   });
 

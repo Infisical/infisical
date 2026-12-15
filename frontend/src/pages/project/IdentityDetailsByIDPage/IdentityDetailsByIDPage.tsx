@@ -4,7 +4,9 @@ import { subject } from "@casl/ability";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
+  BanIcon,
   ChevronLeftIcon,
+  CircleCheckIcon,
   CopyIcon,
   EllipsisIcon,
   InfoIcon,
@@ -16,6 +18,7 @@ import {
 
 import { IdentityDelegationSection } from "@app/components/agent-vault/IdentityDelegationSection";
 import { AssumePrivilegesDialog } from "@app/components/assume-privileges";
+import { SetIdentityDisabledDialog } from "@app/components/identities/SetIdentityDisabledDialog";
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan, ProjectPermissionCan } from "@app/components/permissions";
@@ -69,7 +72,11 @@ import {
 import { useRevokeAgentVaultMembers } from "@app/hooks/api/agentVault";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { useRemovePamProductIdentityMember } from "@app/hooks/api/pam";
-import { projectIdentityQuery, useDeleteProjectIdentity } from "@app/hooks/api/projectIdentity";
+import {
+  projectIdentityQuery,
+  useDeleteProjectIdentity,
+  useUpdateProjectIdentity
+} from "@app/hooks/api/projectIdentity";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { AdditionalPrivilegesRemovedSection } from "@app/pages/project/components/AdditionalPrivilegesRemovedSection";
 import {
@@ -148,11 +155,13 @@ const Page = () => {
   });
 
   const { mutateAsync: deleteIdentity } = useDeleteProjectIdentity();
+  const { mutateAsync: updateIdentity } = useUpdateProjectIdentity();
 
   const { popUp, handlePopUpOpen, handlePopUpClose, handlePopUpToggle } = usePopUp([
     "removeIdentity",
     "deleteIdentity",
-    "assumePrivileges"
+    "assumePrivileges",
+    "setIdentityDisabled"
   ] as const);
   const [isPermissionAuditOpen, setIsPermissionAuditOpen] = useState(false);
 
@@ -188,6 +197,17 @@ const Page = () => {
       search: {
         selectedTab: "identities"
       }
+    });
+  };
+
+  const onSetIdentityDisabledSubmit = async (isDisabled: boolean) => {
+    if (!identity?.projectId) return;
+
+    await updateIdentity({ identityId: identity.id, projectId: identity.projectId, isDisabled });
+
+    createNotification({
+      text: `Successfully ${isDisabled ? "disabled" : "enabled"} machine identity`,
+      type: "success"
     });
   };
 
@@ -314,6 +334,27 @@ const Page = () => {
                             </TooltipContent>
                           )}
                         </Tooltip>
+                      )}
+                    </ProjectPermissionCan>
+                  )}
+                  {isProjectIdentity && identity && (
+                    <ProjectPermissionCan
+                      I={ProjectPermissionIdentityActions.Edit}
+                      a={subject(ProjectPermissionSub.Identity, {
+                        identityId: identity.id
+                      })}
+                    >
+                      {(isAllowed) => (
+                        <DropdownMenuItem
+                          variant={identity.isDisabled ? "default" : "danger"}
+                          isDisabled={!isAllowed}
+                          onClick={() => handlePopUpOpen("setIdentityDisabled")}
+                        >
+                          {identity.isDisabled ? <CircleCheckIcon /> : <BanIcon />}
+                          {identity.isDisabled
+                            ? "Enable Machine Identity"
+                            : "Disable Machine Identity"}
+                        </DropdownMenuItem>
                       )}
                     </ProjectPermissionCan>
                   )}
@@ -452,6 +493,15 @@ const Page = () => {
             onOpenChange={(isOpen) => handlePopUpToggle("removeIdentity", isOpen)}
             onConfirm={onRemoveIdentitySubmit}
           />
+          {isProjectIdentity && identity && (
+            <SetIdentityDisabledDialog
+              open={popUp.setIdentityDisabled.isOpen}
+              onOpenChange={(isOpen) => handlePopUpToggle("setIdentityDisabled", isOpen)}
+              identityName={identity.name}
+              isDisabled={identity.isDisabled}
+              onConfirm={onSetIdentityDisabledSubmit}
+            />
+          )}
           <AssumePrivilegesDialog
             isOpen={popUp.assumePrivileges.isOpen}
             onOpenChange={(isOpen) => handlePopUpToggle("assumePrivileges", isOpen)}

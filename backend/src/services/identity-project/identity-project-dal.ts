@@ -147,6 +147,7 @@ export const identityProjectDALFactory = (db: TDbClient) => {
           db.ref("id").as("identityId").withSchema(TableName.Identity),
           db.ref("name").as("identityName").withSchema(TableName.Identity),
           db.ref("hasDeleteProtection").withSchema(TableName.Identity),
+          db.ref("isDisabled").withSchema(TableName.Identity),
           db.ref("id").withSchema(TableName.Membership),
           db.ref("role").withSchema(TableName.MembershipRole),
           db.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
@@ -210,6 +211,7 @@ export const identityProjectDALFactory = (db: TDbClient) => {
         parentMapper: ({
           identityName,
           hasDeleteProtection,
+          isDisabled,
           uaId,
           awsId,
           gcpId,
@@ -236,6 +238,7 @@ export const identityProjectDALFactory = (db: TDbClient) => {
             id: identityId,
             name: identityName,
             hasDeleteProtection,
+            isDisabled,
             authMethods: buildAuthMethods({
               uaId,
               awsId,

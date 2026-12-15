@@ -50,6 +50,9 @@ export const useUpdateProjectIdentity = () => {
       queryClient.invalidateQueries({
         queryKey: projectKeys.getProjectIdentityMembershipDetails(projectId, identityId)
       });
+      queryClient.invalidateQueries({
+        queryKey: projectKeys.getProjectIdentityMemberships(projectId)
+      });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.searchIdentitiesRoot });
     }
   });

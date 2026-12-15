@@ -362,6 +362,31 @@ export const evaluateRevocationMarkers = ({
 export const isMembershipDenyReason = (reason: TRevocationDenyReason): boolean =>
   reason === "org-membership" || reason === "org-membership-inactive";
 
+// Denies that end without a new token being issued: restoring the membership or enabling the identity
+// lets the same token work again, so their cached verdicts are only trusted while the version matches.
+export const isReversibleDenyReason = (reason: TRevocationDenyReason): boolean =>
+  isMembershipDenyReason(reason) || reason === "identity-disabled";
+
+const IDENTITY_DISABLED_MESSAGE = "this machine identity is disabled. Ask an admin to enable it.";
+
+export const assertIdentityIsNotDisabled = (identity: {
+  id: string;
+  name: string;
+  orgId: string;
+  isDisabled: boolean;
+}) => {
+  if (!identity.isDisabled) return;
+  throw new UnauthorizedError({
+    message: `Failed to authenticate: ${IDENTITY_DISABLED_MESSAGE}`,
+    detail: {
+      reasonCode: "identity_disabled",
+      identityId: identity.id,
+      orgId: identity.orgId,
+      identityName: identity.name
+    }
+  });
+};
+
 export const revocationDenyReasonToMessage = (
   reason: TRevocationDenyReason,
   messagePrefix: "Failed to authorize" | "Cannot renew"
@@ -377,6 +402,8 @@ export const revocationDenyReasonToMessage = (
       return `${messagePrefix}: Identity is not a member of the organization`;
     case "org-membership-inactive":
       return `${messagePrefix}: Identity organization membership is inactive`;
+    case "identity-disabled":
+      return `${messagePrefix}: ${IDENTITY_DISABLED_MESSAGE}`;
     case "auth-method":
     default:
       return `${messagePrefix}: auth method has been revoked`;

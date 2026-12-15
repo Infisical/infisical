@@ -88,7 +88,15 @@ export const identityServiceFactory = ({
   alertService,
   identityAccessTokenService
 }: TIdentityServiceFactoryDep) => {
-  const createIdentity = async ({ name, role, hasDeleteProtection, actor, orgId, metadata }: TCreateIdentityDTO) => {
+  const createIdentity = async ({
+    name,
+    role,
+    hasDeleteProtection,
+    isDisabled,
+    actor,
+    orgId,
+    metadata
+  }: TCreateIdentityDTO) => {
     const permission = await orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({ action: OrgPermissionIdentityActions.Create, subject: OrgPermissionSubjects.Identity });
 
@@ -131,7 +139,7 @@ export const identityServiceFactory = ({
         }
       }
 
-      const newIdentity = await identityDAL.create({ name, hasDeleteProtection, orgId }, tx);
+      const newIdentity = await identityDAL.create({ name, hasDeleteProtection, isDisabled, orgId }, tx);
       const membership = await membershipIdentityDAL.create(
         {
           scope: AccessScope.Organization,
@@ -183,6 +191,7 @@ export const identityServiceFactory = ({
     id,
     role,
     hasDeleteProtection,
+    isDisabled,
     name,
     actor,
     metadata,
@@ -252,10 +261,33 @@ export const identityServiceFactory = ({
       throw new BadRequestError({ message: LOG_UNSAFE_TEXT_MESSAGE });
     }
 
+    // an identity linked to suborg from a parent org cannot be disabled from there
+    if (isDisabled !== undefined && identityDetails.orgId !== actor.org.id) {
+      throw new BadRequestError({
+        message: `Machine identity '${identityDetails.name}' belongs to another organization. Only the organization that owns it can disable or enable it.`
+      });
+    }
+
+    const isDisabledChanged = isDisabled !== undefined && isDisabled !== identityDetails.isDisabled;
+
+    if (isDisabledChanged) {
+      const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
+        orgId: actor.org.id,
+        roles: Membership.boundedSlugsOf(await membershipRoleDAL.findRolesByMembershipIds([identityOrgMembership.id])),
+        ignoreUnresolvedRoles: true
+      });
+      permission.assertOutranks({
+        actions: OrgPermissionIdentityActions.Edit,
+        subject: OrgPermissionSubjects.Identity,
+        held: targetPermissions,
+        message: "Failed to disable or enable a more privileged identity"
+      });
+    }
+
     const identity = await identityDAL.transaction(async (tx) => {
       const newIdentity =
-        identityDetails.orgId === actor.org.id && (name || hasDeleteProtection)
-          ? await identityDAL.updateById(id, { name, hasDeleteProtection }, tx)
+        identityDetails.orgId === actor.org.id && (name || hasDeleteProtection || isDisabled !== undefined)
+          ? await identityDAL.updateById(id, { name, hasDeleteProtection, isDisabled }, tx)
           : identityDetails;
 
       if (role) {
@@ -295,6 +327,12 @@ export const identityServiceFactory = ({
         metadata: insertedMetadata
       };
     });
+
+    // After commit, so tokens recheck against the saved flag: cached allows stop at once when disabling,
+    // cached denies when enabling.
+    if (isDisabledChanged) {
+      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: id });
+    }
 
     return { ...identity, orgId: identityOrgMembership.scopeOrgId };
   };

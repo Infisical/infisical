@@ -36,6 +36,28 @@ export const newOrgIdentityFactory = ({
     permission.assert({ action: OrgPermissionIdentityActions.Edit, subject: OrgPermissionSubjects.Identity });
   };
 
+  const onSetIdentityDisabledGuard: TIdentityV2Factory["onSetIdentityDisabledGuard"] = async (dto) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
+
+    const targetMembership = await membershipIdentityDAL.getIdentityById({
+      scopeData: dto.scopeData,
+      identityId: dto.selector.identityId
+    });
+    const targetRoles = targetMembership ? Membership.boundedSlugsOf(targetMembership.roles) : [];
+    const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
+      orgId: dto.actor.org.id,
+      roles: targetRoles,
+      ignoreUnresolvedRoles: true
+    });
+
+    permission.assertOutranks({
+      actions: OrgPermissionIdentityActions.Edit,
+      subject: OrgPermissionSubjects.Identity,
+      held: targetPermissions,
+      message: "Failed to disable or enable a more privileged identity"
+    });
+  };
+
   const onDeleteIdentityGuard: TIdentityV2Factory["onDeleteIdentityGuard"] = async (dto) => {
     const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
     permission.assert({ action: OrgPermissionIdentityActions.Delete, subject: OrgPermissionSubjects.Identity });
@@ -74,6 +96,7 @@ export const newOrgIdentityFactory = ({
   return {
     onCreateIdentityGuard,
     onUpdateIdentityGuard,
+    onSetIdentityDisabledGuard,
     onDeleteIdentityGuard,
     onListIdentityGuard,
     onGetIdentityByIdGuard,

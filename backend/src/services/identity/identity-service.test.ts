@@ -48,15 +48,22 @@ const createService = ({
   // means it was only invited in, so the delete just takes the membership away.
   identityOrgId = ORG_ID,
   hasDeleteProtection = false,
-  identityName = "ident"
-}: { identityOrgId?: string; hasDeleteProtection?: boolean; identityName?: string } = {}) => {
+  identityName = "ident",
+  isDisabled = false
+}: { identityOrgId?: string; hasDeleteProtection?: boolean; identityName?: string; isDisabled?: boolean } = {}) => {
   const deleteAlertsForDeletedResource = vi.fn().mockResolvedValue(0);
   const removeIdentityFromOrg = vi.fn().mockResolvedValue(undefined);
+  const identityAccessTokenService = {
+    insertIdentityWideRevocationMarker: vi.fn().mockResolvedValue(undefined),
+    bumpIdentityRevocationVersion: vi.fn().mockResolvedValue(undefined)
+  };
 
   const identityDAL = {
     transaction: vi.fn(async (cb: (tx: Knex) => Promise<unknown>) => cb(TX)),
     deleteById: vi.fn().mockResolvedValue({ id: IDENTITY_ID, name: "ident" }),
-    findById: vi.fn().mockResolvedValue({ id: IDENTITY_ID, name: identityName, orgId: identityOrgId, projectId: null }),
+    findById: vi
+      .fn()
+      .mockResolvedValue({ id: IDENTITY_ID, name: identityName, orgId: identityOrgId, projectId: null, isDisabled }),
     updateById: vi.fn().mockResolvedValue({ id: IDENTITY_ID, name: "renamed", orgId: identityOrgId })
   };
 
@@ -77,7 +84,7 @@ const createService = ({
     identityOrgMembershipDAL: {} as never,
     membershipIdentityDAL: membershipIdentityDAL as never,
     membershipIdentityService: { removeIdentityFromOrg },
-    membershipRoleDAL: {} as never,
+    membershipRoleDAL: { findRolesByMembershipIds: vi.fn().mockResolvedValue([]) } as never,
     identityProjectDAL: { findByIdentityId: vi.fn() } as never,
     orgPermissionService: {
       getOrgPermission: vi
@@ -96,13 +103,10 @@ const createService = ({
       findEffectiveOrgMembership: vi.fn().mockResolvedValue({ id: "membership-1", scopeOrgId: ORG_ID })
     } as never,
     alertService: { deleteAlertsForDeletedResource } as never,
-    identityAccessTokenService: {
-      insertIdentityWideRevocationMarker: vi.fn().mockResolvedValue(undefined),
-      bumpIdentityRevocationVersion: vi.fn().mockResolvedValue(undefined)
-    } as never
+    identityAccessTokenService: identityAccessTokenService as never
   });
 
-  return { service, identityDAL, deleteAlertsForDeletedResource, removeIdentityFromOrg };
+  return { service, identityDAL, deleteAlertsForDeletedResource, removeIdentityFromOrg, identityAccessTokenService };
 };
 
 describe("deleteIdentity sub-org removal", () => {
@@ -198,5 +202,48 @@ describe("updateIdentity name check", () => {
     await service.updateIdentity({ ...buildDto(), name: "" } as never);
 
     expect(identityDAL.updateById).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateIdentity isDisabled", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("disabling saves the flag, then bumps the token revocation version", async () => {
+    const { service, identityDAL, identityAccessTokenService } = createService();
+
+    await service.updateIdentity({ ...buildDto(), isDisabled: true } as never);
+
+    expect(identityDAL.updateById).toHaveBeenCalledWith(IDENTITY_ID, { isDisabled: true }, TX);
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
+  });
+
+  test("enabling saves false, which a truthiness check would drop, and bumps the version", async () => {
+    const { service, identityDAL, identityAccessTokenService } = createService({ isDisabled: true });
+
+    await service.updateIdentity({ ...buildDto(), isDisabled: false } as never);
+
+    expect(identityDAL.updateById).toHaveBeenCalledWith(IDENTITY_ID, { isDisabled: false }, TX);
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+  });
+
+  test("sending the value the identity already has leaves cached token verdicts alone", async () => {
+    const { service, identityAccessTokenService } = createService({ isDisabled: true });
+
+    await service.updateIdentity({ ...buildDto(), isDisabled: true } as never);
+
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).not.toHaveBeenCalled();
+  });
+
+  test("an organization the identity was only invited into is refused, not silently skipped", async () => {
+    const { service, identityDAL, identityAccessTokenService } = createService({ identityOrgId: "parent-org" });
+
+    await expect(service.updateIdentity({ ...buildDto(), isDisabled: true } as never)).rejects.toThrow(
+      "Only the organization that owns it can disable or enable it"
+    );
+
+    expect(identityDAL.updateById).not.toHaveBeenCalled();
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).not.toHaveBeenCalled();
   });
 });

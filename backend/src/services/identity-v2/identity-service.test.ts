@@ -48,6 +48,10 @@ const createService = ({
 }: { existingIdentity?: Record<string, unknown> | null; projectType?: ProjectType; tx?: Knex } = {}) => {
   const deleteAlertsForDeletedResource = vi.fn().mockResolvedValue(0);
   const licenseService = new FakeLicenseService();
+  const identityAccessTokenService = {
+    insertIdentityWideRevocationMarker: vi.fn().mockResolvedValue(undefined),
+    bumpIdentityRevocationVersion: vi.fn().mockResolvedValue(undefined)
+  };
 
   const identityDAL = {
     findOne: vi.fn().mockResolvedValue(existingIdentity),
@@ -87,10 +91,7 @@ const createService = ({
     } as never,
     membershipRoleDAL: {} as never,
     identityMetadataDAL: { delete: vi.fn(), insertMany: vi.fn() } as never,
-    identityAccessTokenService: {
-      insertIdentityWideRevocationMarker: vi.fn().mockResolvedValue(undefined),
-      bumpIdentityRevocationVersion: vi.fn().mockResolvedValue(undefined)
-    } as never,
+    identityAccessTokenService: identityAccessTokenService as never,
     keyStore: { sortedSetRangeByScore: vi.fn().mockResolvedValue([]) } as never,
     projectDAL: {
       findActorAccessibleProjectIds: vi.fn(),
@@ -101,7 +102,7 @@ const createService = ({
     alertService: { deleteAlertsForDeletedResource } as never
   });
 
-  return { service, identityDAL, deleteAlertsForDeletedResource };
+  return { service, identityDAL, deleteAlertsForDeletedResource, identityAccessTokenService };
 };
 
 describe("deleteIdentity alert cleanup", () => {
@@ -290,5 +291,58 @@ describe("updateIdentity name check", () => {
     await update(service, { name: "ci-bot" });
 
     expect(identityDAL.updateById).toHaveBeenCalledWith(IDENTITY_ID, { name: "ci-bot" }, TX);
+  });
+});
+
+describe("updateIdentity isDisabled", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    instanceConfigService = new FakeInstanceConfigService({ settings: { adminIdentityIds: [] } });
+  });
+
+  const update = (service: ReturnType<typeof createService>["service"], data: Record<string, unknown>) =>
+    service.updateIdentity({ ...buildDto(), data } as never);
+
+  test("disabling saves the flag, then bumps the token revocation version", async () => {
+    const { service, identityDAL, identityAccessTokenService } = createService({
+      existingIdentity: { id: IDENTITY_ID, name: "ident", isDisabled: false }
+    });
+
+    await update(service, { isDisabled: true });
+
+    expect(identityDAL.updateById).toHaveBeenCalledWith(IDENTITY_ID, { isDisabled: true }, TX);
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
+    expect(identityDAL.updateById.mock.invocationCallOrder[0]).toBeLessThan(
+      identityAccessTokenService.bumpIdentityRevocationVersion.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("enabling saves false, which a truthiness check would drop, and bumps the version", async () => {
+    const { service, identityDAL, identityAccessTokenService } = createService({
+      existingIdentity: { id: IDENTITY_ID, name: "ident", isDisabled: true }
+    });
+
+    await update(service, { isDisabled: false });
+
+    expect(identityDAL.updateById).toHaveBeenCalledWith(IDENTITY_ID, { isDisabled: false }, TX);
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+  });
+
+  test("sending the value the identity already has leaves cached token verdicts alone", async () => {
+    const { service, identityAccessTokenService } = createService({
+      existingIdentity: { id: IDENTITY_ID, name: "ident", isDisabled: true }
+    });
+
+    await update(service, { isDisabled: true });
+
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).not.toHaveBeenCalled();
+  });
+
+  test("an update that leaves isDisabled out does not bump the version", async () => {
+    const { service, identityAccessTokenService } = createService();
+
+    await update(service, { name: "ci-bot" });
+
+    expect(identityAccessTokenService.bumpIdentityRevocationVersion).not.toHaveBeenCalled();
   });
 });

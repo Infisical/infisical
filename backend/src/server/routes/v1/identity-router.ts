@@ -57,6 +57,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
         organizationId: z.string().trim().describe(IDENTITIES.CREATE.organizationId),
         role: z.string().trim().min(1).default(OrgMembershipRole.NoAccess).describe(IDENTITIES.CREATE.role),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
+        isDisabled: z.boolean().optional().describe(IDENTITIES.CREATE.isDisabled),
         metadata: z
           .object({ key: z.string().trim().min(1), value: z.string().trim().min(1) })
           .array()
@@ -86,6 +87,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
           metadata: {
             name: identity.name,
             hasDeleteProtection: identity.hasDeleteProtection,
+            isDisabled: identity.isDisabled,
             identityId: identity.id
           }
         }
@@ -132,6 +134,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
         name: z.string().trim().max(255).optional().describe(IDENTITIES.UPDATE.name),
         role: z.string().trim().min(1).optional().describe(IDENTITIES.UPDATE.role),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
+        isDisabled: z.boolean().optional().describe(IDENTITIES.UPDATE.isDisabled),
         metadata: z
           .object({ key: z.string().trim().min(1), value: z.string().trim().min(1) })
           .array()
@@ -161,6 +164,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
           metadata: {
             name: identity.name,
             hasDeleteProtection: identity.hasDeleteProtection,
+            isDisabled: identity.isDisabled,
             identityId: identity.id
           }
         }
@@ -286,7 +290,13 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
               permissions: true,
               description: true
             }).optional(),
-            identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true, orgId: true }).extend({
+            identity: IdentitiesSchema.pick({
+              name: true,
+              id: true,
+              hasDeleteProtection: true,
+              isDisabled: true,
+              orgId: true
+            }).extend({
               authMethods: z.array(z.string()),
               activeLockoutAuthMethods: z.array(z.string())
             })
@@ -334,7 +344,12 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
               permissions: true,
               description: true
             }).optional(),
-            identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true }).extend({
+            identity: IdentitiesSchema.pick({
+              name: true,
+              id: true,
+              hasDeleteProtection: true,
+              isDisabled: true
+            }).extend({
               authMethods: z.array(z.string())
             })
           }).array(),
@@ -426,7 +441,13 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
               permissions: true,
               description: true
             }).optional(),
-            identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true, orgId: true }).extend({
+            identity: IdentitiesSchema.pick({
+              name: true,
+              id: true,
+              hasDeleteProtection: true,
+              isDisabled: true,
+              orgId: true
+            }).extend({
               authMethods: z.array(z.string()),
               activeLockoutAuthMethods: z.array(z.string())
             })
@@ -504,7 +525,12 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
                   temporaryAccessEndTime: z.date().nullable().optional()
                 })
               ),
-              identity: IdentitiesSchema.pick({ name: true, id: true, hasDeleteProtection: true }).extend({
+              identity: IdentitiesSchema.pick({
+                name: true,
+                id: true,
+                hasDeleteProtection: true,
+                isDisabled: true
+              }).extend({
                 authMethods: z.array(z.string())
               }),
               project: SanitizedProjectSchema.pick({ name: true, id: true, type: true })

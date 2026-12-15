@@ -229,6 +229,7 @@ export const identityV2ServiceFactory = ({
         {
           name: data.name,
           hasDeleteProtection: data.hasDeleteProtection,
+          isDisabled: data.isDisabled,
           orgId: dto.actor.org.id,
           projectId: scopeData.scope === AccessScope.Project ? scopeData.projectId : null
         },
@@ -321,14 +322,17 @@ export const identityV2ServiceFactory = ({
       throw new BadRequestError({ message: LOG_UNSAFE_TEXT_MESSAGE });
     }
 
+    const isDisabledChanged = data.isDisabled !== undefined && data.isDisabled !== existingIdentity.isDisabled;
+    if (isDisabledChanged) await factory.onSetIdentityDisabledGuard(dto);
+
     const identity = await identityDAL.transaction(async (tx) => {
       // Compared against undefined: `hasDeleteProtection: false` is a real update, and a truthiness check
       // could never turn the flag off.
       const updatedIdentity =
-        data?.name !== undefined || data?.hasDeleteProtection !== undefined
+        data?.name !== undefined || data?.hasDeleteProtection !== undefined || data?.isDisabled !== undefined
           ? await identityDAL.updateById(
               dto.selector.identityId,
-              { name: data.name, hasDeleteProtection: data.hasDeleteProtection },
+              { name: data.name, hasDeleteProtection: data.hasDeleteProtection, isDisabled: data.isDisabled },
               tx
             )
           : existingIdentity;
@@ -359,6 +363,12 @@ export const identityV2ServiceFactory = ({
         metadata: insertedMetadata
       };
     });
+
+    // After commit, so tokens recheck against the saved flag: cached allows stop at once when disabling,
+    // cached denies when enabling.
+    if (isDisabledChanged) {
+      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: dto.selector.identityId });
+    }
 
     return { identity };
   };

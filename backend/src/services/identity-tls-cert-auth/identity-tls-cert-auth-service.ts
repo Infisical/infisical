@@ -30,7 +30,10 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { computeCertificateThumbprint } from "../identity-access-token/identity-access-token-fns";
+import {
+  assertIdentityIsNotDisabled,
+  computeCertificateThumbprint
+} from "../identity-access-token/identity-access-token-fns";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { CERTIFICATE_THUMBPRINT_CLAIM } from "../identity-access-token/identity-access-token-types";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
@@ -413,6 +416,8 @@ export const identityTlsCertAuthServiceFactory = ({
       }
 
       // Generate the token
+      assertIdentityIsNotDisabled(identity);
+
       await recordIdentityLastLoginDebounced({
         keyStore,
         membershipIdentityDAL,
@@ -429,6 +434,7 @@ export const identityTlsCertAuthServiceFactory = ({
       const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
         identityId: identityTlsCertAuth.identityId,
         identityName: identity.name,
+        isIdentityDisabled: identity.isDisabled,
         authMethod: IdentityAuthMethod.TLS_CERT_AUTH,
         orgId: tokenScopeOrg.id,
         rootOrgId: tokenRootOrgId,

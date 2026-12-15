@@ -34,6 +34,16 @@ export const identityDALFactory = (db: TDbClient) => {
     return data.accessTokenTrustedIps;
   };
 
+  // Authorization read: a disabled identity must be refused at once, so this reads the primary, never a replica.
+  const isIdentityDisabled = async (identityId: string) => {
+    try {
+      const identity = await db(TableName.Identity).where({ id: identityId }).select("isDisabled").first();
+      return Boolean(identity?.isDisabled);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "isIdentityDisabled" });
+    }
+  };
+
   const getIdentitiesByFilter = async ({
     limit,
     offset,
@@ -76,5 +86,5 @@ export const identityDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...identityOrm, getTrustedIpsByAuthMethod, getIdentitiesByFilter };
+  return { ...identityOrm, getTrustedIpsByAuthMethod, getIdentitiesByFilter, isIdentityDisabled };
 };
