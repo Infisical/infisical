@@ -314,7 +314,7 @@ const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: 
     {
       id: "status",
       header: "Status",
-      width: 176,
+      width: 248,
       valign: "top",
       render: (request) => {
         const info = requestStatus(request);
@@ -334,7 +334,7 @@ const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: 
           label
         );
       },
-      secondary: breakGlassBadge
+      badges: breakGlassBadge
     },
     ...(canRevoke
       ? [
